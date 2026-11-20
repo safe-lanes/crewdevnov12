@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { hasCertificateDatabaseId } from './certificateBinding';
+import { SubmissionLine, submissionDisplay } from './components/SubmissionLine';
 import { StandardFormPopup } from '@/components/ui/form-popup';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -1374,8 +1375,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
         b1RankMeetsCriteria: screeningB1Data.rankMeetsCriteria || '',
         b1CertificatesValid: screeningB1Data.certificatesValid || '',
         b1Shortlisted: screeningB1Data.shortlisted || '',
-        b1SubmittedBy: screeningB1Data.submittedByUuid || '',
-        b1SubmittedDate: screeningB1Data.submittedDate || '',
+        b1SubmittedBy: submissionDisplay(screeningB1Data).by,
+        b1SubmittedDate: submissionDisplay(screeningB1Data).date,
       }));
     }
   }, [screeningB1Data]);
@@ -1407,8 +1408,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
         ...prev,
         b2ReferencesCompleted: screeningB2Data.referencesCompleted || '',
         b2EmployerFeedback: screeningB2Data.employerFeedback || '',
-        b2SubmittedBy: screeningB2Data.submittedByUuid || '',
-        b2SubmittedDate: screeningB2Data.submittedDate || '',
+        b2SubmittedBy: submissionDisplay(screeningB2Data).by,
+        b2SubmittedDate: submissionDisplay(screeningB2Data).date,
       }));
     }
   }, [screeningB2Data]);
@@ -1419,8 +1420,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
         ...prev,
         b3ChecksCompleted: screeningB3Data.checksCompleted || '',
         b3Results: screeningB3Data.results || '',
-        b3SubmittedBy: screeningB3Data.submittedByUuid || '',
-        b3SubmittedDate: screeningB3Data.submittedDate || '',
+        b3SubmittedBy: submissionDisplay(screeningB3Data).by,
+        b3SubmittedDate: submissionDisplay(screeningB3Data).date,
       }));
     }
   }, [screeningB3Data]);
@@ -1431,8 +1432,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
         ...prev,
         b4CertificatesAuthenticated: screeningB4Data.certificatesAuthenticated || '',
         b4Results: screeningB4Data.results || '',
-        b4SubmittedBy: screeningB4Data.submittedByUuid || '',
-        b4SubmittedDate: screeningB4Data.submittedDate || '',
+        b4SubmittedBy: submissionDisplay(screeningB4Data).by,
+        b4SubmittedDate: submissionDisplay(screeningB4Data).date,
       }));
     }
   }, [screeningB4Data]);
@@ -1442,8 +1443,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
       setFormData(prev => ({
         ...prev,
         b5TestsCompleted: screeningB5Data.testsCompleted || '',
-        b5SubmittedBy: screeningB5Data.submittedByUuid || '',
-        b5SubmittedDate: screeningB5Data.submittedDate || '',
+        b5SubmittedBy: submissionDisplay(screeningB5Data).by,
+        b5SubmittedDate: submissionDisplay(screeningB5Data).date,
       }));
     }
   }, [screeningB5Data]);
@@ -1453,8 +1454,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
       setFormData(prev => ({
         ...prev,
         b6InterviewCompleted: screeningB6Data.interviewCompleted || '',
-        b6SubmittedBy: screeningB6Data.submittedByUuid || '',
-        b6SubmittedDate: screeningB6Data.submittedDate || '',
+        b6SubmittedBy: submissionDisplay(screeningB6Data).by,
+        b6SubmittedDate: submissionDisplay(screeningB6Data).date,
       }));
     }
   }, [screeningB6Data]);
@@ -1463,8 +1464,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
     if (screeningB7Data) {
       setFormData(prev => ({
         ...prev,
-        b7SubmittedBy: (screeningB7Data as any).submittedByUuid || '',
-        b7SubmittedDate: (screeningB7Data as any).submittedDate || '',
+        b7SubmittedBy: submissionDisplay(screeningB7Data).by,
+        b7SubmittedDate: submissionDisplay(screeningB7Data).date,
       }));
     }
   }, [screeningB7Data]);
@@ -1474,8 +1475,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
       setFormData(prev => ({
         ...prev,
         b8Shortlisted: screeningB8Data.shortlisted || '',
-        b8SubmittedBy: (screeningB8Data as any).submittedByUuid || '',
-        b8SubmittedDate: (screeningB8Data as any).submittedDate || '',
+        b8SubmittedBy: submissionDisplay(screeningB8Data).by,
+        b8SubmittedDate: submissionDisplay(screeningB8Data).date,
         selectedApproversForSubmission: (screeningB8Data as any).selectedApproverUuids || [],
       }));
     }
@@ -3459,7 +3460,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
     });
   };
 
-  const handleSaveScreening = async (skipToasts: boolean = false, isMainSubmit: boolean = false, overrides?: Record<string, string>) => {
+  const handleSaveScreening = async (skipToasts: boolean = false, isMainSubmit: boolean = false, overrides?: Record<string, string>, submittedSection?: number) => {
     if (isSavingScreening) return;
 
     if (!recCanUuid) {
@@ -3530,8 +3531,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
             rankMeetsCriteria: formData.b1RankMeetsCriteria || null,
             certificatesValid: formData.b1CertificatesValid || null,
             shortlisted: formData.b1Shortlisted || null,
-            submittedByUuid: overrides?.b1SubmittedBy || formData.b1SubmittedBy || null,
-            submittedDate: overrides?.b1SubmittedDate || formData.b1SubmittedDate || null,
+            submitSection: submittedSection === 1,
           } as any,
         }),
         saveScreeningB2Mutation.mutateAsync({
@@ -3539,8 +3539,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
           data: {
             referencesCompleted: formData.b2ReferencesCompleted || null,
             employerFeedback: formData.b2EmployerFeedback || null,
-            submittedByUuid: overrides?.b2SubmittedBy || formData.b2SubmittedBy || null,
-            submittedDate: overrides?.b2SubmittedDate || formData.b2SubmittedDate || null,
+            submitSection: submittedSection === 2,
           } as any,
         }),
         saveScreeningB3Mutation.mutateAsync({
@@ -3548,8 +3547,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
           data: {
             checksCompleted: formData.b3ChecksCompleted || null,
             results: formData.b3Results || null,
-            submittedByUuid: overrides?.b3SubmittedBy || formData.b3SubmittedBy || null,
-            submittedDate: overrides?.b3SubmittedDate || formData.b3SubmittedDate || null,
+            submitSection: submittedSection === 3,
           } as any,
         }),
         saveScreeningB4Mutation.mutateAsync({
@@ -3557,39 +3555,34 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
           data: {
             certificatesAuthenticated: formData.b4CertificatesAuthenticated || null,
             results: formData.b4Results || null,
-            submittedByUuid: overrides?.b4SubmittedBy || formData.b4SubmittedBy || null,
-            submittedDate: overrides?.b4SubmittedDate || formData.b4SubmittedDate || null,
+            submitSection: submittedSection === 4,
           } as any,
         }),
         saveScreeningB5Mutation.mutateAsync({
           recCanUuid,
           data: {
             testsCompleted: formData.b5TestsCompleted || null,
-            submittedByUuid: overrides?.b5SubmittedBy || formData.b5SubmittedBy || null,
-            submittedDate: overrides?.b5SubmittedDate || formData.b5SubmittedDate || null,
+            submitSection: submittedSection === 5,
           } as any,
         }),
         saveScreeningB6Mutation.mutateAsync({
           recCanUuid,
           data: {
             interviewCompleted: formData.b6InterviewCompleted || null,
-            submittedByUuid: overrides?.b6SubmittedBy || formData.b6SubmittedBy || null,
-            submittedDate: overrides?.b6SubmittedDate || formData.b6SubmittedDate || null,
+            submitSection: submittedSection === 6,
           } as any,
         }),
         saveScreeningB7Mutation.mutateAsync({
           recCanUuid,
           data: {
-            submittedByUuid: overrides?.b7SubmittedBy || formData.b7SubmittedBy || null,
-            submittedDate: overrides?.b7SubmittedDate || formData.b7SubmittedDate || null,
+            submitSection: submittedSection === 7,
           } as any,
         }),
         saveScreeningB8Mutation.mutateAsync({
           recCanUuid,
           data: {
             shortlisted: formData.b8Shortlisted || null,
-            submittedByUuid: overrides?.b8SubmittedBy || formData.b8SubmittedBy || null,
-            submittedDate: overrides?.b8SubmittedDate || formData.b8SubmittedDate || null,
+            submitSection: submittedSection === 8,
             selectedApproverUuids: formData.selectedApproversForSubmission || [],
           } as any,
         }),
@@ -6299,8 +6292,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                       <div className="text-xs text-gray-500">
                         {formData.b1SubmittedBy ? (
                           <>
-                            <span className="font-medium">Submitted by:</span> {formData.b1SubmittedBy}
-                            {formData.b1SubmittedDate && ` on ${formatDate(formData.b1SubmittedDate) || formData.b1SubmittedDate}`}
+                            <SubmissionLine stamp={screeningB1Data} />
                           </>
                         ) : (
                           <span className="text-gray-400">Not yet submitted</span>
@@ -6312,9 +6304,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                         className="bg-green-600 hover:bg-green-700 text-white"
                         disabled={savingInProgress}
                         onClick={() => {
-                          const currentDate = formatDate(new Date());
-                          setFormData(prev => ({ ...prev, b1SubmittedBy: currentUserDisplay, b1SubmittedDate: currentDate }));
-                          handleSaveScreening(false, false, { b1SubmittedBy: currentUserDisplay, b1SubmittedDate: currentDate });
+                          handleSaveScreening(false, false, undefined, 1);
                         }}
                         data-testid="button-b1-submit"
                       >
@@ -6772,8 +6762,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                         <div className="text-xs text-gray-500">
                           {formData.b2SubmittedBy ? (
                             <>
-                              <span className="font-medium">Submitted by:</span> {formData.b2SubmittedBy}
-                              {formData.b2SubmittedDate && ` on ${formatDate(formData.b2SubmittedDate) || formData.b2SubmittedDate}`}
+                              <SubmissionLine stamp={screeningB2Data} />
                             </>
                           ) : (
                             <span className="text-gray-400">Not yet submitted</span>
@@ -6785,9 +6774,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           className="bg-green-600 hover:bg-green-700 text-white"
                           disabled={savingInProgress}
                           onClick={() => {
-                            const currentDate = formatDate(new Date());
-                            setFormData(prev => ({ ...prev, b2SubmittedBy: currentUserDisplay, b2SubmittedDate: currentDate }));
-                            handleSaveScreening(false, false, { b2SubmittedBy: currentUserDisplay, b2SubmittedDate: currentDate });
+                            handleSaveScreening(false, false, undefined, 2);
                           }}
                           data-testid="button-b2-submit"
                         >
@@ -7225,8 +7212,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                         <div className="text-xs text-gray-500">
                           {formData.b3SubmittedBy ? (
                             <>
-                              <span className="font-medium">Submitted by:</span> {formData.b3SubmittedBy}
-                              {formData.b3SubmittedDate && ` on ${formatDate(formData.b3SubmittedDate) || formData.b3SubmittedDate}`}
+                              <SubmissionLine stamp={screeningB3Data} />
                             </>
                           ) : (
                             <span className="text-gray-400">Not yet submitted</span>
@@ -7238,9 +7224,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           className="bg-green-600 hover:bg-green-700 text-white"
                           disabled={savingInProgress}
                           onClick={() => {
-                            const currentDate = formatDate(new Date());
-                            setFormData(prev => ({ ...prev, b3SubmittedBy: currentUserDisplay, b3SubmittedDate: currentDate }));
-                            handleSaveScreening(false, false, { b3SubmittedBy: currentUserDisplay, b3SubmittedDate: currentDate });
+                            handleSaveScreening(false, false, undefined, 3);
                           }}
                           data-testid="button-b3-submit"
                         >
@@ -7700,8 +7684,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                         <div className="text-xs text-gray-500">
                           {formData.b4SubmittedBy ? (
                             <>
-                              <span className="font-medium">Submitted by:</span> {formData.b4SubmittedBy}
-                              {formData.b4SubmittedDate && ` on ${formatDate(formData.b4SubmittedDate) || formData.b4SubmittedDate}`}
+                              <SubmissionLine stamp={screeningB4Data} />
                             </>
                           ) : (
                             <span className="text-gray-400">Not yet submitted</span>
@@ -7713,9 +7696,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           className="bg-green-600 hover:bg-green-700 text-white"
                           disabled={savingInProgress}
                           onClick={() => {
-                            const currentDate = formatDate(new Date());
-                            setFormData(prev => ({ ...prev, b4SubmittedBy: currentUserDisplay, b4SubmittedDate: currentDate }));
-                            handleSaveScreening(false, false, { b4SubmittedBy: currentUserDisplay, b4SubmittedDate: currentDate });
+                            handleSaveScreening(false, false, undefined, 4);
                           }}
                           data-testid="button-b4-submit"
                         >
@@ -8051,8 +8032,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                         <div className="text-xs text-gray-500">
                           {formData.b5SubmittedBy ? (
                             <>
-                              <span className="font-medium">Submitted by:</span> {formData.b5SubmittedBy}
-                              {formData.b5SubmittedDate && ` on ${formatDate(formData.b5SubmittedDate) || formData.b5SubmittedDate}`}
+                              <SubmissionLine stamp={screeningB5Data} />
                             </>
                           ) : (
                             <span className="text-gray-400">Not yet submitted</span>
@@ -8064,9 +8044,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           className="bg-green-600 hover:bg-green-700 text-white"
                           disabled={savingInProgress}
                           onClick={() => {
-                            const currentDate = formatDate(new Date());
-                            setFormData(prev => ({ ...prev, b5SubmittedBy: currentUserDisplay, b5SubmittedDate: currentDate }));
-                            handleSaveScreening(false, false, { b5SubmittedBy: currentUserDisplay, b5SubmittedDate: currentDate });
+                            handleSaveScreening(false, false, undefined, 5);
                           }}
                           data-testid="button-b5-submit"
                         >
@@ -8500,8 +8478,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                         <div className="text-xs text-gray-500">
                           {formData.b6SubmittedBy ? (
                             <>
-                              <span className="font-medium">Submitted by:</span> {formData.b6SubmittedBy}
-                              {formData.b6SubmittedDate && ` on ${formatDate(formData.b6SubmittedDate) || formData.b6SubmittedDate}`}
+                              <SubmissionLine stamp={screeningB6Data} />
                             </>
                           ) : (
                             <span className="text-gray-400">Not yet submitted</span>
@@ -8513,9 +8490,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           className="bg-green-600 hover:bg-green-700 text-white"
                           disabled={savingInProgress}
                           onClick={() => {
-                            const currentDate = formatDate(new Date());
-                            setFormData(prev => ({ ...prev, b6SubmittedBy: currentUserDisplay, b6SubmittedDate: currentDate }));
-                            handleSaveScreening(false, false, { b6SubmittedBy: currentUserDisplay, b6SubmittedDate: currentDate });
+                            handleSaveScreening(false, false, undefined, 6);
                           }}
                           data-testid="button-b6-submit"
                         >
@@ -8736,8 +8711,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                         <div className="text-xs text-gray-500">
                           {formData.b7SubmittedBy ? (
                             <>
-                              <span className="font-medium">Submitted by:</span> {formData.b7SubmittedBy}
-                              {formData.b7SubmittedDate && ` on ${formatDate(formData.b7SubmittedDate) || formData.b7SubmittedDate}`}
+                              <SubmissionLine stamp={screeningB7Data} />
                             </>
                           ) : (
                             <span className="text-gray-400">Not yet submitted</span>
@@ -8749,9 +8723,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           className="bg-green-600 hover:bg-green-700 text-white"
                           disabled={savingInProgress}
                           onClick={() => {
-                            const currentDate = formatDate(new Date());
-                            setFormData(prev => ({ ...prev, b7SubmittedBy: currentUserDisplay, b7SubmittedDate: currentDate }));
-                            handleSaveScreening(false, false, { b7SubmittedBy: currentUserDisplay, b7SubmittedDate: currentDate });
+                            handleSaveScreening(false, false, undefined, 7);
                           }}
                           data-testid="button-b7-submit"
                         >
@@ -8945,8 +8917,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                         <div className="text-xs text-gray-500">
                           {formData.b8SubmittedBy ? (
                             <>
-                              <span className="font-medium">Submitted by:</span> {formData.b8SubmittedBy}
-                              {formData.b8SubmittedDate && ` on ${formatDate(formData.b8SubmittedDate) || formData.b8SubmittedDate}`}
+                              <SubmissionLine stamp={screeningB8Data} />
                             </>
                           ) : (
                             <span className="text-gray-400">Not yet submitted</span>
@@ -8958,9 +8929,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           className="bg-green-600 hover:bg-green-700 text-white"
                           disabled={savingInProgress}
                           onClick={() => {
-                            const currentDate = formatDate(new Date());
-                            setFormData(prev => ({ ...prev, b8SubmittedBy: currentUserDisplay, b8SubmittedDate: currentDate }));
-                            handleSaveScreening(false, false, { b8SubmittedBy: currentUserDisplay, b8SubmittedDate: currentDate });
+                            handleSaveScreening(false, false, undefined, 8);
                           }}
                           data-testid="button-b8-submit"
                         >

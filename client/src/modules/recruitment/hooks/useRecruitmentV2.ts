@@ -84,11 +84,11 @@ async function postApi<T>(endpoint: string, data: unknown): Promise<T> {
   return response.json();
 }
 
-async function putApi<T>(endpoint: string, data: unknown): Promise<T> {
+async function putApi<T>(endpoint: string, data: unknown, includeBrowserAudit = true): Promise<T> {
   const response = await fetch(`${API_BASE}${endpoint}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(withAuditUser(data)),
+    body: JSON.stringify(includeBrowserAudit ? withAuditUser(data) : data),
   });
   if (!response.ok) {
     throw new Error(`API Error: ${response.status}`);
@@ -842,7 +842,7 @@ export function useV2SaveScreeningB1() {
     }: {
       recCanUuid: string;
       data: Partial<ScreeningB1>;
-    }) => putApi<ScreeningB1>(`/candidates/${recCanUuid}/screening/b1`, data),
+    }) => putApi<ScreeningB1>(`/candidates/${recCanUuid}/screening/b1`, data, false),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["v2", "screening-b1", variables.recCanUuid],
@@ -980,7 +980,7 @@ export function useV2SaveScreeningB2() {
     }: {
       recCanUuid: string;
       data: Partial<ScreeningB2>;
-    }) => putApi<ScreeningB2>(`/candidates/${recCanUuid}/screening/b2`, data),
+    }) => putApi<ScreeningB2>(`/candidates/${recCanUuid}/screening/b2`, data, false),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["v2", "screening-b2", variables.recCanUuid],
@@ -1107,7 +1107,7 @@ export function useV2SaveScreeningB3() {
     }: {
       recCanUuid: string;
       data: Partial<ScreeningB3>;
-    }) => putApi<ScreeningB3>(`/candidates/${recCanUuid}/screening/b3`, data),
+    }) => putApi<ScreeningB3>(`/candidates/${recCanUuid}/screening/b3`, data, false),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["v2", "screening-b3", variables.recCanUuid],
@@ -1234,7 +1234,7 @@ export function useV2SaveScreeningB4() {
     }: {
       recCanUuid: string;
       data: Partial<ScreeningB4>;
-    }) => putApi<ScreeningB4>(`/candidates/${recCanUuid}/screening/b4`, data),
+    }) => putApi<ScreeningB4>(`/candidates/${recCanUuid}/screening/b4`, data, false),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["v2", "screening-b4", variables.recCanUuid],
@@ -1361,7 +1361,7 @@ export function useV2SaveScreeningB5() {
     }: {
       recCanUuid: string;
       data: Partial<ScreeningB5>;
-    }) => putApi<ScreeningB5>(`/candidates/${recCanUuid}/screening/b5`, data),
+    }) => putApi<ScreeningB5>(`/candidates/${recCanUuid}/screening/b5`, data, false),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["v2", "screening-b5", variables.recCanUuid],
@@ -1488,7 +1488,7 @@ export function useV2SaveScreeningB6() {
     }: {
       recCanUuid: string;
       data: Partial<ScreeningB6>;
-    }) => putApi<ScreeningB6>(`/candidates/${recCanUuid}/screening/b6`, data),
+    }) => putApi<ScreeningB6>(`/candidates/${recCanUuid}/screening/b6`, data, false),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["v2", "screening-b6", variables.recCanUuid],
@@ -1615,7 +1615,7 @@ export function useV2SaveScreeningB7() {
     }: {
       recCanUuid: string;
       data: Partial<ScreeningB7>;
-    }) => putApi<ScreeningB7>(`/candidates/${recCanUuid}/screening/b7`, data),
+    }) => putApi<ScreeningB7>(`/candidates/${recCanUuid}/screening/b7`, data, false),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["v2", "screening-b7", variables.recCanUuid],
@@ -1643,7 +1643,7 @@ export function useV2SaveScreeningB8() {
     }: {
       recCanUuid: string;
       data: Partial<ScreeningB8>;
-    }) => putApi<ScreeningB8>(`/candidates/${recCanUuid}/screening/b8`, data),
+    }) => putApi<ScreeningB8>(`/candidates/${recCanUuid}/screening/b8`, data, false),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["v2", "screening-b8", variables.recCanUuid],

@@ -1,3 +1,4 @@
+import type { SubmissionStampFields } from "../components/SubmissionLine";
 export interface CandidateCore {
   id?: number;
   recCanUuid: string;
@@ -214,7 +215,7 @@ export interface Attachment {
   sortOrder: number;
 }
 
-export interface ScreeningB1 {
+export interface ScreeningB1 extends SubmissionStampFields {
   id?: number;
   b1Uuid: string;
   recCanUuid: string;
@@ -228,7 +229,7 @@ export interface ScreeningB1 {
   attachments?: Attachment[];
 }
 
-export interface ScreeningB2 {
+export interface ScreeningB2 extends SubmissionStampFields {
   id?: number;
   b2Uuid: string;
   recCanUuid: string;
@@ -251,7 +252,7 @@ export interface ReferenceItem {
   sortOrder: number;
 }
 
-export interface ScreeningB3 {
+export interface ScreeningB3 extends SubmissionStampFields {
   id?: number;
   b3Uuid: string;
   recCanUuid: string;
@@ -273,7 +274,7 @@ export interface AuthorityItem {
   sortOrder: number;
 }
 
-export interface ScreeningB4 {
+export interface ScreeningB4 extends SubmissionStampFields {
   id?: number;
   b4Uuid: string;
   recCanUuid: string;
@@ -296,7 +297,7 @@ export interface CertItem {
   sortOrder: number;
 }
 
-export interface ScreeningB5 {
+export interface ScreeningB5 extends SubmissionStampFields {
   id?: number;
   b5Uuid: string;
   recCanUuid: string;
@@ -319,7 +320,7 @@ export interface TestItem {
   sortOrder: number;
 }
 
-export interface ScreeningB6 {
+export interface ScreeningB6 extends SubmissionStampFields {
   id?: number;
   b6Uuid: string;
   recCanUuid: string;
@@ -343,7 +344,7 @@ export interface InterviewItem {
   sortOrder: number;
 }
 
-export interface ScreeningB7 {
+export interface ScreeningB7 extends SubmissionStampFields {
   id?: number;
   b7Uuid: string;
   recCanUuid: string;
@@ -365,7 +366,7 @@ export interface TrainingItem {
   sortOrder: number;
 }
 
-export interface ScreeningB8 {
+export interface ScreeningB8 extends SubmissionStampFields {
   id?: number;
   b8Uuid: string;
   recCanUuid: string;
