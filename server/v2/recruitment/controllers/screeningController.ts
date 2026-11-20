@@ -1,3 +1,4 @@
+import { saveScreeningSection } from "../submissionStamp";
 import { Request, Response } from "express";
 import {
   screeningB1Service,
@@ -104,15 +105,7 @@ export const screeningB1Controller = {
   },
 
   async upsert(req: Request, res: Response) {
-    try {
-      const { recCanUuid } = req.params;
-      const auditUserUuid = req.body?.auditUserUuid ?? null;
-      const result = await screeningB1Service.upsert(recCanUuid, { ...req.body, auditUserUuid });
-      res.json(result);
-    } catch (error) {
-      console.error("Error upserting B1:", error);
-      res.status(500).json({ error: "Failed to upsert B1 screening" });
-    }
+    return saveScreeningSection(req,res,"b1",screeningB1Service);
   },
 
   async getComments(req: Request, res: Response) {
@@ -228,15 +221,7 @@ export const screeningB2Controller = {
   },
 
   async upsert(req: Request, res: Response) {
-    try {
-      const { recCanUuid } = req.params;
-      const auditUserUuid = req.body?.auditUserUuid ?? null;
-      const result = await screeningB2Service.upsert(recCanUuid, { ...req.body, auditUserUuid });
-      res.json(result);
-    } catch (error) {
-      console.error("Error upserting B2:", error);
-      res.status(500).json({ error: "Failed to upsert B2 screening" });
-    }
+    return saveScreeningSection(req,res,"b2",screeningB2Service);
   },
 
   async getItems(req: Request, res: Response) {
@@ -398,15 +383,7 @@ export const screeningB3Controller = {
   },
 
   async upsert(req: Request, res: Response) {
-    try {
-      const { recCanUuid } = req.params;
-      const auditUserUuid = req.body?.auditUserUuid ?? null;
-      const result = await screeningB3Service.upsert(recCanUuid, { ...req.body, auditUserUuid });
-      res.json(result);
-    } catch (error) {
-      console.error("Error upserting B3:", error);
-      res.status(500).json({ error: "Failed to upsert B3 screening" });
-    }
+    return saveScreeningSection(req,res,"b3",screeningB3Service);
   },
 
   async getAuthorities(req: Request, res: Response) {
@@ -568,15 +545,7 @@ export const screeningB4Controller = {
   },
 
   async upsert(req: Request, res: Response) {
-    try {
-      const { recCanUuid } = req.params;
-      const auditUserUuid = req.body?.auditUserUuid ?? null;
-      const result = await screeningB4Service.upsert(recCanUuid, { ...req.body, auditUserUuid });
-      res.json(result);
-    } catch (error) {
-      console.error("Error upserting B4:", error);
-      res.status(500).json({ error: "Failed to upsert B4 screening" });
-    }
+    return saveScreeningSection(req,res,"b4",screeningB4Service);
   },
 
   async getCertItems(req: Request, res: Response) {
@@ -738,15 +707,7 @@ export const screeningB5Controller = {
   },
 
   async upsert(req: Request, res: Response) {
-    try {
-      const { recCanUuid } = req.params;
-      const auditUserUuid = req.body?.auditUserUuid ?? null;
-      const result = await screeningB5Service.upsert(recCanUuid, { ...req.body, auditUserUuid });
-      res.json(result);
-    } catch (error) {
-      console.error("Error upserting B5:", error);
-      res.status(500).json({ error: "Failed to upsert B5 screening" });
-    }
+    return saveScreeningSection(req,res,"b5",screeningB5Service);
   },
 
   async getTestItems(req: Request, res: Response) {
@@ -908,15 +869,7 @@ export const screeningB6Controller = {
   },
 
   async upsert(req: Request, res: Response) {
-    try {
-      const { recCanUuid } = req.params;
-      const auditUserUuid = req.body?.auditUserUuid ?? null;
-      const result = await screeningB6Service.upsert(recCanUuid, { ...req.body, auditUserUuid });
-      res.json(result);
-    } catch (error) {
-      console.error("Error upserting B6:", error);
-      res.status(500).json({ error: "Failed to upsert B6 screening" });
-    }
+    return saveScreeningSection(req,res,"b6",screeningB6Service);
   },
 
   async getInterviewItems(req: Request, res: Response) {
@@ -1078,15 +1031,7 @@ export const screeningB7Controller = {
   },
 
   async upsert(req: Request, res: Response) {
-    try {
-      const { recCanUuid } = req.params;
-      const auditUserUuid = req.body?.auditUserUuid ?? null;
-      const result = await screeningB7Service.upsert(recCanUuid, { ...req.body, auditUserUuid });
-      res.json(result);
-    } catch (error) {
-      console.error("Error upserting B7:", error);
-      res.status(500).json({ error: "Failed to upsert B7 screening" });
-    }
+    return saveScreeningSection(req,res,"b7",screeningB7Service);
   },
 
   async getTrainingItems(req: Request, res: Response) {
@@ -1152,15 +1097,7 @@ export const screeningB8Controller = {
   },
 
   async upsert(req: Request, res: Response) {
-    try {
-      const { recCanUuid } = req.params;
-      const auditUserUuid = req.body?.auditUserUuid ?? null;
-      const result = await screeningB8Service.upsert(recCanUuid, { ...req.body, auditUserUuid });
-      res.json(result);
-    } catch (error) {
-      console.error("Error upserting B8:", error);
-      res.status(500).json({ error: "Failed to upsert B8 screening" });
-    }
+    return saveScreeningSection(req,res,"b8",screeningB8Service);
   },
 
   async getApprovers(req: Request, res: Response) {

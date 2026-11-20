@@ -142,14 +142,14 @@ export class ScreeningSummaryService {
       screeningB8Repository.findByCandidateUuid(recCanUuid),
     ]);
     return [
-      { stage: 'B1', label: 'Initial Screening',        done: !!b1?.submittedDate },
-      { stage: 'B2', label: 'Reference Checks',          done: !!b2?.submittedDate },
-      { stage: 'B3', label: 'Background / Security',     done: !!b3?.submittedDate },
-      { stage: 'B4', label: 'Certificate Authentication',done: !!b4?.submittedDate },
-      { stage: 'B5', label: 'Tests / Assessments',       done: !!b5?.submittedDate },
-      { stage: 'B6', label: 'Interviews',                done: !!b6?.submittedDate },
-      { stage: 'B7', label: 'Training Needs',            done: !!b7?.submittedDate },
-      { stage: 'B8', label: 'Final Shortlisting',        done: !!b8?.submittedDate },
+      { stage: 'B1', label: 'Initial Screening',        done: !!(b1?.submittedAt || b1?.submittedDate) },
+      { stage: 'B2', label: 'Reference Checks',          done: !!(b2?.submittedAt || b2?.submittedDate) },
+      { stage: 'B3', label: 'Background / Security',     done: !!(b3?.submittedAt || b3?.submittedDate) },
+      { stage: 'B4', label: 'Certificate Authentication',done: !!(b4?.submittedAt || b4?.submittedDate) },
+      { stage: 'B5', label: 'Tests / Assessments',       done: !!(b5?.submittedAt || b5?.submittedDate) },
+      { stage: 'B6', label: 'Interviews',                done: !!(b6?.submittedAt || b6?.submittedDate) },
+      { stage: 'B7', label: 'Training Needs',            done: !!(b7?.submittedAt || b7?.submittedDate) },
+      { stage: 'B8', label: 'Final Shortlisting',        done: !!(b8?.submittedAt || b8?.submittedDate) },
     ];
   }
 }
@@ -170,7 +170,7 @@ export class ScreeningB1Service {
     return screeningB1Repository.upsert(recCanUuid, {
       ...(existing ? {} : { b1Uuid: uuidv4() }),
       ...data,
-      createdByUuid: auditUser,
+      ...(existing ? {} : { createdByUuid: auditUser }),
       updatedByUuid: auditUser,
     });
   }
@@ -245,7 +245,7 @@ export class ScreeningB2Service {
     return screeningB2Repository.upsert(recCanUuid, {
       ...(existing ? {} : { b2Uuid: uuidv4() }),
       ...data,
-      createdByUuid: auditUser,
+      ...(existing ? {} : { createdByUuid: auditUser }),
       updatedByUuid: auditUser,
     });
   }
@@ -344,7 +344,7 @@ export class ScreeningB3Service {
     return screeningB3Repository.upsert(recCanUuid, {
       ...(existing ? {} : { b3Uuid: uuidv4() }),
       ...data,
-      createdByUuid: auditUser,
+      ...(existing ? {} : { createdByUuid: auditUser }),
       updatedByUuid: auditUser,
     });
   }
@@ -443,7 +443,7 @@ export class ScreeningB4Service {
     return screeningB4Repository.upsert(recCanUuid, {
       ...(existing ? {} : { b4Uuid: uuidv4() }),
       ...data,
-      createdByUuid: auditUser,
+      ...(existing ? {} : { createdByUuid: auditUser }),
       updatedByUuid: auditUser,
     });
   }
@@ -542,7 +542,7 @@ export class ScreeningB5Service {
     return screeningB5Repository.upsert(recCanUuid, {
       ...(existing ? {} : { b5Uuid: uuidv4() }),
       ...data,
-      createdByUuid: auditUser,
+      ...(existing ? {} : { createdByUuid: auditUser }),
       updatedByUuid: auditUser,
     });
   }
@@ -641,7 +641,7 @@ export class ScreeningB6Service {
     return screeningB6Repository.upsert(recCanUuid, {
       ...(existing ? {} : { b6Uuid: uuidv4() }),
       ...data,
-      createdByUuid: auditUser,
+      ...(existing ? {} : { createdByUuid: auditUser }),
       updatedByUuid: auditUser,
     });
   }
@@ -818,7 +818,7 @@ export class ScreeningB7Service {
     return screeningB7Repository.upsert(recCanUuid, {
       ...(existing ? {} : { b7Uuid: uuidv4() }),
       ...data,
-      createdByUuid: auditUser,
+      ...(existing ? {} : { createdByUuid: auditUser }),
       updatedByUuid: auditUser,
     });
   }
@@ -876,7 +876,7 @@ export class ScreeningB8Service {
     return screeningB8Repository.upsert(recCanUuid, {
       ...(existing ? {} : { b8Uuid: uuidv4() }),
       ...data,
-      createdByUuid: auditUser,
+      ...(existing ? {} : { createdByUuid: auditUser }),
       updatedByUuid: auditUser,
     });
   }
