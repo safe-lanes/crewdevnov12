@@ -18,6 +18,15 @@ This baseline is not a passing suite. Closing must not exceed either ceiling.
 The independently inventoried Company Forms/shared-consumer suite must pass
 with **zero skipped, pending, missing or empty suites/tests**.
 
+**20-Nov-2026 named-exception approval:** the user accepted closure of #450
+with only the exact merge regressions in
+`docs/merge-f9340d5b-named-exceptions.json`. The original numeric baseline is
+not raised. From this approval onward, every failed or pending test and
+compiler diagnostic must match the known baseline or an explicitly approved
+named exception; anything else fails even below a numeric ceiling. The three
+recorded Company Forms discovery discrepancies are narrowly excepted, not
+permission to ignore other manifest failures or substitute a dedicated run.
+
 Append one row whenever a numbered task fully completes. Record its task number, title, completed implementation commit, and that commit's UTC date. Do not record plans, intermediate steps, or unverified completions. If the ledger update is committed separately, reference the implementation commit, not the later ledger-maintenance commit.
 
 | Task | Title | Completion commit | Date (UTC) |
@@ -37,6 +46,7 @@ Append one row whenever a numbered task fully completes. Record its task number,
 | #358 | Open sign-off forms from Planning; separate stage-scoped operational popups, G3 full history and UUID-free headings | `5817fd94fad9938bc0586502990e76c4a3e2db4f` | 2026-10-05 |
 | #436 | Build Admin KPI target settings with independent permission and frozen audit-derived last change | `7fba53cf1d317dcca97fd8b7b2164c1f44c6ed8a` | 2026-11-16 |
 | #439 | Show Dashboard KPI comparisons with Retention-only rolling default and annual D&A states | `f36096486a4e7cb2641486c9a9af2c777b641d41` | 2026-11-16 |
+| #450 | Verify Recruitment submission identity from sign-in; 38 tests passed in the full run; user-approved closure with exact named merge exceptions | `a45a372ef277867811d717c65f692ced5d768ef8` | 2026-11-20 |
 
 ## Inventory audit — 2026-10-01
 

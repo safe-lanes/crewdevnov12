@@ -361,7 +361,7 @@ in that document.
 |---|---:|---|
 | `tests/unit/accounts-ship-route-inventory.test.ts` | 1 | `GET /engagements/:uuid/pay-item-options` is not classified in the Accounts ship-access policy. |
 | `tests/unit/native-dialog-inventory.test.ts` | 1 | Native `window.confirm` at `client/src/modules/accounts/pages/VesselPortagePage.tsx:1582`. |
-| `tests/integration/api/crew-finance.test.ts` | 11 | The first advance-creation request receives 400, **A selected vessel and valid period are required**, instead of 201; dependent recovery/allotment/settlement assertions subsequently fail. |
+| `tests/integration/api/crew-finance.test.ts` | 11 | Old advance and allotment fixture requests omit the selected vessel/period query context; dependent recovery and settlement assertions then lack their fixtures. A current UI-shaped advance request was subsequently proved to return 201 in the isolated test database; see the merge assessment. |
 | `tests/unit/modules/vessel/onboard-duration-dialog.test.tsx` | 5 | Rendering the dialog throws **usePermissions must be used within a PermissionsProvider**. |
 
 These failing routes/components/tests are unchanged by #450; relevant
@@ -408,15 +408,28 @@ Raw results and exact unexpected failure identities are retained outside Git:
 `generated-artifacts/recruitment-submissions/full-run.json` and
 `full-run-summary.json`. No dedicated run was used to replace these results.
 
-### Closing status and next authorization needed
+### Closure approved with exact named merge exceptions — 20-Nov-2026
 
-**Task #450 remains incomplete.** The approved TypeScript exception does not
-waive the full-suite or manifest requirements. Closing requires separately
-scoped repairs for the merge-related suite failures, test-cluster setup and
-manifest omissions, without weakening assertions or the database allowlist.
-Crew Match remains unchanged and excluded from fixes in this task.
+The prior checkpoint was not closed because the raw full-suite and manifest
+gates failed as reported above. The user subsequently **explicitly approved
+closing #450**: its own 38 assertions pass within the full run, and the remaining
+regressions are attributed to merge `f9340d5b`, not this implementation.
 
-The final checkpoint's actual compiler output and exact named-exception
-evaluation, commit hash, and later backend listening-process start time are
-reported in the closing chat and ignored verification evidence. They are not
-precomputed here. No completion-ledger row is added while these gates fail.
+The approved exceptions are individually recorded in
+[the named-exception record](merge-f9340d5b-named-exceptions.json): 18 exact
+failing names; 57 additional pending names frozen in three file groups; three
+manifest discovery discrepancies; and the one unchanged Crew Match compiler
+diagnostic. The [read-only assessment and proposed repair order](merge-f9340d5b-remediation-assessment.md)
+classifies every exception and reports the other authorization findings.
+
+This is **not** a raised baseline and **not** a claim that the raw manifest
+command passed. The baseline remains 162 failed / 67 pending / 222 diagnostics;
+every result outside that known baseline and the exact named record fails,
+whatever its count. The completion ledger now records the user-approved
+closure. No merge remediation was built; the proposed repair requires separate
+approval.
+
+Explicit resubmission still replaces the previous verified UUID, frozen name,
+designation and timestamp in the current row, with no retained stamp history.
+The B1–B8 route authorization gap and its Office/Ship role-access assessment
+remain unchanged. Neither issue is represented as fixed by this closure.
