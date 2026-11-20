@@ -1,6 +1,52 @@
 {
   "version": 1,
   "suites": {
+    "tests/integration/recruitment-submission-browser.test.ts": [
+      "shows the legacy explanation by keyboard and tap, then submits and displays a verified frozen line without an icon"
+    ],
+    "tests/integration/recruitment-submission-migration.test.ts": [
+      "preserves legacy bytes, validates all eight stamp constraints and refuses destructive rollback"
+    ],
+    "tests/integration/recruitment-submission-provenance.test.ts": [
+      "B1 captures server identity/time, freezes snapshots and preserves ordinary saves",
+      "B2 captures server identity/time, freezes snapshots and preserves ordinary saves",
+      "B3 captures server identity/time, freezes snapshots and preserves ordinary saves",
+      "B4 captures server identity/time, freezes snapshots and preserves ordinary saves",
+      "B5 captures server identity/time, freezes snapshots and preserves ordinary saves",
+      "B6 captures server identity/time, freezes snapshots and preserves ordinary saves",
+      "B7 captures server identity/time, freezes snapshots and preserves ordinary saves",
+      "B8 captures server identity/time, freezes snapshots and preserves ordinary saves",
+      "B1 refuses every forged identity/date alias without any write",
+      "B2 refuses every forged identity/date alias without any write",
+      "B3 refuses every forged identity/date alias without any write",
+      "B4 refuses every forged identity/date alias without any write",
+      "B5 refuses every forged identity/date alias without any write",
+      "B6 refuses every forged identity/date alias without any write",
+      "B7 refuses every forged identity/date alias without any write",
+      "B8 refuses every forged identity/date alias without any write",
+      "B1 retains legacy text/date through saves and verified resubmission",
+      "B2 retains legacy text/date through saves and verified resubmission",
+      "B3 retains legacy text/date through saves and verified resubmission",
+      "B4 retains legacy text/date through saves and verified resubmission",
+      "B5 retains legacy text/date through saves and verified resubmission",
+      "B6 retains legacy text/date through saves and verified resubmission",
+      "B7 retains legacy text/date through saves and verified resubmission",
+      "B8 retains legacy text/date through saves and verified resubmission",
+      "records missing designation without using role and refuses unverifiable identities",
+      "B1 accepts authenticated office and vessel callers without action grants; rejects unauthenticated callers",
+      "B2 accepts authenticated office and vessel callers without action grants; rejects unauthenticated callers",
+      "B3 accepts authenticated office and vessel callers without action grants; rejects unauthenticated callers",
+      "B4 accepts authenticated office and vessel callers without action grants; rejects unauthenticated callers",
+      "B5 accepts authenticated office and vessel callers without action grants; rejects unauthenticated callers",
+      "B6 accepts authenticated office and vessel callers without action grants; rejects unauthenticated callers",
+      "B7 accepts authenticated office and vessel callers without action grants; rejects unauthenticated callers",
+      "B8 accepts authenticated office and vessel callers without action grants; rejects unauthenticated callers"
+    ],
+    "tests/unit/recruitment-submission-line.test.tsx": [
+      "preserves the legacy line with a discreet hover, tap and keyboard accessible explanation",
+      "shows the frozen verified name/designation and no icon even when legacy text remains",
+      "has no legacy icon for an unsubmitted section and never interprets the UUID as display text"
+    ],
     "tests/integration/api/attachment-security.test.ts": [
       "attachment 'briefings' allows authenticated office and own-vessel users to read actual bytes",
       "attachment 'briefings' refuses deleted attachment, deleted parent, deleted crew and orphaned parent",
