@@ -4,6 +4,8 @@
 
 - The ability to create or rename a role to “Sail Admin” or “Super Admin” in the parent application must be restricted to trusted administrators, since approval authority depends on those names. Their ability to decide when no approver is assigned is accepted policy, matching the Technical module.
 
+- **Recruitment write authorization requires production access review before its release.** Task #454 stopped at the development writer/grant preflight; B1–B8 tab-Edit enforcement and its standalone production report are not yet delivered. Before releasing that enforcement, the operator must run the approved read-only production report with only a database connection, review flagged/refused writers, unknown identities and unmapped statuses with the client, and resolve the access decisions before deployment. The development database's dummy roles cannot clear real production users. The agent has not run this report against production. See `docs/authentication-and-recruitment-preflight.md`; do not treat Step 1's authentication safeguard as completed Recruitment enforcement.
+
 - The user master has no active or left-company flag, so assignees may include people who have left; the parent application must supply one before they can be filtered.
 - Part H never hard-deletes. Some data-protection laws grant a right to erasure; a controlled, administrator-only purge procedure may eventually be needed. Not to be built now.
 - No company/tenant time zone exists in the current application. Part H Overdue uses today's UTC calendar date: an Open action is overdue only after its due date has ended in UTC. Confirm this convention before production use; no new time-zone setting is added.
