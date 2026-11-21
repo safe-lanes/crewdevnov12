@@ -1,5 +1,5 @@
 import { eq, and, sql, asc } from "drizzle-orm";
-import { getDb } from "../../db";
+import { getScreeningDb as getDb } from "../screeningDb";
 import { masterUsers } from "../../../../shared/schema";
 import {
   screeningB1Initial,

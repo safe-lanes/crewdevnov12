@@ -87,14 +87,14 @@
       "B7 retains legacy text/date through saves and verified resubmission",
       "B8 retains legacy text/date through saves and verified resubmission",
       "records missing designation without using role and refuses unverifiable identities",
-      "B1 accepts authenticated office and vessel callers without action grants; rejects unauthenticated callers",
-      "B2 accepts authenticated office and vessel callers without action grants; rejects unauthenticated callers",
-      "B3 accepts authenticated office and vessel callers without action grants; rejects unauthenticated callers",
-      "B4 accepts authenticated office and vessel callers without action grants; rejects unauthenticated callers",
-      "B5 accepts authenticated office and vessel callers without action grants; rejects unauthenticated callers",
-      "B6 accepts authenticated office and vessel callers without action grants; rejects unauthenticated callers",
-      "B7 accepts authenticated office and vessel callers without action grants; rejects unauthenticated callers",
-      "B8 accepts authenticated office and vessel callers without action grants; rejects unauthenticated callers"
+      "B1 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
+      "B2 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
+      "B3 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
+      "B4 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
+      "B5 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
+      "B6 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
+      "B7 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
+      "B8 requires tab Edit and rejects ungranted vessel and unauthenticated callers"
     ],
     "tests/unit/recruitment-submission-line.test.tsx": [
       "preserves the legacy line with a discreet hover, tap and keyboard accessible explanation",

@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from "uuid";
 import { eq } from "drizzle-orm";
-import { getDb } from "../../db";
+import { getScreeningDb as getDb } from "../screeningDb";
 import { masterUsers } from "../../../../shared/schema";
 import {
   screeningB1Repository,

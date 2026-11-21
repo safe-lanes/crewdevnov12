@@ -1,0 +1,104 @@
+import type { Request, Response } from "express";
+import { sql } from "drizzle-orm";
+import { getDb } from "../db";
+import { resolveRequestRole } from "../auth/roleResolutionService";
+import { recruitmentTab, screeningParents, screeningChildren } from "../../../shared/recruitment-screening-access.mjs";
+import { withScreeningTransaction } from "./screeningDb";
+
+class ScreeningAccessError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+const refuse = () => { throw new ScreeningAccessError(403, "This screening record is unavailable or you do not have permission to edit it. Ask your administrator to check your access."); };
+const ident = (name: string) => sql.identifier(name); // All identifiers below come from the fixed inventory.
+const first = async (tx: any, query: any) => (await tx.execute(query)).rows[0];
+
+/** Candidate first, then parent, then child: status checks and writes share one transaction. */
+async function authorize(tx: any, req: Request, section: number) {
+  const parent = screeningParents[section - 1], parentKey = `b${section}_uuid`;
+  let parentUuid = req.params[`b${section}Uuid`], candidateUuid = req.params.recCanUuid;
+  const child = screeningChildren.find(c => c.section === section && c.param && req.params[c.param] !== undefined);
+  let childValue: string | number | undefined;
+  if (child) {
+    const raw = req.params[child.param!];
+    if (child.key === "id" && !/^[1-9]\d*$/.test(raw)) refuse();
+    childValue = child.key === "id" ? Number(raw) : raw;
+    const row = await first(tx, sql`SELECT ${ident(parentKey)} AS parent FROM ${ident(child.table)}
+      WHERE ${ident(child.key)}=${childValue} AND NOT is_deleted`);
+    if (!row) refuse();
+    parentUuid = row.parent;
+  }
+  if (!candidateUuid) {
+    if (!parentUuid) refuse();
+    const row = await first(tx, sql`SELECT rec_can_uuid FROM ${ident(parent)}
+      WHERE ${ident(parentKey)}=${parentUuid} AND NOT is_deleted`);
+    if (!row) refuse();
+    candidateUuid = row.rec_can_uuid;
+  }
+  const candidate = await first(tx, sql`SELECT rec_can_uuid,status FROM recruitment_candidates_v2
+    WHERE rec_can_uuid=${candidateUuid} AND NOT is_deleted FOR UPDATE`);
+  if (!candidate) refuse();
+  const tab = recruitmentTab(candidate.status);
+  if (!tab) throw new ScreeningAccessError(403, "This candidate's status has no Recruitment tab. Ask your administrator to review it before editing screening.");
+  const resolution = await resolveRequestRole(req, tx);
+  if (!resolution.ok) refuse();
+  // No role-name/category exemptions. Read the persisted tab grant in this transaction.
+  const grant = await first(tx, sql`SELECT a.id FROM adm_roleaccess_ac a
+    JOIN adm_menumaster_ac m ON m.muid=a.menu_id
+    JOIN adm_menumaster_ac p ON p.muid=m.parent_menu AND p.name='Recruitment' AND p.is_active AND NOT p.is_deleted
+    WHERE a.role_id=${resolution.ok ? resolution.role.roleId : ""} AND a.canedit AND NOT a.is_deleted
+      AND m.name=${tab} AND m.is_active AND NOT m.is_deleted`);
+  if (!grant) throw new ScreeningAccessError(403, `You need Edit permission for Recruitment — ${tab} to change this screening. Ask your administrator to check your access.`);
+  const lockedParent = await first(tx, sql`SELECT ${ident(parentKey)} AS parent FROM ${ident(parent)}
+    WHERE rec_can_uuid=${candidateUuid} AND NOT is_deleted FOR UPDATE`);
+  if (parentUuid && lockedParent?.parent !== parentUuid) refuse();
+  parentUuid = lockedParent?.parent;
+  if (child) {
+    const locked = await first(tx, sql`SELECT ${ident(child.key)} FROM ${ident(child.table)}
+      WHERE ${ident(child.key)}=${childValue} AND ${ident(parentKey)}=${parentUuid}
+      AND NOT is_deleted FOR UPDATE`);
+    if (!locked) refuse();
+  }
+  // Existing clients may echo matching ownership; never let it change persisted ownership.
+  const ownership: Record<string, unknown> = { recCanUuid: candidateUuid, rec_can_uuid: candidateUuid,
+    candidateUuid, candidateId: candidateUuid, [parentKey]: parentUuid, [`b${section}Uuid`]: parentUuid };
+  if (child) {
+    ownership[child.key] = childValue;
+    ownership[child.param!] = childValue;
+  }
+  for (const [key, expected] of Object.entries(ownership)) {
+    if (!req.body || !(key in req.body)) continue;
+    if (expected === undefined || String(req.body[key]) !== String(expected)) refuse();
+    delete req.body[key];
+  }
+}
+
+type Handler = (req: Request, res: Response) => Promise<any>;
+/** Wrap exported controllers, so alternate route spellings cannot omit authorization. */
+export function protectScreeningController<T extends Record<string, Handler>>(section: number, controller: T): T {
+  return Object.fromEntries(Object.entries(controller).map(([name, handler]) => [name,
+    !/^(upsert$|create|update|delete)/.test(name) ? handler : async (req: Request, res: Response) => {
+      if (!req.user) return res.status(401).json({ message: "Sign in before changing Recruitment screening." });
+      const sendJson = res.json;
+      let body: any, responded = false;
+      try {
+        const base = getDb();
+        await base.transaction(async (tx: any) => {
+          await authorize(tx, req, section);
+          await withScreeningTransaction(base, tx, async () => {
+            // Do not report success until COMMIT; roll back controller-handled errors too.
+            res.json = ((value: any) => { body = value; responded = true; return res; }) as Response["json"];
+            await handler(req, res);
+            if (!responded || res.statusCode >= 400) throw new ScreeningAccessError(res.statusCode >= 400 ? res.statusCode : 500, "Screening could not be saved. Reload it and try again.");
+          });
+        });
+        res.json = sendJson;
+        return res.json(body);
+      } catch (error) {
+        res.json = sendJson;
+        if (error instanceof ScreeningAccessError)
+          return res.status(error.status).json(responded ? body : { message: error.message });
+        console.error("[Recruitment screening] Write failed", error instanceof Error ? error.name : "Unknown error");
+        return res.status(500).json({ message: "Screening could not be saved. Reload it and try again, or contact your administrator." });
+      }
+    }])) as T;
+}

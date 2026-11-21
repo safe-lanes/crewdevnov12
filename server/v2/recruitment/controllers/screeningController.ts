@@ -1,4 +1,5 @@
 import { saveScreeningSection } from "../submissionStamp";
+import { protectScreeningController } from "../screeningWriteAccess";
 import { Request, Response } from "express";
 import {
   screeningB1Service,
@@ -92,7 +93,7 @@ export const screeningSummaryController = {
   },
 };
 
-export const screeningB1Controller = {
+const rawB1Controller = {
   async get(req: Request, res: Response) {
     try {
       const { recCanUuid } = req.params;
@@ -208,7 +209,7 @@ export const screeningB1Controller = {
   },
 };
 
-export const screeningB2Controller = {
+const rawB2Controller = {
   async get(req: Request, res: Response) {
     try {
       const { recCanUuid } = req.params;
@@ -370,7 +371,7 @@ export const screeningB2Controller = {
   },
 };
 
-export const screeningB3Controller = {
+const rawB3Controller = {
   async get(req: Request, res: Response) {
     try {
       const { recCanUuid } = req.params;
@@ -532,7 +533,7 @@ export const screeningB3Controller = {
   },
 };
 
-export const screeningB4Controller = {
+const rawB4Controller = {
   async get(req: Request, res: Response) {
     try {
       const { recCanUuid } = req.params;
@@ -694,7 +695,7 @@ export const screeningB4Controller = {
   },
 };
 
-export const screeningB5Controller = {
+const rawB5Controller = {
   async get(req: Request, res: Response) {
     try {
       const { recCanUuid } = req.params;
@@ -856,7 +857,7 @@ export const screeningB5Controller = {
   },
 };
 
-export const screeningB6Controller = {
+const rawB6Controller = {
   async get(req: Request, res: Response) {
     try {
       const { recCanUuid } = req.params;
@@ -1018,7 +1019,7 @@ export const screeningB6Controller = {
   },
 };
 
-export const screeningB7Controller = {
+const rawB7Controller = {
   async get(req: Request, res: Response) {
     try {
       const { recCanUuid } = req.params;
@@ -1084,7 +1085,7 @@ export const screeningB7Controller = {
   },
 };
 
-export const screeningB8Controller = {
+const rawB8Controller = {
   async get(req: Request, res: Response) {
     try {
       const { recCanUuid } = req.params;
@@ -1237,3 +1238,12 @@ export const screeningB8Controller = {
     }
   },
 };
+
+export const screeningB1Controller = protectScreeningController(1, rawB1Controller);
+export const screeningB2Controller = protectScreeningController(2, rawB2Controller);
+export const screeningB3Controller = protectScreeningController(3, rawB3Controller);
+export const screeningB4Controller = protectScreeningController(4, rawB4Controller);
+export const screeningB5Controller = protectScreeningController(5, rawB5Controller);
+export const screeningB6Controller = protectScreeningController(6, rawB6Controller);
+export const screeningB7Controller = protectScreeningController(7, rawB7Controller);
+export const screeningB8Controller = protectScreeningController(8, rawB8Controller);

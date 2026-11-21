@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { sql } from "drizzle-orm";
-import { getDb } from "../db";
+import { getScreeningDb as getDb } from "./screeningDb";
 
 export const sectionAnswerKeys: Record<string, string[]> = {
   b1: ["ageMeetsCriteria","rankMeetsCriteria","certificatesValid","shortlisted"],

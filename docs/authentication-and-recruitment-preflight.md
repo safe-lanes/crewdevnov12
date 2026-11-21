@@ -1,9 +1,11 @@
 # Authentication safeguard and Recruitment write preflight
 
-Investigation: 21-Nov-2026. Task #454 is **not complete**. Step 1 is
-implemented; Step 2 stopped at its required read-only access assessment.
-No Recruitment Edit enforcement, role grants, status mappings or candidate
-records were changed. Production was not queried.
+Investigation and implementation: 21-Nov-2026. Step 1 was committed
+independently. Step 2 initially stopped at the required read-only access
+assessment; the user then expressly authorized enforcement with existing
+Edit grants. B1–B8 mutations are now protected. No existing role grants,
+status mappings or development candidate records changed. Production was
+not queried.
 
 ## Step 1 — committed independently
 
@@ -59,7 +61,16 @@ transport, Recruitment import identity, Crew Match permissions and vessel scope.
 Existing production HTTP tests now use the permitted explicit `false`;
 rejection of forbidden values is separately tested at startup, not bypassed.
 
-## Step 2 — STOP: writer attribution prevents a safe access assessment
+## Step 2 — preflight findings and the recorded decision to proceed
+
+The initial stop was resolved by the user's explicit decision: office roles
+with Recruitment duties already have Edit on all four tabs; External 1–5
+have no Recruitment rights, including View, and therefore no legitimate
+B1–B8 screen access. The unresolved comment authors are office users, not
+agents. Agent CV submission uses candidate creation/import, which remain
+unchanged. No role is granted rights, renamed or reclassified in this task.
+External and Ship roles remain without Recruitment Edit. The production
+report and operator review are still mandatory before this release is deployed.
 
 The read-only development preflight found **53 roles: 38 active, two inactive,
 13 deleted**. Fifteen active roles are Ship-classified; **none has
@@ -190,11 +201,10 @@ writer pointer: non-deleted Applied (1), Screening (1), Recruited (1);
 soft-deleted Applied (1), Draft (2), For Approval (1), Recruited (1),
 Screening (1). This is not evidence that no one ever edited them.
 
-**Decision required before enforcement:** confirm the intended writing access
-for External/manning-agent users and whether the unresolved historical writer
-evidence is acceptable for proceeding with the agreed status-tab Edit rule.
-No claim is made that every legacy label identifies a legitimate user.
-No grants or identities will be guessed or changed to clear this check.
+**Decision recorded:** the user accepted the attribution limitation and
+authorized the existing status-tab Edit rule without changing grants.
+This does not turn legacy pointers into verified identities and does not
+constitute production access clearance. No grants or identities were guessed.
 
 Ordinary vessel users should not recruit unless they have an explicitly
 assigned office-recruitment responsibility. This is a recommendation only;
@@ -204,7 +214,7 @@ candidate/import paths provide no established per-agent candidate ownership
 restriction. Import currently requires a persisted authenticated user, not
 tab Edit; this task has not silently changed that separate policy.
 
-### Mutation inventory to protect after the preflight is cleared
+### Protected mutation inventory
 
 All paths below are relative to `/api/v2/recruitment`.
 Source: `server/routes/v2/recruitment.ts:213–312`.
@@ -235,7 +245,7 @@ GET section, item, comment, attachment list and raw file routes are reads.
 Existing attachment access guards/redaction at router lines 117–119 and
 raw screening byte routes at lines 347–353 remain unchanged.
 File creation currently occurs in the controller before the service write;
-authorization must precede that side effect when enforcement is implemented.
+authorization now precedes that side effect.
 
 Adjacent candidate status PATCH, candidate-profile mutations, import,
 separate `/approvals`, suitability and candidate-decision routes were also
@@ -256,15 +266,80 @@ The full-run report is
 compiler, fingerprint and backend-start measurements are reported with delivery.
 Automated tests use the existing registered test-database guard and backend.
 
-**Deferred, not built or approved for deployment:** Recruitment authorization,
-the operator-run production access-report script and its synthetic tests,
-production flagged-list review, transaction/race enforcement evidence.
-The approved production script must need only its database connection,
-operate under an explicit read-only transaction, report unknown/unmapped cases,
-and never start the app or migrate/seed. It must be run and reviewed by the
-production operator before deployment; development is not that clearance.
+### Implementation and verification
+
+`server/v2/recruitment/screeningWriteAccess.ts` wraps all eight exported
+controllers' mutation methods, covering all **62** inventoried write routes.
+It resolves stored parent/child links, locks the current candidate first,
+reads its stored status, resolves the authenticated persisted parent role,
+and checks Edit on that tab beneath the Recruitment menu. There is no role-name,
+Office/Ship or development-bypass exemption for these mutations.
+
+It then rechecks/locks the parent and child under the candidate lock.
+Matching browser ownership echoes are removed; conflicting ownership is refused.
+`screeningDb.ts` keeps repositories, services and submission stamps on the
+same transaction without changing the global database accessor or Accounts.
+Responses are withheld until commit; controller-handled errors roll back.
+This is a short authorization transaction, not submission locking/history.
+Candidate status PATCHes acquire the database's normal row lock, so a screening
+write waiting behind a status change uses the committed new status and tab.
+Deleted/orphaned/cross-tenant/unmapped records fail closed. File writing/deletion
+occurs only after authorization. Read/download routes are unchanged, including
+the read-only approver-details POST.
+
+The new integration suite covers all eight sections and four tabs; View-only,
+Create-only, different-tab Edit, ungranted vessel callers, all 62 mutation
+routes, unchanged denied children, zero denied file writes/deletes, reparenting,
+deleted children/parents/candidates, orphaned children, another tenant,
+status races, authorized child/file behavior and read-only report output.
+The old submission-provenance suite now seeds a synthetic Office Edit role;
+its eight formerly permissive caller tests explicitly reject ungranted Ship
+callers and preserve the Office stamp. Those eight full test names were
+deliberately updated in the Company Forms manifest; no suite/test was removed.
+
+The production script is **built but has not been run on production**:
+
+```sh
+# Operator supplies DATABASE_URL through the environment; never paste/log it.
+node scripts/recruitment-production-access-check.mjs > recruitment-access-review.json
+```
+
+Only the database connection is configured. The script imports no application,
+starts no backend, performs no migrations/seeding, requests a read-only
+connection, and starts an explicit repeatable-read read-only transaction.
+It checks required schema columns before reporting, scans all 29 screening
+tables, lists every attributable writer and current role/tab/Edit result,
+distinguishes verified stamps from unverified pointers, and flags unknown
+users/roles, missing audit pointers, orphaned/deleted candidates, missing grants
+and unmapped statuses (including candidates with no writer).
+Selected approvers are not misreported as writers.
+
+Exit **0** means a complete report with no flags; **2** means a complete report
+that requires review; **1** means missing configuration/schema or an incomplete
+report. Neither a flag nor an unknown status is silently cleared. The report's
+current role is not a claim about the role held when a historical write occurred.
+
+Synthetic registered-test-database evidence exercises refusal of writes inside
+the report transaction, unchanged content fingerprints for all 34 inspected
+data/master tables, flagged missing grants/unknown writers, verified stamps,
+unmapped candidates with no writer, and a missing-schema refusal. Automated
+fixtures are cleaned up only in that isolated database.
+
+**Still required before deployment:** the production operator runs this script
+against each actual tenant database, reviews its flagged list with the client,
+and resolves access/unmapped-status decisions. Do not run it against production
+as the Replit Agent. Development data is not production clearance.
 
 No file in `server/v2/approval-engine/`, Accounts or sync was changed.
 The accepted Sail Admin/Super Admin no-assigned-approver fallback remains.
 No development fixture was created or changed; isolated automated fixtures
 are not added to the main-preview fixture register.
+
+### Separate finding, not repaired
+
+A non-empty `POST /screening/b8/approver-details` selection hits PostgreSQL
+`22P02` in the existing `ScreeningB8Repository.getApproverDetailsByUuids`
+array binding (`ANY` receives a scalar for one selection).
+This is a read-path defect, not a new authorization refusal. The read handler
+is not wrapped or changed in this task; an empty selection still returns 200
+without Edit. The existing SQL is left unchanged for a separately approved fix.
