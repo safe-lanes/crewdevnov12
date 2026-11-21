@@ -1,9 +1,7 @@
 // @vitest-environment node
 import { beforeAll, afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { isolatedAccountSchema } from "../helpers/isolated-account-schema";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Table, is, getTableColumns, eq, sql } from "drizzle-orm";
@@ -28,7 +26,7 @@ import { vesselPortageController } from "../../server/v2/accounts/controllers/ve
 import { coordinatedControllers } from "../../server/v2/accounts/controllers/coordinatedControllers";
 import { vesselPortageService } from "../../server/v2/accounts/services/vesselPortageService";
 
-let directory: string;
+let isolated: Awaited<ReturnType<typeof isolatedAccountSchema>>;
 let pool: Pool;
 const tables = [...Object.values(a).filter(value => is(value, Table)),
   crewMembersV2, crewAssignments, masterNationalities, promoExecutionLedgerV2, admCompanyRanksV2];
@@ -36,11 +34,8 @@ const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const migration = readFileSync("migrations/0268_wage_revision_rate_protection.sql", "utf8");
 
 beforeAll(async () => {
-  directory = mkdtempSync(join(tmpdir(), "wage-regression-"));
-  execFileSync("initdb", ["-D", join(directory, "data"), "-U", "wage_test", "-A", "trust", "--no-locale"], { stdio: "pipe" });
-  execFileSync("pg_ctl", ["-D", join(directory, "data"), "-l", join(directory, "postgres.log"),
-    "-o", `-k ${directory} -p 55440 -c listen_addresses=''`, "-w", "start"], { stdio: "pipe" });
-  pool = new Pool({ host: directory, port: 55440, user: "wage_test", database: "postgres" });
+  isolated = await isolatedAccountSchema("wage_revisions");
+  pool = isolated.pool;
   context.db = drizzle(pool);
   // Real column definitions, defaults and unique columns. Deliberately not a
   // substitute for running every historical application migration.
@@ -66,11 +61,7 @@ beforeAll(async () => {
 }, 60000);
 
 afterAll(async () => {
-  if (pool) await pool.end();
-  if (directory) {
-    try { execFileSync("pg_ctl", ["-D", join(directory, "data"), "-m", "immediate", "-w", "stop"], { stdio: "pipe" }); }
-    finally { rmSync(directory, { recursive: true, force: true }); }
-  }
+  if (isolated) await isolated.dispose();
 });
 
 async function seed(table: any, values: Record<string, any>) {
@@ -210,7 +201,7 @@ describe("real PostgreSQL activation and applicable wage integration", () => {
     ).toBe("active");
   });
   it("installs the idempotent migration and index", async () => {
-    expect((await pool.query("SELECT indexname FROM pg_indexes WHERE tablename='acc_wage_revision_rate_protection_v2'")).rows).toHaveLength(2);
+    expect((await pool.query("SELECT indexname FROM pg_indexes WHERE schemaname=current_schema() AND tablename='acc_wage_revision_rate_protection_v2'")).rows).toHaveLength(2);
   });
   it("looks up without writes and activates/corrects atomically", async () => {
     const before = await snapshot();

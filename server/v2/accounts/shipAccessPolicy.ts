@@ -153,6 +153,7 @@ export const OFFICE_ONLY_ROUTES: RoutePolicyEntry[] = [
   // Engagements / contracts
   r("GET", "/engagements"),
   r("GET", "/engagements/:uuid/detail"),
+  r("GET", "/engagements/:uuid/pay-item-options"),
   r("POST", "/engagements/:uuid/pay-items"),
   r("PATCH", "/engagements/pay-items/:epeUuid"),
   r("DELETE", "/engagements/pay-items/:epeUuid"),

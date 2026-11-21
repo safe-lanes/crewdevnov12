@@ -80,7 +80,17 @@ async function api(
   path: string,
   body?: Record<string, unknown>,
 ) {
-  const res = await fetch(`${V2_BASE}${path}`, {
+  let target = path;
+  if (method !== "GET" && /^\/(advances|allotments)(\/|$)/.test(path)) {
+    const advance = path.startsWith("/advances");
+    const crew = body?.crewUuid ?? crewAlt;
+    const vessel = crew === crewStl ? vslStl : advance ? vslAdv : vslAlt;
+    const period = String(body?.period ?? (body?.validFrom as string | undefined)?.slice(0, 7)
+      ?? (path.endsWith("/suspend") ? "2026-06" : "2026-07"));
+    target += `?${new URLSearchParams({ vesselUuid: vessel, period })}`;
+    if (advance && body) body = { ...body, engagementUuid: crew === crewStl ? engStl : engAdv };
+  }
+  const res = await fetch(`${V2_BASE}${target}`, {
     method,
     headers: { "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,

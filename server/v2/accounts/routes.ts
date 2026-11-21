@@ -1,6 +1,7 @@
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { getActor } from "./controllers/_auth";
 import { SHIP_ALLOWED_ROUTES } from "./shipAccessPolicy";
+import { requirePermission } from "../../middleware/requirePermission";
 import {
   cashLockedPeriods,
   cashPeriodLock,
@@ -134,7 +135,7 @@ router.delete("/advances/:uuid", cashPeriodLock("advance", "delete"), advancesCo
 // ============================================
 router.get("/engagements", engagementsController.list);
 router.get("/engagements/:uuid/detail", engagementsController.detail);
-router.get("/engagements/:uuid/pay-item-options", engagementsController.payItemOptions);
+router.get("/engagements/:uuid/pay-item-options", requirePermission("Account Contracts", "view"), engagementsController.payItemOptions);
 router.post("/engagements/:uuid/pay-items", engagementsController.createPayItem);
 router.patch(
   "/engagements/pay-items/:epeUuid",
@@ -245,6 +246,7 @@ router.get(
 );
 router.get(
   "/vessel-portage/:vesselUuid/:period/wage-values",
+  requirePermission("Account Vessel Portage", "view"),
   vesselPortageController.getWageValues,
 );
 router.post(

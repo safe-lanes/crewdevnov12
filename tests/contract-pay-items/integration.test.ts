@@ -1,9 +1,7 @@
 // @vitest-environment node
 import { beforeAll, afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { isolatedAccountSchema } from "../helpers/isolated-account-schema";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Table, is, getTableColumns, eq } from "drizzle-orm";
@@ -24,7 +22,7 @@ import { payItemOptions } from "../../server/v2/accounts/services/contractPayIte
 import { readApplicableWageValues, wageEngineService } from "../../server/v2/accounts/engine/wageEngineService";
 import { wageScalesService } from "../../server/v2/accounts/services/wageScalesService";
 
-let directory: string;
+let isolated: Awaited<ReturnType<typeof isolatedAccountSchema>>;
 let pool: Pool;
 const tables = [...Object.values(a).filter(value => is(value, Table)),
   crewMembersV2, crewAssignments, masterNationalities, promoExecutionLedgerV2, admCompanyRanksV2];
@@ -32,11 +30,8 @@ const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const migration = readFileSync("migrations/0269_contract_pay_item_rules_version.sql", "utf8");
 
 beforeAll(async () => {
-  directory = mkdtempSync(join(tmpdir(), "pay-item-regression-"));
-  execFileSync("initdb", ["-D", join(directory, "data"), "-U", "wage_test", "-A", "trust", "--no-locale"], { stdio: "pipe" });
-  execFileSync("pg_ctl", ["-D", join(directory, "data"), "-l", join(directory, "postgres.log"),
-    "-o", `-k ${directory} -p 55441 -c listen_addresses=''`, "-w", "start"], { stdio: "pipe" });
-  pool = new Pool({ host: directory, port: 55441, user: "wage_test", database: "postgres" });
+  isolated = await isolatedAccountSchema("contract_pay_items");
+  pool = isolated.pool;
   context.db = drizzle(pool);
   for (const table of tables) {
     const config = getTableConfig(table as any);
@@ -66,11 +61,7 @@ beforeAll(async () => {
 }, 60000);
 
 afterAll(async () => {
-  if (pool) await pool.end();
-  if (directory) {
-    try { execFileSync("pg_ctl", ["-D", join(directory, "data"), "-m", "immediate", "-w", "stop"], { stdio: "pipe" }); }
-    finally { rmSync(directory, { recursive: true, force: true }); }
-  }
+  if (isolated) await isolated.dispose();
 });
 
 async function seed(table: any, values: Record<string, any>) {

@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useAppDialog } from "@/hooks/use-app-dialog";
 import { usePermissions } from "@/contexts/PermissionsContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -218,6 +219,7 @@ const UNDATED = "undated";
 
 export default function VesselPortagePage() {
   const { toast } = useToast();
+  const { ask, dialog } = useAppDialog();
   const { canCreate, canEdit, canDelete, userType, getVesselIds } =
     usePermissions();
   const mayCreate = canCreate(MENU);
@@ -1569,7 +1571,7 @@ export default function VesselPortagePage() {
     }));
   };
 
-  const discardUnavailableMiscEdits = (tab: EntryTabDef) => {
+  const discardUnavailableMiscEdits = async (tab: EntryTabDef) => {
     if (
       !tab.miscType ||
       saving ||
@@ -1579,12 +1581,14 @@ export default function VesselPortagePage() {
     }
 
     if (
-      !window.confirm(
+      !await ask(
         "Discard the unsaved entries for this unavailable Pay Element? Saved records will not be changed.",
+        { title: "Discard unsaved entries", actionLabel: "Discard entries", cancelLabel: "Keep entries" },
       )
     ) {
       return;
     }
+    if (miscSavesInFlight.current.size > 0) return;
 
     setEdits((current) =>
       Object.fromEntries(
@@ -1865,6 +1869,7 @@ export default function VesselPortagePage() {
 
   return (
     <div className="p-4 space-y-4" data-testid="vessel-portage-page">
+      {dialog}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-[#0f172a]">
