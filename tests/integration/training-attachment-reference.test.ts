@@ -1,13 +1,9 @@
 // @vitest-environment node
-// Opt-in, disposable PostgreSQL cluster only. Never reads DATABASE_URL or .env.
-// PowerShell: $env:TRAINING_REF_PG_BIN='C:\Program Files\PostgreSQL\18\bin'
+// Disposable schema in the identity-verified test database only.
 // npx vitest run tests/integration/training-attachment-reference.test.ts --reporter=dot
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createServer } from "node:net";
+import { readFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { eq, getTableColumns, getTableName } from "drizzle-orm";
@@ -16,42 +12,25 @@ import { ensureTrainingAttachmentReference } from "../../server/v2/crew-pool/ser
 
 vi.mock("../../server/v2/db", () => ({ getDb: () => { throw new Error("Application DB must not be accessed"); } }));
 
-const pgBin = process.env.TRAINING_REF_PG_BIN;
-const suite = pgBin ? describe : describe.skip;
 const tables = [schema.crewMembersV2, schema.crewDocuments, schema.crewVisas, schema.crewEducation,
   schema.crewLicenses, schema.crewTrainingCourses, schema.crewSeaService, schema.crewPreJoiningMedicals,
   schema.crewDoctorVisits, schema.crewBriefings, schema.crewDebriefings];
 
-suite("training reference allocation on disposable PostgreSQL", () => {
-  let directory: string;
-  let started = false;
+describe("training reference allocation on disposable PostgreSQL", () => {
+  const schemaName = `training_reference_${randomUUID().replaceAll("-", "")}`;
+  let admin: Pool;
   let pool: Pool;
   let db: ReturnType<typeof drizzle>;
-  const pg = (name: string, args: string[]) => execFileSync(
-    join(pgBin!, process.platform === "win32" ? `${name}.exe` : name), args,
-    // pg_ctl's detached Windows child can inherit pipe handles and keep
-    // spawnSync waiting after startup. Its server output already goes to -l.
-    { windowsHide: true, timeout: 45000, stdio: name === "pg_ctl" ? "ignore" : "pipe" },
-  );
 
   beforeAll(async () => {
-    directory = await mkdtemp(join(tmpdir(), "sail-training-ref-pg-"));
-    const listener = createServer();
-    await new Promise<void>((resolve, reject) => {
-      listener.once("error", reject);
-      listener.listen(0, "127.0.0.1", resolve);
-    });
-    const port = (listener.address() as { port: number }).port;
-    await new Promise<void>((resolve, reject) => listener.close(error => error ? reject(error) : resolve()));
-    pg("initdb", ["-D", join(directory, "data"), "-U", "codex_training_test", "--auth=trust", "--no-locale", "--encoding=UTF8"]);
-    // Attempt cleanup even if startup times out after launching the server.
-    started = true;
-    pg("pg_ctl", ["-D", join(directory, "data"), "-l", join(directory, "postgres.log"),
-      "-o", `-h 127.0.0.1 -p ${port} -F`, "-w", "start"]);
-    pool = new Pool({ host: "127.0.0.1", port, user: "codex_training_test", password: "", database: "postgres", max: 8 });
+    if (process.env.TEST_DATABASE_VERIFIED !== "true" || !process.env.TEST_DATABASE_URL)
+      throw new Error("Registered test database verification is required.");
+    admin = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
+    await admin.query(`CREATE SCHEMA "${schemaName}"`);
+    pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL, options: `-c search_path=${schemaName}`, max: 8 });
     db = drizzle(pool);
-    // Build the columns used by production Drizzle queries, in this empty cluster.
-    // No application migrations, user tables or external connections are involved.
+    // Preserve the original column fixture, in this empty private schema.
+    // No public fallback or development connection is permitted.
     for (const table of tables) {
       const columns = Object.values(getTableColumns(table)).map(column =>
         `"${column.name}" ${column.getSQLType()}${column.name === "is_deleted" ? " DEFAULT false" : ""}`,
@@ -62,9 +41,10 @@ suite("training reference allocation on disposable PostgreSQL", () => {
 
   afterAll(async () => {
     await pool?.end();
-    if (started) pg("pg_ctl", ["-D", join(directory, "data"), "-m", "fast", "-w", "stop"]);
-    // Only the directory created above, never an application/database directory.
-    if (directory) await rm(directory, { recursive: true, force: true });
+    if (admin) {
+      try { await admin.query(`DROP SCHEMA IF EXISTS "${schemaName}" CASCADE`); }
+      finally { await admin.end(); }
+    }
   }, 60000);
 
   beforeEach(async () => {

@@ -1,7 +1,10 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render as renderWithProviders, screen, waitFor } from "@testing-library/react";
 import { OnBoardStatusEditDialog_v2 } from "../../../../client/src/modules/vessel/components/OnBoardStatusEditDialog_v2";
+import { PermissionsProvider } from "../../../../client/src/contexts/PermissionsContext";
+
+const render = (ui: React.ReactNode) => renderWithProviders(ui, { wrapper: PermissionsProvider });
 
 const mocks = vi.hoisted(() => ({
     update: { mutateAsync: vi.fn() },
@@ -36,7 +39,7 @@ vi.mock("@/components/ui/tooltip", () => ({
 }));
 
 const base = {
-    planUuid: "plan-test", crewUuid: "crew-test", crewStatus: "primary",
+    planUuid: "plan-test", crewUuid: "crew-test", crewAssignUuid: "assignment-test", crewStatus: "primary",
     onBoardCrewName: "Test Crew", signOnDate: "2025-01-10",
     signOffDate: "2025-04-22", reliefStatus: "On Board",
     signOffReason: "Contract Completed", signOffPortUuid: "port-test",
