@@ -10,6 +10,8 @@ import {
 } from "../services/attachment-converter/profiles";
 import { createDatabaseAttachmentConverterResolvers } from "../services/attachment-converter/resolvers";
 import { resolutionOverridesSchema } from "../services/attachment-converter/types";
+import { getDb } from "../../db";
+import { readableImportCrew } from "../middleware/bulkAccess";
 
 function streamRequested(req: Request): boolean {
   return req.query.stream === "1";
@@ -75,7 +77,7 @@ export const attachmentConverterController = {
           const result = await analyzeAttachmentZip(
             buffer,
             profile,
-            createDatabaseAttachmentConverterResolvers(),
+            createDatabaseAttachmentConverterResolvers(getDb(), readableImportCrew(req)),
             overrides,
             (progress) => sendStreamEvent(res, { type: "progress", progress }),
           );
@@ -90,7 +92,7 @@ export const attachmentConverterController = {
       const result = await analyzeAttachmentZip(
         buffer,
         profile,
-        createDatabaseAttachmentConverterResolvers(),
+        createDatabaseAttachmentConverterResolvers(getDb(), readableImportCrew(req)),
         overrides,
       );
       return res.json(result);
@@ -114,7 +116,7 @@ export const attachmentConverterController = {
           const result = await convertAttachmentZip(
             buffer,
             profile,
-            createDatabaseAttachmentConverterResolvers(),
+            createDatabaseAttachmentConverterResolvers(getDb(), readableImportCrew(req)),
             overrides,
             (progress) => sendStreamEvent(res, { type: "progress", progress }),
           );
@@ -139,7 +141,7 @@ export const attachmentConverterController = {
       const result = await convertAttachmentZip(
         buffer,
         profile,
-        createDatabaseAttachmentConverterResolvers(),
+        createDatabaseAttachmentConverterResolvers(getDb(), readableImportCrew(req)),
         overrides,
       );
       return res.json({

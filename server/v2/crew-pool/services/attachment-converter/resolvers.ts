@@ -53,7 +53,8 @@ function recordMatchesDocument(
 }
 
 export function createDatabaseAttachmentConverterResolvers(
-  database = getDb(),
+  database: ReturnType<typeof getDb>,
+  canAccessCrew: (crewUuid: string) => Promise<boolean>,
 ): AttachmentConverterResolvers {
   return {
     async findCrewsByName(crewName) {
@@ -69,8 +70,9 @@ export function createDatabaseAttachmentConverterResolvers(
         .where(eq(crewMembersV2.isDeleted, false));
 
       const expected = normalizeCrewName(crewName);
-      return rows
-        .filter((row: any) => crewNameVariants(row).some((name) => normalizeCrewName(name) === expected))
+      const matching = rows.filter((row: any) => crewNameVariants(row).some((name) => normalizeCrewName(name) === expected));
+      const allowed = await Promise.all(matching.map((row: any) => canAccessCrew(row.crewUuid)));
+      return matching.filter((_: any, index: number) => allowed[index])
         .map((row: any) => ({
           crewUuid: row.crewUuid,
           employeeId: row.employeeId,
@@ -79,7 +81,7 @@ export function createDatabaseAttachmentConverterResolvers(
     },
 
     async findRecords(section, crewUuid, documentName) {
-      if (section !== "training") return [];
+      if (section !== "training" || !await canAccessCrew(crewUuid)) return [];
 
       const rows = await database
         .select({
@@ -113,7 +115,7 @@ export function createDatabaseAttachmentConverterResolvers(
     },
 
     async findRecordByUuid(section, crewUuid, recordUuid) {
-      if (section !== "training") return null;
+      if (section !== "training" || !await canAccessCrew(crewUuid)) return null;
 
       const rows = await database
         .select({

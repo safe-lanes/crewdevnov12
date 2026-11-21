@@ -2,6 +2,7 @@ import { Router, raw } from "express";
 import { crewAttachmentAccess } from "../shared/attachmentAccess";
 import { redactAttachmentJson } from "../shared/attachmentJsonAccess";
 import { crewAggregateAttachmentAccess } from "../shared/attachmentAggregateAccess";
+import { requireCrewBulkAccess } from "./middleware/bulkAccess";
 import {
   crewMembersController,
   crewAssignmentsController,
@@ -242,10 +243,10 @@ const attachmentZipBodyParser = raw({
   type: ["application/zip", "application/octet-stream", "application/x-zip-compressed"],
   limit: "200mb",
 });
-router.get("/import/template", crewImportController.downloadTemplate);
-router.post("/import/validate", importBodyParser, crewImportController.validate);
-router.post("/import/execute", importBodyParser, crewImportController.execute);
-router.post("/import/attachments", attachmentZipBodyParser, crewImportController.importAttachments);
+router.get("/import/template", requireCrewBulkAccess("view", true), requireCrewBulkAccess("create", true), crewImportController.downloadTemplate);
+router.post("/import/validate", requireCrewBulkAccess("view", true), requireCrewBulkAccess("create", true), importBodyParser, crewImportController.validate);
+router.post("/import/execute", requireCrewBulkAccess("view", true), requireCrewBulkAccess("create", true), importBodyParser, crewImportController.execute);
+router.post("/import/attachments", requireCrewBulkAccess("view"), requireCrewBulkAccess("edit"), attachmentZipBodyParser, crewImportController.importAttachments);
 
 // ============================================
 // CLIENT ATTACHMENT CONVERTER
@@ -254,8 +255,8 @@ const converterZipBodyParser = raw({
   type: ["application/zip", "application/octet-stream", "application/x-zip-compressed"],
   limit: "200mb",
 });
-router.get("/attachment-converter/profiles", attachmentConverterController.listProfiles);
-router.post("/attachment-converter/analyze", converterZipBodyParser, attachmentConverterController.analyze);
-router.post("/attachment-converter/convert", converterZipBodyParser, attachmentConverterController.convert);
+router.get("/attachment-converter/profiles", requireCrewBulkAccess("view"), attachmentConverterController.listProfiles);
+router.post("/attachment-converter/analyze", requireCrewBulkAccess("view"), converterZipBodyParser, attachmentConverterController.analyze);
+router.post("/attachment-converter/convert", requireCrewBulkAccess("view"), converterZipBodyParser, attachmentConverterController.convert);
 
 export default router;

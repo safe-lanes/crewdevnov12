@@ -20,7 +20,7 @@ async function convert(documentName: string, rows = [training]) {
   const database = {
     select: () => ({ from: () => ({ where: async () => rows }) }),
   };
-  const resolvers = createDatabaseAttachmentConverterResolvers(database as any);
+  const resolvers = createDatabaseAttachmentConverterResolvers(database as any, async () => true);
   resolvers.findCrewsByName = async () => [{
     crewUuid: "crew-1", employeeId: "K 1027", crewName: "AZHAR SIDDIQUE",
   }];
@@ -30,6 +30,12 @@ async function convert(documentName: string, rows = [training]) {
 }
 
 describe("D3 converter abbreviation matching", () => {
+  it("refuses out-of-scope record lookups before querying even with explicit crew and record identifiers", async () => {
+    const database = { select: () => { throw new Error("Out-of-scope query must not run"); } };
+    const resolvers = createDatabaseAttachmentConverterResolvers(database as any, async () => false);
+    expect(await resolvers.findRecords("training", "other-vessel-crew", "BASIC")).toEqual([]);
+    expect(await resolvers.findRecordByUuid("training", "orphaned-crew", "guessed-record")).toBeNull();
+  });
   it("matches abbr with normalized case/spacing and preserves stored ref, display name and bytes", async () => {
     const name = "adv  chemical tanker";
     const result = await convert(name, [{ ...training, abbr: "  ADV CHEMICAL TANKER  " }]);

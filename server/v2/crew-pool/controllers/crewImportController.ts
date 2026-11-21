@@ -14,6 +14,7 @@ import {
   generateErrorReport,
 } from "../services/crewImportService";
 import { importAttachmentsZip } from "../services/crewAttachmentImportService";
+import { readableImportCrew } from "../middleware/bulkAccess";
 
 export const crewImportController = {
   /**
@@ -154,7 +155,7 @@ export const crewImportController = {
 
       const previewOnly = req.query.preview === "1" || req.query.preview === "true";
       const replaceExisting = req.query.replaceExisting === "1" || req.query.replaceExisting === "true";
-      const result = await importAttachmentsZip(buffer, { previewOnly, replaceExisting });
+      const result = await importAttachmentsZip(buffer, { previewOnly, replaceExisting, canAccessCrew: readableImportCrew(req) });
       res.json(result);
     } catch (error: any) {
       console.error("Error importing attachments:", error);

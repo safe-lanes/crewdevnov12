@@ -93,6 +93,7 @@ type ExistingAttachment = {
 };
 
 type AttachmentImportOptions = {
+  canAccessCrew: (crewUuid: string) => Promise<boolean>;
   previewOnly?: boolean;
   replaceExisting?: boolean;
 };
@@ -130,7 +131,7 @@ export interface AttachmentImportResult {
  */
 export async function importAttachmentsZip(
   zipBuffer: Buffer,
-  options: AttachmentImportOptions = {},
+  options: AttachmentImportOptions,
 ): Promise<AttachmentImportResult> {
   const previewOnly = options.previewOnly === true;
   const replaceExisting = options.replaceExisting === true;
@@ -250,7 +251,7 @@ export async function importAttachmentsZip(
     const fileName = clean[clean.length - 1];
 
     const crew = crewByEmpNo.get(normalizeKey(empNoRaw));
-    if (!crew) {
+    if (!crew || !await options.canAccessCrew(crew.crewUuid)) {
       skipped.push({ path: rawPath, reason: `No crew member found with Employee ID "${empNoRaw}".`, category: "No Match" });
       continue;
     }
