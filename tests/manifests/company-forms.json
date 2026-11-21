@@ -1,6 +1,33 @@
 {
   "version": 1,
   "suites": {
+    "tests/unit/crew-reactivation.test.ts": [
+      "crew reactivation merge integration reaches the static list route with trusted role permissions and redacts attachment JSON",
+      "crew reactivation merge integration keeps aggregate vessel scoping on the reactivated list",
+      "crew reactivation merge integration retains Crew Database authorization on the new collection and existing crew routes",
+      "crew reactivation merge integration denies listing without the Terminated view permission",
+      "crew reactivation merge integration rejects unauthenticated mutation even with the old development bypass enabled",
+      "crew reactivation merge integration fails closed when the authenticated identity cannot resolve to a trusted role",
+      "crew reactivation merge integration requires edit permission before starting a reactivation transaction",
+      "crew reactivation merge integration reactivates and records the trusted actor within one transaction"
+    ],
+    "tests/unit/forms-version-effectiveness.test.ts": [
+      "form version ratings and Company Form protections rejects invalid rating configuration before creating a draft",
+      "form version ratings and Company Form protections validates the existing configuration when an update omits configuration",
+      "form version ratings and Company Form protections accepts a valid replacement configuration within the locked transaction",
+      "form version ratings and Company Form protections rejects release of an invalid rating configuration before updating any records",
+      "form version ratings and Company Form protections still creates rankless Company Form drafts with copied structure and applicability",
+      "form version ratings and Company Form protections retains Company Form release validation and atomic parent metadata updates",
+      "form version ratings and Company Form protections continues to reject edits to archived Company Forms",
+      "form version ratings and Company Form protections continues to reject ownership changes and released-stage changes"
+    ],
+    "tests/unit/modules/vessel/onboard-duration-dialog.test.tsx": [
+      "onboard duration in the real dialog updates after manual date input and never saves on editing",
+      "onboard duration in the real dialog resets for another crew and when reopened without planning data",
+      "onboard duration in the real dialog preserves the exact sign-off request without sending duration",
+      "onboard duration in the real dialog preserves existing regular update payload keys",
+      "onboard duration in the real dialog keeps sign-off reason validation and future-date clearing"
+    ],
     "tests/unit/crew-name-match-controller.test.ts": [
       "Crew Match access rejects anonymous requests in normal authentication mode",
       "Crew Match access supports the explicitly configured development bypass without querying roles",
