@@ -19,6 +19,7 @@ import { Router, type Express, type NextFunction, type Request, type Response } 
 import { startEmbedded } from "../approval-engine";
 import { requirePermission } from "../../middleware/requirePermission";
 import { requireApprovalActor } from "./actor";
+import { guardApprovalConfigurationReads } from "./configurationReadAccess";
 import { AlsTenantRepositoryProvider, currentEngineTenantId } from "./tenantProvider";
 import { approvalEventNotifier, approvalEmailsEnabled, setNotifierCards } from "./notifier";
 import { setCrewingEngine } from "./gateway";
@@ -71,6 +72,7 @@ export function mountCrewingApprovals(app: Express, cards: CrewingApprovalCard[]
   });
   // Resolve the actor from the login token before any engine route runs.
   app.use(APPROVAL_ENGINE_BASE_PATH, requireApprovalActor);
+  app.use(APPROVAL_ENGINE_BASE_PATH, guardApprovalConfigurationReads(configView));
 
   const engine = startEmbedded(app, {
     cards,

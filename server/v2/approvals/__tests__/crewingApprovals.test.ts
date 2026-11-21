@@ -68,6 +68,23 @@ describe('boot and registry', () => {
 });
 
 describe('submit → decide', () => {
+  it.each(['Sail Admin', 'Super Admin'])('preserves accepted %s decisions when no approver is assigned', async role => {
+    await engine.saveWorkflow(ctx('tenant-a', 'admin'), wf('Normal', [{ roles: ['unassigned-role'], rule: 'all' }]));
+    const ref = `unassigned-${role}`;
+    record('tenant-a', ref);
+    const out = await engine.submit(ctx('tenant-a', 'u-sender'), { scope: SCOPE, subjectRef: ref, subject: { ref } });
+    if (out.outcome !== 'STARTED') throw new Error('expected STARTED');
+    const admin = { ...ctx('tenant-a', 'trusted-admin'), actor: { userId: 'trusted-admin', role, userType: 'Office', isAdmin: true } };
+    expect((await engine.decide(admin, out.requuid, { decision: 'approve' })).requestStatus).toBe('approved');
+  });
+  it('does not extend administrator fallback to a step that has an assigned approver', async () => {
+    await engine.saveWorkflow(ctx('tenant-a', 'admin'), wf('Normal', [{ roles: ['role-master'], rule: 'all' }]));
+    record('tenant-a', 'assigned-admin-cannot-substitute');
+    const out = await engine.submit(ctx('tenant-a', 'u-sender'), { scope: SCOPE, subjectRef: 'assigned-admin-cannot-substitute', subject: { ref: 'assigned-admin-cannot-substitute' } });
+    if (out.outcome !== 'STARTED') throw new Error('expected STARTED');
+    const admin = { ...ctx('tenant-a', 'trusted-admin'), actor: { userId: 'trusted-admin', role: 'Super Admin', userType: 'Office', isAdmin: true } };
+    await expect(engine.decide(admin, out.requuid, { decision: 'approve' })).rejects.toMatchObject({ statusCode: 403 });
+  });
   it('one-step workflow: approve applies the result exactly once', async () => {
     await engine.saveWorkflow(ctx('tenant-a', 'admin'), wf('Normal', [{ roles: ['role-master'], rule: 'all' }]));
     const rec = record('tenant-a', 'r1');
