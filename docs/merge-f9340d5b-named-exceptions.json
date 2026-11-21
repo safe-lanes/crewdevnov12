@@ -1,15 +1,15 @@
 {
-  "status": "Explicitly approved exceptions for closing Recruitment submission verification; not a raised baseline",
+  "status": "All imported exceptions repaired; the original named baseline remains, with no raised ceiling",
   "approvedOn": "2026-11-20",
   "attributedMerge": "f9340d5b601c6973cf885038cf15a6f00ae2e5da",
-  "evidenceHead": "a45a372ef277867811d717c65f692ced5d768ef8",
+  "evidenceHead": "5537883ba0a53ee091fc73b66dd4fd66b7357daa",
   "policy": {
     "numericBaseline": { "failed": 162, "pending": 67, "typescript": 222 },
-    "failureIdentity": "Repository-relative file plus exact full test name",
+    "failureIdentity": "Repository-relative file plus exact full test name, including multiplicity",
     "pendingIdentity": "Repository-relative file plus exact sorted full-name set, frozen by count and SHA-256(JSON.stringify(sortedNames))",
-    "typescriptIdentity": "The known baseline, or the one exact file/line/column/code/message exception below",
-    "acceptance": "Every failure, pending test and diagnostic must belong to the known baseline or this explicit record. Anything else fails, even if the total is below a numeric ceiling.",
-    "manifestAcceptance": "All currently committed expected tests must pass in the full run. Only the three exact discovery discrepancies below are excepted; their test identities are frozen too. No other missing, failed-to-load, empty, failed, skipped or unhandled-error case is excepted.",
+    "typescriptIdentity": "Known compiler baseline by file, code and stable source anchor, including multiplicity; ordinary line shifts are permitted",
+    "acceptance": "Every failure, pending test and diagnostic must belong to the known baseline. Anything else fails, even if the total is below a numeric ceiling.",
+    "manifestAcceptance": "Every committed expected test must pass in the full run. No missing, failed-to-load, empty, failed, skipped, undiscovered or unhandled-error case is excepted.",
     "changes": "Review changes in a commit. Remove exceptions as they are fixed; never regenerate an allowlist from whatever happens to fail.",
     "pendingGroupChanges": "A partial change to a frozen pending group requires a reviewed reduction or explicit naming update. The group is not a wildcard for other tests in its file.",
     "unhandledErrors": "No exception"
@@ -23,7 +23,7 @@
     "typescript": {
       "sourceCommit": "fd567998d5b7fdb1c281be93d8dcfcd62841cc44",
       "count": 222,
-      "comparison": "Actual compiler diagnostics from the immutable source baseline using the same toolchain; compare identities, not just totals"
+      "comparison": "Actual compiler diagnostics from the immutable source baseline using the same toolchain; compare identities and multiplicity, not just totals"
     },
     "pendingGroups": [
       { "file": "tests/integration/api/contract-detail.test.ts", "count": 15, "namesSha256": "efa6c1c8fe5172bbfff5322b15b770baf746ed492972ae69e75f94071c9b383b" },
@@ -31,188 +31,14 @@
       { "file": "tests/integration/api/wage-engine.test.ts", "count": 35, "namesSha256": "a4a5cd85fa08a2c74e6c774fcdb9c70135808b770e0191eb7d8328200700d4e4" }
     ]
   },
-  "failingTestExceptions": [
-    {
-      "id": "F01",
-      "file": "tests/unit/accounts-ship-route-inventory.test.ts",
-      "fullName": "accounts ship-access route inventory every registered accounts route is classified (unclassified = FAIL)",
-      "classification": "Policy breach",
-      "cause": "GET /engagements/:uuid/pay-item-options was added without a Ship access classification. Ship access fails closed; Office access is not filtered by this guard."
-    },
-    {
-      "id": "F02",
-      "file": "tests/unit/native-dialog-inventory.test.ts",
-      "fullName": "client native-dialog removal guard contains no native confirm, alert or prompt calls anywhere in the client",
-      "classification": "Policy breach",
-      "cause": "window.confirm was introduced in VesselPortagePage.tsx at the request-revision confirmation."
-    },
-    {
-      "id": "F03",
-      "file": "tests/integration/api/crew-finance.test.ts",
-      "fullName": "Crew Finance (Prompt 07): allotments, advances, bond creates a 900.00 advance recovered at 400.00/month from 2026-05",
-      "classification": "Test setup",
-      "cause": "Old fixture POST omits the selected vessel and period query context; it also omits the engagement identifier now supplied by the UI. The actual UI-shaped request created the advance successfully in the isolated test database."
-    },
-    {
-      "id": "F04",
-      "file": "tests/integration/api/crew-finance.test.ts",
-      "fullName": "Crew Finance (Prompt 07): allotments, advances, bond month 1 (2026-05): recovers 400.00",
-      "classification": "Test setup",
-      "cause": "Depends on the advance that F03 failed to create."
-    },
-    {
-      "id": "F05",
-      "file": "tests/integration/api/crew-finance.test.ts",
-      "fullName": "Crew Finance (Prompt 07): allotments, advances, bond month 2 (2026-06): recovers 400.00",
-      "classification": "Test setup",
-      "cause": "Depends on the advance that F03 failed to create."
-    },
-    {
-      "id": "F06",
-      "file": "tests/integration/api/crew-finance.test.ts",
-      "fullName": "Crew Finance (Prompt 07): allotments, advances, bond month 3 (2026-07): clamps to the 100.00 outstanding",
-      "classification": "Test setup",
-      "cause": "Depends on the advance that F03 failed to create."
-    },
-    {
-      "id": "F07",
-      "file": "tests/integration/api/crew-finance.test.ts",
-      "fullName": "Crew Finance (Prompt 07): allotments, advances, bond re-running month 3 is deterministic — still one line of 100.00",
-      "classification": "Test setup",
-      "cause": "Depends on the advance that F03 failed to create."
-    },
-    {
-      "id": "F08",
-      "file": "tests/integration/api/crew-finance.test.ts",
-      "fullName": "Crew Finance (Prompt 07): allotments, advances, bond month 4 (2026-08): fully recovered — no recovery line; total = 900.00",
-      "classification": "Test setup",
-      "cause": "Depends on the advance that F03 failed to create; its final inspection dereferences the absent advance."
-    },
-    {
-      "id": "F09",
-      "file": "tests/integration/api/crew-finance.test.ts",
-      "fullName": "Crew Finance (Prompt 07): allotments, advances, bond active allotment posts 100.00 in May",
-      "classification": "Test setup",
-      "cause": "Separate obsolete allotment POST omits the selected vessel and period query context, and is refused before creating the allotment."
-    },
-    {
-      "id": "F10",
-      "file": "tests/integration/api/crew-finance.test.ts",
-      "fullName": "Crew Finance (Prompt 07): allotments, advances, bond suspended allotment posts nothing in June",
-      "classification": "Test setup",
-      "cause": "The mutation omits selected vessel/period context and the allotment from F09 was never created."
-    },
-    {
-      "id": "F11",
-      "file": "tests/integration/api/crew-finance.test.ts",
-      "fullName": "Crew Finance (Prompt 07): allotments, advances, bond reactivated allotment posts 100.00 again in July — May & July only",
-      "classification": "Test setup",
-      "cause": "The mutation omits selected vessel/period context and the allotment from F09 was never created."
-    },
-    {
-      "id": "F12",
-      "file": "tests/integration/api/crew-finance.test.ts",
-      "fullName": "Crew Finance (Prompt 07): allotments, advances, bond over-allotment drives September net to −600.00 — run completes with a persisted negative_net warning",
-      "classification": "Test setup",
-      "cause": "Its separate over-allotment creation POST omits selected vessel/period context."
-    },
-    {
-      "id": "F13",
-      "file": "tests/integration/api/crew-finance.test.ts",
-      "fullName": "Crew Finance (Prompt 07): allotments, advances, bond settlement reflects allotment, advance recovery and bond: net payable 5440.00",
-      "classification": "Test setup",
-      "cause": "Its separate settlement fixture mutations use the old cash-write request contract and are refused before the expected calculation fixtures exist."
-    },
-    {
-      "id": "F14",
-      "file": "tests/unit/modules/vessel/onboard-duration-dialog.test.tsx",
-      "fullName": "onboard duration in the real dialog updates after manual date input and never saves on editing",
-      "classification": "Test setup",
-      "cause": "Renders the real dialog without the PermissionsProvider now required by its usePermissions hook."
-    },
-    {
-      "id": "F15",
-      "file": "tests/unit/modules/vessel/onboard-duration-dialog.test.tsx",
-      "fullName": "onboard duration in the real dialog resets for another crew and when reopened without planning data",
-      "classification": "Test setup",
-      "cause": "Missing PermissionsProvider prevents the dialog from rendering."
-    },
-    {
-      "id": "F16",
-      "file": "tests/unit/modules/vessel/onboard-duration-dialog.test.tsx",
-      "fullName": "onboard duration in the real dialog preserves the exact sign-off request without sending duration",
-      "classification": "Test setup",
-      "cause": "Missing PermissionsProvider prevents the dialog from rendering."
-    },
-    {
-      "id": "F17",
-      "file": "tests/unit/modules/vessel/onboard-duration-dialog.test.tsx",
-      "fullName": "onboard duration in the real dialog preserves existing regular update payload keys",
-      "classification": "Test setup",
-      "cause": "Missing PermissionsProvider prevents the dialog from rendering."
-    },
-    {
-      "id": "F18",
-      "file": "tests/unit/modules/vessel/onboard-duration-dialog.test.tsx",
-      "fullName": "onboard duration in the real dialog keeps sign-off reason validation and future-date clearing",
-      "classification": "Test setup",
-      "cause": "Missing PermissionsProvider prevents the dialog from rendering."
-    }
-  ],
-  "additionalPendingExceptions": [
-    {
-      "file": "tests/contract-pay-items/integration.test.ts",
-      "count": 18,
-      "namesSha256": "996bce7ae1f46bbf1f0f585c1e2ef669c4421ed3cc58694835309405c29ace8e",
-      "classification": "Test setup",
-      "cause": "beforeAll starts a new unregistered PostgreSQL cluster; the identity allowlist correctly refuses it with Connection does not reach the verified test database. Assertions do not run."
-    },
-    {
-      "file": "tests/wage-revisions/backend.test.ts",
-      "count": 32,
-      "namesSha256": "b2df20e9a1bfdec2ed392aa3a3acc833380862206e4b9024030891abe03906c8",
-      "classification": "Test setup",
-      "cause": "beforeAll starts a new unregistered PostgreSQL cluster; the identity allowlist correctly refuses it with Connection does not reach the verified test database. Assertions do not run."
-    },
-    {
-      "file": "tests/integration/training-attachment-reference.test.ts",
-      "count": 7,
-      "namesSha256": "9d9cc96a8ba89e1b32967ab809ba1de842a24ffff27a88a426519c5f2e3a3e13",
-      "classification": "Test setup",
-      "cause": "Explicit describe.skip when TRAINING_REF_PG_BIN is absent. Enabling it alone is not a fix: its disposable cluster is also outside the registered test identity."
-    }
-  ],
-  "manifestDiscoveryExceptions": [
-    {
-      "file": "tests/unit/crew-reactivation.test.ts",
-      "tests": 8,
-      "namesSha256": "149cb188324f0f451293b3cef6b86a5b369f33828cb2384bdc54e28dce907f48",
-      "classification": "Manifest housekeeping",
-      "result": "8 passed; discovered by the Company Forms classifier but not registered"
-    },
-    {
-      "file": "tests/unit/forms-version-effectiveness.test.ts",
-      "tests": 8,
-      "namesSha256": "47555e4fab499eba166ca8df104d1d5e88f9383d6cbced67ed61e4dbb00af19f",
-      "classification": "Manifest housekeeping",
-      "result": "8 passed; discovered by the Company Forms classifier but not registered"
-    },
-    {
-      "file": "tests/unit/modules/vessel/onboard-duration-dialog.test.tsx",
-      "tests": 5,
-      "namesSha256": "93442f4b397720cb519cbd0ee3a049b36d26dd335d76bbcea8118b5d0bf40edd",
-      "classification": "Test setup",
-      "result": "5 failed as separately named F14-F18; repair the provider setup, then deliberately register this file"
-    }
-  ],
-  "typescriptException": {
-    "file": "server/v2/crew-pool/controllers/crewNameMatchController.ts",
-    "line": 39,
-    "column": 73,
-    "code": 2345,
-    "message": "Argument of type 'undefined' is not assignable to parameter of type 'string'.",
-    "source": "const { permissions } = await accessControlService.getMyPermissions(undefined, user.role);",
-    "classification": "Genuine product defect",
-    "effect": "An identified user's role UUID is not passed to permission resolution; the authenticated feature currently fails with 500 rather than carrying out the intended grant check."
-  }
+  "failingTestExceptions": [],
+  "additionalPendingExceptions": [],
+  "manifestDiscoveryExceptions": [],
+  "typescriptException": null,
+  "retiredExceptions": [
+    { "failures": 13, "pending": 50, "commit": "ae639b89902d95acf867f99e6f64f004ce14afda", "evidence": "75 Accounts, finance, route-inventory and native-dialog checks passed" },
+    { "diagnostics": 1, "commit": "3117b420e60b96732ae044a659c17fce015a2b1c", "evidence": "83 Crew Match checks passed; actual compiler count returned to 222" },
+    { "failures": 5, "pending": 7, "commit": "700adc18b00ebd70f81570a6a34a7af8c481e22c", "evidence": "All twelve training-reference and duration-dialog cases passed" },
+    { "manifestFiles": 3, "tests": 21, "commit": "5537883ba0a53ee091fc73b66dd4fd66b7357daa", "evidence": "All 21 assertions passed and exact names were deliberately registered" }
+  ]
 }
