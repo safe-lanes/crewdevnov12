@@ -1,5 +1,7 @@
 # Part H — Internal Comments and Actions
 
+- **Anonymous local-development bypass depends on correct runtime configuration.** Use `npm start` or `npm run start:prod` (both set `NODE_ENV=production`), configure `JWT_SECRET`, and remove `AUTH_BYPASS`/`VITE_AUTH_BYPASS`. The server's bypass is conditional on `NODE_ENV=development`; Crew Match additionally requires no signing secret and no supplied user. Production mode refuses startup without the signing secret even if `AUTH_BYPASS=true`, and otherwise requires authentication. There is no independent deployment detector: publishing a misconfigured development command/environment could enable the development bypass. Verify production-mode anonymous refusal before release.
+
 - The ability to create or rename a role to “Sail Admin” or “Super Admin” in the parent application must be restricted to trusted administrators, since approval authority depends on those names. Their ability to decide when no approver is assigned is accepted policy, matching the Technical module.
 
 - The user master has no active or left-company flag, so assignees may include people who have left; the parent application must supply one before they can be filtered.

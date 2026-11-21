@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import express, { type Request } from 'express';
 import supertest from 'supertest';
 import ExcelJS from 'exceljs';
-const mocks = vi.hoisted(() => ({ getDb: vi.fn(), permissions: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getDb: vi.fn(), permissions: vi.fn(), role: vi.fn(), vessels: vi.fn() }));
 vi.mock('../../server/v2/db', () => ({ getDb: mocks.getDb }));
 vi.mock('../../server/v2/admin/services/accessControlService', () => ({ accessControlService: { getMyPermissions: mocks.permissions } }));
+vi.mock('../../server/v2/auth/roleResolutionService', () => ({ resolveRequestRole: mocks.role }));
+vi.mock('../../server/v2/company-forms/trustedPrincipalService', () => ({ resolveTrustedVesselScope: mocks.vessels }));
 import { crewNameMatchController, crewNameMatchRouter, requireCrewMatchAccess } from '../../server/v2/crew-pool/controllers/crewNameMatchController';
 import { MAX_BYTES } from '../../server/v2/crew-pool/services/crew-name-match/workbook';
 
@@ -35,6 +37,8 @@ beforeEach(() => {
   vi.stubEnv('AUTH_BYPASS', 'false');
   vi.stubEnv('JWT_SECRET', 'test-only-secret');
   mocks.getDb.mockReset(); mocks.permissions.mockReset();
+  mocks.role.mockReset(); mocks.vessels.mockReset();
+  mocks.role.mockResolvedValue({ ok: true, role: { roleId: 'parent-role-uuid', roleName: 'Arbitrary crew reader', roleType: 'Office', masterUserType: 'Office', masterUserId: 1 } });
   mocks.getDb.mockReturnValue(database());
   mocks.permissions.mockResolvedValue({ permissions: [{ menuName: 'Crew Database', canview: true }, { menuName: 'Terminated', canview: true }] });
 });
@@ -59,6 +63,7 @@ describe('Crew Match access', () => {
   });
   it.each([
     ['production', 'true', ''],
+    ['production', 'true', 'configured-secret'],
     ['test', 'true', ''],
     ['development', 'false', ''],
     ['development', 'true', 'configured-secret'],
@@ -90,7 +95,7 @@ describe('Crew Match access', () => {
     expect(res.status).toHaveBeenCalledWith(403); expect(next).not.toHaveBeenCalled();
   });
   it('denies unresolved users and tenant failures without falling back to partial data', async () => {
-    const db = database(); db.builder.limit.mockResolvedValue([]); mocks.getDb.mockReturnValue(db);
+    mocks.role.mockResolvedValueOnce({ ok: false, reason: 'user_missing' });
     const res = response(); await requireCrewMatchAccess(user, res, vi.fn());
     expect(res.status).toHaveBeenCalledWith(403);
     mocks.getDb.mockImplementation(() => { throw new Error('Missing tenant'); });
@@ -103,7 +108,21 @@ describe('Crew Match access', () => {
     const res = response(); const next = vi.fn();
     await requireCrewMatchAccess(user, res, next);
     expect(next).toHaveBeenCalledOnce(); expect(res.locals.crewMatchDb).toBe(db);
+    expect(mocks.permissions).toHaveBeenCalledWith('parent-role-uuid', 'Arbitrary crew reader', 'Office');
     expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+  });
+  it('refuses vessel search with unresolved trusted membership instead of searching the whole tenant', async () => {
+    mocks.role.mockResolvedValue({ ok: true, role: { roleId: 'ship-role-uuid', roleName: 'Fixture vessel reader', roleType: 'Ship', masterUserType: 'Ship', masterUserId: 1 } });
+    mocks.vessels.mockResolvedValue(undefined);
+    const res = response(), next = vi.fn();
+    await requireCrewMatchAccess(user, res, next);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+  });
+  it('refuses production startup without a signing secret even when development bypass is requested', async () => {
+    vi.stubEnv('NODE_ENV', 'production'); vi.stubEnv('AUTH_BYPASS', 'true'); vi.stubEnv('JWT_SECRET', '');
+    vi.resetModules();
+    await expect(import('../../server/middleware/authMiddleware')).rejects.toThrow('This is required in production');
   });
 });
 

@@ -1,6 +1,33 @@
 {
   "version": 1,
   "suites": {
+    "tests/unit/crew-name-match-controller.test.ts": [
+      "Crew Match access rejects anonymous requests in normal authentication mode",
+      "Crew Match access supports the explicitly configured development bypass without querying roles",
+      "Crew Match access does not bypass authentication with NODE_ENV=production, AUTH_BYPASS=true, secret=",
+      "Crew Match access does not bypass authentication with NODE_ENV=production, AUTH_BYPASS=true, secret=configured-secret",
+      "Crew Match access does not bypass authentication with NODE_ENV=test, AUTH_BYPASS=true, secret=",
+      "Crew Match access does not bypass authentication with NODE_ENV=development, AUTH_BYPASS=false, secret=",
+      "Crew Match access does not bypass authentication with NODE_ENV=development, AUTH_BYPASS=true, secret=configured-secret",
+      "Crew Match access still enforces supplied-user permissions in development bypass mode",
+      "Crew Match access does not fall back to a different database when development tenant resolution fails",
+      "Crew Match access requires both view permissions, including Crew Database",
+      "Crew Match access requires both view permissions, including Terminated",
+      "Crew Match access denies unresolved users and tenant failures without falling back to partial data",
+      "Crew Match access keeps the request-scoped database and prevents browser caching",
+      "Crew Match access refuses vessel search with unresolved trusted membership instead of searching the whole tenant",
+      "Crew Match access refuses production startup without a signing secret even when development bypass is requested",
+      "Crew Match controller inspects worksheet names without querying crew records",
+      "Crew Match controller performs one crew read and generates an actual Excel report without a write interface",
+      "Crew Match controller does not turn a database failure into Not Found results",
+      "Crew Match controller requires an explicit worksheet before querying any crew data",
+      "Crew Match controller does not leak a different request database into a report",
+      "Crew Match HTTP route integration (mocked database) enforces authentication before parsing uploaded data",
+      "Crew Match HTTP route integration (mocked database) returns a downloadable noncached template and inspects raw XLSX bytes",
+      "Crew Match HTTP route integration (mocked database) downloads the template without a token in the existing local development mode",
+      "Crew Match HTTP route integration (mocked database) returns actionable JSON for over-limit uploads",
+      "Crew Match HTTP route integration (mocked database) rejects incorrect body types rather than treating them as unmatched names"
+    ],
     "tests/integration/recruitment-submission-browser.test.ts": [
       "shows the legacy explanation by keyboard and tap, then submits and displays a verified frozen line without an icon"
     ],

@@ -1,10 +1,11 @@
 import { Router, raw, type Request, type Response, type NextFunction } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import { getDb } from '../../db';
-import { masterUsers } from '../../../../shared/schema';
-import { crewMembersV2 } from '../../../../shared/v2/crew-pool/schema';
+import { crewAssignments, crewMembersV2 } from '../../../../shared/v2/crew-pool/schema';
 import { accessControlService } from '../../admin/services/accessControlService';
+import { resolveRequestRole } from '../../auth/roleResolutionService';
+import { resolveTrustedVesselScope } from '../../company-forms/trustedPrincipalService';
 import { CrewMatchCapacityError, matchCrewNames } from '../services/crew-name-match/matcher';
 import { buildNameReport, CrewMatchError, eligibleSheets, makeNameTemplate, MAX_BYTES, MAX_ROWS, parseNameRows, readNameWorkbook } from '../services/crew-name-match/workbook';
 
@@ -27,19 +28,28 @@ export async function requireCrewMatchAccess(req: Request, res: Response, next: 
       && !process.env.JWT_SECRET;
     if (!req.user && devBypass) {
       res.locals.crewMatchDb = getDb(); // Tenant scoping still applies.
+      res.locals.crewMatchVessels = null;
       res.setHeader('Cache-Control', 'no-store');
       next();
       return;
     }
     const userId = Number(req.user?.id);
     if (!Number.isSafeInteger(userId) || userId <= 0) throw new CrewMatchError('Sign in before using Crew Match.', 401);
-    const database = getDb();
-    const [user] = await database.select({ role: masterUsers.role }).from(masterUsers).where(eq(masterUsers.id, userId)).limit(1);
-    if (!user?.role) throw new CrewMatchError('Unable to resolve your SAIL role.', 403);
-    const { permissions } = await accessControlService.getMyPermissions(undefined, user.role);
+    const resolution = await resolveRequestRole(req);
+    if (!resolution.ok) throw new CrewMatchError('Unable to resolve your SAIL role.', 403);
+    const { roleId, roleName, roleType, masterUserType, masterUserId } = resolution.role;
+    const office = ['office', 'sail admin'].includes(roleType.trim().toLowerCase()) &&
+      ['office', 'sail admin'].includes(masterUserType.trim().toLowerCase());
+    const ship = ['ship', 'vessel'].includes(roleType.trim().toLowerCase()) &&
+      ['ship', 'vessel'].includes(masterUserType.trim().toLowerCase());
+    if (!office && !ship) throw new CrewMatchError('Your role is not eligible to search crew records.', 403);
+    const { permissions } = await accessControlService.getMyPermissions(roleId, roleName, roleType);
     const allowed = ['crew database', 'terminated'].every(name => permissions.some(p => p.menuName?.trim().toLowerCase() === name && p.canview));
     if (!allowed) throw new CrewMatchError('Crew Match requires view permission for both Crew Database and Terminated. A partial search would give misleading results.', 403);
-    res.locals.crewMatchDb = database;
+    const vessels = ship ? await resolveTrustedVesselScope(masterUserId) : null;
+    if (ship && !vessels?.length) throw new CrewMatchError('No permitted vessel could be found for your account. Ask your administrator to check your vessel assignment.', 403);
+    res.locals.crewMatchDb = getDb();
+    res.locals.crewMatchVessels = vessels;
     res.setHeader('Cache-Control', 'no-store');
     next();
   } catch (error) { respondError(res, error); }
@@ -70,11 +80,19 @@ export const crewNameMatchController = {
       const inputs = parseNameRows(workbook, req.query.sheet);
       const database: ReturnType<typeof getDb> = res.locals.crewMatchDb;
       const snapshotAt = new Date().toISOString();
+      const vessels: readonly string[] | null = res.locals.crewMatchVessels ?? null;
+      const vesselCrew = vessels ? database.select({ crewUuid: crewAssignments.crewUuid })
+        .from(crewAssignments).where(and(
+          inArray(crewAssignments.vesselUuid, [...vessels]), eq(crewAssignments.isCurrent, true),
+          eq(crewAssignments.isDeleted, false), eq(crewAssignments.assignmentType, 'OnBoard'),
+          or(isNull(crewAssignments.signOffDate), eq(crewAssignments.signOffDate, '')),
+        )) : null;
       const crews = await database.select({
         crewUuid: crewMembersV2.crewUuid, empNo: crewMembersV2.empNo,
         firstName: crewMembersV2.firstName, middleName: crewMembersV2.middleName, familyName: crewMembersV2.familyName,
         status: crewMembersV2.status, isActive: crewMembersV2.isActive, archivedAt: crewMembersV2.archivedAt, isDeleted: crewMembersV2.isDeleted,
-      }).from(crewMembersV2).where(eq(crewMembersV2.isDeleted, false));
+      }).from(crewMembersV2).where(and(eq(crewMembersV2.isDeleted, false),
+        vesselCrew ? inArray(crewMembersV2.crewUuid, vesselCrew) : undefined));
       const results = matchCrewNames(inputs, crews);
       const report = await buildNameReport(results, { filename: req.query.filename, worksheet: req.query.sheet, snapshotAt });
       res.type(MIME).attachment('SAIL_Crew_Name_Match.xlsx').send(report);
