@@ -119,7 +119,7 @@ function call(action: string, bearer = token(), tenant?: string, extra: Record<s
 beforeAll(async () => {
   vi.stubEnv("JWT_SECRET", signingKey);
   vi.stubEnv("NODE_ENV", "production");
-  vi.stubEnv("AUTH_BYPASS", "true"); // Must not bypass auth in production.
+  vi.stubEnv("AUTH_BYPASS", "false"); // Production accepts an explicit false; authentication stays required.
   // Exercise production.ts itself, not a reconstructed middleware stack. Only
   // startup migrations, DB connections, route registration and socket binding
   // are substituted; production auth/tenant/rate-limit wiring stays real.
@@ -283,7 +283,7 @@ describe("Existing signed parent IDs reach actual Recruitment import routes", ()
 });
 
 describe("Verified tenant context and parent-ID synchronization", () => {
-  it("rejects missing, forged and expired JWTs even with AUTH_BYPASS=true in production", async () => {
+  it("rejects missing, forged and expired JWTs with AUTH_BYPASS=false in production", async () => {
     expect((await call("template", "", "tenant-one")).status).toBe(401);
     expect((await call("template", token({}, "wrong-synthetic-signing-key"), "tenant-one")).status).toBe(401);
     expect((await call("template", token({ exp: 1 }), "tenant-one")).status).toBe(401);

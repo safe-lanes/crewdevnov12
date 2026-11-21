@@ -2,12 +2,13 @@ import type { Request } from "express";
 import { eq } from "drizzle-orm";
 import { masterUsers } from "../../../../shared/schema";
 import { getDb } from "../../db";
+import { isAnonymousDevelopmentBypassEnabled } from "../../../config/authentication.mjs";
 
 export class ImportAccessError extends Error {}
 export type ImportActor = { auditUuid: string | null };
 
 export async function authorizeImport(req: Request): Promise<ImportActor> {
-  const devBypass = process.env.NODE_ENV === "development" && process.env.AUTH_BYPASS === "true" && !process.env.JWT_SECRET;
+  const devBypass = isAnonymousDevelopmentBypassEnabled();
   if (!req.user) {
     if (devBypass) return { auditUuid: null };
     throw new ImportAccessError("Authentication is required.");

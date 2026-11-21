@@ -5,8 +5,9 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { chromium } from "@playwright/test";
+import { isAnonymousDevelopmentBypassEnabled } from "../server/config/authentication.mjs";
 
-if (process.env.AUTH_BYPASS !== "true") throw Error("Existing development authentication bypass required.");
+if (!isAnonymousDevelopmentBypassEnabled()) throw Error("Explicit development authentication bypass without a signing secret required.");
 const root = ".local/verification/access-control-management";
 await fs.mkdir(root, { recursive: true });
 const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });

@@ -5,8 +5,9 @@ import { getDb } from "../server/v2/db";
 import { parentSyncActor, roleSyncTransition } from "../server/v2/admin/services/accessControlParentSync";
 import { readFile } from "node:fs/promises";
 import type { Request } from "express";
+import { isAnonymousDevelopmentBypassEnabled } from "../server/config/authentication.mjs";
 
-if (process.env.NODE_ENV === "production" || process.env.AUTH_BYPASS !== "true")
+if (!isAnonymousDevelopmentBypassEnabled())
   throw Error("Development-only fixture harness requires the existing dev authentication bypass.");
 const fixture = JSON.parse(await readFile(".local/verification/access-control-management/fixture.json", "utf8"));
 const db = getDb();

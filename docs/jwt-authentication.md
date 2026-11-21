@@ -543,9 +543,9 @@ Authentication bypass is **explicit** — you must opt in by setting environment
 #### Backend: `AUTH_BYPASS=true`
 
 When `JWT_SECRET` is not set, the server requires an explicit bypass flag:
-- If `AUTH_BYPASS=true` and `NODE_ENV=development`: auth middleware calls `next()` — requests pass through without token validation. A warning is logged: `"⚠️ AUTH_BYPASS=true: JWT authentication is disabled. Do NOT use in production."`
+- Only with exact `AUTH_BYPASS=true`, exact `NODE_ENV=development`, and no signing secret does the shared decision enable the development bypass. Supplied development-persona tokens are decoded without signature verification; downstream permission, ownership and vessel checks still apply. A warning identifies the development authentication bypass.
 - If `AUTH_BYPASS` is not `"true"` and `JWT_SECRET` is not set: the server **throws a startup error** and refuses to start, with a message explaining the options.
-- `AUTH_BYPASS` is **ignored in production** (`NODE_ENV !== "development"`) — production always requires `JWT_SECRET`.
+- With `NODE_ENV=production`, `AUTH_BYPASS` must be unset or exactly `false`. Every other configured value (including `true`, empty, whitespace and malformed values) refuses startup even when a signing secret exists. Unset/`false` never waives the signing-secret requirement. Test, staging and unknown environments cannot enable bypass. This is an environment guard, not independent deployed-platform detection: a published process incorrectly run as development with an explicit opt-in and no secret could bypass authentication.
 
 #### Frontend: `VITE_AUTH_BYPASS=true`
 
@@ -570,7 +570,8 @@ Production Vite builds (`npm run build`) fail if `VITE_PARENT_LOGIN_URL` is not 
 | Yes | N/A | `true` | Backend validates tokens, frontend skips auth gating |
 | Yes | N/A | Not set | **Full auth** — same as production |
 | No (prod) | N/A | N/A | **Server refuses to start** — `JWT_SECRET` required |
-| Yes (prod) | N/A | Not set | **Production mode** — full authentication enforced |
+| Yes (prod) | Unset or exactly `false` | Not set | **Production mode** — full authentication enforced |
+| Either (prod) | Any other configured value | N/A | **Server refuses to start** — forbidden bypass configuration |
 
 ### Testing JWT locally
 

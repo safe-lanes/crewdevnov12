@@ -28,7 +28,7 @@ beforeAll(async () => {
     await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,role_id,menu_id,canview)
       SELECT $1,$2,muid,true FROM adm_menumaster_ac WHERE name='Crew Database' AND NOT is_deleted AND is_active`, [randomUUID(), roles[i]]);
   }
-  vi.stubEnv("NODE_ENV", "production"); vi.stubEnv("AUTH_BYPASS", "true"); vi.stubEnv("JWT_SECRET", secret);
+  vi.stubEnv("NODE_ENV", "production"); vi.stubEnv("AUTH_BYPASS", "false"); vi.stubEnv("JWT_SECRET", secret);
   vi.resetModules();
   const { authMiddleware } = await import("../../server/middleware/authMiddleware");
   const { crewNameMatchRouter } = await import("../../server/v2/crew-pool/controllers/crewNameMatchController");
@@ -47,7 +47,7 @@ afterAll(async () => {
   await pool.query("DELETE FROM master_vessels WHERE vessel_uuid=ANY($1)", [vessels]);
   await pool.end(); vi.unstubAllEnvs();
 });
-it("production rejects anonymous access even with AUTH_BYPASS=true, and rejects a missing second grant", async () => {
+it("production rejects anonymous access with AUTH_BYPASS=false, and rejects a missing second grant", async () => {
   expect((await get("")).status).toBe(401);
   const response = await get();
   expect(response.status, await response.text()).toBe(403);

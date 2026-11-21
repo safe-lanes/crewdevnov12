@@ -2,6 +2,7 @@ import { Router, raw, type Request, type Response, type NextFunction } from 'exp
 import { rateLimit } from 'express-rate-limit';
 import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import { getDb } from '../../db';
+import { isAnonymousDevelopmentBypassEnabled } from '../../../config/authentication.mjs';
 import { crewAssignments, crewMembersV2 } from '../../../../shared/v2/crew-pool/schema';
 import { accessControlService } from '../../admin/services/accessControlService';
 import { resolveRequestRole } from '../../auth/roleResolutionService';
@@ -23,9 +24,7 @@ export async function requireCrewMatchAccess(req: Request, res: Response, next: 
     // Match the application's explicit local-development auth mode. Never use
     // this path in production, with JWT authentication configured, or to bypass
     // role checks for a supplied user (including dev impersonation tokens).
-    const devBypass = process.env.NODE_ENV === 'development'
-      && process.env.AUTH_BYPASS === 'true'
-      && !process.env.JWT_SECRET;
+    const devBypass = isAnonymousDevelopmentBypassEnabled();
     if (!req.user && devBypass) {
       res.locals.crewMatchDb = getDb(); // Tenant scoping still applies.
       res.locals.crewMatchVessels = null;

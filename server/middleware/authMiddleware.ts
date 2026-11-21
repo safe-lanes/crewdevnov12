@@ -31,26 +31,14 @@ declare global {
   }
 }
 
+import { assertAuthenticationConfiguration, isAnonymousDevelopmentBypassEnabled } from "../config/authentication.mjs";
+
+assertAuthenticationConfiguration();
 const JWT_SECRET = process.env.JWT_SECRET;
 const IS_DEV = process.env.NODE_ENV === "development";
-const AUTH_BYPASS = process.env.AUTH_BYPASS === "true" && IS_DEV;
-
-if (!JWT_SECRET) {
-  if (AUTH_BYPASS) {
-    console.warn(
-      "⚠️  AUTH_BYPASS=true: JWT authentication is disabled. Do NOT use in production.",
-    );
-  } else if (IS_DEV) {
-    throw new Error(
-      "JWT_SECRET is not set and AUTH_BYPASS is not enabled. " +
-        "Set JWT_SECRET for real auth, or set AUTH_BYPASS=true to skip auth in development.",
-    );
-  } else {
-    throw new Error(
-      "JWT_SECRET is not set. This is required in production. " +
-        "Set JWT_SECRET to the shared secret matching the parent SAIL Audits app.",
-    );
-  }
+const AUTH_BYPASS = isAnonymousDevelopmentBypassEnabled();
+if (AUTH_BYPASS) {
+  console.warn("AUTH_BYPASS=true: development authentication bypass enabled. Do not use for a published application.");
 }
 
 const FILE_SERVING_SEGMENTS = [

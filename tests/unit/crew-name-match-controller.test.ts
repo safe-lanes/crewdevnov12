@@ -122,7 +122,7 @@ describe('Crew Match access', () => {
   it('refuses production startup without a signing secret even when development bypass is requested', async () => {
     vi.stubEnv('NODE_ENV', 'production'); vi.stubEnv('AUTH_BYPASS', 'true'); vi.stubEnv('JWT_SECRET', '');
     vi.resetModules();
-    await expect(import('../../server/middleware/authMiddleware')).rejects.toThrow('This is required in production');
+    await expect(import('../../server/middleware/authMiddleware')).rejects.toThrow('Production AUTH_BYPASS must be unset or exactly false');
   });
 });
 
