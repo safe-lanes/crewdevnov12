@@ -149,6 +149,19 @@ and exact no-op saves do not. These triggers also cover old, direct-insert
 and import/bulk paths rather than relying on the new aggregate endpoint.
 An edit followed by a revert still increments revisions.
 
+Exact planned trigger/function names: `recruitment_screening_track_revision`
+and `recruitment_screening_track_truncate` on each of those 29 tables, calling
+`recruitment_screening_track_revision()` and
+`recruitment_screening_track_truncate()` respectively.
+`recruitment_screening_immutable_rows` and
+`recruitment_screening_immutable_truncate` protect each of the two new immutable
+tables through `recruitment_screening_refuse_rewrite()`.
+`recruitment_screening_validate_submission` and
+`recruitment_screening_validate_file` are BEFORE INSERT guards on submissions
+and retained files respectively, calling functions of the same names.
+History also references its section-state key restrictively, so deleting a
+parent/state, including a cascading candidate deletion, cannot orphan history.
+
 ### Backfill and rollback
 
 Initialize bookkeeping for existing parents: currently 106 rows.

@@ -1,3 +1,12 @@
+# Recruitment submission retention
+
+Recruitment submission history is append-only and retains files referenced by
+past submissions, so a rejected applicant's screening content and documents
+cannot currently be removed. Some data-protection rules require unsuccessful
+candidates' data to be deleted after a set period. A controlled,
+administrator-only purge procedure may be needed, as already noted for Part H.
+This procedure is not implemented in this task.
+
 # Part H — Internal Comments and Actions
 
 - **Anonymous local-development bypass depends on correct runtime configuration.** Use `npm start` or `npm run start:prod` (both set `NODE_ENV=production`) and configure `JWT_SECRET`. In production, `AUTH_BYPASS` must be unset or exactly `false`; either is permitted and authentication stays required. Every other configured value, including `true`, empty, whitespace and malformed values, refuses startup even with a signing secret. A permitted flag never waives the signing-secret requirement. Remove `VITE_AUTH_BYPASS` from published builds. The shared server decision enables bypass only with `NODE_ENV=development`, exact `AUTH_BYPASS=true` and no signing secret; supplied users still face route-level permission and scope checks. There is no independent deployment detector: publishing a misconfigured development command/environment could enable the development bypass. Verify production-mode startup and anonymous refusal before release.
