@@ -69,7 +69,7 @@ export async function appendSectionSubmission(section: number, parent: string, c
           sortOrder: row.sort_order, sha256: createHash("sha256").update(bytes).digest("hex") });
       } else {
         snapshot[type].push(frozenRow(row));
-        for (const k of ["user_uuid", "interviewer_uuid", "identified_by_uuid"]) if (row[k]) users.add(row[k]);
+        for (const k of ["user_uuid", "interviewer_uuid", "identified_by_uuid", "approver_uuid"]) if (row[k]) users.add(row[k]);
       }
     }
   }

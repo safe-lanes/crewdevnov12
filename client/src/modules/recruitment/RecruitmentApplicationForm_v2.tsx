@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { hasCertificateDatabaseId } from './certificateBinding';
-import { SubmissionLine, submissionDisplay } from './components/SubmissionLine';
+import { RecruitmentSectionHistory } from './components/RecruitmentSectionHistory';
 import { useScreeningSections } from './hooks/useScreeningSections';
 import { screeningValidation } from './lib/screeningSections';
 import { StandardFormPopup } from '@/components/ui/form-popup';
@@ -5878,13 +5878,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                   <div className="mt-4 pt-4 border-t border-gray-200">
                     <div className="flex justify-between items-center">
                       <div className="text-xs text-gray-500">
-                        {formData.b1SubmittedBy ? (
-                          <>
-                            <SubmissionLine stamp={screeningB1Data} />
-                          </>
-                        ) : (
-                          <span className="text-gray-400">Not yet submitted</span>
-                        )}
+                        {recCanUuid && <RecruitmentSectionHistory candidateUuid={recCanUuid} section={1} stamp={screeningB1Data} localChanged={sectionDrafts.dirty(1)} />}
                       </div>
                       <Button
                         type="button"
@@ -6348,13 +6342,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                     <div className="mt-4 pt-4 border-t border-gray-200">
                       <div className="flex justify-between items-center">
                         <div className="text-xs text-gray-500">
-                          {formData.b2SubmittedBy ? (
-                            <>
-                              <SubmissionLine stamp={screeningB2Data} />
-                            </>
-                          ) : (
-                            <span className="text-gray-400">Not yet submitted</span>
-                          )}
+                          {recCanUuid && <RecruitmentSectionHistory candidateUuid={recCanUuid} section={2} stamp={screeningB2Data} localChanged={sectionDrafts.dirty(2)} />}
                         </div>
                         <Button
                           type="button"
@@ -6798,13 +6786,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                     <div className="mt-4 pt-4 border-t border-gray-200">
                       <div className="flex justify-between items-center">
                         <div className="text-xs text-gray-500">
-                          {formData.b3SubmittedBy ? (
-                            <>
-                              <SubmissionLine stamp={screeningB3Data} />
-                            </>
-                          ) : (
-                            <span className="text-gray-400">Not yet submitted</span>
-                          )}
+                          {recCanUuid && <RecruitmentSectionHistory candidateUuid={recCanUuid} section={3} stamp={screeningB3Data} localChanged={sectionDrafts.dirty(3)} />}
                         </div>
                         <Button
                           type="button"
@@ -7270,13 +7252,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                     <div className="mt-4 pt-4 border-t border-gray-200">
                       <div className="flex justify-between items-center">
                         <div className="text-xs text-gray-500">
-                          {formData.b4SubmittedBy ? (
-                            <>
-                              <SubmissionLine stamp={screeningB4Data} />
-                            </>
-                          ) : (
-                            <span className="text-gray-400">Not yet submitted</span>
-                          )}
+                          {recCanUuid && <RecruitmentSectionHistory candidateUuid={recCanUuid} section={4} stamp={screeningB4Data} localChanged={sectionDrafts.dirty(4)} />}
                         </div>
                         <Button
                           type="button"
@@ -7618,13 +7594,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                     <div className="mt-4 pt-4 border-t border-gray-200">
                       <div className="flex justify-between items-center">
                         <div className="text-xs text-gray-500">
-                          {formData.b5SubmittedBy ? (
-                            <>
-                              <SubmissionLine stamp={screeningB5Data} />
-                            </>
-                          ) : (
-                            <span className="text-gray-400">Not yet submitted</span>
-                          )}
+                          {recCanUuid && <RecruitmentSectionHistory candidateUuid={recCanUuid} section={5} stamp={screeningB5Data} localChanged={sectionDrafts.dirty(5)} />}
                         </div>
                         <Button
                           type="button"
@@ -8064,13 +8034,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                     <div className="mt-4 pt-4 border-t border-gray-200">
                       <div className="flex justify-between items-center">
                         <div className="text-xs text-gray-500">
-                          {formData.b6SubmittedBy ? (
-                            <>
-                              <SubmissionLine stamp={screeningB6Data} />
-                            </>
-                          ) : (
-                            <span className="text-gray-400">Not yet submitted</span>
-                          )}
+                          {recCanUuid && <RecruitmentSectionHistory candidateUuid={recCanUuid} section={6} stamp={screeningB6Data} localChanged={sectionDrafts.dirty(6)} />}
                         </div>
                         <Button
                           type="button"
@@ -8297,13 +8261,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                     <div className="mt-4 pt-4 border-t border-gray-200">
                       <div className="flex justify-between items-center">
                         <div className="text-xs text-gray-500">
-                          {formData.b7SubmittedBy ? (
-                            <>
-                              <SubmissionLine stamp={screeningB7Data} />
-                            </>
-                          ) : (
-                            <span className="text-gray-400">Not yet submitted</span>
-                          )}
+                          {recCanUuid && <RecruitmentSectionHistory candidateUuid={recCanUuid} section={7} stamp={screeningB7Data} localChanged={sectionDrafts.dirty(7)} />}
                         </div>
                         <Button
                           type="button"
@@ -8503,13 +8461,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                     <div className="mt-4 pt-4 border-t border-gray-200">
                       <div className="flex justify-between items-center">
                         <div className="text-xs text-gray-500">
-                          {formData.b8SubmittedBy ? (
-                            <>
-                              <SubmissionLine stamp={screeningB8Data} />
-                            </>
-                          ) : (
-                            <span className="text-gray-400">Not yet submitted</span>
-                          )}
+                          {recCanUuid && <RecruitmentSectionHistory candidateUuid={recCanUuid} section={8} stamp={screeningB8Data} localChanged={sectionDrafts.dirty(8)} />}
                         </div>
                         <Button
                           type="button"
