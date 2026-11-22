@@ -1,0 +1,73 @@
+import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { screeningHistoryKey, screeningRequest } from "../lib/screeningApi";
+import { collectPersisted, emptyIds, remapScreeningIds, screeningFingerprint, screeningFormPatch,
+  serializeScreeningSection, type ScreeningAggregate } from "../lib/screeningSections";
+
+const sections = [1, 2, 3, 4, 5, 6, 7, 8];
+const key = (candidate: string | null | undefined, section: number) => ["recruitment-section", candidate, section];
+export function useScreeningSections<T extends Record<string, any>>(candidate: string | null | undefined,
+  form: T, setForm: Dispatch<SetStateAction<T>>) {
+  const queryClient = useQueryClient(), current = useRef(form);
+  current.current = form;
+  const owner = useRef(candidate);
+  const baseline = useRef<Record<number, Record<string, any>>>({});
+  const persisted = useRef(Object.fromEntries(sections.map(n => [n, emptyIds()])));
+  const seen = useRef<Record<number, ScreeningAggregate>>({});
+  if (owner.current !== candidate) {
+    owner.current = candidate; baseline.current = {}; seen.current = {};
+    persisted.current = Object.fromEntries(sections.map(n => [n, emptyIds()]));
+  }
+  for (const n of sections) if (!baseline.current[n]) baseline.current[n] = form;
+  const queries = useQueries({ queries: sections.map(section => ({
+    queryKey: key(candidate, section),
+    queryFn: () => screeningRequest<ScreeningAggregate>(candidate!, section, "/aggregate"),
+    enabled: !!candidate, staleTime: 20000,
+  })) });
+  useEffect(() => {
+    for (const [index, query] of queries.entries()) {
+      const section = index + 1, saved = query.data;
+      if (!saved || seen.current[section] === saved) continue;
+      seen.current[section] = saved; collectPersisted(section, saved, persisted.current[section]);
+      const old = baseline.current[section], patch = screeningFormPatch(section, saved, old);
+      baseline.current[section] = { ...old, ...patch };
+      queryClient.setQueryData(screeningHistoryKey(candidate!, section), saved.history);
+      setForm(prev => (screeningFingerprint(prev, section) === screeningFingerprint(old, section)
+        || screeningFingerprint(prev, section) === screeningFingerprint({ ...old, ...patch }, section))
+        ? { ...prev, ...patch } : prev);
+    }
+  }, [queries, candidate, queryClient, setForm]);
+  const dirty = (section: number) => screeningFingerprint(form, section) !== screeningFingerprint(baseline.current[section], section);
+  async function save(section: number, submit = false) {
+    if (!candidate) throw Error("Save the candidate before saving screening.");
+    if (!queries[section - 1].isSuccess) throw Error(`B${section} has not finished loading. Reload the section and try again.`);
+    const requestedOwner = candidate, sent = current.current;
+    const body = { ...serializeScreeningSection(sent, section, persisted.current[section]), submitSection: submit };
+    const result = await screeningRequest<ScreeningAggregate>(candidate, section, "/aggregate", { method: "PUT", body });
+    if (owner.current !== requestedOwner) return result; // A completed save must never hydrate another candidate.
+    collectPersisted(section, result, persisted.current[section]);
+    const savedPatch = screeningFormPatch(section, result, sent);
+    baseline.current[section] = { ...sent, ...savedPatch };
+    seen.current[section] = result;
+    setForm(prev => {
+      if (screeningFingerprint(prev, section) === screeningFingerprint(sent, section)) return { ...prev, ...savedPatch };
+      const remapped = remapScreeningIds(prev, section, result.clientMappings);
+      return { ...prev, ...remapped,
+        [`b${section}SubmittedBy`]: savedPatch[`b${section}SubmittedBy`],
+        [`b${section}SubmittedDate`]: savedPatch[`b${section}SubmittedDate`] };
+    });
+    queryClient.setQueryData(key(candidate, section), result);
+    queryClient.setQueryData(["v2", `screening-b${section}`, candidate], result.parent);
+    queryClient.setQueryData(screeningHistoryKey(candidate, section), result.history);
+    return result;
+  }
+  async function refresh() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["recruitment-section", candidate] }),
+      queryClient.invalidateQueries({ queryKey: ["recruitment-section-history", candidate] }),
+    ]);
+  }
+  return { dirty, save, refresh, loaded: (section: number) => !!seen.current[section],
+    ready: (section: number) => queries[section - 1].isSuccess,
+    errors: queries.flatMap((q, i) => q.error ? [{ section: i + 1, message: q.error.message, retry: q.refetch }] : []) };
+}

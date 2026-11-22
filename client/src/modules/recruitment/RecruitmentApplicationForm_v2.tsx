@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { hasCertificateDatabaseId } from './certificateBinding';
 import { SubmissionLine, submissionDisplay } from './components/SubmissionLine';
+import { useScreeningSections } from './hooks/useScreeningSections';
+import { screeningValidation } from './lib/screeningSections';
 import { StandardFormPopup } from '@/components/ui/form-popup';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -574,6 +576,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
     },
   });
   const [formData, setFormData] = useState<LocalFormData>(getInitialFormData);
+  const sectionDrafts = useScreeningSections(recCanUuid, formData, setFormData);
   const [editingSections, setEditingSections] = useState<{[key: string]: boolean}>({
     'A1.1': false,
     'A1.2': false,
@@ -1367,492 +1370,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
     }
   }, [additionalInfoData]);
 
-  useEffect(() => {
-    if (screeningB1Data) {
-      setFormData(prev => ({
-        ...prev,
-        b1AgeMeetsCriteria: screeningB1Data.ageMeetsCriteria || '',
-        b1RankMeetsCriteria: screeningB1Data.rankMeetsCriteria || '',
-        b1CertificatesValid: screeningB1Data.certificatesValid || '',
-        b1Shortlisted: screeningB1Data.shortlisted || '',
-        b1SubmittedBy: submissionDisplay(screeningB1Data).by,
-        b1SubmittedDate: submissionDisplay(screeningB1Data).date,
-      }));
-    }
-  }, [screeningB1Data]);
-
-  useEffect(() => {
-    if (screeningB1Comments && screeningB1Comments.length > 0) {
-      const commentsMap: {[key: string]: Array<{user: string; text: string; id: string}>} = {};
-      screeningB1Comments.forEach((comment: any) => {
-        const key = comment.fieldKey || 'general';
-        if (!commentsMap[key]) {
-          commentsMap[key] = [];
-        }
-        commentsMap[key].push({
-          user: comment.userUuid || 'Unknown',
-          text: comment.commentText || '',
-          id: comment.commentUuid || comment.id?.toString() || '',
-        });
-      });
-      setFormData(prev => ({
-        ...prev,
-        b1Comments: commentsMap,
-      }));
-    }
-  }, [screeningB1Comments]);
-
-  useEffect(() => {
-    if (screeningB2Data) {
-      setFormData(prev => ({
-        ...prev,
-        b2ReferencesCompleted: screeningB2Data.referencesCompleted || '',
-        b2EmployerFeedback: screeningB2Data.employerFeedback || '',
-        b2SubmittedBy: submissionDisplay(screeningB2Data).by,
-        b2SubmittedDate: submissionDisplay(screeningB2Data).date,
-      }));
-    }
-  }, [screeningB2Data]);
-
-  useEffect(() => {
-    if (screeningB3Data) {
-      setFormData(prev => ({
-        ...prev,
-        b3ChecksCompleted: screeningB3Data.checksCompleted || '',
-        b3Results: screeningB3Data.results || '',
-        b3SubmittedBy: submissionDisplay(screeningB3Data).by,
-        b3SubmittedDate: submissionDisplay(screeningB3Data).date,
-      }));
-    }
-  }, [screeningB3Data]);
-
-  useEffect(() => {
-    if (screeningB4Data) {
-      setFormData(prev => ({
-        ...prev,
-        b4CertificatesAuthenticated: screeningB4Data.certificatesAuthenticated || '',
-        b4Results: screeningB4Data.results || '',
-        b4SubmittedBy: submissionDisplay(screeningB4Data).by,
-        b4SubmittedDate: submissionDisplay(screeningB4Data).date,
-      }));
-    }
-  }, [screeningB4Data]);
-
-  useEffect(() => {
-    if (screeningB5Data) {
-      setFormData(prev => ({
-        ...prev,
-        b5TestsCompleted: screeningB5Data.testsCompleted || '',
-        b5SubmittedBy: submissionDisplay(screeningB5Data).by,
-        b5SubmittedDate: submissionDisplay(screeningB5Data).date,
-      }));
-    }
-  }, [screeningB5Data]);
-
-  useEffect(() => {
-    if (screeningB6Data) {
-      setFormData(prev => ({
-        ...prev,
-        b6InterviewCompleted: screeningB6Data.interviewCompleted || '',
-        b6SubmittedBy: submissionDisplay(screeningB6Data).by,
-        b6SubmittedDate: submissionDisplay(screeningB6Data).date,
-      }));
-    }
-  }, [screeningB6Data]);
-
-  useEffect(() => {
-    if (screeningB7Data) {
-      setFormData(prev => ({
-        ...prev,
-        b7SubmittedBy: submissionDisplay(screeningB7Data).by,
-        b7SubmittedDate: submissionDisplay(screeningB7Data).date,
-      }));
-    }
-  }, [screeningB7Data]);
-
-  useEffect(() => {
-    if (screeningB8Data) {
-      setFormData(prev => ({
-        ...prev,
-        b8Shortlisted: screeningB8Data.shortlisted || '',
-        b8SubmittedBy: submissionDisplay(screeningB8Data).by,
-        b8SubmittedDate: submissionDisplay(screeningB8Data).date,
-        selectedApproversForSubmission: (screeningB8Data as any).selectedApproverUuids || [],
-      }));
-    }
-  }, [screeningB8Data]);
-
-  useEffect(() => {
-    if (screeningB2Comments && screeningB2Comments.length > 0) {
-      const commentsMap: {[key: string]: Array<{user: string; text: string; id: string}>} = {};
-      screeningB2Comments.forEach((comment: any) => {
-        const key = comment.fieldKey || 'general';
-        if (!commentsMap[key]) {
-          commentsMap[key] = [];
-        }
-        commentsMap[key].push({
-          user: comment.userUuid || 'Unknown',
-          text: comment.commentText || '',
-          id: comment.commentUuid || comment.id?.toString() || '',
-        });
-      });
-      setFormData(prev => ({
-        ...prev,
-        b2Comments: commentsMap,
-      }));
-    }
-  }, [screeningB2Comments]);
-
-  useEffect(() => {
-    if (screeningB3Comments && screeningB3Comments.length > 0) {
-      const commentsMap: {[key: string]: Array<{user: string; text: string; id: string}>} = {};
-      screeningB3Comments.forEach((comment: any) => {
-        const key = comment.fieldKey || 'general';
-        if (!commentsMap[key]) {
-          commentsMap[key] = [];
-        }
-        commentsMap[key].push({
-          user: comment.userUuid || 'Unknown',
-          text: comment.commentText || '',
-          id: comment.commentUuid || comment.id?.toString() || '',
-        });
-      });
-      setFormData(prev => ({
-        ...prev,
-        b3Comments: commentsMap,
-      }));
-    }
-  }, [screeningB3Comments]);
-
-  useEffect(() => {
-    if (screeningB4Comments && screeningB4Comments.length > 0) {
-      const commentsMap: {[key: string]: Array<{user: string; text: string; id: string}>} = {};
-      screeningB4Comments.forEach((comment: any) => {
-        const key = comment.fieldKey || 'general';
-        if (!commentsMap[key]) {
-          commentsMap[key] = [];
-        }
-        commentsMap[key].push({
-          user: comment.userUuid || 'Unknown',
-          text: comment.commentText || '',
-          id: comment.commentUuid || comment.id?.toString() || '',
-        });
-      });
-      setFormData(prev => ({
-        ...prev,
-        b4Comments: commentsMap,
-      }));
-    }
-  }, [screeningB4Comments]);
-
-  useEffect(() => {
-    if (screeningB5Comments && screeningB5Comments.length > 0) {
-      const commentsMap: {[key: string]: Array<{user: string; text: string; id: string}>} = {};
-      screeningB5Comments.forEach((comment: any) => {
-        const key = comment.fieldKey || 'general';
-        if (!commentsMap[key]) {
-          commentsMap[key] = [];
-        }
-        commentsMap[key].push({
-          user: comment.userUuid || 'Unknown',
-          text: comment.commentText || '',
-          id: comment.commentUuid || comment.id?.toString() || '',
-        });
-      });
-      setFormData(prev => ({
-        ...prev,
-        b5Comments: commentsMap,
-      }));
-    }
-  }, [screeningB5Comments]);
-
-  useEffect(() => {
-    if (screeningB6Comments && screeningB6Comments.length > 0) {
-      const commentsMap: {[key: string]: Array<{user: string; text: string; id: string}>} = {};
-      screeningB6Comments.forEach((comment: any) => {
-        const key = comment.fieldKey || 'general';
-        if (!commentsMap[key]) {
-          commentsMap[key] = [];
-        }
-        commentsMap[key].push({
-          user: comment.userUuid || 'Unknown',
-          text: comment.commentText || '',
-          id: comment.commentUuid || comment.id?.toString() || '',
-        });
-      });
-      setFormData(prev => ({
-        ...prev,
-        b6Comments: commentsMap,
-      }));
-    }
-  }, [screeningB6Comments]);
-
-  useEffect(() => {
-    if (screeningB8Comments && screeningB8Comments.length > 0) {
-      const commentsMap: {[key: string]: Array<{user: string; text: string; id: string}>} = {};
-      screeningB8Comments.forEach((comment: any) => {
-        const key = comment.fieldKey || 'general';
-        if (!commentsMap[key]) {
-          commentsMap[key] = [];
-        }
-        commentsMap[key].push({
-          user: comment.userUuid || 'Unknown',
-          text: comment.commentText || '',
-          id: comment.commentUuid || comment.id?.toString() || '',
-        });
-      });
-      setFormData(prev => ({
-        ...prev,
-        b8Comments: commentsMap,
-      }));
-    }
-  }, [screeningB8Comments]);
-
-  // Load B1-B8 attachments when editing
-  useEffect(() => {
-    if (screeningB1Attachments && screeningB1Attachments.length > 0) {
-      setFormData(prev => ({
-        ...prev,
-        b1Attachments: screeningB1Attachments.map((att: any) => ({
-          id: att.attachUuid || att.attUuid || att.id?.toString(),
-          numericId: att.id,
-          attUuid: att.attachUuid || att.attUuid,
-          viewUrl: (att.attachUuid || att.attUuid) ? `/api/v2/recruitment/screening/b1/attachments/${att.attachUuid || att.attUuid}/raw` : undefined,
-          name: att.fileName || '',
-          type: att.fileType || '',
-          size: Number(att.fileSize) || 0,
-          data: att.fileData || '',
-          uploadedAt: att.uploadedAt || new Date().toISOString(),
-          isNew: false,
-        })),
-      }));
-    }
-  }, [screeningB1Attachments]);
-
-  useEffect(() => {
-    if (screeningB2Attachments && screeningB2Attachments.length > 0) {
-      setFormData(prev => ({
-        ...prev,
-        b2Attachments: screeningB2Attachments.map((att: any) => ({
-          id: att.attachUuid || att.attUuid || att.id?.toString(),
-          numericId: att.id,
-          attUuid: att.attachUuid || att.attUuid,
-          viewUrl: (att.attachUuid || att.attUuid) ? `/api/v2/recruitment/screening/b2/attachments/${att.attachUuid || att.attUuid}/raw` : undefined,
-          name: att.fileName || '',
-          type: att.fileType || '',
-          size: Number(att.fileSize) || 0,
-          data: att.fileData || '',
-          uploadedAt: att.uploadedAt || new Date().toISOString(),
-          isNew: false,
-        })),
-      }));
-    }
-  }, [screeningB2Attachments]);
-
-  useEffect(() => {
-    if (screeningB3Attachments && screeningB3Attachments.length > 0) {
-      setFormData(prev => ({
-        ...prev,
-        b3Attachments: screeningB3Attachments.map((att: any) => ({
-          id: att.attachUuid || att.attUuid || att.id?.toString(),
-          numericId: att.id,
-          attUuid: att.attachUuid || att.attUuid,
-          viewUrl: (att.attachUuid || att.attUuid) ? `/api/v2/recruitment/screening/b3/attachments/${att.attachUuid || att.attUuid}/raw` : undefined,
-          name: att.fileName || '',
-          type: att.fileType || '',
-          size: Number(att.fileSize) || 0,
-          data: att.fileData || '',
-          uploadedAt: att.uploadedAt || new Date().toISOString(),
-          isNew: false,
-        })),
-      }));
-    }
-  }, [screeningB3Attachments]);
-
-  useEffect(() => {
-    if (screeningB4Attachments && screeningB4Attachments.length > 0) {
-      setFormData(prev => ({
-        ...prev,
-        b4Attachments: screeningB4Attachments.map((att: any) => ({
-          id: att.attachUuid || att.attUuid || att.id?.toString(),
-          numericId: att.id,
-          attUuid: att.attachUuid || att.attUuid,
-          viewUrl: (att.attachUuid || att.attUuid) ? `/api/v2/recruitment/screening/b4/attachments/${att.attachUuid || att.attUuid}/raw` : undefined,
-          name: att.fileName || '',
-          type: att.fileType || '',
-          size: Number(att.fileSize) || 0,
-          data: att.fileData || '',
-          uploadedAt: att.uploadedAt || new Date().toISOString(),
-          isNew: false,
-        })),
-      }));
-    }
-  }, [screeningB4Attachments]);
-
-  useEffect(() => {
-    if (screeningB5Attachments && screeningB5Attachments.length > 0) {
-      setFormData(prev => ({
-        ...prev,
-        b5Attachments: screeningB5Attachments.map((att: any) => ({
-          id: att.attachUuid || att.attUuid || att.id?.toString(),
-          numericId: att.id,
-          attUuid: att.attachUuid || att.attUuid,
-          viewUrl: (att.attachUuid || att.attUuid) ? `/api/v2/recruitment/screening/b5/attachments/${att.attachUuid || att.attUuid}/raw` : undefined,
-          name: att.fileName || '',
-          type: att.fileType || '',
-          size: Number(att.fileSize) || 0,
-          data: att.fileData || '',
-          uploadedAt: att.uploadedAt || new Date().toISOString(),
-          isNew: false,
-        })),
-      }));
-    }
-  }, [screeningB5Attachments]);
-
-  useEffect(() => {
-    if (screeningB6Attachments && screeningB6Attachments.length > 0) {
-      setFormData(prev => ({
-        ...prev,
-        b6Attachments: screeningB6Attachments.map((att: any) => ({
-          id: att.attachUuid || att.attUuid || att.id?.toString(),
-          numericId: att.id,
-          attUuid: att.attachUuid || att.attUuid,
-          viewUrl: (att.attachUuid || att.attUuid) ? `/api/v2/recruitment/screening/b6/attachments/${att.attachUuid || att.attUuid}/raw` : undefined,
-          name: att.fileName || '',
-          type: att.fileType || '',
-          size: Number(att.fileSize) || 0,
-          data: att.fileData || '',
-          uploadedAt: att.uploadedAt || new Date().toISOString(),
-          isNew: false,
-        })),
-      }));
-    }
-  }, [screeningB6Attachments]);
-
-  useEffect(() => {
-    if (screeningB8Attachments && screeningB8Attachments.length > 0) {
-      setFormData(prev => ({
-        ...prev,
-        b8Attachments: screeningB8Attachments.map((att: any) => ({
-          id: att.attachUuid || att.attUuid || att.id?.toString(),
-          numericId: att.id,
-          attUuid: att.attachUuid || att.attUuid,
-          viewUrl: (att.attachUuid || att.attUuid) ? `/api/v2/recruitment/screening/b8/attachments/${att.attachUuid || att.attUuid}/raw` : undefined,
-          name: att.fileName || '',
-          type: att.fileType || '',
-          size: Number(att.fileSize) || 0,
-          data: att.fileData || '',
-          uploadedAt: att.uploadedAt || new Date().toISOString(),
-          isNew: false,
-        })),
-      }));
-    }
-  }, [screeningB8Attachments]);
-
-  useEffect(() => {
-    if (isSavingScreening) return;
-    if (screeningB2Items && screeningB2Items.length > 0) {
-      setFormData(prev => ({
-        ...prev,
-        b2References: screeningB2Items.map((item: any) => ({
-          id: item.refUuid || item.id?.toString(),
-          date: item.refDate || '',
-          nameDesignation: item.nameDesignation || '',
-          contactInfo: item.contactInfo || '',
-        })),
-      }));
-    }
-  }, [screeningB2Items]);
-
-  useEffect(() => {
-    if (isSavingScreening) return;
-    if (screeningB3Authorities && screeningB3Authorities.length > 0) {
-      setFormData(prev => ({
-        ...prev,
-        b3Authorities: screeningB3Authorities.map((auth: any) => ({
-          id: auth.authUuid,
-          serverId: auth.id,
-          date: auth.checkDate || '',
-          authority: auth.authority || '',
-        })),
-      }));
-    }
-  }, [screeningB3Authorities]);
-
-  useEffect(() => {
-    if (isSavingScreening) return;
-    if (screeningB4CertItems && screeningB4CertItems.length > 0) {
-      setFormData(prev => ({
-        ...prev,
-        b4Certs: screeningB4CertItems.map((cert: any) => ({
-          id: cert.certUuid,
-          serverId: cert.id,
-          date: cert.authDate || '',
-          certificate: cert.certificate || '',
-          authority: cert.authority || '',
-        })),
-      }));
-    }
-  }, [screeningB4CertItems]);
-
-  useEffect(() => {
-    if (isSavingScreening) return;
-    if (screeningB5TestItems && screeningB5TestItems.length > 0) {
-      setFormData(prev => ({
-        ...prev,
-        b5Tests: screeningB5TestItems.map((test: any) => ({
-          id: test.testUuid,
-          serverId: test.id,
-          date: test.testDate || '',
-          subject: test.subject || '',
-          score: test.score || '',
-          result: test.result || '',
-        })),
-      }));
-    }
-  }, [screeningB5TestItems]);
-
-  useEffect(() => {
-    if (isSavingScreening) return;
-    if (screeningB6InterviewItems && screeningB6InterviewItems.length > 0) {
-      setFormData(prev => ({
-        ...prev,
-        b6Interviews: screeningB6InterviewItems.map((interview: any) => ({
-          id: interview.intUuid,
-          serverId: interview.id,
-          date: interview.interviewDate || '',
-          interviewer: interview.interviewerName || interview.interviewerUuid || '',
-          status: interview.status || '',
-          result: interview.result || '',
-          comments: interview.comments || '',
-        })),
-      }));
-    }
-  }, [screeningB6InterviewItems]);
-
-  useEffect(() => {
-    if (isSavingScreening) return;
-    if (screeningB7TrainingItems && screeningB7TrainingItems.length > 0) {
-      setFormData(prev => ({
-        ...prev,
-        b7TrainingNeeds: screeningB7TrainingItems.map((training: any) => ({
-          id: training.trainItemUuid,
-          serverId: training.id,
-          training: training.training || '',
-          identifiedBy: training.identifiedByName || training.identifiedByUuid || '',
-          category: training.category || '',
-          status: training.status || '',
-          dueDate: training.dueDate || '',
-          comments: training.comments || '',
-          source: (training.source === 'database' ? 'database' : 'manual') as 'manual' | 'database',
-        })),
-      }));
-    }
-  }, [screeningB7TrainingItems]);
-
-  // Note: selectedApproversForSubmission is now loaded from screeningB8Data.selectedApproverUuids
-  // The old approvers table (screeningB8Approvers) is no longer used for this functionality
-
+  // B1–B8 hydrate together per section through useScreeningSections. Independent
+  // parent/child query refreshes must not replace unrelated unsaved edits.
   // Part C - Load approvals data
   useEffect(() => {
     if (approvalsData && approvalsData.length > 0) {
@@ -3318,11 +2837,14 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
     // C3.3 Date is mandatory when a C3.1 status is selected (Approval screen only)
     if (activeSection === 'C' && !validateC3RecruitmentDate()) return;
 
+    if (activeSection === 'B') {
+      await saveDirtyScreeningSections();
+      return;
+    }
     await handleSaveAndContinue();
-    
-    // If on Section B or C, also save screening/approval data
-    if ((activeSection === 'B' || activeSection === 'C') && recCanUuid) {
-      await handleSaveScreening(true); // skipToasts=true to avoid duplicate notifications
+    if (activeSection === 'C' && recCanUuid) {
+      await saveDirtyScreeningSections();
+      await handleSavePartC(true);
     }
   };
 
@@ -3460,8 +2982,57 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
     });
   };
 
+  const validateScreeningSection = (section: number) => {
+    const errors = screeningValidation(formData, section);
+    if (section === 6) setB6InterviewerErrors(errors);
+    if (section === 7) setB7TrainingNameErrors(errors);
+    if (Object.keys(errors).length) throw Error(`B${section}: ${Object.values(errors)[0]}. Correct this section and try again.`);
+  };
+
+  const saveDirtyScreeningSections = async () => {
+    if (isSavingScreening) return;
+    const dirty = [1, 2, 3, 4, 5, 6, 7, 8].filter(sectionDrafts.dirty);
+    if (!dirty.length) {
+      toast({ title: "No screening changes", description: "There are no changed screening sections to save." });
+      return;
+    }
+    setIsSavingScreening(true);
+    try {
+      const results = await Promise.allSettled(dirty.map(async section => {
+        validateScreeningSection(section);
+        await sectionDrafts.save(section);
+      }));
+      const saved = dirty.filter((_, i) => results[i].status === "fulfilled");
+      const failed = results.flatMap((result, i) => result.status === "rejected"
+        ? [`B${dirty[i]}: ${result.reason instanceof Error ? result.reason.message : "Could not save. Try again."}`] : []);
+      toast({
+        title: failed.length ? "Some sections were not saved" : "Draft saved",
+        description: [saved.length ? `Saved ${saved.map(n => `B${n}`).join(", ")}.` : "No sections were saved.",
+          ...failed, failed.length ? "Unsaved changes remain on screen. Correct them and save again." : ""].filter(Boolean).join(" "),
+        ...(failed.length ? { variant: "destructive" as const } : {}),
+      });
+    } finally { setIsSavingScreening(false); }
+  };
+
+  const submitScreeningSection = async (section: number) => {
+    if (isSavingScreening) return;
+    try {
+      validateScreeningSection(section);
+      setIsSavingScreening(true);
+      await sectionDrafts.save(section, true);
+      toast({ title: `B${section} submitted`, description: "This section and its submission record were saved." });
+    } catch (error) {
+      toast({ title: `B${section} was not submitted`,
+        description: error instanceof Error ? error.message : "Could not save this section. Please try again.",
+        variant: "destructive" });
+    } finally { setIsSavingScreening(false); }
+  };
+
+  // The explicit whole-application/Part C workflows retain their existing
+  // validation and notification behavior. Individual B submits never enter it.
   const handleSaveScreening = async (skipToasts: boolean = false, isMainSubmit: boolean = false, overrides?: Record<string, string>, submittedSection?: number) => {
     if (isSavingScreening) return;
+    if (submittedSection) return submitScreeningSection(submittedSection);
 
     if (!recCanUuid) {
       toast({
@@ -4071,6 +3642,21 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
         }
       }
 
+      await handleSavePartC(skipToasts, isMainSubmit, overrides);
+    } catch (error) {
+      toast({ title: "Error", description: error instanceof Error ? error.message : "Failed to save screening data", variant: "destructive" });
+      setIsSavingScreening(false);
+    } finally {
+      await sectionDrafts.refresh();
+    }
+  };
+
+  // Extracted without changing C1/C2/C3's saved fields, status transitions,
+  // transfer behavior, or Submit-for-Approval navigation.
+  const handleSavePartC = async (skipToasts = false, isMainSubmit = false, overrides?: Record<string, string>) => {
+    if (!recCanUuid) return;
+    setIsSavingScreening(true);
+    try {
       // Part C - Save approvals (C1)
       const serverApprovalMap = new Map((approvalsData || []).map(a => [a.approvalUuid, a.id]));
       for (let index = 0; index < formData.c1Approvers.length; index++) {
@@ -6076,6 +5662,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
 
     switch (activeSection) {
       case 'B':
+        if (![1, 2, 3, 4, 5, 6, 7, 8].every(sectionDrafts.loaded))
+          return <p role="status" className="p-4 text-sm text-gray-600">Loading screening sections. If a section could not load, use its Retry button above.</p>;
         return (
           <Card className="bg-white border border-gray-200 shadow-sm">
             <CardContent className="p-3 sm:p-4 lg:p-6">
@@ -9558,6 +9146,12 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
           </aside>
           
           <div ref={contentAreaRef} className="flex-1 overflow-y-auto p-2 sm:p-4 lg:p-6 bg-[#f9fafb]">
+            {activeSection === "B" && sectionDrafts.errors.map(error => (
+              <div key={error.section} role="alert" className="mb-3 rounded border border-red-200 bg-red-50 p-3 text-sm">
+                <p>B{error.section} could not load. {error.message}</p>
+                <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => error.retry()}>Retry B{error.section}</Button>
+              </div>
+            ))}
             {renderContent()}
           </div>
         </div>
@@ -9604,7 +9198,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
         onOpenChange={(open) => setAttachmentDialog(prev => ({ ...prev, open }))}
         attachments={getAttachmentsForItem()}
         onAttachmentsChange={updateAttachments}
-        onDeleteAttachment={async (id, attUuid) => {
+        onDeleteAttachment={/^b[1-8]$/.test(attachmentDialog.type || "") ? undefined : async (id, attUuid) => {
           const typeMap: Record<string, string> = {
             'seaService': 'sea-service',
             'additionalInfo': 'additional-info',
