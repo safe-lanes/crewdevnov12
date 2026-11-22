@@ -34974,3 +34974,40 @@ it does not decide whether the training master says Certificate expires.
 Current default Yes deliberately makes that blank expiry amber. Master courses
 are not changed to No merely to obtain green screenshots. Registered originals,
 signatures and PDF files remain unchanged.
+
+### Recruitment section-save and history acceptance — 22-Nov-2026
+
+Reused candidate `a4200000-0000-4000-8000-000000000040`,
+**TEST ONLY ATTACHMENT CANDIDATE** (In Progress). No new candidate, crew,
+vessel, user, role or grant was created. Development persona 3, **Office User 2
+User 2**, used the existing **Crewing Manager** role and its Recruitment /
+current-status View and Edit grants. A missing-user persona was refused by the
+same history-read authorization. This is development-persona UI verification,
+not parent-sign-in evidence.
+
+Retain these acceptance records:
+
+| Record | Identifier |
+| --- | --- |
+| Existing B1 parent, updated | `a4200000-0000-4000-8000-000000000043` |
+| Existing B1 image, retained unchanged in both snapshots | `a4200000-0000-4000-8000-000000000044` |
+| B1 comment, TEST ONLY section-history acceptance | `d0abfec8-5823-41ff-8c87-699a4d6069b0` |
+| B3 parent, checks completed Yes, saved without submission | `fea435f7-5aaf-4157-a7fa-06942092ed5e` |
+| B1 submission 1, age Yes | `c80bfdbb-033f-4889-895e-7293ac3fbf73` |
+| B1 submission 2, age No | `9a4ced49-b727-4090-aac7-5bf81bcda34e` |
+
+Both submissions retain a byte archive keyed by their submission UUID and the
+existing attachment UUID above. Both file SHA-256 values are
+`054faabd90a6c5057399ee422e474d54619b8b2920fa354997fc657d1be551a9`.
+The B1 state row was updated; the B3 state row was added, keyed by section 3 and
+the B3 parent above. Saving B1 updated the existing attachment's audit fields,
+not its content/path. It is the table's sole attachment, so no unrelated
+attachment row was affected.
+
+Exactly seven rows were added during acceptance: one B3 parent, one B3 state,
+one B1 comment, two submissions and two retained-file rows. B6/B7 invalid rows
+were local only and discarded by reload; their saved records were unchanged.
+B2, B4–B8, Part C, candidate data and unrelated table content fingerprints
+were unchanged. Evidence is under
+`generated-artifacts/recruitment-history-main/`; reuse these records rather
+than repeating submissions or creating another fixture.

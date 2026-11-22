@@ -53,10 +53,17 @@ beforeAll(async () => {
   for (const table of ["master_users", "adm_rolemaster_ac", "adm_roleaccess_ac", "adm_menumaster_ac", "recruitment_candidates_v2"])
     await pool.query(`CREATE TABLE "${otherSchema}".${table} (LIKE public.${table} INCLUDING ALL)`);
   otherPool = new Pool({ connectionString: process.env.TEST_DATABASE_URL, options: `-c search_path=${otherSchema}` });
+  await pool.query(`INSERT INTO "${otherSchema}".master_users SELECT * FROM public.master_users WHERE id=$1`, [id]);
+  await pool.query(`INSERT INTO "${otherSchema}".adm_rolemaster_ac SELECT * FROM public.adm_rolemaster_ac WHERE ruid=$1`, [role]);
+  await pool.query(`INSERT INTO "${otherSchema}".adm_menumaster_ac SELECT * FROM public.adm_menumaster_ac
+    WHERE muid IN(SELECT menu_id FROM public.adm_roleaccess_ac WHERE role_id=$1)`, [role]);
+  await pool.query(`INSERT INTO "${otherSchema}".adm_roleaccess_ac SELECT * FROM public.adm_roleaccess_ac WHERE role_id=$1`, [role]);
   const otherDb = drizzle(otherPool);
   app = express(); app.use(express.json({ limit: "10mb" })); app.use(authMiddleware);
   app.use((req, _res, next) => tenantConnectionManager.tenantStorage.run({
-    db: req.headers["x-other-fixture-tenant"] ? otherDb : db, tenantId: domain, domain,
+    db: req.headers["x-other-fixture-tenant"] ? otherDb : db,
+    tenantId: req.headers["x-other-fixture-tenant"] ? `${domain}-other` : domain,
+    domain: req.headers["x-other-fixture-tenant"] ? `${domain}-other` : domain,
   } as any, next));
   app.use("/api/v2/recruitment", routes);
   headers = { Authorization: `Bearer ${jwt.sign({ id, userType: "Office", domain }, secret)}` };
@@ -176,6 +183,42 @@ it("a failed file write rolls the section back without appending a submission", 
     expect(r.status).toBe(500); expect(await fingerprints(0)).toEqual(before); expect(await history(1)).toEqual(h);
   } finally { write.mockRestore(); }
 });
+it("removes a partially written file when the filesystem fails before returning its path", async () => {
+  const originalWrite = fs.writeFile.bind(fs);
+  let allocated: string | undefined;
+  const write = vi.spyOn(fs, "writeFile").mockImplementationOnce(async (path, bytes) => {
+    allocated = String(path);
+    await originalWrite(path, Buffer.from(bytes as Buffer).subarray(0, 8));
+    throw Error("Synthetic disk failure after partial bytes");
+  });
+  try {
+    const before = await fingerprints(0), h = await history(1);
+    const r = await call("put", `${base(1)}/aggregate`, { answers: { shortlisted: "partial file" }, attachments: [upload], submitSection: true });
+    expect(r.status).toBe(500); expect(write).toHaveBeenCalledOnce();
+    expect(await fingerprints(0)).toEqual(before); expect(await history(1)).toEqual(h);
+    expect(allocated).toBeTruthy();
+    await expect(fs.stat(allocated!)).rejects.toMatchObject({ code: "ENOENT" });
+  } finally { write.mockRestore(); if (allocated) await fs.rm(allocated, { force: true }); }
+});
+it("a later child-row failure rolls back earlier rows, the parent, revision and submission stamp", async () => {
+  const table = screeningChildren.find(c => c.section === 2 && c.table.includes("reference_items"))!.table;
+  const rowTrigger = `${trigger}_row`;
+  await pool.query(`CREATE FUNCTION "${rowTrigger}"() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN IF NEW.name_designation='TEST ONLY forced row failure' THEN RAISE EXCEPTION 'synthetic row failure'; END IF; RETURN NEW; END $$`);
+  await pool.query(`CREATE TRIGGER "${rowTrigger}" BEFORE INSERT ON "${table}" FOR EACH ROW EXECUTE FUNCTION "${rowTrigger}"()`);
+  try {
+    const before = await fingerprints(0), h = await history(2);
+    const response = await call("put", `${base(2)}/aggregate`, { answers: { employerFeedback: "must roll back" }, submitSection: true,
+      rows: [{ clientKey: "first", values: { nameDesignation: "First staged row" } },
+        { clientKey: "second", values: { nameDesignation: "TEST ONLY forced row failure" } }] });
+    expect(response.status).toBe(500);
+    expect(await fingerprints(0)).toEqual(before);
+    expect(await history(2)).toEqual(h);
+  } finally {
+    await pool.query(`DROP TRIGGER "${rowTrigger}" ON "${table}"`);
+    await pool.query(`DROP FUNCTION "${rowTrigger}"()`);
+  }
+});
 it("concurrent child writes produce a complete snapshot or a persisted changed flag, never a torn submission", async () => {
   const parent = (await call("get", base(3))).body;
   const [submit, child] = await Promise.all([
@@ -191,7 +234,7 @@ it("requires current-tab View and candidate/category scope for every history and
   expect((await request(app).get(`/api/v2/recruitment${base(1)}/history`)).status).toBe(401);
   const h = await history(1), entry = h.entries.find((e: any) => e.hasSnapshot);
   for (const suffix of ["/aggregate", "/history", `/history/${entry.submissionUuid}`, `/history/${entry.submissionUuid}/attachments/unknown`])
-    expect((await call("get", `${base(1)}${suffix}`).set("x-other-fixture-tenant", "yes")).status).toBe(403);
+    expect((await call("get", `${base(1)}${suffix}`).set("x-other-fixture-tenant", "yes")).status).toBe(404);
   expect((await call("get", `/candidates/${other}/screening/b1/history/${entry.submissionUuid}`)).status).toBe(404);
   await pool.query("UPDATE adm_roleaccess_ac SET canview=false WHERE role_id=$1", [role]);
   for (const suffix of ["", `/${entry.submissionUuid}`, `/${entry.submissionUuid}/attachments/unknown`])

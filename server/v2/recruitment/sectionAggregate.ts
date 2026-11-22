@@ -47,7 +47,11 @@ async function insert(table: string, data: Record<string, any>) {
 }
 
 /** The controller wrapper has already locked and authorized the exact candidate before this runs. */
-export function aggregateSectionHandler(section: number, service: { upsert: (candidate: string, data: any, actor?: string) => Promise<any> }) {
+export function aggregateSectionHandler(section: number, service: {
+  upsert: (candidate: string, data: any, actor?: string) => Promise<any>;
+  createInterviewItem?: (parent: string, data: Record<string, unknown>, actor?: string) => Promise<any>;
+  updateInterviewItem?: (id: string, data: Record<string, unknown>, actor?: string) => Promise<any>;
+}) {
   return async (req: Request, res: Response) => {
     try {
       const body = req.body;
@@ -109,14 +113,21 @@ export function aggregateSectionHandler(section: number, service: { upsert: (can
             if (!item.id) {
               const decoded = decodeStoredFile(values.fileData, values.fileType);
               if (!decoded) invalid("Choose the attachment again before saving this section.");
-              const path = await fileStorageService.writeAttachment(`recruitment/screening-b${section}`, values.fileName || "Attachment", decoded!.buffer);
-              onScreeningRollback(() => fileStorageService.deleteAttachment(path));
+              const path = await fileStorageService.writeAttachment(`recruitment/screening-b${section}`, values.fileName || "Attachment", decoded!.buffer,
+                undefined, allocated => onScreeningRollback(() => fileStorageService.deleteAttachment(allocated)));
               values.filePath = path; values.fileData = null;
               values.uploadedByUuid = actorUuid;
             }
           }
           const data = { ...values, sortOrder: index, updatedByUuid: actorUuid };
-          if (item.id) await change(plan.table, snake(plan.key), id, column, parent[parentKey], data);
+          if (section === 6 && plan.type === "rows") {
+            // Keep the existing interviewer-assignment service behavior. This
+            // feature adds no notification type for drafts or submissions.
+            if (!service.createInterviewItem || !service.updateInterviewItem) throw Error("The interview service is unavailable.");
+            if (item.id) await service.updateInterviewItem(id, data, actorUuid);
+            else await service.createInterviewItem(parent[parentKey], { ...data, intUuid: id }, actorUuid);
+          }
+          else if (item.id) await change(plan.table, snake(plan.key), id, column, parent[parentKey], data);
           else await insert(plan.table, { [plan.key]: id, [parentKey]: parent[parentKey], ...data, createdByUuid: actorUuid });
           if (item.clientKey) mappings[plan.type][item.clientKey] = id;
         }

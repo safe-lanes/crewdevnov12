@@ -147,6 +147,7 @@ export async function writeAttachment(
   fileName: string,
   buffer: Buffer,
   domainOverride?: string,
+  beforeWrite?: (relativePath: string) => void,
 ): Promise<string> {
   // Server-side double-guard: size ceiling + MIME-signature allow-list.
   validateAttachmentBuffer(buffer);
@@ -180,6 +181,10 @@ export async function writeAttachment(
   await fs.mkdir(targetDir, { recursive: true });
 
   const targetPath = path.join(targetDir, uniqueName);
+  const relativePath = path.join(cleanDomain, ...cleanModuleSegments, uniqueName).replace(/\\/g, "/");
+  // A transactional caller can register compensation before a disk failure
+  // leaves a partially written file. Existing callers need no callback.
+  beforeWrite?.(relativePath);
   await fs.writeFile(targetPath, buffer);
 
   // Return relative path from PRIVATE_ROOT (e.g. "domain/group/entity/uniqueName")
