@@ -6,6 +6,13 @@ import { collectPersisted, emptyIds, remapScreeningIds, screeningFingerprint, sc
 
 const sections = [1, 2, 3, 4, 5, 6, 7, 8];
 const key = (candidate: string | null | undefined, section: number) => ["recruitment-section", candidate, section];
+function isOlder(incoming: ScreeningAggregate, latest?: ScreeningAggregate) {
+  if (!latest) return false;
+  const incomingRevision = BigInt(incoming.history.state?.contentRevision ?? "0");
+  const latestRevision = BigInt(latest.history.state?.contentRevision ?? "0");
+  if (incomingRevision !== latestRevision) return incomingRevision < latestRevision;
+  return (incoming.history.entries[0]?.sequence ?? 0) < (latest.history.entries[0]?.sequence ?? 0);
+}
 export function useScreeningSections<T extends Record<string, any>>(candidate: string | null | undefined,
   form: T, setForm: Dispatch<SetStateAction<T>>) {
   const queryClient = useQueryClient(), current = useRef(form);
@@ -28,6 +35,12 @@ export function useScreeningSections<T extends Record<string, any>>(candidate: s
     for (const [index, query] of queries.entries()) {
       const section = index + 1, saved = query.data;
       if (!saved || seen.current[section] === saved) continue;
+      // A read started before a save must not restore an older row/ID set or
+      // submission stamp after that save has completed.
+      if (isOlder(saved, seen.current[section])) {
+        queryClient.setQueryData(key(candidate, section), seen.current[section]);
+        continue;
+      }
       seen.current[section] = saved; collectPersisted(section, saved, persisted.current[section]);
       const old = baseline.current[section], patch = screeningFormPatch(section, saved, old);
       baseline.current[section] = { ...old, ...patch };

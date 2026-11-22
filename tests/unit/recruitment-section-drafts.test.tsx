@@ -122,4 +122,27 @@ describe("independent screening section drafts", () => {
     expect(screeningFingerprint(a, 2)).toBe(screeningFingerprint(b, 2));
     expect(screeningFingerprint(a, 2)).not.toBe(screeningFingerprint({ ...b, b2References: [] }, 2));
   });
+  it.each(["content revision", "submission sequence"])("rejects a stale %s response after a completed save", async kind => {
+    const h = mount(); await loaded(h);
+    await act(async () => h.result.current.setValues(v => ({ ...v,
+      b2References: [{ id: "new-row", nameDesignation: "Saved reference" }] })));
+    const latest = aggregate({ b2Uuid: "parent" }, {
+      rows: [{ refUuid: "saved-id", nameDesignation: "Saved reference" }],
+      clientMappings: { rows: { "new-row": "saved-id" }, comments: {}, attachments: {} },
+      history: { state: { contentRevision: "3", submittedRevision: "3", changedSinceSubmitted: false, latestSubmissionUuid: "latest" },
+        entries: [{ submissionUuid: "latest", sequence: 2 } as any] },
+    });
+    request.mockResolvedValueOnce(latest);
+    await act(async () => { await h.result.current.sections.save(2); });
+    const stale = aggregate({ b2Uuid: "parent" }, {
+      rows: kind === "content revision" ? [] : latest.rows,
+      history: { state: { contentRevision: kind === "content revision" ? "2" : "3",
+        submittedRevision: "2", changedSinceSubmitted: false, latestSubmissionUuid: "earlier" },
+        entries: [{ submissionUuid: "earlier", sequence: 1 } as any] },
+    });
+    act(() => client.setQueryData(["recruitment-section", "candidate", 2], stale));
+    await waitFor(() => expect(client.getQueryData(["recruitment-section", "candidate", 2])).toEqual(latest));
+    expect(h.result.current.values.b2References).toEqual(expect.arrayContaining([expect.objectContaining({ id: "saved-id", nameDesignation: "Saved reference" })]));
+    expect(h.result.current.sections.dirty(2)).toBe(false);
+  });
 });

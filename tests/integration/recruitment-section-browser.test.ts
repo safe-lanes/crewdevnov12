@@ -10,7 +10,7 @@ import { screeningParents, screeningChildren } from "../../shared/recruitment-sc
 import { fileStorageService } from "../../server/v2/shared/fileStorageService";
 
 const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
-const role = randomUUID(), actor = randomUUID(), candidates = [randomUUID(), randomUUID()];
+const role = randomUUID(), actor = randomUUID(), candidates = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const roleName = `TEST ONLY section browser ${role.slice(0, 8)}`;
 const out = "generated-artifacts/recruitment-section-browser";
 const inFlight = new Set<Promise<unknown>>();
@@ -33,6 +33,18 @@ beforeAll(async () => {
     WHERE name IN('Recruitment','In Progress','Recruited','Waitlist','Rejected') AND NOT is_deleted`, [role]);
   for (const candidate of candidates) await pool.query(`INSERT INTO recruitment_candidates_v2(rec_can_uuid,first_name,family_name,status)
     VALUES($1,'TEST ONLY','Section browser','In Progress')`, [candidate]);
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const auth = `${encode({ alg: "none" })}.${encode({ id: userId, userType: "Office" })}.fixture`;
+  for (const candidate of candidates.slice(2)) {
+    await pool.query(`INSERT INTO ${screeningParents[1]}(b2_uuid,rec_can_uuid) VALUES($1,$2)`, [randomUUID(), candidate]);
+    const image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aM1kAAAAASUVORK5CYII=";
+    const response = await fetch(`${process.env.TEST_API_URL}/api/v2/recruitment/candidates/${candidate}/screening/b1/aggregate`, {
+      method: "PUT", headers: { Authorization: `Bearer ${auth}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ answers: {}, attachments: [{ clientKey: "workflow-image", values: { fileName: "TEST-ONLY-workflow.png",
+        fileType: "image/png", fileSize: String(Buffer.from(image, "base64").length), fileData: `data:image/png;base64,${image}` } }] }),
+    });
+    expect(response.status).toBe(200);
+  }
   browser = await chromium.launch({ executablePath: execFileSync("which", ["chromium"], { encoding: "utf8" }).trim(),
     args: ["--no-sandbox", "--disable-dev-shm-usage"] });
 });
@@ -50,6 +62,8 @@ afterAll(async () => {
     await pool.query(`DELETE FROM ${child.table} WHERE ${key} IN(SELECT ${key} FROM ${parent} WHERE rec_can_uuid=ANY($1::text[]))`, [candidates]);
   }
   for (const table of screeningParents) await pool.query(`DELETE FROM ${table} WHERE rec_can_uuid=ANY($1::text[])`, [candidates]);
+  for (const table of ["cand_approvals", "cand_suitability", "cand_recruitment_decision"])
+    await pool.query(`DELETE FROM ${table} WHERE rec_can_uuid=ANY($1::text[])`, [candidates]);
   await pool.query("DELETE FROM recruitment_candidates_v2 WHERE rec_can_uuid=ANY($1::text[])", [candidates]);
   await pool.query("DELETE FROM adm_roleaccess_ac WHERE role_id=$1", [role]);
   await pool.query("DELETE FROM master_users WHERE id=$1", [userId]);
@@ -91,7 +105,7 @@ async function open(candidate: string) {
     const u = new URL(r.url());
     if (u.pathname.startsWith("/api/v2/recruitment/") && !["GET", "HEAD"].includes(r.method())) writes.push(`${r.method()} ${u.pathname}`);
   });
-  await page.goto(`${process.env.TEST_API_URL}/recruitment/${candidate}`, { waitUntil: "domcontentloaded" });
+  await page.goto(`${process.env.TEST_API_URL}/recruitment/${candidate}`, { waitUntil: "domcontentloaded", timeout: 15000 });
   await page.getByTestId("button-step-B").click();
   await browserExpect(page.getByTestId("button-b1-submit")).toBeVisible();
   return { context, page, writes };
@@ -202,5 +216,61 @@ it("all eight Submit controls write only their own section; edits, resubmission 
     await page.screenshot({ path: `${out}/frozen-history.jpg` });
     await page.keyboard.press("Escape");
     await browserExpect(history).toBeFocused();
+  } finally { await closeContext(context); }
+});
+
+for (const [index, action] of ["Submit for Approval", "Save Approval"].entries()) it(`${action} after section save keeps child UUIDs and persists staged attachment removals without reload`, async () => {
+  const candidate = candidates[index + 2], { context, page, writes } = await open(candidate);
+  try {
+    await page.locator("#b2-completed-yes").click();
+    await page.getByTestId("input-b2-ref-name-0").fill("TEST ONLY workflow reference");
+    await page.getByTestId("button-b2-completed-comment").click();
+    await page.getByPlaceholder("Comment: Add your observations here...").fill("TEST ONLY workflow comment");
+    await page.getByTestId("input-b2-ref-name-0").click();
+    await page.getByTestId("button-b2-submit").click();
+    await browserExpect(page.getByText("B2 submitted", { exact: true })).toBeVisible();
+    await dismissNotifications(page);
+    const rowsBefore = (await pool.query(`SELECT ref_uuid FROM screening_b2_reference_items WHERE b2_uuid IN
+      (SELECT b2_uuid FROM ${screeningParents[1]} WHERE rec_can_uuid=$1) AND NOT is_deleted`, [candidate])).rows;
+    const commentsBefore = (await pool.query(`SELECT comment_uuid FROM screening_b2_comments WHERE b2_uuid IN
+      (SELECT b2_uuid FROM ${screeningParents[1]} WHERE rec_can_uuid=$1) AND NOT is_deleted`, [candidate])).rows;
+    expect(rowsBefore).toHaveLength(1); expect(commentsBefore).toHaveLength(1);
+    await page.getByTestId("button-b1-attachments").click();
+    const dialog = page.getByRole("dialog", { name: "Manage Attachments" });
+    await dialog.locator('[data-testid^="button-remove-"]').click();
+    await dialog.getByTestId("button-close-attachment-dialog").click();
+    await dismissNotifications(page);
+    writes.length = 0;
+    if (index === 0) {
+      await page.getByTestId("button-approver-multi-select").click();
+      await page.getByTestId(`checkbox-approver-${actor}`).click();
+      await page.keyboard.press("Escape");
+      await page.getByTestId("button-submit-for-approval").click();
+    } else {
+      await page.getByTestId("button-step-C").click();
+      await page.locator('input[name="recruitment-status"][value="Waitlist"]').click();
+      await page.getByTestId("input-c3-recruitment-date-manual").fill("22-Nov-2026");
+      await page.getByTestId("button-save-approval").focus();
+      await page.getByTestId("button-save-approval").click();
+    }
+    await browserExpect(page.getByText("Screening data saved successfully", { exact: true })).toBeVisible();
+    expect(writes.filter(w => /\/screening\/b\d\/aggregate$/.test(w))).toHaveLength(8);
+    expect(writes.some(w => /\/(reference-items|comments|attachments)(\/|$)/.test(w))).toBe(false);
+    const rowsAfter = (await pool.query(`SELECT ref_uuid FROM screening_b2_reference_items WHERE b2_uuid IN
+      (SELECT b2_uuid FROM ${screeningParents[1]} WHERE rec_can_uuid=$1) AND NOT is_deleted`, [candidate])).rows;
+    const commentsAfter = (await pool.query(`SELECT comment_uuid FROM screening_b2_comments WHERE b2_uuid IN
+      (SELECT b2_uuid FROM ${screeningParents[1]} WHERE rec_can_uuid=$1) AND NOT is_deleted`, [candidate])).rows;
+    expect(rowsAfter).toEqual(rowsBefore); expect(commentsAfter).toEqual(commentsBefore);
+    expect((await pool.query(`SELECT att_uuid FROM screening_b1_attachments WHERE b1_uuid IN
+      (SELECT b1_uuid FROM screening_b1_initial WHERE rec_can_uuid=$1) AND NOT is_deleted`, [candidate])).rowCount).toBe(0);
+    expect((await pool.query("SELECT count(*)::int count FROM recruitment_screening_submissions WHERE candidate_uuid=$1", [candidate])).rows[0].count).toBe(1);
+    await drain(); navigating.add(context);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByTestId("button-step-B").click();
+    await browserExpect(page.getByTestId("input-b2-ref-name-0")).toHaveValue("TEST ONLY workflow reference");
+    navigating.delete(context);
+    await page.getByTestId("button-b1-attachments").click();
+    await browserExpect(page.getByRole("dialog", { name: "Manage Attachments" }).getByText("No attachments yet")).toBeVisible();
+    await page.screenshot({ path: `${out}/workflow-${index}-after-reload.jpg` });
   } finally { await closeContext(context); }
 });

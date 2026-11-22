@@ -156,3 +156,22 @@ The production Recruitment access-check script and review remain mandatory
 before deployment; they were not run against production here. The separate B8
 details-read repair remains outstanding. No Accounts, Approval Workflow,
 approval-engine, candidate creation/import or role-grant changes were made.
+
+## Closing-review correction
+
+A subsequent review found that the retained whole-application save still
+reconciled B2–B8 children against separately cached legacy lists. A B2
+reference/comment saved by Submit could be created again by Submit for
+Approval without a reload. Its separate attachment upload loop also ignored
+files staged for removal. Both Submit for Approval and Save Approval now send
+each B section through its authoritative aggregate before the unchanged
+Part C workflow runs. This preserves saved identifiers and persists staged
+file removals rather than silently reporting success. A late pre-save read
+cannot replace the aggregate's newer revision or submission sequence.
+
+Browser regressions exercise both paths, including section Submit, a new
+comment and reference, staged B1 removal, the whole-application action,
+database UUID comparison and reload. The two screen journeys and two
+stale-response unit cases pass with the original isolated backend. The full
+gate evidence above predates this correction; a fresh full run and final
+HEAD compiler check are required before closure.
