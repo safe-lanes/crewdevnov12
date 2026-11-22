@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeAll, afterAll, it, expect } from "vitest";
+import { cleanupRecruitmentTestHistory } from "../helpers/recruitment-history-cleanup";
 import { Pool } from "pg";
 import { randomUUID } from "node:crypto";
 import jwt from "jsonwebtoken";
@@ -48,6 +49,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   if(server) await new Promise<void>(resolve=>server.close(()=>resolve()));
+  await cleanupRecruitmentTestHistory(pool,[candidate]);
   for(const table of tables) await pool.query(`DELETE FROM ${table} WHERE rec_can_uuid=$1`,[candidate]);
   await pool.query("DELETE FROM recruitment_candidates_v2 WHERE rec_can_uuid=$1",[candidate]);
   await pool.query("DELETE FROM master_users WHERE id=ANY($1::int[])",[[userId,shipId].filter(Boolean)]);

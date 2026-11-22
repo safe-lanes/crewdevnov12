@@ -98,7 +98,7 @@ it("refuses every inventoried mutation including alternate spellings before any 
   const source = readFileSync("server/routes/v2/recruitment.ts", "utf8");
   const routes = [...source.matchAll(/router\.(put|post|delete)\("([^"]+)",\s*(screeningB([1-8])Controller)\.(\w+)/g)]
     .filter(m => /^(upsert$|create|update|delete)/.test(m[5]));
-  expect(routes.length).toBe(62);
+  expect(routes.length).toBe(70);
   await grants(null, false);
   for (const m of routes) {
     const n = Number(m[4]);

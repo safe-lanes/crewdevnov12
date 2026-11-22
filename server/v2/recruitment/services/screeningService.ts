@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from "uuid";
 import { eq } from "drizzle-orm";
 import { getScreeningDb as getDb } from "../screeningDb";
+import { onScreeningCommit } from "../screeningDb";
 import { masterUsers } from "../../../../shared/schema";
 import {
   screeningB1Repository,
@@ -43,7 +44,7 @@ import { buildInterviewAssignmentEmail } from "../templates/interviewNotificatio
  */
 async function deleteAttachmentFile(filePath?: string | null): Promise<void> {
   if (!filePath || filePath.startsWith("data:")) return;
-  await fileStorageService.deleteAttachment(filePath);
+  await onScreeningCommit(() => fileStorageService.deleteAttachment(filePath));
 }
 
 function extractAuditUser(userUuid?: string, data?: Record<string, unknown>): string | null {

@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeAll,afterAll,it,expect } from "vitest";
+import { cleanupRecruitmentTestHistory } from "../helpers/recruitment-history-cleanup";
 import { chromium,expect as browserExpect,type Browser } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -26,6 +27,7 @@ beforeAll(async()=>{
 });
 afterAll(async()=>{
   if(browser) await browser.close();
+  await cleanupRecruitmentTestHistory(pool,[candidate]);
   for(const [table,key,parent] of [
     ["screening_b1_comments","b1_uuid","screening_b1_initial"],["screening_b1_attachments","b1_uuid","screening_b1_initial"],
   ]) await pool.query(`DELETE FROM ${table} WHERE ${key} IN(SELECT ${key} FROM ${parent} WHERE rec_can_uuid=$1)`,[candidate]);

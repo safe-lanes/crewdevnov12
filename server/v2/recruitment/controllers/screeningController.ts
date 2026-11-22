@@ -1,5 +1,7 @@
 import { saveScreeningSection } from "../submissionStamp";
 import { protectScreeningController } from "../screeningWriteAccess";
+import { aggregateSectionHandler } from "../sectionAggregate";
+import { onScreeningRollback } from "../screeningDb";
 import { Request, Response } from "express";
 import {
   screeningB1Service,
@@ -61,6 +63,7 @@ async function persistIncoming(
       fileName,
       decoded.buffer,
     );
+    onScreeningRollback(() => fileStorageService.deleteAttachment(filePath));
     return { filePath, fileData: null };
   }
   // Not base64 — assume the client supplied an already-stored relative path.
@@ -1239,11 +1242,11 @@ const rawB8Controller = {
   },
 };
 
-export const screeningB1Controller = protectScreeningController(1, rawB1Controller);
-export const screeningB2Controller = protectScreeningController(2, rawB2Controller);
-export const screeningB3Controller = protectScreeningController(3, rawB3Controller);
-export const screeningB4Controller = protectScreeningController(4, rawB4Controller);
-export const screeningB5Controller = protectScreeningController(5, rawB5Controller);
-export const screeningB6Controller = protectScreeningController(6, rawB6Controller);
-export const screeningB7Controller = protectScreeningController(7, rawB7Controller);
-export const screeningB8Controller = protectScreeningController(8, rawB8Controller);
+export const screeningB1Controller = protectScreeningController(1, { ...rawB1Controller, updateAggregate: aggregateSectionHandler(1, screeningB1Service) });
+export const screeningB2Controller = protectScreeningController(2, { ...rawB2Controller, updateAggregate: aggregateSectionHandler(2, screeningB2Service) });
+export const screeningB3Controller = protectScreeningController(3, { ...rawB3Controller, updateAggregate: aggregateSectionHandler(3, screeningB3Service) });
+export const screeningB4Controller = protectScreeningController(4, { ...rawB4Controller, updateAggregate: aggregateSectionHandler(4, screeningB4Service) });
+export const screeningB5Controller = protectScreeningController(5, { ...rawB5Controller, updateAggregate: aggregateSectionHandler(5, screeningB5Service) });
+export const screeningB6Controller = protectScreeningController(6, { ...rawB6Controller, updateAggregate: aggregateSectionHandler(6, screeningB6Service) });
+export const screeningB7Controller = protectScreeningController(7, { ...rawB7Controller, updateAggregate: aggregateSectionHandler(7, screeningB7Service) });
+export const screeningB8Controller = protectScreeningController(8, { ...rawB8Controller, updateAggregate: aggregateSectionHandler(8, screeningB8Service) });

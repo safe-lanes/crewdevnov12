@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { sql } from "drizzle-orm";
 import { getScreeningDb as getDb } from "./screeningDb";
+import { appendSectionSubmission } from "./sectionHistory";
 
 export const sectionAnswerKeys: Record<string, string[]> = {
   b1: ["ageMeetsCriteria","rankMeetsCriteria","certificatesValid","shortlisted"],
@@ -77,6 +78,7 @@ export async function saveScreeningSection(req: Request, res: Response, section:
       submittedByDesignation: actor!.designation, submittedAt: new Date(),
     } : {};
     const result = await service.upsert(req.params.recCanUuid,{...answers,...stamp},actor?.uuid);
+    if (submit) await appendSectionSubmission(Number(section.slice(1)), result[`${section}Uuid`], req.params.recCanUuid, actor!, stamp.submittedAt!);
     res.json(result);
   } catch (error) {
     if (error instanceof SubmissionStampError) {

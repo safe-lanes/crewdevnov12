@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { historyHandlers } from "../../v2/recruitment/sectionAggregate";
 import { recruitmentAttachmentAccess } from "../../v2/shared/recruitmentAttachmentAccess";
 import { recruitmentAggregateAttachmentAccess } from "../../v2/shared/attachmentAggregateAccess";
 import { redactAttachmentJson } from "../../v2/shared/attachmentJsonAccess";
@@ -353,6 +354,23 @@ router.get("/screening/b6/attachments/:attUuid/raw", screeningB6Controller.serve
 router.get("/screening/b8/attachments/:attUuid/raw", screeningB8Controller.serveAttachment);
 
 // Master data endpoints for dropdowns
+router.put("/candidates/:recCanUuid/screening/b1/aggregate", screeningB1Controller.updateAggregate);
+router.put("/candidates/:recCanUuid/screening/b2/aggregate", screeningB2Controller.updateAggregate);
+router.put("/candidates/:recCanUuid/screening/b3/aggregate", screeningB3Controller.updateAggregate);
+router.put("/candidates/:recCanUuid/screening/b4/aggregate", screeningB4Controller.updateAggregate);
+router.put("/candidates/:recCanUuid/screening/b5/aggregate", screeningB5Controller.updateAggregate);
+router.put("/candidates/:recCanUuid/screening/b6/aggregate", screeningB6Controller.updateAggregate);
+router.put("/candidates/:recCanUuid/screening/b7/aggregate", screeningB7Controller.updateAggregate);
+router.put("/candidates/:recCanUuid/screening/b8/aggregate", screeningB8Controller.updateAggregate);
+for (let section = 1; section <= 8; section++) {
+  const history = historyHandlers(section);
+  const base = `/candidates/:recCanUuid/screening/b${section}/history`;
+  router.get(`/candidates/:recCanUuid/screening/b${section}/aggregate`, history.aggregate);
+  router.get(base, history.list);
+  router.get(`${base}/:submissionUuid`, history.detail);
+  router.get(`${base}/:submissionUuid/attachments/:attUuid`, history.file);
+}
+
 router.get("/fleet-groups", async (_req, res) => {
   try {
     const { getDb } = await import("../../v2/db");

@@ -3,7 +3,8 @@ import { sql } from "drizzle-orm";
 import { getDb } from "../db";
 import { resolveRequestRole } from "../auth/roleResolutionService";
 import { recruitmentTab, screeningParents, screeningChildren } from "../../../shared/recruitment-screening-access.mjs";
-import { withScreeningTransaction } from "./screeningDb";
+import { withScreeningTransaction, type ScreeningEffects } from "./screeningDb";
+import { authorizeAttachmentSubject, AttachmentAccessError } from "../shared/attachmentAccess";
 
 class ScreeningAccessError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -13,7 +14,7 @@ const ident = (name: string) => sql.identifier(name); // All identifiers below c
 const first = async (tx: any, query: any) => (await tx.execute(query)).rows[0];
 
 /** Candidate first, then parent, then child: status checks and writes share one transaction. */
-async function authorize(tx: any, req: Request, section: number) {
+async function authorize(tx: any, req: Request, section: number, read = false) {
   const parent = screeningParents[section - 1], parentKey = `b${section}_uuid`;
   let parentUuid = req.params[`b${section}Uuid`], candidateUuid = req.params.recCanUuid;
   const child = screeningChildren.find(c => c.section === section && c.param && req.params[c.param] !== undefined);
@@ -35,7 +36,7 @@ async function authorize(tx: any, req: Request, section: number) {
     candidateUuid = row.rec_can_uuid;
   }
   const candidate = await first(tx, sql`SELECT rec_can_uuid,status FROM recruitment_candidates_v2
-    WHERE rec_can_uuid=${candidateUuid} AND NOT is_deleted FOR UPDATE`);
+    WHERE rec_can_uuid=${candidateUuid} AND NOT is_deleted ${read ? sql`FOR SHARE` : sql`FOR UPDATE`}`);
   if (!candidate) refuse();
   const tab = recruitmentTab(candidate.status);
   if (!tab) throw new ScreeningAccessError(403, "This candidate's status has no Recruitment tab. Ask your administrator to review it before editing screening.");
@@ -45,11 +46,13 @@ async function authorize(tx: any, req: Request, section: number) {
   const grant = await first(tx, sql`SELECT a.id FROM adm_roleaccess_ac a
     JOIN adm_menumaster_ac m ON m.muid=a.menu_id
     JOIN adm_menumaster_ac p ON p.muid=m.parent_menu AND p.name='Recruitment' AND p.is_active AND NOT p.is_deleted
-    WHERE a.role_id=${resolution.ok ? resolution.role.roleId : ""} AND a.canedit AND NOT a.is_deleted
+    WHERE a.role_id=${resolution.ok ? resolution.role.roleId : ""} AND ${read ? sql`a.canview` : sql`a.canedit`} AND NOT a.is_deleted
       AND m.name=${tab} AND m.is_active AND NOT m.is_deleted`);
-  if (!grant) throw new ScreeningAccessError(403, `You need Edit permission for Recruitment — ${tab} to change this screening. Ask your administrator to check your access.`);
+  if (!grant) throw new ScreeningAccessError(403, read
+    ? `You need View permission for Recruitment — ${tab} to open this history. Ask your administrator to check your access.`
+    : `You need Edit permission for Recruitment — ${tab} to change this screening. Ask your administrator to check your access.`);
   const lockedParent = await first(tx, sql`SELECT ${ident(parentKey)} AS parent FROM ${ident(parent)}
-    WHERE rec_can_uuid=${candidateUuid} AND NOT is_deleted FOR UPDATE`);
+    WHERE rec_can_uuid=${candidateUuid} AND NOT is_deleted ${read ? sql`FOR SHARE` : sql`FOR UPDATE`}`);
   if (parentUuid && lockedParent?.parent !== parentUuid) refuse();
   parentUuid = lockedParent?.parent;
   if (child) {
@@ -65,7 +68,7 @@ async function authorize(tx: any, req: Request, section: number) {
     ownership[child.key] = childValue;
     ownership[child.param!] = childValue;
   }
-  for (const [key, expected] of Object.entries(ownership)) {
+  for (const [key, expected] of Object.entries(read ? {} : ownership)) {
     if (!req.body || !(key in req.body)) continue;
     if (expected === undefined || String(req.body[key]) !== String(expected)) refuse();
     delete req.body[key];
@@ -80,6 +83,7 @@ export function protectScreeningController<T extends Record<string, Handler>>(se
       if (!req.user) return res.status(401).json({ message: "Sign in before changing Recruitment screening." });
       const sendJson = res.json;
       let body: any, responded = false;
+      const effects: ScreeningEffects = { commit: [], rollback: [] };
       try {
         const base = getDb();
         await base.transaction(async (tx: any) => {
@@ -89,11 +93,17 @@ export function protectScreeningController<T extends Record<string, Handler>>(se
             res.json = ((value: any) => { body = value; responded = true; return res; }) as Response["json"];
             await handler(req, res);
             if (!responded || res.statusCode >= 400) throw new ScreeningAccessError(res.statusCode >= 400 ? res.statusCode : 500, "Screening could not be saved. Reload it and try again.");
-          });
+          }, effects);
         });
+        for (const cleanup of effects.commit) {
+          try { await cleanup(); } catch { console.error("[Recruitment screening] Committed file cleanup needs attention."); }
+        }
         res.json = sendJson;
         return res.json(body);
       } catch (error) {
+        for (const cleanup of effects.rollback.reverse()) {
+          try { await cleanup(); } catch { console.error("[Recruitment screening] Staged file cleanup needs attention."); }
+        }
         res.json = sendJson;
         if (error instanceof ScreeningAccessError)
           return res.status(error.status).json(responded ? body : { message: error.message });
@@ -101,4 +111,24 @@ export function protectScreeningController<T extends Record<string, Handler>>(se
         return res.status(500).json({ message: "Screening could not be saved. Reload it and try again, or contact your administrator." });
       }
     }])) as T;
+}
+
+/** Historical reads retain the current tab's View and the existing candidate/category boundary. */
+export function protectScreeningHistoryRead(section: number, handler: Handler): Handler {
+  return async (req, res) => {
+    if (!req.user) return res.status(401).json({ message: "Sign in before opening screening history." });
+    try {
+      await authorizeAttachmentSubject(req, "Recruitment", req.params.recCanUuid, "candidate");
+      const base = getDb();
+      return await base.transaction(async (tx: any) => {
+        await authorize(tx, req, section, true);
+        return withScreeningTransaction(base, tx, () => handler(req, res));
+      });
+    } catch (error) {
+      const status = error instanceof ScreeningAccessError || error instanceof AttachmentAccessError ? error.status : 500;
+      return res.status(status).json({ message: status === 500
+        ? "Screening history could not be loaded. Try again, or contact your administrator."
+        : "This screening history is unavailable or you do not have permission to open it. Ask your administrator to check your access." });
+    }
+  };
 }
