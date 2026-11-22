@@ -91,7 +91,7 @@ async function open(candidate: string) {
     const u = new URL(r.url());
     if (u.pathname.startsWith("/api/v2/recruitment/") && !["GET", "HEAD"].includes(r.method())) writes.push(`${r.method()} ${u.pathname}`);
   });
-  await page.goto(`https://${process.env.REPLIT_DEV_DOMAIN}/recruitment/${candidate}`, { waitUntil: "domcontentloaded" });
+  await page.goto(`${process.env.TEST_API_URL}/recruitment/${candidate}`, { waitUntil: "domcontentloaded" });
   await page.getByTestId("button-step-B").click();
   await browserExpect(page.getByTestId("button-b1-submit")).toBeVisible();
   return { context, page, writes };

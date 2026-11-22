@@ -90,5 +90,69 @@ was removed, no real candidate was edited, and no role/grant was changed.
 - Approval regression: 44 passed in six suites; all 15 approval-engine files
   remained byte-identical. No Accounts or Approval Workflow file was changed.
 
-Full-run named-baseline/Company Forms manifest gates and final-HEAD TypeScript
-results are recorded below when the closing checks finish.
+## First full closing run
+
+At `b5fde3071386f3b1c2e9ab55680a05e6e824a94c`, unchanged `npm test`
+completed in 900.14 seconds: **2,981 passed, 162 failed, 67 pending**,
+271 files. Its exit status was 1 because the approved known failures remain.
+All 139 focused-task tests also passed within this full run.
+
+Authoritative output, from that full run:
+
+```text
+PASS named test baseline: 162 known failures, 67 known pending, 0 unknown failures, 0 unknown pending, 0 unhandled errors.
+PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 failed, 0 skipped, 0 unhandled errors.
+```
+
+Actual compiler comparison at that HEAD: 222 baseline diagnostics, 222 current
+diagnostics, no introduced identities. All 293 development-table counts and
+content fingerprints matched before and after the full test run.
+
+The new browser test was then changed to load assets from `TEST_API_URL`,
+not the main-preview host. Both its page and API traffic now use the isolated
+test backend; main-preview acceptance remains a separate registered-fixture
+journey. No product code changed for that correction.
+
+## Final full closing run
+
+After the isolated-origin correction, unchanged `npm test` completed in
+823.71 seconds: **2,981 passed, 162 known failures, 67 known pending**,
+271 files. All eight task-focused suite files ran: **139 passed, zero failed
+or skipped**. No tests were removed, retried or newly excepted.
+
+```text
+PASS named test baseline: 162 known failures, 67 known pending, 0 unknown failures, 0 unknown pending, 0 unhandled errors.
+PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 failed, 0 skipped, 0 unhandled errors.
+```
+
+All 293 development-table row counts and content fingerprints matched before
+and after this run too. Automated tests made no development-data writes.
+The separately enumerated migration and registered acceptance writes above
+are the task's only development-data changes.
+
+Final-HEAD compiler verification is run **after this report's commit**, using:
+
+```sh
+node scripts/compare-signoff-typescript.mjs fd567998d5b7fdb1c281be93d8dcfcd62841cc44
+```
+
+The actual result, final HEAD and subsequent backend start time are quoted
+in the closing handoff. Results are retained in the ignored verification
+directory, not substituted with a dedicated Company Forms run.
+
+### Review commits
+
+| Step | Commit |
+| --- | --- |
+| 1 — preflight and B8 prerequisite | `def515db004c20b8e6e6bbc37219ff1e00c23937` |
+| 2 — append-only storage and migration | `563a392579bbc9815a879e8f9ecc01da55051074` |
+| 3 — atomic services and protected history | `32979c73303cd324f0efa8a98d9045dbb8edcb6e` |
+| 4 — independent section saves | `3dc59df77ef6e15b631c2ff14c1e56860fa579ea` |
+| 5 — accessible history and change notices | `c5bd780baf335f0873e7c8a6c9568fc78d45a71d` |
+| 6 — regression and main-preview acceptance | `b5fde3071386f3b1c2e9ab55680a05e6e824a94c` |
+| 7 — closing gates and isolated browser origin | This report's commit; full HEAD in the closing handoff |
+
+The production Recruitment access-check script and review remain mandatory
+before deployment; they were not run against production here. The separate B8
+details-read repair remains outstanding. No Accounts, Approval Workflow,
+approval-engine, candidate creation/import or role-grant changes were made.
