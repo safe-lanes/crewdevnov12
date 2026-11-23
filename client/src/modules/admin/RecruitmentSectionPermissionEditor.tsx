@@ -2,15 +2,15 @@ import { useId, useState, type ReactElement, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Info } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { RECRUITMENT_SECTIONS,SECTION_ACTIONS,TAB_NAMES,type SectionDenial,type SectionAction } from "@shared/recruitment-section-permissions";
+import { RECRUITMENT_SECTIONS,SECTION_ACTIONS,TAB_NAMES,type SectionDenial,type SectionAction,type SectionRights } from "@shared/recruitment-section-permissions";
 type Props={
-  denies:SectionDenial[];tabs:Record<string,{view:boolean;edit:boolean}>;disabled:boolean;
+  denies:SectionDenial[];tabs:Record<string,SectionRights>;disabled:boolean;
   onChange:(next:SectionDenial[])=>void;
 };
 const grid="grid grid-cols-[minmax(0,1fr)_repeat(5,minmax(32px,80px))] items-center border-b border-gray-200";
 const checkboxStyle="h-[18px] w-[18px] border-gray-300 data-[state=checked]:bg-[#52baf3] data-[state=checked]:border-[#52baf3]";
 const missingRight="This role does not have this right on Recruitment.";
-const explanation="These sections follow this role’s Recruitment rights above. Untick to remove a right for one section only. Create and Delete inside a section follow the Recruitment Edit right.";
+const explanation="These sections follow this role’s Recruitment rights above. Untick to remove a right for one section only.";
 
 function PermissionHint({trigger,children}:{trigger:ReactElement;children:ReactNode}){
   const[open,setOpen]=useState(false);
@@ -27,7 +27,7 @@ export function RecruitmentSectionPermissionEditor({denies,tabs,disabled,onChang
   const[applicationOpen,setApplicationOpen]=useState(true),[partOpen,setPartOpen]=useState(true);
   const applicationId=useId(),partId=useId();
   function inherit(action:SectionAction){
-    return TAB_NAMES.map(tab=>({tab,allowed:!!tabs[tab]?.[action==="view"?"view":"edit"]}));
+    return TAB_NAMES.map(tab=>({tab,allowed:!!tabs[tab]?.[action]}));
   }
   return <TooltipProvider delayDuration={150}>
     <div className="bg-sky-50/30" data-testid="recruitment-section-permissions">

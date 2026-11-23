@@ -522,7 +522,7 @@ export default function AccessControlPage() {
                 tabs={Object.fromEntries(TAB_NAMES.map(tab=>{
                   const menu=(menusData as MenuItemApi[]).find(m=>m.name===tab&&m.parentMenu===item.muid);
                   const grant=menu?localPermissions[menu.muid]:undefined;
-                  return [tab,{view:!!grant?.canview,edit:!!grant?.canedit}];
+                  return [tab,{view:!!grant?.canview,create:!!grant?.cancreate,edit:!!grant?.canedit,delete:!!grant?.candelete}];
                 }))}
                 onChange={next=>{setSectionDenials(next);setIsDirty(true);setCombinedSaveError("");}}/>
             )}

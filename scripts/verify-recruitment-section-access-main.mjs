@@ -115,6 +115,26 @@ try{
     const unavailable=editor.getByRole("group",{name:"B3 — Security Checks view unavailable"});
     await unavailable.hover();await expect(admin.getByRole("tooltip")).toContainText("This role does not have this right on Recruitment.");
     await capture(admin,"08-unavailable-hover");
+    await admin.keyboard.press("Escape");
+    // Unsaved local grant edits only; never save these fixture-role changes.
+    for(const row of tabRows){
+      await admin.getByTestId(`checkbox-${row.muid}-canview`).check();
+      await admin.getByTestId(`checkbox-${row.muid}-cancreate`).uncheck();
+      await admin.getByTestId(`checkbox-${row.muid}-candelete`).uncheck();
+    }
+    for(const action of ["create","delete"])
+      await expect(editor.getByRole("checkbox",{name:`B3 — Security Checks ${action}`})).toBeDisabled();
+    await expect(editor.getByRole("checkbox",{name:"B3 — Security Checks edit"})).toBeChecked();
+    await capture(admin,"09-create-delete-absent-edit-present");
+    for(const row of tabRows){
+      await admin.getByTestId(`checkbox-${row.muid}-canedit`).uncheck();
+      await admin.getByTestId(`checkbox-${row.muid}-cancreate`).check();
+      await admin.getByTestId(`checkbox-${row.muid}-candelete`).check();
+    }
+    await expect(editor.getByRole("checkbox",{name:"B3 — Security Checks edit"})).toBeDisabled();
+    for(const action of ["create","delete"])
+      await expect(editor.getByRole("checkbox",{name:`B3 — Security Checks ${action}`})).toBeChecked();
+    await capture(admin,"10-create-delete-independent-of-edit");
     await admin.setViewportSize({width:1366,height:768});
     await admin.reload({waitUntil:"domcontentloaded"});
     await admin.getByText("Access Control",{exact:true}).first().click();

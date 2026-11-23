@@ -34,8 +34,8 @@ beforeAll(async () => {
     VALUES($1,'TEST ONLY Second Interviewer','Office',$2,'Marine Superintendent')`, [secondActor, roleName]);
   await pool.query(`UPDATE master_users SET display_name=fullname||', '||designation,firstname=fullname,lastname=''
     WHERE user_uuid=ANY($1::text[])`, [[actor, secondActor]]);
-  await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,menu_id,role_id,canview,canedit)
-    SELECT gen_random_uuid()::text,muid,$1,true,true FROM adm_menumaster_ac
+  await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,menu_id,role_id,canview,cancreate,canedit,candelete)
+    SELECT gen_random_uuid()::text,muid,$1,true,true,true,true FROM adm_menumaster_ac
     WHERE name IN('Recruitment','In Progress','Recruited','Waitlist','Rejected') AND NOT is_deleted`, [role]);
   for (const candidate of candidates) await pool.query(`INSERT INTO recruitment_candidates_v2(rec_can_uuid,first_name,family_name,status)
     VALUES($1,'TEST ONLY','Section browser','In Progress')`, [candidate]);

@@ -8,7 +8,7 @@ import { appendSectionSubmission, camel, ident, publicRow, rowsOf, sectionAggreg
 import { fileStorageService, AttachmentValidationError } from "../shared/fileStorageService";
 import { decodeStoredFile } from "../shared/serveAttachmentHelper";
 import { protectScreeningHistoryRead, requireSectionActions } from "./screeningWriteAccess";
-import type { SectionAction } from "../../../shared/recruitment-section-permissions";
+import { approverSelectionActions, type SectionAction } from "../../../shared/recruitment-section-permissions";
 import { commentStamp } from "./commentAuthorship";
 
 const rowFields: Record<number, string[]> = {
@@ -89,7 +89,8 @@ export function aggregateSectionHandler(section: number, service: {
       // Compare the complete intended delta before any upsert, signature stamp,
       // retained file read, staged byte write or file-effect registration.
       const actions: SectionAction[] = [];
-      if (!old.parent || submit || Object.entries(answers).some(([key,value]) =>
+      if (submit || Object.entries(answers).some(([key,value]) =>
+        !(section === 8 && key === "selectedApproverUuids") &&
         JSON.stringify(value ?? null) !== JSON.stringify(old.parent?.[key] ?? null))) actions.push("edit");
       for (const plan of plans) {
         if (plan.rows.some(row=>!row.id)) actions.push("create");
@@ -103,9 +104,11 @@ export function aggregateSectionHandler(section: number, service: {
       if (section === 8 && Array.isArray(answers.selectedApproverUuids)) {
         const before: string[] = old.parent?.selectedApproverUuids ?? [];
         const selected=answers.selectedApproverUuids;
-        if (selected.some((v:string)=>!before.includes(v))) actions.push("create");
-        if (before.some(v=>!selected.includes(v))) actions.push("delete");
+        actions.push(...approverSelectionActions(before,selected));
       }
+      // An empty new parent is an answer save, not a child addition. A parent
+      // needed only as the container for an authorized addition requires Create.
+      if (!old.parent && !actions.length) actions.push("edit");
       requireSectionActions(res,actions);
       const at = new Date();
       const commentsChanged = plans.some(plan => plan.type === "comments" && plan.rows.some(item => {

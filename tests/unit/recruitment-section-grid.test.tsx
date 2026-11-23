@@ -7,13 +7,14 @@ import {ScreeningSectionAccess} from "../../client/src/modules/recruitment/compo
 import {TAB_NAMES,type SectionDenial} from "../../shared/recruitment-section-permissions";
 import {Tooltip,TooltipProvider,TooltipTrigger,TooltipContent} from "../../client/src/components/ui/tooltip";
 afterEach(cleanup);
-function Grid({different=false,noEdit=false,missing=false,disabled=false,initial=[],capture=()=>{}}:{
-  different?:boolean;noEdit?:boolean;missing?:boolean;disabled?:boolean;initial?:SectionDenial[];
+function Grid({different=false,noEdit=false,noCreateDelete=false,missing=false,disabled=false,initial=[],capture=()=>{}}:{
+  different?:boolean;noEdit?:boolean;noCreateDelete?:boolean;missing?:boolean;disabled?:boolean;initial?:SectionDenial[];
   capture?:(next:SectionDenial[])=>void;
 }){
   const[denies,onChange]=useState<SectionDenial[]>(initial);
   return <RecruitmentSectionPermissionEditor denies={denies} disabled={disabled} onChange={next=>{capture(next);onChange(next);}}
-    tabs={Object.fromEntries(TAB_NAMES.map((t,i)=>[t,{view:!missing,edit:!missing&&!noEdit&&(!different||i!==3)}]))}/>;
+    tabs={Object.fromEntries(TAB_NAMES.map((t,i)=>[t,{view:!missing,create:!missing&&!noCreateDelete&&(!different||i!==3),
+      edit:!missing&&!noEdit&&(!different||i!==3),delete:!missing&&!noCreateDelete&&(!different||i!==3)}]))}/>;
 }
 it("shows 32 inherited checkboxes with no dropdowns, select-all placeholder or inactive restore links",()=>{
   render(<Grid/>);expect(screen.getAllByRole("checkbox")).toHaveLength(32);
@@ -46,12 +47,19 @@ it("greys unavailable actions and explains them without creating an override",as
   expect((await screen.findByRole("tooltip")).textContent).toContain("This role does not have this right on Recruitment.");
   expect(capture).not.toHaveBeenCalled();expect(screen.queryByText("Denied")).toBeNull();
 });
-it("Create and Delete inherit Edit, not View, and cannot grant a missing base right",()=>{
-  render(<Grid noEdit/>);
-  expect(screen.getAllByRole("checkbox").filter(el=>el.getAttribute("data-state")==="checked")).toHaveLength(8);
+it("greys Create/Delete when those tab rights are absent even with View and Edit",()=>{
+  render(<Grid noCreateDelete/>);
+  expect(screen.getAllByRole("checkbox").filter(el=>el.getAttribute("data-state")==="checked")).toHaveLength(16);
   expect(screen.getByRole("checkbox",{name:"B3 — Security Checks view"}).hasAttribute("disabled")).toBe(false);
-  for(const action of ["create","edit","delete"])
+  for(const action of ["create","delete"])
     expect(screen.getByRole("checkbox",{name:`B3 — Security Checks ${action}`}).hasAttribute("disabled")).toBe(true);
+});
+it("shows Create/Delete independently of Edit without creating any stored allow",()=>{
+  const capture=vi.fn();render(<Grid noEdit capture={capture}/>);
+  for(const action of ["create","delete"])
+    expect(screen.getByRole("checkbox",{name:`B3 — Security Checks ${action}`}).getAttribute("data-state")).toBe("checked");
+  expect(screen.getByRole("checkbox",{name:"B3 — Security Checks edit"}).hasAttribute("disabled")).toBe(true);
+  expect(capture).not.toHaveBeenCalled();
 });
 it("unticking emits the identical deny-only object and ticking removes only that decision",()=>{
   const capture=vi.fn(),existing:SectionDenial[]=[{resource:"recruitment.part_b.b2",action:"edit"}];
@@ -79,7 +87,9 @@ it("moves explanation into the Part B information button and uses accessible col
   const capture=vi.fn();render(<Grid capture={capture}/>);
   const info=screen.getByRole("button",{name:"About Part B section permissions"});
   expect(screen.queryByText(/These sections follow/)).toBeNull();fireEvent.click(info);
-  expect((await screen.findByRole("tooltip")).textContent).toContain("Create and Delete inside a section follow the Recruitment Edit right.");
+  const help=(await screen.findByRole("tooltip")).textContent;
+  expect(help).toContain("These sections follow this role’s Recruitment rights above. Untick to remove a right for one section only.");
+  expect(help).not.toContain("follow the Recruitment Edit right");
   const group=screen.getByRole("button",{name:"Part B — Company Processing"});
   expect(group.getAttribute("aria-expanded")).toBe("true");fireEvent.click(group);
   expect(group.getAttribute("aria-expanded")).toBe("false");

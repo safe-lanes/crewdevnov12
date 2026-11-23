@@ -25,8 +25,8 @@ const stored = async (section: number) => (await pool.query(`SELECT * FROM ${tab
 beforeAll(async () => {
   await pool.query(`INSERT INTO adm_rolemaster_ac(ruid,assigned_role,roletype) VALUES
     ($1,$2,'Office'),($3,$4,'Ship')`, [officeRole,officeRoleName,shipRole,shipRoleName]);
-  await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,role_id,menu_id,canview,canedit)
-    SELECT gen_random_uuid()::text,$1,muid,true,true FROM adm_menumaster_ac
+  await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,role_id,menu_id,canview,cancreate,canedit,candelete)
+    SELECT gen_random_uuid()::text,$1,muid,true,true,true,true FROM adm_menumaster_ac
     WHERE name IN ('In Progress','Recruited','Waitlist','Rejected') AND NOT is_deleted`,[officeRole]);
   userId=(await pool.query(`INSERT INTO master_users(user_uuid,fullname,user_type,role,designation)
     VALUES($1,'Snapshot Tester','Office',$2,'Crew Executive') RETURNING id`,[userUuid,officeRoleName])).rows[0].id;

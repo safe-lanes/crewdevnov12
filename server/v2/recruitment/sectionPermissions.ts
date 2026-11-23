@@ -5,7 +5,7 @@ import { TAB_NAMES, effectiveSectionRights, noSectionRights, type SectionDenial 
 import { recruitmentTab } from "../../../shared/recruitment-screening-access.mjs";
 
 export async function roleSectionPermissions(tx: any, roleId: string) {
-  const grants = (await tx.execute(sql`SELECT m.name,a.canview,a.canedit FROM adm_roleaccess_ac a
+  const grants = (await tx.execute(sql`SELECT m.name,a.canview,a.cancreate,a.canedit,a.candelete FROM adm_roleaccess_ac a
     JOIN adm_menumaster_ac m ON m.muid=a.menu_id AND m.is_active AND NOT m.is_deleted
     JOIN adm_menumaster_ac p ON p.muid=m.parent_menu AND p.name='Recruitment' AND p.is_active AND NOT p.is_deleted
     WHERE a.role_id=${roleId} AND NOT a.is_deleted`)).rows;
@@ -13,7 +13,9 @@ export async function roleSectionPermissions(tx: any, roleId: string) {
     FROM adm_recruitment_section_overrides WHERE role_id=${roleId}`)).rows;
   const tabs = Object.fromEntries(TAB_NAMES.map(name => [name, {
     view:grants.some((g:any) => g.name === name && g.canview === true),
+    create:grants.some((g:any) => g.name === name && g.cancreate === true),
     edit:grants.some((g:any) => g.name === name && g.canedit === true),
+    delete:grants.some((g:any) => g.name === name && g.candelete === true),
   }]));
   return { tabs, denies };
 }
@@ -27,7 +29,7 @@ export async function candidateSectionPermissions(tx: any, req: Request, candida
     status = row.status;
   }
   const tab = recruitmentTab(status), state = await roleSectionPermissions(tx, resolution.role.roleId);
-  const inherited = tab ? state.tabs[tab] : { view:false, edit:false };
+  const inherited = tab ? state.tabs[tab] : noSectionRights();
   // Same candidate read boundary as attachmentAccess, using THIS transaction:
   // never borrow a second pool connection while holding a candidate row lock.
   const role=resolution.role;

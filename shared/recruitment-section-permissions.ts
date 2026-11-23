@@ -18,9 +18,16 @@ export function sectionPermissionLabel(resource: string, action: string) {
   return section && SECTION_ACTIONS.includes(action as SectionAction)
     ? `${section.label} — ${action[0].toUpperCase()}${action.slice(1)}` : null;
 }
-export function effectiveSectionRights(tab: { view:boolean; edit:boolean }, denies: SectionDenial[], section: number): SectionRights {
+export function effectiveSectionRights(tab: SectionRights, denies: SectionDenial[], section: number): SectionRights {
   return Object.fromEntries(SECTION_ACTIONS.map(action => [action,
-    (action === "view" ? tab.view : tab.edit) &&
+    tab[action] === true &&
     !denies.some(d => d.resource === sectionResource(section) && d.action === action),
   ])) as SectionRights;
+}
+export function approverSelectionActions(before: string[], selected: string[]): SectionAction[] {
+  const actions: SectionAction[] = [];
+  if (selected.some(value => !before.includes(value))) actions.push("create");
+  if (before.some(value => !selected.includes(value))) actions.push("delete");
+  if (!actions.length && JSON.stringify(before) !== JSON.stringify(selected)) actions.push("edit");
+  return actions;
 }

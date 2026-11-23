@@ -41,8 +41,8 @@ const fingerprints = async (except: number) => {
 beforeAll(async () => {
   await pool.query("INSERT INTO adm_rolemaster_ac(ruid,assigned_role,roletype) VALUES($1,$2,'Office')", [role, roleName]);
   id = (await pool.query("INSERT INTO master_users(user_uuid,fullname,designation,user_type,role) VALUES($1,'Frozen test author','Crew Executive','Office',$2) RETURNING id", [user, roleName])).rows[0].id;
-  await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,role_id,menu_id,canview,canedit)
-    SELECT gen_random_uuid()::text,$1,muid,true,true FROM adm_menumaster_ac
+  await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,role_id,menu_id,canview,cancreate,canedit,candelete)
+    SELECT gen_random_uuid()::text,$1,muid,true,true,true,true FROM adm_menumaster_ac
     WHERE name IN('Recruitment','In Progress','Recruited','Waitlist','Rejected') AND NOT is_deleted`, [role]);
   for (const c of [candidate, other]) await pool.query("INSERT INTO recruitment_candidates_v2(rec_can_uuid,first_name,status) VALUES($1,'TEST ONLY section history','Screening')", [c]);
   vi.stubEnv("JWT_SECRET", secret); vi.stubEnv("AUTH_BYPASS", "false");

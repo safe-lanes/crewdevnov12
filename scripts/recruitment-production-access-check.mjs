@@ -5,6 +5,26 @@ import { recruitmentTab, screeningParents, screeningChildren } from "../shared/r
 
 export class IncompleteAccessReport extends Error {}
 const quote = value => `"${value.replaceAll('"', '""')}"`;
+export function sectionActionInheritanceChanges(grants, denials = []) {
+  // Match runtime "some grant permits this right", including duplicate rows.
+  const grouped = new Map();
+  for (const grant of grants) {
+    const key = JSON.stringify([grant.ruid, grant.tab]);
+    if (!grouped.has(key)) grouped.set(key, { ...grant, view:false, create:false, edit:false, delete:false });
+    const combined = grouped.get(key);
+    for (const action of ["view","create","edit","delete"])
+      combined[action] ||= grant[action] === true;
+  }
+  return [...grouped.values()].flatMap(grant => ["create","delete"].flatMap(action => {
+    if (grant.edit === grant[action]) return [];
+    const sections = Array.from({length:8},(_,i)=>i+1).filter(n=>!denials.some(d =>
+      d.role_id === grant.ruid && d.resource_key === `recruitment.part_b.b${n}` && d.action === action));
+    return sections.length ? [{ roleId:grant.ruid, role:grant.assigned_role, category:grant.roletype,
+      roleActive:grant.is_active === true && !grant.is_deleted, tab:grant.tab, action,
+      change:grant[action] ? "gain" : "loss", oldInherited:grant.edit, proposedInherited:grant[action],
+      sections:sections.map(n=>`B${n}`) }] : [];
+  }));
+}
 export async function recruitmentAccessReport(client) {
   await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   try {
@@ -37,6 +57,16 @@ export async function recruitmentAccessReport(client) {
       LEFT JOIN public.adm_roleaccess_ac a ON a.role_id=r.ruid AND a.menu_id=m.muid AND NOT a.is_deleted
       WHERE m.name IN ('In Progress','Recruited','Waitlist','Rejected') AND m.is_active AND NOT m.is_deleted`);
     const candidates = await rows("SELECT rec_can_uuid,status,is_deleted FROM public.recruitment_candidates_v2");
+    let sectionDenials = [];
+    if (metadata.some(m=>m.table_name === "adm_recruitment_section_overrides")) {
+      for (const column of ["role_id","resource_key","action","decision"])
+        if (!metadata.some(m=>m.table_name === "adm_recruitment_section_overrides" && m.column_name === column))
+          throw new IncompleteAccessReport(`Incomplete report: required column public.adm_recruitment_section_overrides.${column} is missing.`);
+      sectionDenials = await rows("SELECT role_id,resource_key,action FROM public.adm_recruitment_section_overrides WHERE decision='deny'");
+    }
+    const sectionActionChanges = sectionActionInheritanceChanges(roleGrants,sectionDenials);
+    const sectionCreateDeleteLosses = sectionActionChanges.filter(change=>change.change === "loss");
+    const sectionCreateDeleteGains = sectionActionChanges.filter(change=>change.change === "gain");
     const writerImpact = [], auditGaps = [];
     for (const table of [...screeningParents, ...screeningChildren.map(c => c.table)]) {
       const n = screeningParents.indexOf(table);
@@ -92,11 +122,15 @@ export async function recruitmentAccessReport(client) {
     const unmappedWriters = writerImpact.filter(w => w.tab === null && w.candidateUuid);
     return {
       readOnly: true, roles: roleGrants, statuses, writerImpact, auditGaps, unmappedStatuses, unmappedWriters,
-      reviewRequired: writerImpact.some(w => w.result === "FLAGGED") || auditGaps.length > 0 || unmappedStatuses.length > 0,
+      sectionCreateDeleteLosses, sectionCreateDeleteGains,
+      reviewRequired: writerImpact.some(w => w.result === "FLAGGED") || auditGaps.length > 0 || unmappedStatuses.length > 0 ||
+        sectionActionChanges.length > 0,
       caveats: ["Roles and grants are current, not proven historical roles or permissions.",
         "Legacy/browser-supplied pointers and labels do not prove authenticated authorship.",
         "Unknown identities, missing audit pointers and orphaned records are not clearance.",
         "Counts include deleted candidates and candidates with no screening writer.",
+        "Section Create/Delete changes compare configured tab rights after section denials; inactive roles are marked, not silently omitted.",
+        "Review section Create/Delete losses before release. Any reported gain is a stop condition, not authorization to grant access.",
         "Run against each production tenant database and review every flag before deployment."],
     };
   } finally { await client.query("ROLLBACK"); }

@@ -10,6 +10,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { recruitmentTab, recruitmentStatusTabs, screeningParents, screeningChildren } from "../../shared/recruitment-screening-access.mjs";
 import { STATUS_MAPPING } from "../../client/src/modules/recruitment/statusBuckets";
 import { recruitmentAccessReport, IncompleteAccessReport } from "../../scripts/recruitment-production-access-check.mjs";
+import { cleanupRecruitmentTestHistory } from "../helpers/recruitment-history-cleanup";
 
 const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
 const candidate = randomUUID(), second = randomUUID(), role = randomUUID(), user = randomUUID(), vesselRole = randomUUID(), vesselUser = randomUUID();
@@ -23,18 +24,18 @@ const parents: string[] = [], children = new Map<string, any>();
 const token = (vessel = false) => jwt.sign({ id: vessel ? vesselId : userId, userType: vessel ? "Ship" : "Office", domain: "fixture.invalid" }, secret);
 const req = (method: string, path: string, body: any = {}, vessel = false) =>
   (request(app) as any)[method.toLowerCase()](`/api/v2/recruitment${path}`).set("Authorization", `Bearer ${token(vessel)}`).send(method.toLowerCase()==="head"?undefined:body);
-async function grants(tab: string | null, edit: boolean, create = false) {
-  await pool.query("UPDATE adm_roleaccess_ac SET canedit=false,cancreate=false WHERE role_id=$1", [role]);
-  if (tab) await pool.query(`UPDATE adm_roleaccess_ac a SET canedit=$3,cancreate=$4 FROM adm_menumaster_ac m
-    WHERE a.menu_id=m.muid AND a.role_id=$1 AND m.name=$2`, [role, tab, edit, create]);
+async function grants(tab: string | null, edit: boolean, create = edit, remove = edit) {
+  await pool.query("UPDATE adm_roleaccess_ac SET canedit=false,cancreate=false,candelete=false WHERE role_id=$1", [role]);
+  if (tab) await pool.query(`UPDATE adm_roleaccess_ac a SET canedit=$3,cancreate=$4,candelete=$5 FROM adm_menumaster_ac m
+    WHERE a.menu_id=m.muid AND a.role_id=$1 AND m.name=$2`, [role, tab, edit, create, remove]);
 }
 beforeAll(async () => {
   await pool.query(`INSERT INTO adm_rolemaster_ac(ruid,assigned_role,roletype) VALUES($1,$2,'Office'),($3,$4,'Ship')`,
     [role, roleName, vesselRole, vesselName]);
   userId = (await pool.query(`INSERT INTO master_users(user_uuid,fullname,user_type,role) VALUES($1,'TEST ONLY editor','Office',$2) RETURNING id`, [user, roleName])).rows[0].id;
   vesselId = (await pool.query(`INSERT INTO master_users(user_uuid,fullname,user_type,role) VALUES($1,'TEST ONLY vessel','Ship',$2) RETURNING id`, [vesselUser, vesselName])).rows[0].id;
-  await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,role_id,menu_id,canview,canedit)
-    SELECT gen_random_uuid()::text,$1,muid,true,(name<>'Recruitment') FROM adm_menumaster_ac
+  await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,role_id,menu_id,canview,cancreate,canedit,candelete)
+    SELECT gen_random_uuid()::text,$1,muid,true,(name<>'Recruitment'),(name<>'Recruitment'),(name<>'Recruitment') FROM adm_menumaster_ac
     WHERE name=ANY($2::text[]) AND NOT is_deleted`, [role, [...tabs, "Recruitment"]]);
   for (const id of [candidate, second])
     await pool.query(`INSERT INTO recruitment_candidates_v2(rec_can_uuid,first_name,status) VALUES($1,'TEST ONLY screening','Screening')`, [id]);
@@ -94,8 +95,10 @@ it("filters B5-derived report rows and totals before pagination using section an
 });
 afterAll(async () => {
   await otherPool?.end(); await pool.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+  await cleanupRecruitmentTestHistory(pool,[candidate,second]);
   for (const child of [...screeningChildren].reverse())
-    await pool.query(`DELETE FROM ${child.table} WHERE b${child.section}_uuid=$1`, [parents[child.section - 1]]);
+    await pool.query(`DELETE FROM ${child.table} WHERE b${child.section}_uuid IN (
+      SELECT b${child.section}_uuid FROM ${screeningParents[child.section-1]} WHERE rec_can_uuid=ANY($1::text[]))`, [[candidate,second]]);
   for (const table of screeningParents) await pool.query(`DELETE FROM ${table} WHERE rec_can_uuid=ANY($1::text[])`, [[candidate, second]]);
   await pool.query("DELETE FROM recruitment_candidates_v2 WHERE rec_can_uuid=ANY($1::text[])", [[candidate, second]]);
   await pool.query("DELETE FROM master_users WHERE user_uuid=ANY($1::text[])", [[user, vesselUser]]);
@@ -334,9 +337,88 @@ it("allows authorized child updates and file creation, while the approver-detail
   expect(read.status).toBe(200); expect(read.body).toEqual([]);
 });
 
+it("refuses additions with Edit but no tab Create, on direct and aggregate paths",async()=>{
+  await pool.query("UPDATE recruitment_candidates_v2 SET status='Screening' WHERE rec_can_uuid=$1",[candidate]);
+  await grants("In Progress",true,false,true);
+  const before=await screeningFingerprint();
+  expect((await req("post",`/screening/b1/${parents[0]}/comments`,{commentText:"must not add"})).status).toBe(403);
+  expect((await req("put",`/candidates/${candidate}/screening/b1/aggregate`,{
+    answers:{},comments:[{values:{commentText:"must not add"}}]})).status).toBe(403);
+  expect(await screeningFingerprint()).toBe(before);
+});
+it("refuses removals with Edit but no tab Delete, on direct and aggregate paths",async()=>{
+  await grants("In Progress",true,true,false);
+  const comment=children.get("screening_b1_comments");
+  const before=await screeningFingerprint();
+  expect((await req("delete",`/screening/b1/comments/${comment.comment_uuid}`)).status).toBe(403);
+  expect((await req("put",`/candidates/${candidate}/screening/b1/aggregate`,{answers:{},comments:[]})).status).toBe(403);
+  expect(await screeningFingerprint()).toBe(before);
+});
+it("allows Submit with Edit alone and no child additions or removals",async()=>{
+  // The main candidate deliberately contains blank legacy attachment rows for
+  // access-denial probes. Use a clean section for a successful retained snapshot.
+  await pool.query("UPDATE recruitment_candidates_v2 SET status='Screening' WHERE rec_can_uuid=$1",[second]);
+  await grants("In Progress",true,false,false);
+  const response=await req("put",`/candidates/${second}/screening/b2/aggregate`,{answers:{},submitSection:true});
+  expect(response.status,JSON.stringify(response.body)).toBe(200);
+  expect(response.body.parent.submittedByUuid).toBe(user);
+  expect(response.body.history.entries).toHaveLength(1);
+});
+it("permits direct Create-only and Delete-only comment operations without a blanket Edit requirement",async()=>{
+  await grants("In Progress",false,true,false);
+  const created=await req("post",`/screening/b1/${parents[0]}/comments`,{commentText:"Create-only fixture"});
+  expect(created.status,JSON.stringify(created.body)).toBe(201);
+  await grants("In Progress",false,false,true);
+  const removed=await req("delete",`/screening/b1/comments/${created.body.commentUuid}`);
+  expect(removed.status,JSON.stringify(removed.body)).toBe(200);
+  expect((await pool.query("SELECT is_deleted FROM screening_b1_comments WHERE comment_uuid=$1",[created.body.commentUuid])).rows[0].is_deleted).toBe(true);
+});
+it("classifies direct approver-selection additions and removals by Create and Delete rather than Edit",async()=>{
+  await pool.query("UPDATE screening_b8_shortlisting SET selected_approver_uuids='{}' WHERE rec_can_uuid=$1",[candidate]);
+  await grants("In Progress",false,true,false);
+  const path=`/candidates/${candidate}/screening/b8`;
+  const added=await req("put",path,{selectedApproverUuids:[user]});
+  expect(added.status,JSON.stringify(added.body)).toBe(200);
+  expect(added.body.selectedApproverUuids).toEqual([user]);
+  await grants("In Progress",false,false,true);
+  const removed=await req("put",path,{selectedApproverUuids:[]});
+  expect(removed.status,JSON.stringify(removed.body)).toBe(200);
+  expect(removed.body.selectedApproverUuids).toEqual([]);
+});
+it("refuses a mixed save missing Delete before any row, stamp, history or file effect",async()=>{
+  await grants("In Progress",true,true,false);
+  const {fileStorageService}=await import("../../server/v2/shared/fileStorageService");
+  const write=vi.spyOn(fileStorageService,"writeAttachment"),remove=vi.spyOn(fileStorageService,"deleteAttachment");
+  const before=await screeningFingerprint();
+  try{
+    const response=await req("put",`/candidates/${candidate}/screening/b3/aggregate`,{
+      answers:{},submitSection:true,comments:[{values:{commentText:"new item omits the existing comment"}}],
+      attachments:[{values:{fileName:"never-written.pdf",fileType:"application/pdf",fileSize:"9",fileData:"data:application/pdf;base64,JVBERi0xLjQK"}}]});
+    expect(response.status).toBe(403);expect(response.body.message).toContain("Delete");
+    expect(await screeningFingerprint()).toBe(before);
+    expect(write).not.toHaveBeenCalled();expect(remove).not.toHaveBeenCalled();
+  }finally{write.mockRestore();remove.mockRestore();}
+});
+it("allows a Create-only aggregate addition to create its empty parent container without requiring Edit",async()=>{
+  await pool.query("UPDATE recruitment_candidates_v2 SET status='Screening' WHERE rec_can_uuid=$1",[second]);
+  await grants("In Progress",false,true,false);
+  const response=await req("put",`/candidates/${second}/screening/b1/aggregate`,{
+    answers:{},comments:[{values:{commentText:"Create-only aggregate fixture"}}]});
+  expect(response.status,JSON.stringify(response.body)).toBe(200);
+  expect(response.body.comments.some((c:any)=>c.commentText==="Create-only aggregate fixture")).toBe(true);
+  expect(response.body.history.entries).toHaveLength(0);
+});
+async function screeningFingerprint(){
+  const tables=[...screeningParents,...screeningChildren.map(c=>c.table),
+    "recruitment_candidates_v2","recruitment_screening_section_state","recruitment_screening_submissions","recruitment_screening_submission_files"];
+  return(await pool.query(`SELECT md5(string_agg(t,'' ORDER BY t)) AS hash FROM (
+    ${tables.map(table=>`SELECT row_to_json(r)::text AS t FROM ${table} r`).join(" UNION ALL ")}
+  ) snapshot`)).rows[0].hash;
+}
+
 it("produces the production report read-only, flags missing grants and identities, and counts unmapped candidates", async () => {
   await pool.query("UPDATE recruitment_candidates_v2 SET status='Recruited' WHERE rec_can_uuid=$1", [candidate]);
-  await grants("Recruited", true);
+  await grants("Recruited", true, false, false);
   await pool.query("UPDATE screening_b1_initial SET created_by_uuid=$2 WHERE rec_can_uuid=$1", [candidate, vesselUser]);
   await pool.query("UPDATE screening_b2_references SET updated_by_uuid='unknown-writer' WHERE rec_can_uuid=$1", [candidate]);
   await pool.query(`UPDATE screening_b3_security SET submitted_by_uuid=$2,submitted_at=now(),
@@ -375,6 +457,9 @@ it("produces the production report read-only, flags missing grants and identitie
     expect(report.writerImpact.some((w: any) => w.pointer === user && w.provenance === "verified server submission stamp" && w.result === "ALLOWED_BY_CURRENT_GRANT")).toBe(true);
     expect(report.unmappedStatuses.some((s: any) => s.status === "Unmapped report fixture" && s.candidates === 1)).toBe(true);
     expect(report.reviewRequired).toBe(true);
+    expect(report.sectionCreateDeleteLosses.filter((change:any)=>change.roleId===role&&change.tab==="Recruited")
+      .map((change:any)=>change.action).sort()).toEqual(["create","delete"]);
+    expect(report.sectionCreateDeleteGains.filter((change:any)=>change.roleId===role)).toEqual([]);
     const missing = { query: async (query: string) => query.includes("information_schema.columns")
       ? { rows: [] } : original(query) };
     await expect(recruitmentAccessReport(missing)).rejects.toBeInstanceOf(IncompleteAccessReport);

@@ -24,8 +24,8 @@ beforeAll(async()=>{
   await pool.query(`INSERT INTO adm_resource_action_grants(role_id,resource,action,allowed)
     VALUES($1,'access_control','manage',true)`,[role]);
   menu=(await pool.query("SELECT muid FROM adm_menumaster_ac WHERE name='Recruitment' AND NOT is_deleted")).rows[0].muid;
-  await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,role_id,menu_id,canview,canedit)
-    SELECT gen_random_uuid()::text,$1,muid,true,true FROM adm_menumaster_ac
+  await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,role_id,menu_id,canview,cancreate,canedit,candelete)
+    SELECT gen_random_uuid()::text,$1,muid,true,true,true,true FROM adm_menumaster_ac
     WHERE muid=$2 OR(parent_menu=$2 AND name IN('In Progress','Recruited','Waitlist','Rejected'))`,[role,menu]);
   browser=await chromium.launch({executablePath:execFileSync("which",["chromium"],{encoding:"utf8"}).trim(),
     args:["--no-sandbox","--disable-dev-shm-usage"]});

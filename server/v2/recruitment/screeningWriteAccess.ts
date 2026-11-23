@@ -9,6 +9,7 @@ import { ScreeningActorIdError, validateScreeningActorRequest } from "./screenin
 import { verifiedCommentHandler } from "./commentAuthorship";
 import { SubmissionStampError } from "./submissionStamp";
 import { candidateSectionPermissions } from "./sectionPermissions";
+import { approverSelectionActions } from "../../../shared/recruitment-section-permissions";
 import type { SectionAction } from "../../../shared/recruitment-section-permissions";
 
 class ScreeningAccessError extends Error {
@@ -57,11 +58,11 @@ async function authorize(tx: any, req: Request, section: number, read = false) {
   const grant = await first(tx, sql`SELECT a.id FROM adm_roleaccess_ac a
     JOIN adm_menumaster_ac m ON m.muid=a.menu_id
     JOIN adm_menumaster_ac p ON p.muid=m.parent_menu AND p.name='Recruitment' AND p.is_active AND NOT p.is_deleted
-    WHERE a.role_id=${resolution.ok ? resolution.role.roleId : ""} AND ${read ? sql`a.canview` : sql`a.canedit`} AND NOT a.is_deleted
+    WHERE a.role_id=${resolution.ok ? resolution.role.roleId : ""} AND ${read ? sql`a.canview` : sql`(a.cancreate OR a.canedit OR a.candelete)`} AND NOT a.is_deleted
       AND m.name=${tab} AND m.is_active AND NOT m.is_deleted`);
   if (!grant) throw new ScreeningAccessError(403, read
     ? `You need View permission for Recruitment — ${tab} to open this history. Ask your administrator to check your access.`
-    : `You need Edit permission for Recruitment — ${tab} to change this screening. Ask your administrator to check your access.`);
+    : `You do not have permission to change Recruitment — ${tab}. Ask your administrator to check your access.`);
   const rights = (await candidateSectionPermissions(tx,req,candidateUuid!,candidate.status,read))[section-1];
   if (read && !rights.view)
     throw new ScreeningAccessError(403,`You do not have permission to view B${section}. Ask your administrator to check your access.`);
@@ -113,13 +114,14 @@ export function protectScreeningController<T extends Record<string, Handler>>(se
         await base.transaction(async (tx: any) => {
           const rights = await authorize(tx, req, section);
           res.locals.recruitmentSectionRights = rights;
-          if (name !== "updateAggregate")
+          const selectionOnly = section === 8 && name === "upsert" && Array.isArray(req.body?.selectedApproverUuids) &&
+            Object.keys(req.body).every(key => key === "selectedApproverUuids" || key === "submitSection" && req.body[key] === false);
+          if (name !== "updateAggregate" && !selectionOnly)
             requireSectionActions(res,[name.startsWith("create") ? "create" : name.startsWith("delete") ? "delete" : "edit"]);
           if (section === 8 && name === "upsert" && Array.isArray(req.body?.selectedApproverUuids)) {
             const previous = (await first(tx,sql`SELECT selected_approver_uuids FROM screening_b8_shortlisting
               WHERE rec_can_uuid=${req.params.recCanUuid} AND NOT is_deleted`))?.selected_approver_uuids ?? [];
-            if (req.body.selectedApproverUuids.some((v:string)=>!previous.includes(v))) requireSectionActions(res,["create"]);
-            if (previous.some((v:string)=>!req.body.selectedApproverUuids.includes(v))) requireSectionActions(res,["delete"]);
+            requireSectionActions(res,approverSelectionActions(previous,req.body.selectedApproverUuids));
           }
           validateScreeningActorRequest(section, req.body);
           await withScreeningTransaction(base, tx, async () => {
