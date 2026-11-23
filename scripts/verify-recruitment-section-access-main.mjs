@@ -8,13 +8,14 @@ if(!process.argv.includes("--main-preview-acceptance"))throw Error("Explicit mai
 const base=`https://${process.env.REPLIT_DEV_DOMAIN}`;
 if(!new URL(base).hostname.endsWith(".replit.dev"))throw Error("A development preview origin is required.");
 const candidate="a4200000-0000-4000-8000-000000000040";
-const out="generated-artifacts/recruitment-section-access-main";
+const presentationOnly=process.argv.includes("--presentation-only");
+const out=presentationOnly?"generated-artifacts/recruitment-checkbox-grid/main-preview":"generated-artifacts/recruitment-section-access-main";
 await fs.mkdir(out,{recursive:true});
 const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
 const head=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();
 const pid=()=>execFileSync("ps",["-eo","pid,lstart,args"],{encoding:"utf8"}).split("\n")
   .find(l=>l.includes("tsx/dist/loader.mjs server/index.ts"))?.trim().split(/\s+/).slice(0,6).join(" ");
-const backend=pid(),report={head,backend,requests:[],screenshots:[],pageErrors:[],restored:false};
+const backend=pid(),report={head,backend,requests:[],screenshots:[],pageErrors:[],writes:[],restored:false};
 if(!backend)throw Error("The existing main backend process could not be identified.");
 let browser,admin,office,roleId,denySaved=false;
 try{
@@ -46,12 +47,17 @@ try{
     },{actor,token});
     const page=await context.newPage();
     page.on("pageerror",e=>report.pageErrors.push(e.message));
+    page.on("request",r=>{
+      const path=new URL(r.url()).pathname;
+      if(path.startsWith("/api/")&&!["GET","HEAD","OPTIONS"].includes(r.method())&&!path.endsWith("/screening/b8/approver-details"))
+        report.writes.push({path,method:r.method()});
+    });
     page.on("response",r=>{const u=new URL(r.url());if(u.pathname.includes("/screening/")||u.pathname.includes("/combined-permissions"))
       report.requests.push({path:u.pathname,method:r.request().method(),status:r.status(),actorId:actor.id});});
     return page;
   }
   const capture=async(page,name)=>{
-    const path=`${out}/${name}.jpg`;await page.screenshot({path,quality:85});report.screenshots.push(path);
+    const path=`${out}/${name}.jpg`;await page.screenshot({path,quality:85,animations:"disabled"});report.screenshots.push(path);
   };
   admin=await pageFor(actors[0]);office=await pageFor(actors[1]);
   await admin.goto(`${base}/admin`,{waitUntil:"domcontentloaded"});
@@ -61,8 +67,63 @@ try{
   const menuToggle=admin.getByTestId(`toggle-menu-${recruitment[0].muid}`);
   if(!await admin.getByTestId("recruitment-section-permissions").isVisible())await menuToggle.click();
   const b3=admin.getByLabel("B3 — Security Checks view",{exact:true});
-  await expect(b3).toHaveValue("inherit");
+  await expect(b3).toBeChecked();
   await b3.scrollIntoViewIfNeeded();await capture(admin,"01-inherited-grid");
+  if(presentationOnly){
+    const editor=admin.getByTestId("recruitment-section-permissions");
+    await admin.setViewportSize({width:1366,height:768});
+    await editor.scrollIntoViewIfNeeded();
+    await editor.evaluate(el=>el.scrollIntoView({block:"start",inline:"nearest"}));
+    report.laptop=await editor.evaluate(el=>{
+      let viewport=el.parentElement;
+      while(viewport&&!/(auto|scroll)/.test(getComputedStyle(viewport).overflowY))viewport=viewport.parentElement;
+      if(!viewport)throw Error("Grid scroll viewport not found");
+      const bounds=viewport.getBoundingClientRect();
+      const rows=[...el.querySelectorAll('[data-testid^="section-permission-row-"]')].map(row=>{
+        const r=row.getBoundingClientRect();return{top:r.top,bottom:r.bottom,height:r.height};
+      });
+      return{width:innerWidth,height:innerHeight,viewport:{top:bounds.top,bottom:bounds.bottom},rows};
+    });
+    expect(report.laptop.rows).toHaveLength(8);
+    for(const row of report.laptop.rows){
+      expect(row.height).toBe(40);
+      expect(row.top).toBeGreaterThanOrEqual(report.laptop.viewport.top);
+      expect(row.bottom).toBeLessThanOrEqual(report.laptop.viewport.bottom);
+    }
+    await capture(admin,"02-eight-rows-laptop");
+    const about=editor.getByRole("button",{name:"About Part B section permissions"});
+    await about.hover();await expect(admin.getByRole("tooltip")).toContainText("These sections follow this role’s Recruitment rights above.");
+    await capture(admin,"03-information");
+    await admin.keyboard.press("Escape");await about.focus();await admin.keyboard.press("Tab");
+    expect(await admin.evaluate(()=>document.activeElement?.getAttribute("aria-label"))).toBe("B1 — Initial Screening view");
+    await capture(admin,"04-keyboard-focus");
+    await b3.uncheck();await capture(admin,"05-b3-denied-unsaved");await b3.check();
+    await admin.setViewportSize({width:900,height:900});await editor.scrollIntoViewIfNeeded();
+    expect(await admin.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await capture(admin,"06-narrow-grid");
+    const tabRows=(await pool.query(`SELECT muid,name FROM adm_menumaster_ac
+      WHERE parent_menu=$1 AND name IN('In Progress','Recruited','Waitlist','Rejected') AND NOT is_deleted`,[recruitment[0].muid])).rows;
+    expect(tabRows).toHaveLength(4);
+    const rejected=tabRows.find(row=>row.name==="Rejected");
+    await admin.getByTestId(`checkbox-${rejected.muid}-canview`).uncheck();
+    const byTab=editor.getByRole("button",{name:"B3 — Security Checks view by tab"});
+    await byTab.click();await expect(admin.getByRole("tooltip")).toContainText("Rejected: Inherited: Denied");
+    await capture(admin,"07-different-tabs-unsaved");await admin.keyboard.press("Escape");
+    for(const row of tabRows.filter(row=>row.name!=="Rejected"))
+      await admin.getByTestId(`checkbox-${row.muid}-canview`).uncheck();
+    await expect(b3).toBeDisabled();
+    const unavailable=editor.getByRole("group",{name:"B3 — Security Checks view unavailable"});
+    await unavailable.hover();await expect(admin.getByRole("tooltip")).toContainText("This role does not have this right on Recruitment.");
+    await capture(admin,"08-unavailable-hover");
+    await admin.setViewportSize({width:1366,height:768});
+    await admin.reload({waitUntil:"domcontentloaded"});
+    await admin.getByText("Access Control",{exact:true}).first().click();
+    await admin.getByTestId(`role-item-${roleId}`).click();
+    await expect(admin.getByTestId("access-control-page")).toHaveAttribute("data-section-permissions-ready","true");
+    if(!await editor.isVisible())await admin.getByTestId(`toggle-menu-${recruitment[0].muid}`).click();
+    await expect(b3).toBeChecked();await expect(admin.getByTestId("button-save-access-control")).toBeDisabled();
+    expect(report.writes).toEqual([]);report.restored=true;report.unsavedChangesDiscarded=true;
+  }else{
   async function save(){
     const saved=admin.waitForResponse(r=>r.request().method()==="PUT"&&r.url().endsWith("/combined-permissions"));
     await admin.getByTestId("button-save-access-control").click();
@@ -75,7 +136,7 @@ try{
     await expect(office.getByTestId("button-b1-submit")).toBeVisible();
   }
   await openOffice();await expect(office.getByTestId("button-b3-submit")).toBeVisible();
-  await b3.selectOption("deny");await save();denySaved=true;
+  await b3.uncheck();await save();denySaved=true;
   await openOffice();
   await expect(office.getByTestId("screening-access-b3")).toHaveCount(0);
   const notice=office.getByText("You do not have permission to view this section.",{exact:true});
@@ -90,20 +151,21 @@ try{
   if(!pdfText.includes("B1. Initial Screening")||pdfText.includes("B3. Background Security Checks"))
     throw Error("The browser PDF did not contain only permitted screening sections.");
   report.pdf={path:pdfPath,b1Present:true,b3Absent:true};
-  await b3.selectOption("inherit");await save();denySaved=false;report.restored=true;
+  await b3.check();await save();denySaved=false;report.restored=true;
   await openOffice();await expect(office.getByTestId("button-b3-submit")).toBeVisible();
   await office.getByTestId("button-b3-submit").scrollIntoViewIfNeeded();await capture(office,"03-restored");
   const editor=admin.getByTestId("recruitment-section-permissions");
-  await editor.locator("summary").nth(1).focus();await admin.keyboard.press("Tab");
+  await editor.getByRole("button",{name:"About Part B section permissions"}).focus();await admin.keyboard.press("Tab");
   expect(await admin.evaluate(()=>document.activeElement?.getAttribute("aria-label"))).toBe("B1 — Initial Screening view");
   await capture(admin,"04-keyboard-focus");
   await admin.setViewportSize({width:900,height:900});await b3.scrollIntoViewIfNeeded();await capture(admin,"05-narrow-grid");
   await admin.setViewportSize({width:1600,height:1000});
   const rejected=(await pool.query(`SELECT muid FROM adm_menumaster_ac WHERE parent_menu=$1 AND name='Rejected' AND NOT is_deleted`,[recruitment[0].muid])).rows[0];
   await admin.getByTestId(`checkbox-${rejected.muid}-canview`).click();
-  const breakdown=editor.getByText("By tab",{exact:true}).first();await breakdown.click();
+  const breakdown=editor.getByRole("button",{name:/ by tab$/}).first();await breakdown.click();
   await breakdown.scrollIntoViewIfNeeded();await capture(admin,"06-different-tabs-unsaved");
   report.unsavedTabChangeOnly=true;
+  }
   expect(report.pageErrors).toEqual([]);
   expect(pid()).toBe(backend);expect(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim()).toBe(head);
 }catch(error){
@@ -112,7 +174,7 @@ try{
 }finally{
   if(denySaved&&admin){
     try{
-      await admin.getByLabel("B3 — Security Checks view",{exact:true}).selectOption("inherit");
+      await admin.getByLabel("B3 — Security Checks view",{exact:true}).check();
       const saved=admin.waitForResponse(r=>r.request().method()==="PUT"&&r.url().endsWith("/combined-permissions"));
       await admin.getByTestId("button-save-access-control").click();expect((await saved).status()).toBe(200);report.restored=true;
     }catch(error){report.restorationError=String(error);}

@@ -1,29 +1,90 @@
 import React,{useState} from "react";
-import {afterEach,it,expect} from "vitest";
-import {render,screen,fireEvent,cleanup} from "@testing-library/react";
+import {afterEach,it,expect,vi} from "vitest";
+import {render,screen,fireEvent,cleanup,act} from "@testing-library/react";
 import {Trash2} from "lucide-react";
 import {RecruitmentSectionPermissionEditor} from "../../client/src/modules/admin/RecruitmentSectionPermissionEditor";
 import {ScreeningSectionAccess} from "../../client/src/modules/recruitment/components/ScreeningSectionAccess";
 import {TAB_NAMES,type SectionDenial} from "../../shared/recruitment-section-permissions";
 import {Tooltip,TooltipProvider,TooltipTrigger,TooltipContent} from "../../client/src/components/ui/tooltip";
 afterEach(cleanup);
-function Grid({different=false}:{different?:boolean}){
-  const[denies,onChange]=useState<SectionDenial[]>([]);
-  return <RecruitmentSectionPermissionEditor denies={denies} disabled={false} onChange={onChange}
-    tabs={Object.fromEntries(TAB_NAMES.map((t,i)=>[t,{view:true,edit:!different||i!==3}]))}/>;
+function Grid({different=false,noEdit=false,missing=false,disabled=false,initial=[],capture=()=>{}}:{
+  different?:boolean;noEdit?:boolean;missing?:boolean;disabled?:boolean;initial?:SectionDenial[];
+  capture?:(next:SectionDenial[])=>void;
+}){
+  const[denies,onChange]=useState<SectionDenial[]>(initial);
+  return <RecruitmentSectionPermissionEditor denies={denies} disabled={disabled} onChange={next=>{capture(next);onChange(next);}}
+    tabs={Object.fromEntries(TAB_NAMES.map((t,i)=>[t,{view:!missing,edit:!missing&&!noEdit&&(!different||i!==3)}]))}/>;
 }
-it("shows eight sections and one inherited value per action when all four tabs agree",()=>{
-  render(<Grid/>);expect(screen.getAllByRole("combobox")).toHaveLength(32);
-  expect(screen.queryByText("By tab")).toBeNull();
-  const view=screen.getByLabelText("B3 — Security Checks view") as HTMLSelectElement;
-  view.focus();expect(document.activeElement).toBe(view);expect(view.value).toBe("inherit");
-  fireEvent.change(view,{target:{value:"deny"}});expect(view.value).toBe("deny");
-  const clear=screen.getAllByRole("button",{name:"Use inherited permissions"})[2];
-  expect(clear.hasAttribute("disabled")).toBe(false);fireEvent.click(clear);expect(view.value).toBe("inherit");
+it("shows 32 inherited checkboxes with no dropdowns, select-all placeholder or inactive restore links",()=>{
+  render(<Grid/>);expect(screen.getAllByRole("checkbox")).toHaveLength(32);
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(screen.queryByText("Grouping only")).toBeNull();
+  expect(screen.queryByText("Allowed")).toBeNull();
+  expect(screen.queryByRole("button",{name:"Use inherited permissions"})).toBeNull();
+  expect(screen.queryByRole("button",{name:/by tab$/})).toBeNull();
+  const view=screen.getByRole("checkbox",{name:"B3 — Security Checks view"});
+  view.focus();expect(document.activeElement).toBe(view);expect(view.getAttribute("data-state")).toBe("checked");
+  fireEvent.click(view);expect(view.getAttribute("data-state")).toBe("unchecked");
+  expect(screen.getAllByText("Denied")).toHaveLength(1);
+  const clear=screen.getByRole("button",{name:"Use inherited permissions"});
+  expect(clear.hasAttribute("disabled")).toBe(false);fireEvent.click(clear);
+  expect(view.getAttribute("data-state")).toBe("checked");
+  expect(screen.queryByRole("button",{name:"Use inherited permissions"})).toBeNull();
 });
-it("offers an accessible per-tab breakdown only for actions whose inheritance differs",()=>{
-  render(<Grid different/>);expect(screen.getAllByText("By tab")).toHaveLength(24);
-  expect(screen.getAllByText("Rejected: Inherited: Denied")).toHaveLength(24);
+it("offers a keyboard/tap accessible per-tab hint only where inheritance differs",async()=>{
+  render(<Grid different/>);expect(screen.getAllByRole("button",{name:/by tab$/})).toHaveLength(24);
+  fireEvent.keyDown(screen.getByRole("button",{name:"B1 — Initial Screening create by tab"}),{key:"Enter"});
+  expect((await screen.findByRole("tooltip")).textContent).toContain("Rejected: Inherited: Denied");
+});
+it("greys unavailable actions and explains them without creating an override",async()=>{
+  const capture=vi.fn();render(<Grid missing capture={capture}/>);
+  for(const box of screen.getAllByRole("checkbox")){
+    expect(box.hasAttribute("disabled")).toBe(true);expect(box.getAttribute("data-state")).toBe("unchecked");
+  }
+  const hint=screen.getByRole("group",{name:"B3 — Security Checks view unavailable"});
+  act(()=>hint.focus());expect(document.activeElement).toBe(hint);fireEvent.click(hint);
+  expect((await screen.findByRole("tooltip")).textContent).toContain("This role does not have this right on Recruitment.");
+  expect(capture).not.toHaveBeenCalled();expect(screen.queryByText("Denied")).toBeNull();
+});
+it("Create and Delete inherit Edit, not View, and cannot grant a missing base right",()=>{
+  render(<Grid noEdit/>);
+  expect(screen.getAllByRole("checkbox").filter(el=>el.getAttribute("data-state")==="checked")).toHaveLength(8);
+  expect(screen.getByRole("checkbox",{name:"B3 — Security Checks view"}).hasAttribute("disabled")).toBe(false);
+  for(const action of ["create","edit","delete"])
+    expect(screen.getByRole("checkbox",{name:`B3 — Security Checks ${action}`}).hasAttribute("disabled")).toBe(true);
+});
+it("unticking emits the identical deny-only object and ticking removes only that decision",()=>{
+  const capture=vi.fn(),existing:SectionDenial[]=[{resource:"recruitment.part_b.b2",action:"edit"}];
+  render(<Grid initial={existing} capture={capture}/>);
+  const view=screen.getByRole("checkbox",{name:"B3 — Security Checks view"});
+  fireEvent.click(view);
+  expect(capture).toHaveBeenLastCalledWith([...existing,{resource:"recruitment.part_b.b3",action:"view"}]);
+  fireEvent.click(view);expect(capture).toHaveBeenLastCalledWith(existing);
+});
+it("retains an existing denial when the base right is absent and offers explicit row restoration",()=>{
+  const capture=vi.fn();render(<Grid missing initial={[{resource:"recruitment.part_b.b3",action:"view"}]} capture={capture}/>);
+  expect(screen.getByRole("checkbox",{name:"B3 — Security Checks view"}).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByText("Denied")).toBeTruthy();expect(capture).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button",{name:"Use inherited permissions"}));
+  expect(capture).toHaveBeenLastCalledWith([]);
+});
+it("does not allow denied or inherited decisions to change when the parent disables editing",()=>{
+  const capture=vi.fn();render(<Grid disabled initial={[{resource:"recruitment.part_b.b3",action:"view"}]} capture={capture}/>);
+  fireEvent.click(screen.getByRole("checkbox",{name:"B3 — Security Checks view"}));
+  const restore=screen.getByRole("button",{name:"Use inherited permissions"});
+  expect(restore.hasAttribute("disabled")).toBe(true);fireEvent.click(restore);
+  expect(capture).not.toHaveBeenCalled();
+});
+it("moves explanation into the Part B information button and uses accessible collapsible groups",async()=>{
+  const capture=vi.fn();render(<Grid capture={capture}/>);
+  const info=screen.getByRole("button",{name:"About Part B section permissions"});
+  expect(screen.queryByText(/These sections follow/)).toBeNull();fireEvent.click(info);
+  expect((await screen.findByRole("tooltip")).textContent).toContain("Create and Delete inside a section follow the Recruitment Edit right.");
+  const group=screen.getByRole("button",{name:"Part B — Company Processing"});
+  expect(group.getAttribute("aria-expanded")).toBe("true");fireEvent.click(group);
+  expect(group.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByRole("checkbox")).toBeNull();fireEvent.click(group);
+  expect(screen.getAllByRole("checkbox")).toHaveLength(32);expect(capture).not.toHaveBeenCalled();
 });
 it("hides forbidden contents, and preserves view actions while mutating controls are read-only",()=>{
   const{rerender}=render(<ScreeningSectionAccess section={1} rights={{view:false,create:true,edit:true,delete:true}} ready retry={()=>{}}>

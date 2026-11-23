@@ -1,5 +1,9 @@
 # Recruitment section access — preflight and implementation record
 
+The current checkbox presentation is documented in
+[Recruitment section rows — checkbox presentation](recruitment-section-checkbox-grid.md).
+The step-by-step evidence below records the original implementation.
+
 ## Step 0: reduced baseline
 
 Commit `c56ff4f7621d99696d5c40c3f0320f6c48de11b8` removed the exact passing
