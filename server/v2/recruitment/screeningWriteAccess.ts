@@ -8,6 +8,8 @@ import { authorizeAttachmentSubject, AttachmentAccessError } from "../shared/att
 import { ScreeningActorIdError, validateScreeningActorRequest } from "./screeningActorIds";
 import { verifiedCommentHandler } from "./commentAuthorship";
 import { SubmissionStampError } from "./submissionStamp";
+import { candidateSectionPermissions } from "./sectionPermissions";
+import type { SectionAction } from "../../../shared/recruitment-section-permissions";
 
 class ScreeningAccessError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -54,6 +56,9 @@ async function authorize(tx: any, req: Request, section: number, read = false) {
   if (!grant) throw new ScreeningAccessError(403, read
     ? `You need View permission for Recruitment — ${tab} to open this history. Ask your administrator to check your access.`
     : `You need Edit permission for Recruitment — ${tab} to change this screening. Ask your administrator to check your access.`);
+  const rights = (await candidateSectionPermissions(tx,req,candidateUuid!,candidate.status))[section-1];
+  if (read && !rights.view)
+    throw new ScreeningAccessError(403,`You do not have permission to view B${section}. Ask your administrator to check your access.`);
   const lockedParent = await first(tx, sql`SELECT ${ident(parentKey)} AS parent FROM ${ident(parent)}
     WHERE rec_can_uuid=${candidateUuid} AND NOT is_deleted ${read ? sql`FOR SHARE` : sql`FOR UPDATE`}`);
   if (parentUuid && lockedParent?.parent !== parentUuid) refuse();
@@ -76,6 +81,14 @@ async function authorize(tx: any, req: Request, section: number, read = false) {
     if (expected === undefined || String(req.body[key]) !== String(expected)) refuse();
     delete req.body[key];
   }
+  return rights;
+}
+
+export function requireSectionActions(res: Response, actions: SectionAction[]) {
+  const rights = res.locals.recruitmentSectionRights;
+  for (const action of new Set(actions))
+    if (!rights?.[action]) throw new SubmissionStampError(403,
+      `You do not have ${action[0].toUpperCase()+action.slice(1)} permission for this screening section. Ask your administrator to check your access.`);
 }
 
 type Handler = (req: Request, res: Response) => Promise<any>;
@@ -90,7 +103,16 @@ export function protectScreeningController<T extends Record<string, Handler>>(se
       try {
         const base = getDb();
         await base.transaction(async (tx: any) => {
-          await authorize(tx, req, section);
+          const rights = await authorize(tx, req, section);
+          res.locals.recruitmentSectionRights = rights;
+          if (name !== "updateAggregate")
+            requireSectionActions(res,[name.startsWith("create") ? "create" : name.startsWith("delete") ? "delete" : "edit"]);
+          if (section === 8 && name === "upsert" && Array.isArray(req.body?.selectedApproverUuids)) {
+            const previous = (await first(tx,sql`SELECT selected_approver_uuids FROM screening_b8_shortlisting
+              WHERE rec_can_uuid=${req.params.recCanUuid} AND NOT is_deleted`))?.selected_approver_uuids ?? [];
+            if (req.body.selectedApproverUuids.some((v:string)=>!previous.includes(v))) requireSectionActions(res,["create"]);
+            if (previous.some((v:string)=>!req.body.selectedApproverUuids.includes(v))) requireSectionActions(res,["delete"]);
+          }
           validateScreeningActorRequest(section, req.body);
           await withScreeningTransaction(base, tx, async () => {
             // Do not report success until COMMIT; roll back controller-handled errors too.
@@ -104,7 +126,7 @@ export function protectScreeningController<T extends Record<string, Handler>>(se
           try { await cleanup(); } catch { console.error("[Recruitment screening] Committed file cleanup needs attention."); }
         }
         res.json = sendJson;
-        return res.json(body);
+        return res.json(res.locals.recruitmentSectionRights?.view ? body : { saved:true });
       } catch (error) {
         for (const cleanup of effects.rollback.reverse()) {
           try { await cleanup(); } catch { console.error("[Recruitment screening] Staged file cleanup needs attention."); }

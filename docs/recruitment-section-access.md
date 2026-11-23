@@ -168,3 +168,19 @@ Changed files:
 - `shared/v2/admin/accessAuditPresentation.ts`: plain-language deny/restore presentation.
 - `tests/unit/recruitment-section-permissions.test.ts`: ten identity/inheritance/narrowing cases.
 - `docs/recruitment-section-access.md`: this implementation record.
+
+## Step 3: mutation enforcement
+
+75 integration tests passed across the screening access and section aggregate
+suites. A test inventories all 70 current mutation registrations and refuses
+each under section denials despite valid tab Edit, proving unchanged row
+fingerprints and no file-service calls. Aggregate tests distinguish actual
+Create/Edit/Delete deltas from omitted child lists. Prior forgery, stamps,
+frozen submission history, cross-tenant and status-lock tests still passed.
+
+Changed files:
+
+- `server/v2/recruitment/screeningWriteAccess.ts`: transaction-scoped action checks, B8 selection deltas, and no-View response filtering.
+- `server/v2/recruitment/sectionAggregate.ts`: complete intended-delta authorization before any content or file effects.
+- `tests/integration/recruitment-screening-access.test.ts`: 70-route narrowing and actual-delta regression coverage.
+- `docs/recruitment-section-access.md`: this verification record.

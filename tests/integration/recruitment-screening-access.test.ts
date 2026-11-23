@@ -69,6 +69,7 @@ afterAll(async () => {
   await pool.query("DELETE FROM recruitment_candidates_v2 WHERE rec_can_uuid=ANY($1::text[])", [[candidate, second]]);
   await pool.query("DELETE FROM master_users WHERE user_uuid=ANY($1::text[])", [[user, vesselUser]]);
   await pool.query("DELETE FROM adm_roleaccess_ac WHERE role_id=ANY($1::text[])", [[role, vesselRole]]);
+  await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=ANY($1::text[])", [[role,vesselRole]]);
   await pool.query("DELETE FROM adm_rolemaster_ac WHERE ruid=ANY($1::text[])", [[role, vesselRole]]);
   await pool.end(); vi.unstubAllEnvs();
 });
@@ -119,6 +120,54 @@ it("refuses every inventoried mutation including alternate spellings before any 
   }
   expect(write).not.toHaveBeenCalled(); expect(remove).not.toHaveBeenCalled();
   write.mockRestore(); remove.mockRestore();
+});
+
+it("applies section narrowing to all 70 mutations even with valid tab Edit, before row/file effects", async()=>{
+  await pool.query("UPDATE recruitment_candidates_v2 SET status='Screening' WHERE rec_can_uuid=$1",[candidate]);
+  await grants("In Progress",true);
+  await pool.query(`INSERT INTO adm_recruitment_section_overrides(role_id,resource_key,action,updated_by_uuid)
+    SELECT $1,'recruitment.part_b.b'||n,action,'test fixture' FROM generate_series(1,8) n
+    CROSS JOIN unnest(ARRAY['create','edit','delete']) action`,[role]);
+  const {fileStorageService}=await import("../../server/v2/shared/fileStorageService");
+  const write=vi.spyOn(fileStorageService,"writeAttachment"),remove=vi.spyOn(fileStorageService,"deleteAttachment");
+  const hash=async()=> (await pool.query(`SELECT md5(string_agg(t::text,'' ORDER BY t::text)) AS hash FROM (
+    ${[...screeningParents,...screeningChildren.map(c=>c.table)].map(t=>`SELECT row_to_json(r)::text AS t FROM ${t} r`).join(" UNION ALL ")}
+  ) rows`)).rows[0].hash;
+  const before=await hash();
+  try {
+    const routes=[...readFileSync("server/routes/v2/recruitment.ts","utf8").matchAll(/router\.(put|post|delete)\("([^"]+)",\s*screeningB([1-8])Controller\.(\w+)/g)]
+      .filter(m=>/^(upsert$|create|update|delete)/.test(m[4]));
+    expect(routes).toHaveLength(70);
+    for(const m of routes){
+      const n=Number(m[3]),path=m[2].replace(/:([A-Za-z0-9]+)/g,(_,p)=>{
+        if(p==="recCanUuid")return candidate;if(p===`b${n}Uuid`)return parents[n-1];
+        const c=screeningChildren.find(c=>c.section===n&&c.param===p)!;
+        return String(children.get(c.table)[c.key]);
+      });
+      const response=await req(m[1],path,m[4]==="updateAggregate"?{answers:{},submitSection:true}:{});
+      expect(response.status,`${m[1]} ${path}: ${JSON.stringify(response.body)}`).toBe(403);
+    }
+    expect(await hash()).toBe(before);expect(write).not.toHaveBeenCalled();expect(remove).not.toHaveBeenCalled();
+  } finally {
+    write.mockRestore();remove.mockRestore();
+    await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1",[role]);
+  }
+});
+
+it("requires aggregate Create, Edit and Delete from actual comment deltas, not an omitted child list",async()=>{
+  await grants("In Progress",true);
+  const path=`/candidates/${candidate}/screening/b1/aggregate`;
+  const comment=children.get("screening_b1_comments");
+  for(const action of ["create","edit","delete"]){
+    await pool.query(`INSERT INTO adm_recruitment_section_overrides(role_id,resource_key,action,updated_by_uuid)
+      VALUES($1,'recruitment.part_b.b1',$2,'test fixture')`,[role,action]);
+    try {
+      const comments=action==="create"?[{values:{fieldKey:"new",commentText:"new"}}]:
+        action==="delete"?[]:[{id:comment.comment_uuid,values:{commentText:"changed"}}];
+      expect((await req("PUT",path,{answers:{},comments})).status).toBe(403);
+      expect((await req("PUT",path,{answers:{}})).status).toBe(200);
+    } finally {await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1",[role]);}
+  }
 });
 
 it("denies reparenting, deleted, orphaned, unmapped and other-tenant records without changes", async () => {

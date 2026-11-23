@@ -7,7 +7,8 @@ import { SubmissionStampError, submissionActor, submissionAnswers } from "./subm
 import { appendSectionSubmission, camel, ident, publicRow, rowsOf, sectionAggregate, sectionHistoryList, snake } from "./sectionHistory";
 import { fileStorageService, AttachmentValidationError } from "../shared/fileStorageService";
 import { decodeStoredFile } from "../shared/serveAttachmentHelper";
-import { protectScreeningHistoryRead } from "./screeningWriteAccess";
+import { protectScreeningHistoryRead, requireSectionActions } from "./screeningWriteAccess";
+import type { SectionAction } from "../../../shared/recruitment-section-permissions";
 import { commentStamp } from "./commentAuthorship";
 
 const rowFields: Record<number, string[]> = {
@@ -85,6 +86,26 @@ export function aggregateSectionHandler(section: number, service: {
       if (section === 6 && (answers.interviewCompleted ?? old.parent?.interviewCompleted) === "yes"
         && plannedRows?.some(r => !r.values.interviewerUuid?.trim())) invalid("Interviewer is required for each interview in B6.");
       if (section === 7 && plannedRows?.some(r => !r.values.training?.trim())) invalid("Training name is required for each training need in B7.");
+      // Compare the complete intended delta before any upsert, signature stamp,
+      // retained file read, staged byte write or file-effect registration.
+      const actions: SectionAction[] = [];
+      if (!old.parent || submit || Object.entries(answers).some(([key,value]) =>
+        JSON.stringify(value ?? null) !== JSON.stringify(old.parent?.[key] ?? null))) actions.push("edit");
+      for (const plan of plans) {
+        if (plan.rows.some(row=>!row.id)) actions.push("create");
+        if (plan.existing.some(row=>!plan.rows.some(item=>item.id===row[plan.key]))) actions.push("delete");
+        if (plan.rows.some((item,index)=>{
+          const previous = plan.existing.find(row=>row[plan.key]===item.id);
+          return previous && (previous.sortOrder !== index ||
+            Object.entries(item.values).some(([key,value])=>value!==previous[key]));
+        })) actions.push("edit");
+      }
+      if (section === 8 && Array.isArray(answers.selectedApproverUuids)) {
+        const before: string[] = old.parent?.selectedApproverUuids ?? [];
+        if (answers.selectedApproverUuids.some((v:string)=>!before.includes(v))) actions.push("create");
+        if (before.some(v=>!answers.selectedApproverUuids.includes(v))) actions.push("delete");
+      }
+      requireSectionActions(res,actions);
       const at = new Date();
       const commentsChanged = plans.some(plan => plan.type === "comments" && plan.rows.some(item => {
         const previous = plan.existing.find(row => row[plan.key] === item.id);
