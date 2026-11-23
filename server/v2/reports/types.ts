@@ -6,6 +6,7 @@ import type {
 } from "../../../shared/v2/reports/types";
 
 export interface ReportHandlerContext {
+  recruitmentB5Statuses?: string[];
   page: number;
   pageSize: number;
   sort: ReportSort | null;

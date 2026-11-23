@@ -22,7 +22,7 @@ let app: express.Express, userId: number, vesselId: number, otherPool: Pool;
 const parents: string[] = [], children = new Map<string, any>();
 const token = (vessel = false) => jwt.sign({ id: vessel ? vesselId : userId, userType: vessel ? "Ship" : "Office", domain: "fixture.invalid" }, secret);
 const req = (method: string, path: string, body: any = {}, vessel = false) =>
-  (request(app) as any)[method.toLowerCase()](`/api/v2/recruitment${path}`).set("Authorization", `Bearer ${token(vessel)}`).send(body);
+  (request(app) as any)[method.toLowerCase()](`/api/v2/recruitment${path}`).set("Authorization", `Bearer ${token(vessel)}`).send(method.toLowerCase()==="head"?undefined:body);
 async function grants(tab: string | null, edit: boolean, create = false) {
   await pool.query("UPDATE adm_roleaccess_ac SET canedit=false,cancreate=false WHERE role_id=$1", [role]);
   if (tab) await pool.query(`UPDATE adm_roleaccess_ac a SET canedit=$3,cancreate=$4 FROM adm_menumaster_ac m
@@ -170,6 +170,49 @@ it("requires aggregate Create, Edit and Delete from actual comment deltas, not a
   }
 });
 
+it("filters legacy reads, summary, exports, raw bytes and the approver read POST by section View",async()=>{
+  await grants("In Progress",true);
+  await pool.query(`INSERT INTO adm_recruitment_section_overrides(role_id,resource_key,action,updated_by_uuid)
+    SELECT $1,'recruitment.part_b.b'||n,'view','test fixture' FROM generate_series(1,8) n`,[role]);
+  try {
+    const routes=[...readFileSync("server/routes/v2/recruitment.ts","utf8").matchAll(/router\.get\("([^"]+)",\s*screeningB([1-8])Controller\.(\w+)/g)];
+    expect(routes.length).toBeGreaterThan(30);
+    for(const m of routes){
+      const n=Number(m[2]),path=m[1].replace(/:([A-Za-z0-9]+)/g,(_,p)=>{
+        if(p==="recCanUuid")return candidate;if(p===`b${n}Uuid`)return parents[n-1];
+        const c=screeningChildren.find(c=>c.section===n&&(c.param===p||(p==="attUuid"&&c.key==="id")))!;
+        return String(children.get(c.table)[p==="attUuid"?"att_uuid":c.key]);
+      });
+      expect((await req("GET",path)).status,path).toBe(403);
+      expect((await req("HEAD",path)).status,path).toBe(403);
+    }
+    expect((await req("POST","/screening/b8/approver-details",{candidateUuid:candidate,userUuids:[user]})).status).toBe(403);
+    expect((await req("GET",`/candidates/${candidate}/screening/summary`)).body).toEqual([]);
+    const exported=await req("GET",`/candidates/${candidate}/screening/export`);
+    expect(exported.status).toBe(200);expect(exported.body.sections).toEqual({});
+    for(let n=1;n<=8;n++)for(const suffix of ["aggregate","history",`history/${randomUUID()}`,`history/${randomUUID()}/attachments/${randomUUID()}`])
+      expect((await req("GET",`/candidates/${candidate}/screening/b${n}/${suffix}`)).status).toBe(403);
+    // Blind Edit remains possible under the approved tab cap, but echoes no facts.
+    const blind=await req("PUT",`/candidates/${candidate}/screening/b1`,{});
+    expect(blind.status).toBe(200);expect(blind.body).toEqual({saved:true});
+    await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1 AND resource_key='recruitment.part_b.b6'",[role]);
+    const partial=await req("GET",`/candidates/${candidate}/screening/export`);
+    expect(Object.keys(partial.body.sections)).toEqual(["6"]);
+    expect((await req("GET",`/candidates/${candidate}/screening/summary`)).body.map((r:any)=>r.stage)).toEqual(["B6"]);
+  } finally {await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1",[role]);}
+});
+
+it("closes the direct-request legacy read gap without current-tab View and preserves Edit only responses",async()=>{
+  await grants("In Progress",true);
+  await pool.query(`UPDATE adm_roleaccess_ac a SET canview=false FROM adm_menumaster_ac m
+    WHERE a.role_id=$1 AND a.menu_id=m.muid AND m.name='In Progress'`,[role]);
+  try {
+    expect((await req("GET",`/candidates/${candidate}/screening/b2`)).status).toBe(403);
+    const blind=await req("PUT",`/candidates/${candidate}/screening/b2`,{});
+    expect(blind.status).toBe(200);expect(blind.body).toEqual({saved:true});
+  } finally {await pool.query("UPDATE adm_roleaccess_ac SET canview=true WHERE role_id=$1",[role]);}
+});
+
 it("denies reparenting, deleted, orphaned, unmapped and other-tenant records without changes", async () => {
   await grants("In Progress", true);
   await pool.query("UPDATE recruitment_candidates_v2 SET status='Screening' WHERE rec_can_uuid=$1", [candidate]);
@@ -241,7 +284,7 @@ it("allows authorized child updates and file creation, while the approver-detail
   await grants(null, false);
   // Empty selection is a real read and needs no Edit; non-empty selection has
   // an existing SQL-array binding defect, recorded separately rather than fixed here.
-  const read = await req("POST", "/screening/b8/approver-details", { userUuids: [] });
+  const read = await req("POST", "/screening/b8/approver-details", { userUuids: [],candidateUuid:candidate });
   expect(read.status).toBe(200); expect(read.body).toEqual([]);
 });
 

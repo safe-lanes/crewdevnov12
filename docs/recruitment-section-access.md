@@ -184,3 +184,34 @@ Changed files:
 - `server/v2/recruitment/sectionAggregate.ts`: complete intended-delta authorization before any content or file effects.
 - `tests/integration/recruitment-screening-access.test.ts`: 70-route narrowing and actual-delta regression coverage.
 - `docs/recruitment-section-access.md`: this verification record.
+
+## Step 4: reads and egress
+
+Section View now protects the legacy reads/read POST, aggregate/history and
+retained-file routes, including HEAD. Summary indicators and export payloads
+contain only visible sections. Blind writes return an acknowledgement, not
+screening contents. PDF generation fetches fresh authorized aggregates and
+omits inaccessible sections rather than printing cached facts or blank sections.
+Only the B5-derived medical-pending report gets the new status predicate, before
+its count/pagination; other Reports handlers are unchanged.
+
+The read tests preserve existing missing/deleted/other-tenant history 404s.
+The direct-request read gap without tab View is explicitly tested as refused.
+
+Changed files:
+
+- `server/v2/recruitment/screeningWriteAccess.ts`: common View gate for legacy reads, HEAD and read POST.
+- `server/v2/recruitment/sectionPermissions.ts`: preserve module/category boundary for responses and capabilities.
+- `server/v2/recruitment/sectionReadAccess.ts`: fresh capability and filtered export endpoints.
+- `server/routes/v2/recruitment.ts`: register the two endpoints.
+- `server/v2/recruitment/controllers/screeningController.ts`: filter summary indicators.
+- `server/v2/recruitment/sectionReportAccess.ts`: derive visible B5 statuses from persisted rights.
+- `server/v2/reports/types.ts`: optional B5-specific filter context.
+- `server/v2/reports/routes.ts`: resolve that context only for the B5-derived report.
+- `server/v2/reports/handlers/recruitment.ts`: restrict medical-pending rows and total before pagination.
+- `client/src/lib/generateRecruitmentPDF.ts`: explicit visible-section rendering.
+- `client/src/modules/recruitment/RecruitmentApplicationForm_v2.tsx`: discard cached Part B values before fresh export.
+- `client/src/modules/recruitment/lib/screeningApi.ts`: fresh candidate-scoped access/export request.
+- `client/src/modules/recruitment/hooks/useRecruitmentV2.ts`: candidate-scoped approver read POST/cache key.
+- `tests/integration/recruitment-screening-access.test.ts`: egress, HEAD, blind-write and approved-gap coverage.
+- `docs/recruitment-section-access.md`: this verification record.

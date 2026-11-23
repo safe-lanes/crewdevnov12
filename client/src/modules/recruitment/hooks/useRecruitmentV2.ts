@@ -2561,11 +2561,11 @@ export interface ApproverDetail {
 }
 
 // Hook to fetch approver details by UUIDs (joins with master_users)
-export function useV2ApproverDetails(userUuids: string[]) {
+export function useV2ApproverDetails(userUuids: string[], candidateUuid:string) {
   return useQuery<ApproverDetail[]>({
-    queryKey: ["v2", "approver-details", userUuids],
-    queryFn: () => postApi<ApproverDetail[]>(`/screening/b8/approver-details`, { userUuids }),
-    enabled: userUuids && userUuids.length > 0,
+    queryKey: ["v2", "approver-details",candidateUuid,userUuids],
+    queryFn: () => postApi<ApproverDetail[]>(`/screening/b8/approver-details`, { userUuids,candidateUuid }),
+    enabled: !!candidateUuid && userUuids && userUuids.length > 0,
     staleTime: 5 * 60 * 1000, // Cache for 5 minutes
   });
 }

@@ -484,6 +484,9 @@ function makePendingReport(
         missingNotExists,
         sql`${recruitmentCandidatesV2.createdAt} >= NOW() - (${n} || ' days')::interval`,
       ];
+      if(reportId==="rec-medical-pending") conds.push(ctx.recruitmentB5Statuses?.length
+        ? sql`${recruitmentCandidatesV2.status}=ANY(${sql.param(ctx.recruitmentB5Statuses)}::text[])`
+        : sql`false`);
       if (filters.rank) conds.push(eq(recruitmentCandidatesV2.rankAppliedFor, filters.rank));
       const where = and(...conds);
 

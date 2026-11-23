@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { historyHandlers } from "../../v2/recruitment/sectionAggregate";
+import { screeningAccessHandler } from "../../v2/recruitment/sectionReadAccess";
 import { recruitmentAttachmentAccess } from "../../v2/shared/recruitmentAttachmentAccess";
 import { recruitmentAggregateAttachmentAccess } from "../../v2/shared/attachmentAggregateAccess";
 import { redactAttachmentJson } from "../../v2/shared/attachmentJsonAccess";
@@ -210,6 +211,8 @@ router.post("/additional-info/:infoUuid/attachments", createAdditionalInfoAttach
 router.delete("/additional-info/attachments/:id", deleteAdditionalInfoAttachment);
 
 router.get("/candidates/:recCanUuid/screening/summary", screeningSummaryController.get);
+router.get("/candidates/:recCanUuid/screening/access", screeningAccessHandler());
+router.get("/candidates/:recCanUuid/screening/export", screeningAccessHandler(true));
 
 router.get("/candidates/:recCanUuid/screening/b1", screeningB1Controller.get);
 router.put("/candidates/:recCanUuid/screening/b1", screeningB1Controller.upsert);

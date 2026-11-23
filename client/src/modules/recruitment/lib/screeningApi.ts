@@ -10,6 +10,11 @@ export interface ScreeningSubmissionEntry {
   snapshotSha256?: string | null;
   snapshot?: ScreeningSnapshot | null;
 }
+export async function screeningCandidateRequest<T>(candidate:string,suffix:"access"|"export"):Promise<T>{
+  const response=await fetch(`/api/v2/recruitment/candidates/${encodeURIComponent(candidate)}/screening/${suffix}`);
+  if(!response.ok)throw Error("Screening access could not be checked. Reload the candidate and try again.");
+  return response.json();
+}
 import type { ScreeningQuestionnaire } from "../../../../../shared/recruitment-screening-questions";
 
 export interface ScreeningSnapshot {

@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { hasCertificateDatabaseId } from './certificateBinding';
 import { RecruitmentSectionHistory } from './components/RecruitmentSectionHistory';
 import { useScreeningSections } from './hooks/useScreeningSections';
+import { screeningCandidateRequest } from "./lib/screeningApi";
+import { screeningFormPatch,type ScreeningAggregate } from "./lib/screeningSections";
 import { screeningValidation } from './lib/screeningSections';
 import { screeningQuestionText } from '../../../../shared/recruitment-screening-questions';
 import { StandardFormPopup } from '@/components/ui/form-popup';
@@ -2854,7 +2856,15 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
   const handleExport = async () => {
     try {
       const candidateName = `${formData.firstName || 'Unknown'} ${formData.familyName || 'Candidate'}`;
-      await generateRecruitmentPDF(displayFormData as any, candidateName);
+      if(!recCanUuid)throw Error("Save the candidate before exporting.");
+      const fresh=await screeningCandidateRequest<{sections:Record<string,ScreeningAggregate>}>(recCanUuid,"export");
+      const empty=getInitialFormData();
+      let exportData:any={...displayFormData};
+      for(const key of Object.keys(empty) as Array<keyof LocalFormData>)
+        if(/^b[1-8]/.test(key)||key==="selectedApproversForSubmission")exportData[key]=empty[key];
+      for(const [section,aggregate] of Object.entries(fresh.sections))
+        exportData={...exportData,...screeningFormPatch(Number(section),aggregate,exportData)};
+      await generateRecruitmentPDF(exportData, candidateName,Object.keys(fresh.sections).map(Number));
       toast({
         title: "Export Successful",
         description: `Recruitment form exported as PDF for ${candidateName}`,

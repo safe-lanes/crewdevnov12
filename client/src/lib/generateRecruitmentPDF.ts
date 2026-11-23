@@ -709,7 +709,7 @@ class PDFBuilder {
   }
 }
 
-export async function generateRecruitmentPDF(formData: FormData, candidateName: string): Promise<void> {
+export async function generateRecruitmentPDF(formData: FormData, candidateName: string, visibleSections: number[]): Promise<void> {
   const pdfDoc = await PDFDocument.create();
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
@@ -721,7 +721,7 @@ export async function generateRecruitmentPDF(formData: FormData, candidateName: 
   builder.moveDown(LINE_HEIGHT * 2);
 
   await drawPartA(builder, formData);
-  drawPartB(builder, formData);
+  drawPartB(builder, formData, visibleSections);
   drawPartC(builder, formData);
 
   builder.finalizeDocument();
@@ -1074,9 +1074,11 @@ async function drawPartA(builder: PDFBuilder, formData: FormData): Promise<void>
   }
 }
 
-function drawPartB(builder: PDFBuilder, formData: FormData): void {
+function drawPartB(builder: PDFBuilder, formData: FormData, visibleSections: number[]): void {
+  if (!visibleSections.length) return;
   builder.drawSectionHeader('PART B - COMPANY PROCESSING');
 
+  if (visibleSections.includes(1)) {
   builder.drawSubsectionHeader('B1. Initial Screening');
   builder.drawRadioQuestion('B1.1 Age meets Company Criteria for the Rank applied for?',
     [{ label: 'Yes', value: 'yes' }, { label: 'No', value: 'no' }, { label: 'NA', value: 'na' }],
@@ -1100,6 +1102,8 @@ function drawPartB(builder: PDFBuilder, formData: FormData): void {
 
   builder.drawSubmissionInfo(formData.b1SubmittedBy, formData.b1SubmittedDate);
 
+  }
+  if (visibleSections.includes(2)) {
   builder.drawSubsectionHeader('B2. Reference Checks with Previous Employer');
   builder.drawRadioQuestion('B2.1 Reference checks completed?',
     [{ label: 'Yes', value: 'yes' }, { label: 'No', value: 'no' }, { label: 'NA', value: 'na' }],
@@ -1127,6 +1131,8 @@ function drawPartB(builder: PDFBuilder, formData: FormData): void {
   builder.drawCommentsForQuestion(formData.b2Comments, 'b2-results');
   builder.drawSubmissionInfo(formData.b2SubmittedBy, formData.b2SubmittedDate);
 
+  }
+  if (visibleSections.includes(3)) {
   builder.drawSubsectionHeader('B3. Background Security Checks');
   builder.drawRadioQuestion('B3.1 Background security checks completed?',
     [{ label: 'Yes', value: 'yes' }, { label: 'No', value: 'no' }, { label: 'NA', value: 'na' }],
@@ -1154,6 +1160,8 @@ function drawPartB(builder: PDFBuilder, formData: FormData): void {
   builder.drawCommentsForQuestion(formData.b3Comments, 'b3-results');
   builder.drawSubmissionInfo(formData.b3SubmittedBy, formData.b3SubmittedDate);
 
+  }
+  if (visibleSections.includes(4)) {
   builder.drawSubsectionHeader('B4. Authentication of Certificates & Documents');
   builder.drawRadioQuestion('B4.1 Certificates & Documents Authenticated?',
     [{ label: 'Yes', value: 'yes' }, { label: 'No', value: 'no' }, { label: 'NA', value: 'na' }],
@@ -1181,6 +1189,8 @@ function drawPartB(builder: PDFBuilder, formData: FormData): void {
   builder.drawCommentsForQuestion(formData.b4Comments, 'b4-results');
   builder.drawSubmissionInfo(formData.b4SubmittedBy, formData.b4SubmittedDate);
 
+  }
+  if (visibleSections.includes(5)) {
   builder.drawSubsectionHeader('B5. CES / Language Test Results');
   builder.drawRadioQuestion('B5.1 Applicable CES / Language Tests completed?',
     [{ label: 'Yes', value: 'yes' }, { label: 'No', value: 'no' }, { label: 'NA', value: 'na' }],
@@ -1202,6 +1212,8 @@ function drawPartB(builder: PDFBuilder, formData: FormData): void {
   }
   builder.drawSubmissionInfo(formData.b5SubmittedBy, formData.b5SubmittedDate);
 
+  }
+  if (visibleSections.includes(6)) {
   builder.drawSubsectionHeader('B6. Interview(s)');
   builder.drawRadioQuestion('B6.1 Interview completed?',
     [{ label: 'Yes', value: 'yes' }, { label: 'No', value: 'no' }, { label: 'NA', value: 'na' }],
@@ -1229,6 +1241,8 @@ function drawPartB(builder: PDFBuilder, formData: FormData): void {
   }
   builder.drawSubmissionInfo(formData.b6SubmittedBy, formData.b6SubmittedDate);
 
+  }
+  if (visibleSections.includes(7)) {
   builder.drawSubsectionHeader('B7. Training Needs Identified');
   if (formData.b7TrainingNeeds && formData.b7TrainingNeeds.length > 0) {
     const trainColWidths = [CONTENT_WIDTH * 0.21, CONTENT_WIDTH * 0.16, CONTENT_WIDTH * 0.13, CONTENT_WIDTH * 0.13, CONTENT_WIDTH * 0.13, CONTENT_WIDTH * 0.24];
@@ -1249,6 +1263,8 @@ function drawPartB(builder: PDFBuilder, formData: FormData): void {
   }
   builder.drawSubmissionInfo(formData.b7SubmittedBy, formData.b7SubmittedDate);
 
+  }
+  if (visibleSections.includes(8)) {
   builder.drawSubsectionHeader('B8. Short Listing');
   builder.drawRadioQuestion('B8.1 Shortlisted for approval?',
     [{ label: 'Yes', value: 'yes' }, { label: 'No', value: 'no' }],
@@ -1270,6 +1286,7 @@ function drawPartB(builder: PDFBuilder, formData: FormData): void {
   }
 }
 
+  }
 function drawPartC(builder: PDFBuilder, formData: FormData): void {
   builder.drawSectionHeader('PART C - APPROVAL');
 

@@ -22,6 +22,12 @@ const first = async (tx: any, query: any) => (await tx.execute(query)).rows[0];
 async function authorize(tx: any, req: Request, section: number, read = false) {
   const parent = screeningParents[section - 1], parentKey = `b${section}_uuid`;
   let parentUuid = req.params[`b${section}Uuid`], candidateUuid = req.params.recCanUuid;
+  if (read && req.params.attUuid && !req.params.submissionUuid) {
+    const att = await first(tx,sql`SELECT id FROM ${ident(`screening_b${section}_attachments`)}
+      WHERE att_uuid=${req.params.attUuid} AND NOT is_deleted`);
+    if (!att) refuse();
+    req.params.id=String(att.id);
+  }
   const child = screeningChildren.find(c => c.section === section && c.param && req.params[c.param] !== undefined);
   let childValue: string | number | undefined;
   if (child) {
@@ -95,7 +101,9 @@ type Handler = (req: Request, res: Response) => Promise<any>;
 /** Wrap exported controllers, so alternate route spellings cannot omit authorization. */
 export function protectScreeningController<T extends Record<string, Handler>>(section: number, controller: T): T {
   return Object.fromEntries(Object.entries(controller).map(([name, handler]) => [name,
-    !/^(upsert$|create|update|delete)/.test(name) ? handler : async (req: Request, res: Response) => {
+    !/^(upsert$|create|update|delete)/.test(name)
+      ? (/^(get|serveAttachment)/.test(name) ? protectScreeningHistoryRead(section,handler) : handler)
+      : async (req: Request, res: Response) => {
       if (!req.user) return res.status(401).json({ message: "Sign in before changing Recruitment screening." });
       const sendJson = res.json;
       let body: any, responded = false;
@@ -149,7 +157,11 @@ export function protectScreeningHistoryRead(section: number, handler: Handler): 
   return async (req, res) => {
     if (!req.user) return res.status(401).json({ message: "Sign in before opening screening history." });
     try {
-      await authorizeAttachmentSubject(req, "Recruitment", req.params.recCanUuid, "candidate");
+      if (req.method==="POST" && req.path.endsWith("/approver-details")) {
+        if(typeof req.body?.candidateUuid!=="string") throw new ScreeningAccessError(403,"Choose a candidate before viewing screening approvers.");
+        req.params.recCanUuid=req.body.candidateUuid;
+      }
+      if(req.params.recCanUuid)await authorizeAttachmentSubject(req,"Recruitment",req.params.recCanUuid,"candidate");
       const base = getDb();
       return await base.transaction(async (tx: any) => {
         await authorize(tx, req, section, true);

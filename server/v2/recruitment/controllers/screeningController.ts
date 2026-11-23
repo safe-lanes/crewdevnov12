@@ -2,6 +2,8 @@ import { saveScreeningSection } from "../submissionStamp";
 import { protectScreeningController } from "../screeningWriteAccess";
 import { aggregateSectionHandler } from "../sectionAggregate";
 import { onScreeningRollback } from "../screeningDb";
+import { getScreeningDb } from "../screeningDb";
+import { candidateSectionPermissions } from "../sectionPermissions";
 import { Request, Response } from "express";
 import {
   screeningB1Service,
@@ -87,8 +89,9 @@ export const screeningSummaryController = {
   async get(req: Request, res: Response) {
     try {
       const { recCanUuid } = req.params;
+      const rights=await candidateSectionPermissions(getScreeningDb(),req,recCanUuid);
       const result = await screeningSummaryService.getByCandidate(recCanUuid);
-      res.json(result);
+      res.json(result.filter(item=>rights[Number(item.stage.slice(1))-1]?.view));
     } catch (error) {
       console.error("Error getting screening summary:", error);
       res.status(500).json({ error: "Failed to get screening summary" });

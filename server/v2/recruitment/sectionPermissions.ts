@@ -28,5 +28,15 @@ export async function candidateSectionPermissions(tx: any, req: Request, candida
   }
   const tab = recruitmentTab(status), state = await roleSectionPermissions(tx, resolution.role.roleId);
   const inherited = tab ? state.tabs[tab] : { view:false, edit:false };
-  return Array.from({length:8},(_,i) => effectiveSectionRights(inherited,state.denies,i+1));
+  // Same candidate read boundary as attachmentAccess, using THIS transaction:
+  // never borrow a second pool connection while holding a candidate row lock.
+  const role=resolution.role;
+  const office=["office","sail admin"].includes(role.roleType.trim().toLowerCase())&&
+    ["office","sail admin"].includes(role.masterUserType.trim().toLowerCase());
+  const moduleGrants=(await tx.execute(sql`SELECT g.canview FROM adm_roleaccess_ac g
+    JOIN adm_menumaster_ac m ON m.muid=g.menu_id WHERE g.role_id=${role.roleId}
+    AND NOT coalesce(g.is_deleted,false) AND m.is_active AND NOT coalesce(m.is_deleted,false)
+    AND lower(btrim(m.name))='recruitment'`)).rows;
+  const viewBoundary=office&&moduleGrants.length===1&&moduleGrants[0].canview===true;
+  return Array.from({length:8},(_,i) => effectiveSectionRights({...inherited,view:inherited.view&&viewBoundary},state.denies,i+1));
 }
