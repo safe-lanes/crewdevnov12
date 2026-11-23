@@ -6,6 +6,8 @@ import { recruitmentTab, screeningParents, screeningChildren } from "../../../sh
 import { withScreeningTransaction, type ScreeningEffects } from "./screeningDb";
 import { authorizeAttachmentSubject, AttachmentAccessError } from "../shared/attachmentAccess";
 import { ScreeningActorIdError, validateScreeningActorRequest } from "./screeningActorIds";
+import { verifiedCommentHandler } from "./commentAuthorship";
+import { SubmissionStampError } from "./submissionStamp";
 
 class ScreeningAccessError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -93,7 +95,8 @@ export function protectScreeningController<T extends Record<string, Handler>>(se
           await withScreeningTransaction(base, tx, async () => {
             // Do not report success until COMMIT; roll back controller-handled errors too.
             res.json = ((value: any) => { body = value; responded = true; return res; }) as Response["json"];
-            await handler(req, res);
+            await (name === "createComment" || name === "updateComment"
+              ? verifiedCommentHandler(section, name === "updateComment") : handler)(req, res);
             if (!responded || res.statusCode >= 400) throw new ScreeningAccessError(res.statusCode >= 400 ? res.statusCode : 500, "Screening could not be saved. Reload it and try again.");
           }, effects);
         });
@@ -109,6 +112,8 @@ export function protectScreeningController<T extends Record<string, Handler>>(se
         res.json = sendJson;
         if (error instanceof ScreeningActorIdError)
           return res.status(400).json({ message: error.message });
+        if (error instanceof SubmissionStampError)
+          return res.status(error.status).json({ message: error.message });
         if (error instanceof ScreeningAccessError)
           return res.status(error.status).json(responded ? body : { message: error.message });
         console.error("[Recruitment screening] Write failed", error instanceof Error ? error.name : "Unknown error");

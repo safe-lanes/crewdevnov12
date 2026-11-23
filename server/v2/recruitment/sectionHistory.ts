@@ -72,7 +72,10 @@ export async function appendSectionSubmission(section: number, parent: string, c
           sortOrder: row.sort_order, sha256: createHash("sha256").update(bytes).digest("hex") });
       } else {
         snapshot[type].push(frozenRow(row));
-        for (const k of ["user_uuid", "interviewer_uuid", "identified_by_uuid", "approver_uuid"]) if (row[k]) users.add(row[k]);
+        // Comment stamps are already frozen at write time. Legacy strings are
+        // not identities and must never be inferred from the current user master.
+        if (type !== "comments")
+          for (const k of ["interviewer_uuid", "identified_by_uuid", "approver_uuid"]) if (row[k]) users.add(row[k]);
       }
     }
   }

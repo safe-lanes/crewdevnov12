@@ -122,6 +122,35 @@ describe("independent screening section drafts", () => {
     expect(screeningFingerprint(a, 2)).toBe(screeningFingerprint(b, 2));
     expect(screeningFingerprint(a, 2)).not.toBe(screeningFingerprint({ ...b, b2References: [] }, 2));
   });
+  it("serializes only comment text and question, never echoed legacy or verified identity or dates", () => {
+    const saved = aggregate({}, { comments: [{ commentUuid: "saved", fieldKey: "general", commentText: "Existing",
+      userUuid: "SAIL, other", authorUuid: "server-author", authorName: "Frozen name", authorDesignation: "Crew Executive",
+      authoredAt: "2026-10-01T01:02:00Z", editorName: "Editor", editedAt: "2026-10-02T01:02:00Z" }] });
+    const ids = emptyIds(); collectPersisted(1, saved, ids);
+    const values = { ...form(), ...screeningFormPatch(1, saved) };
+    const comments = serializeScreeningSection(values, 1, ids).comments;
+    expect(comments[0].values).toEqual({ fieldKey: "general", commentText: "Existing" });
+    expect(values.b1Comments.general[0]).toMatchObject({ authorName: "Frozen name", editorName: "Editor" });
+  });
+  it("hydrates verified comment stamps after saving without losing text entered during the request", async () => {
+    const h = mount(); await loaded(h);
+    act(() => h.result.current.setValues(v => ({ ...v, b1Comments: { general: [{ id: "new", user: "Browser name", text: "Sent" }] } })));
+    let complete!: (value: ScreeningAggregate) => void;
+    request.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+    let pending!: Promise<any>;
+    act(() => { pending = h.result.current.sections.save(1); });
+    act(() => h.result.current.setValues(v => ({ ...v, b1Comments: { general: [{ ...v.b1Comments.general[0], text: "Typed while saving" }] } })));
+    await act(async () => {
+      complete(aggregate({}, { comments: [{ commentUuid: "persisted", fieldKey: "general", commentText: "Sent",
+        authorUuid: "verified", authorName: "Frozen server name", authorDesignation: "Crew Executive", authoredAt: "2026-10-01T00:00:00Z" }],
+        clientMappings: { comments: { new: "persisted" }, rows: {}, attachments: {} } }));
+      await pending;
+    });
+    expect(h.result.current.values.b1Comments.general[0]).toMatchObject({
+      id: "persisted", text: "Typed while saving", authorName: "Frozen server name", authorshipRecorded: true,
+    });
+    expect(h.result.current.sections.dirty(1)).toBe(true);
+  });
   it.each(["content revision", "submission sequence"])("rejects a stale %s response after a completed save", async kind => {
     const h = mount(); await loaded(h);
     await act(async () => h.result.current.setValues(v => ({ ...v,

@@ -895,6 +895,19 @@ export function useV2CreateScreeningB1Attachment() {
   });
 }
 
+/** Individual comment paths must not use the legacy browser-audit helper. */
+async function saveScreeningComment(queryClient: ReturnType<typeof useQueryClient>,
+  method: "POST" | "PUT", endpoint: string, data: unknown): Promise<ScreeningB1Comment> {
+  const response = await fetch(`${API_BASE}${endpoint}`, {
+    method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(result?.message || "The comment could not be saved. Reload the form and try again.");
+  // The aggregate owns the live author's and editor's frozen display fields.
+  await queryClient.invalidateQueries({ queryKey: ["recruitment-section"] });
+  return result;
+}
+
 export interface ScreeningB1Comment {
   id?: number;
   commentUuid?: string;
@@ -922,7 +935,7 @@ export function useV2CreateScreeningB1Comment() {
     }: {
       b1Uuid: string;
       data: Partial<ScreeningB1Comment>;
-    }) => postApi<ScreeningB1Comment>(`/screening/b1/${b1Uuid}/comments`, data),
+    }) => saveScreeningComment(queryClient, "POST", `/screening/b1/${b1Uuid}/comments`, data),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["v2", "screening-b1-comments", variables.b1Uuid],
@@ -941,7 +954,7 @@ export function useV2UpdateScreeningB1Comment() {
       commentUuid: string;
       data: Partial<ScreeningB1Comment>;
     }) =>
-      putApi<ScreeningB1Comment>(`/screening/b1/comments/${commentUuid}`, data),
+      saveScreeningComment(queryClient, "PUT", `/screening/b1/comments/${commentUuid}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["v2", "screening-b1"] });
     },
@@ -1006,7 +1019,7 @@ export function useV2CreateScreeningB2Comment() {
     }: {
       b2Uuid: string;
       data: Partial<ScreeningB1Comment>;
-    }) => postApi<ScreeningB1Comment>(`/screening/b2/${b2Uuid}/comments`, data),
+    }) => saveScreeningComment(queryClient, "POST", `/screening/b2/${b2Uuid}/comments`, data),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["v2", "screening-b2-comments", variables.b2Uuid],
@@ -1025,7 +1038,7 @@ export function useV2UpdateScreeningB2Comment() {
       commentUuid: string;
       data: Partial<ScreeningB1Comment>;
     }) =>
-      putApi<ScreeningB1Comment>(`/screening/b2/comments/${commentUuid}`, data),
+      saveScreeningComment(queryClient, "PUT", `/screening/b2/comments/${commentUuid}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["v2", "screening-b2"] });
     },
@@ -1133,7 +1146,7 @@ export function useV2CreateScreeningB3Comment() {
     }: {
       b3Uuid: string;
       data: Partial<ScreeningB1Comment>;
-    }) => postApi<ScreeningB1Comment>(`/screening/b3/${b3Uuid}/comments`, data),
+    }) => saveScreeningComment(queryClient, "POST", `/screening/b3/${b3Uuid}/comments`, data),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["v2", "screening-b3-comments", variables.b3Uuid],
@@ -1152,7 +1165,7 @@ export function useV2UpdateScreeningB3Comment() {
       commentUuid: string;
       data: Partial<ScreeningB1Comment>;
     }) =>
-      putApi<ScreeningB1Comment>(`/screening/b3/comments/${commentUuid}`, data),
+      saveScreeningComment(queryClient, "PUT", `/screening/b3/comments/${commentUuid}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["v2", "screening-b3"] });
     },
@@ -1260,7 +1273,7 @@ export function useV2CreateScreeningB4Comment() {
     }: {
       b4Uuid: string;
       data: Partial<ScreeningB1Comment>;
-    }) => postApi<ScreeningB1Comment>(`/screening/b4/${b4Uuid}/comments`, data),
+    }) => saveScreeningComment(queryClient, "POST", `/screening/b4/${b4Uuid}/comments`, data),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["v2", "screening-b4-comments", variables.b4Uuid],
@@ -1279,7 +1292,7 @@ export function useV2UpdateScreeningB4Comment() {
       commentUuid: string;
       data: Partial<ScreeningB1Comment>;
     }) =>
-      putApi<ScreeningB1Comment>(`/screening/b4/comments/${commentUuid}`, data),
+      saveScreeningComment(queryClient, "PUT", `/screening/b4/comments/${commentUuid}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["v2", "screening-b4"] });
     },
@@ -1387,7 +1400,7 @@ export function useV2CreateScreeningB5Comment() {
     }: {
       b5Uuid: string;
       data: Partial<ScreeningB1Comment>;
-    }) => postApi<ScreeningB1Comment>(`/screening/b5/${b5Uuid}/comments`, data),
+    }) => saveScreeningComment(queryClient, "POST", `/screening/b5/${b5Uuid}/comments`, data),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["v2", "screening-b5-comments", variables.b5Uuid],
@@ -1406,7 +1419,7 @@ export function useV2UpdateScreeningB5Comment() {
       commentUuid: string;
       data: Partial<ScreeningB1Comment>;
     }) =>
-      putApi<ScreeningB1Comment>(`/screening/b5/comments/${commentUuid}`, data),
+      saveScreeningComment(queryClient, "PUT", `/screening/b5/comments/${commentUuid}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["v2", "screening-b5"] });
     },
@@ -1514,7 +1527,7 @@ export function useV2CreateScreeningB6Comment() {
     }: {
       b6Uuid: string;
       data: Partial<ScreeningB1Comment>;
-    }) => postApi<ScreeningB1Comment>(`/screening/b6/${b6Uuid}/comments`, data),
+    }) => saveScreeningComment(queryClient, "POST", `/screening/b6/${b6Uuid}/comments`, data),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["v2", "screening-b6-comments", variables.b6Uuid],
@@ -1533,7 +1546,7 @@ export function useV2UpdateScreeningB6Comment() {
       commentUuid: string;
       data: Partial<ScreeningB1Comment>;
     }) =>
-      putApi<ScreeningB1Comment>(`/screening/b6/comments/${commentUuid}`, data),
+      saveScreeningComment(queryClient, "PUT", `/screening/b6/comments/${commentUuid}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["v2", "screening-b6"] });
     },
@@ -1669,7 +1682,7 @@ export function useV2CreateScreeningB8Comment() {
     }: {
       b8Uuid: string;
       data: Partial<ScreeningB1Comment>;
-    }) => postApi<ScreeningB1Comment>(`/screening/b8/${b8Uuid}/comments`, data),
+    }) => saveScreeningComment(queryClient, "POST", `/screening/b8/${b8Uuid}/comments`, data),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["v2", "screening-b8-comments", variables.b8Uuid],
@@ -1688,7 +1701,7 @@ export function useV2UpdateScreeningB8Comment() {
       commentUuid: string;
       data: Partial<ScreeningB1Comment>;
     }) =>
-      putApi<ScreeningB1Comment>(`/screening/b8/comments/${commentUuid}`, data),
+      saveScreeningComment(queryClient, "PUT", `/screening/b8/comments/${commentUuid}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["v2", "screening-b8"] });
     },

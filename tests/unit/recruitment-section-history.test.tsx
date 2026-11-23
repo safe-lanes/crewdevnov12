@@ -54,7 +54,8 @@ it("uses the explicit v1 legacy fallback when no questionnaire was recorded and 
   expect(screen.getByText("Original comment")).toBeTruthy();
   expect(screen.getByText("original.pdf")).toBeTruthy();
   expect(screen.getByText("Shortlisted (Initial Screening)?")).toBeTruthy();
-  expect(screen.getAllByText("Not recorded")).toHaveLength(3);
+  expect(screen.getAllByText("Not answered")).toHaveLength(3);
+  expect(screen.queryByText("Not recorded")).toBeNull();
   expect(screen.getByText("Original question wording was not recorded. Current question labels are shown; recorded answers are unchanged.")).toBeTruthy();
   for (const value of ["hidden-parent", "hidden-candidate", "hidden-row", actor]) expect(screen.queryByText(value)).toBeNull();
   expect(screen.getByRole("button", { name: "Open" })).toBeTruthy();
@@ -67,11 +68,48 @@ it("preserves recorded browser-supplied comment authors and literal free text ra
     ? { state: { changedSinceSubmitted: false }, entries: [saved] } : saved);
   show(); await open();
   expect(screen.getByText("SAIL, other")).toBeTruthy();
+  const info = screen.getByRole("button", { name: "About this legacy comment" });
+  act(() => info.focus());
+  expect(document.activeElement).toBe(info);
+  expect(screen.getByRole("tooltip").textContent).toBe("Recorded before authorship was verified by sign-in.");
+  fireEvent.blur(info);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  fireEvent.click(info);
+  expect(screen.getByRole("tooltip")).toBeTruthy();
   expect(screen.getByText("yes", { exact: true })).toBeTruthy();
   expect(screen.getByText("na", { exact: true })).toBeTruthy();
   expect(screen.getByText("Yes", { exact: true })).toBeTruthy();
   for (const text of ["hidden-training-row", "hidden-reference-row", "Train Item", "Ref"])
     expect(screen.queryByText(text, { exact: true })).toBeNull();
+});
+it("shows frozen verified comment author and editor without a legacy marker or any live-name lookup", async () => {
+  const snapshot = { ...frozen, comments: [{ commentUuid: "comment", commentText: "Verified text", userUuid: null,
+    authorUuid: actor, authorName: "Author at writing", authorDesignation: "Original designation", authoredAt: "2026-10-13T04:03:00Z",
+    editorUuid: "other", editorName: "Editor at editing", editorDesignation: "designation not recorded", editedAt: "2026-10-14T05:04:00Z" }],
+    labels: { [actor]: { name: "Different name at submission", designation: "Changed designation" } } };
+  const saved = { ...entry, snapshot };
+  request.mockImplementation(async (_candidate, _section, suffix) => suffix === "/history"
+    ? { state: null, entries: [saved] } : saved);
+  show(); await open();
+  expect(screen.getByText("Author at writing, Original designation")).toBeTruthy();
+  expect(screen.getByText(/Edited by Editor at editing, designation not recorded on 14-Oct-2026 05:04 UTC/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "About this legacy comment" })).toBeNull();
+});
+it("calls null, empty, absent and empty-selection answers Not answered, reserving Not recorded for uncaptured system facts", async () => {
+  const snapshot: ScreeningSnapshot = { ...frozen, answers: { nullAnswer: null, emptyAnswer: "", emptySelection: [] },
+    rows: [{ interviewerUuid: actor }], comments: [], labels: {},
+    questionnaire: { title: "Blank answers", questions: [
+      { number: "1", label: "Null answer", key: "nullAnswer" },
+      { number: "2", label: "Empty answer", key: "emptyAnswer" },
+      { number: "3", label: "Empty selection", key: "emptySelection" },
+      { number: "4", label: "Absent answer", key: "absentAnswer" },
+    ] } };
+  const saved = { ...entry, snapshot };
+  request.mockImplementation(async (_candidate, _section, suffix) => suffix === "/history"
+    ? { state: null, entries: [saved] } : saved);
+  show(); await open();
+  expect(screen.getAllByText("Not answered")).toHaveLength(4);
+  expect(screen.getByText("Not recorded")).toBeTruthy();
 });
 it("uses v1 frozen questionnaire order and wording, value labels, table headings, comment labels and captured actors", async () => {
   const snapshot: ScreeningSnapshot = {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { CommentAuthorship } from "./CommentAuthorship";
 import { useQuery } from "@tanstack/react-query";
 import { Clock3, ExternalLink, FileText, Paperclip, RotateCw } from "lucide-react";
 import {
@@ -144,6 +145,10 @@ function readableTime(value: string): string {
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
+function unanswered(value: unknown): boolean {
+  return value === null || value === undefined || (typeof value === "string" && !value.trim())
+    || (Array.isArray(value) && value.length === 0);
+}
 
 function isInternalIdField(key: string): boolean {
   return ["id", "serverId", "sortOrder", "_sectionLabel", "b1Uuid", "b2Uuid", "b3Uuid", "b4Uuid", "b5Uuid", "b6Uuid", "b7Uuid", "b8Uuid", "recCanUuid", "intUuid", "appUuid", "attUuid",
@@ -252,6 +257,7 @@ function QuestionnaireSnapshot({ snapshot, questionnaire, candidateUuid, section
   };
 
   const renderRowValue = (value: unknown, key: string) => {
+    if (value === null || value === undefined || (typeof value === "string" && !value.trim())) return "Not answered";
     if (typeof value === "string" && isDateField(key)) return readableDate(value);
     if (key === "status" || key === "result") return frozenDisplayValue(value, labels, questionnaire.valueLabels || {});
     // Course names, contact details and comments are literal recorded text,
@@ -268,7 +274,8 @@ function QuestionnaireSnapshot({ snapshot, questionnaire, candidateUuid, section
           {questionnaire.questions.map((question, index) => {
             const key = question.key;
             const effectiveKey = key ? answerKeyFor(key) : undefined;
-            const hasAnswer = Boolean(effectiveKey && Object.prototype.hasOwnProperty.call(answers, effectiveKey));
+            const hasAnswer = Boolean(effectiveKey && Object.prototype.hasOwnProperty.call(answers, effectiveKey)
+              && !unanswered(answers[effectiveKey]));
             if (effectiveKey) renderedAnswers.add(effectiveKey);
             const value = hasAnswer ? answerContent(key!) : null;
             return (
@@ -279,7 +286,7 @@ function QuestionnaireSnapshot({ snapshot, questionnaire, candidateUuid, section
                 </h4>
                 {key && (
                   <p className="mt-1.5 whitespace-pre-wrap break-words text-sm text-foreground">
-                    {hasAnswer ? value : "Not recorded"}
+                    {hasAnswer ? value : "Not answered"}
                   </p>
                 )}
               </div>
@@ -288,8 +295,9 @@ function QuestionnaireSnapshot({ snapshot, questionnaire, candidateUuid, section
           {Object.entries(answers).filter(([key]) => !renderedAnswers.has(key) && !isInternalIdField(key)).map(([key, value]) => (
             <div key={key} className="min-w-0">
               <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{humanLabel(key)}</dt>
-              <dd className="mt-1 whitespace-pre-wrap break-words text-sm">{capturedActorFieldValue(key, value, answers, labels)
-                ?? frozenDisplayValue(value, labels, questionnaire.valueLabels || {})}</dd>
+              <dd className="mt-1 whitespace-pre-wrap break-words text-sm">{unanswered(value) ? "Not answered"
+                : capturedActorFieldValue(key, value, answers, labels)
+                  ?? frozenDisplayValue(value, labels, questionnaire.valueLabels || {})}</dd>
             </div>
           ))}
         </div>
@@ -323,10 +331,10 @@ function QuestionnaireSnapshot({ snapshot, questionnaire, candidateUuid, section
                     {tableRows.map((tableRow, rowIndex) => (
                       <tr key={rowIndex}>{columns.map(column => (
                         <td key={column.key} className="px-3 py-2 align-top whitespace-pre-wrap">
-                          {Object.prototype.hasOwnProperty.call(tableRow, column.key)
+                          {Object.prototype.hasOwnProperty.call(tableRow, column.key) && !unanswered(tableRow[column.key])
                             ? capturedActorFieldValue(column.key, tableRow[column.key], tableRow, labels)
                               ?? renderRowValue(tableRow[column.key], column.key)
-                            : "Not recorded"}
+                            : "Not answered"}
                         </td>
                       ))}</tr>
                     ))}
@@ -358,9 +366,11 @@ function QuestionnaireSnapshot({ snapshot, questionnaire, candidateUuid, section
                     <span className="text-xs font-medium text-muted-foreground">{fieldKey
                       ? keyLabel(questionnaire, fieldKey) || (isUuid(fieldKey) ? "Recorded question" : humanLabel(fieldKey))
                       : "Section comment"}</span>
-                    {typeof comment.userUuid === "string" && (
-                      <span className="text-xs text-muted-foreground">{isUuid(comment.userUuid) ? capturedLabel(comment.userUuid, labels) : comment.userUuid}</span>
-                    )}
+                    <span className="text-xs text-muted-foreground"><CommentAuthorship comment={{ ...comment,
+                      // Old snapshots may already contain frozen labels. Never
+                      // replace them with a lookup against today's user master.
+                      legacyDisplay: typeof comment.userUuid === "string" && isUuid(comment.userUuid)
+                        ? capturedLabel(comment.userUuid, labels) : comment.userUuid }} /></span>
                   </div>
                   <p className="mt-1 whitespace-pre-wrap text-sm">{typeof (comment.commentText ?? comment.comment) === "string"
                     ? String(comment.commentText ?? comment.comment) : frozenDisplayValue(comment.commentText ?? comment.comment, labels, {})}</p>
@@ -422,7 +432,7 @@ function DetailRows({
                     ?? (isDateField(key) && typeof value === "string"
                       ? readableDate(value)
                       : typeof value === "string" && ["comments", "commentText", "comment", "remarks", "training", "contactInfo", "nameDesignation", "authority", "certificate", "subject"].includes(key)
-                        ? value || "Not recorded"
+                      ? value || "Not answered"
                         : frozenDisplayValue(value, labels, valueLabels || {}))}
             </dd>
           </div>

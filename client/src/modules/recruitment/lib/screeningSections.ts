@@ -55,7 +55,7 @@ export function serializeScreeningSection(form: Form, section: number, ids: Pers
   const comments = section === 7 ? [] : Object.entries(form[`b${section}Comments`] || {})
     .flatMap(([fieldKey, values]: [string, any]) => values.filter((row: any) => row.text || ids.comments.has(row.id)).map((row: any) => ({
       ...(ids.comments.has(row.id) ? { id: row.id } : {}), clientKey: row.id,
-      values: { fieldKey, userUuid: text(row.user), commentText: text(row.text) },
+      values: { fieldKey, commentText: text(row.text) },
     })));
   const attachments = section === 7 ? [] : (form[`b${section}Attachments`] || []).filter((file: any) => !file.isDeleted).map((file: any, index: number) => {
     const existing = file.attUuid && !file.isNew && ids.attachments.has(file.attUuid);
@@ -104,7 +104,9 @@ export function screeningFormPatch(section: number, aggregate: ScreeningAggregat
   if (section !== 7) {
     const comments: Form = {};
     for (const row of aggregate.comments) (comments[row.fieldKey || "general"] ||= [])
-      .push({ id: row.commentUuid, user: row.userUuid || "Unknown", text: row.commentText || "" });
+      .push({ id: row.commentUuid, user: row.userUuid ?? "", text: row.commentText || "", authorshipRecorded: true,
+        authorUuid: row.authorUuid, authorName: row.authorName, authorDesignation: row.authorDesignation,
+        authoredAt: row.authoredAt, editorName: row.editorName, editorDesignation: row.editorDesignation, editedAt: row.editedAt });
     patch[`b${section}Comments`] = comments;
     patch[`b${section}Attachments`] = aggregate.attachments.map(file => ({
       ...file, id: file.attUuid, numericId: file.id, isNew: false,

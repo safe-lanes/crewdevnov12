@@ -65,6 +65,20 @@ export function useScreeningSections<T extends Record<string, any>>(candidate: s
     setForm(prev => {
       if (screeningFingerprint(prev, section) === screeningFingerprint(sent, section)) return { ...prev, ...savedPatch };
       const remapped = remapScreeningIds(prev, section, result.clientMappings);
+      // A save response must refresh verified stamps even when the user typed
+      // more text while it was in flight. Keep that newer text and row order.
+      const commentKey = `b${section}Comments`;
+      if (section !== 7) {
+        const savedComments = Object.values(savedPatch[commentKey] || {}).flat() as any[];
+        remapped[commentKey] = Object.fromEntries(Object.entries(remapped[commentKey] || {}).map(([field, values]) =>
+          [field, (values as any[]).map(row => {
+            const saved = savedComments.find(item => item.id === row.id);
+            return saved ? { ...saved, ...row, user: saved.user, authorshipRecorded: saved.authorshipRecorded,
+              authorUuid: saved.authorUuid, authorName: saved.authorName, authorDesignation: saved.authorDesignation,
+              authoredAt: saved.authoredAt, editorName: saved.editorName, editorDesignation: saved.editorDesignation,
+              editedAt: saved.editedAt } : row;
+          })]));
+      }
       return { ...prev, ...remapped,
         [`b${section}SubmittedBy`]: savedPatch[`b${section}SubmittedBy`],
         [`b${section}SubmittedDate`]: savedPatch[`b${section}SubmittedDate`] };

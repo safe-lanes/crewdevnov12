@@ -348,7 +348,19 @@ export const screeningB1Initial = pgTable("screening_b1_initial", {
   ...auditColumns,
 });
 
+const commentAuthorshipColumns = () => ({
+  authorUuid: uuid("author_uuid"),
+  authorName: text("author_name"),
+  authorDesignation: text("author_designation"),
+  authoredAt: timestamp("authored_at", { withTimezone: true }),
+  editorUuid: uuid("editor_uuid"),
+  editorName: text("editor_name"),
+  editorDesignation: text("editor_designation"),
+  editedAt: timestamp("edited_at", { withTimezone: true }),
+});
+
 export const screeningB1Comments = pgTable("screening_b1_comments", {
+  ...commentAuthorshipColumns(),
   id: serial("id").primaryKey(),
   commentUuid: text("comment_uuid").unique().notNull(),
   b1Uuid: text("b1_uuid").notNull(),
@@ -404,6 +416,7 @@ export const screeningB2ReferenceItems = pgTable("screening_b2_reference_items",
 });
 
 export const screeningB2Comments = pgTable("screening_b2_comments", {
+  ...commentAuthorshipColumns(),
   id: serial("id").primaryKey(),
   commentUuid: text("comment_uuid").unique().notNull(),
   b2Uuid: text("b2_uuid").notNull(),
@@ -458,6 +471,7 @@ export const screeningB3Authorities = pgTable("screening_b3_authorities", {
 });
 
 export const screeningB3Comments = pgTable("screening_b3_comments", {
+  ...commentAuthorshipColumns(),
   id: serial("id").primaryKey(),
   commentUuid: text("comment_uuid").unique().notNull(),
   b3Uuid: text("b3_uuid").notNull(),
@@ -513,6 +527,7 @@ export const screeningB4CertItems = pgTable("screening_b4_cert_items", {
 });
 
 export const screeningB4Comments = pgTable("screening_b4_comments", {
+  ...commentAuthorshipColumns(),
   id: serial("id").primaryKey(),
   commentUuid: text("comment_uuid").unique().notNull(),
   b4Uuid: text("b4_uuid").notNull(),
@@ -568,6 +583,7 @@ export const screeningB5TestItems = pgTable("screening_b5_test_items", {
 });
 
 export const screeningB5Comments = pgTable("screening_b5_comments", {
+  ...commentAuthorshipColumns(),
   id: serial("id").primaryKey(),
   commentUuid: text("comment_uuid").unique().notNull(),
   b5Uuid: text("b5_uuid").notNull(),
@@ -624,6 +640,7 @@ export const screeningB6InterviewItems = pgTable("screening_b6_interview_items",
 });
 
 export const screeningB6Comments = pgTable("screening_b6_comments", {
+  ...commentAuthorshipColumns(),
   id: serial("id").primaryKey(),
   commentUuid: text("comment_uuid").unique().notNull(),
   b6Uuid: text("b6_uuid").notNull(),
@@ -709,6 +726,7 @@ export const screeningB8SelectedApprovers = pgTable("screening_b8_selected_appro
 });
 
 export const screeningB8Comments = pgTable("screening_b8_comments", {
+  ...commentAuthorshipColumns(),
   id: serial("id").primaryKey(),
   commentUuid: text("comment_uuid").unique().notNull(),
   b8Uuid: text("b8_uuid").notNull(),

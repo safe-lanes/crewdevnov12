@@ -147,8 +147,21 @@ async function open(candidate: string) {
     const u = new URL(r.url());
     if (u.pathname.startsWith("/api/v2/recruitment/") && !["GET", "HEAD"].includes(r.method())) writes.push(`${r.method()} ${u.pathname}`);
   });
-  await page.goto(`${process.env.TEST_API_URL}/recruitment/${candidate}`, { waitUntil: "domcontentloaded", timeout: 15000 });
+  const sectionReads = new Set<string>();
+  page.on("response", response => {
+    const path = new URL(response.url()).pathname;
+    if (response.status() === 200 && path.startsWith(`/api/v2/recruitment/candidates/${candidate}/screening/`)
+      && /\/b[1-8]\/aggregate$/.test(path)) sectionReads.add(path);
+  });
+  // DOMContentLoaded does not mean the lazily loaded React screen has mounted.
+  // Wait for that screen within the same existing 15-second startup budget;
+  // do not use networkidle (the application has background requests).
+  await Promise.all([
+    page.goto(`${process.env.TEST_API_URL}/recruitment/${candidate}`, { waitUntil: "domcontentloaded", timeout: 15000 }),
+    page.getByTestId("button-step-B").waitFor({ state: "visible", timeout: 15000 }),
+  ]);
   await page.getByTestId("button-step-B").click();
+  await browserExpect.poll(() => sectionReads.size).toBe(8);
   await browserExpect(page.getByTestId("button-b1-submit")).toBeVisible();
   return { context, page, writes };
 }
@@ -204,7 +217,10 @@ it("B1 Submit preserves dirty B3 and invalid B6/B7; Save Draft independently sav
     await browserExpect(page.getByTestId("input-b7-training-comments-0")).toHaveValue("Missing course deliberately");
     const snapshot = (await pool.query(`SELECT snapshot FROM recruitment_screening_submissions WHERE candidate_uuid=$1`, [candidate])).rows[0].snapshot;
     expect(snapshot.answers.ageMeetsCriteria).toBe("yes");
-    expect(snapshot.comments[0].commentText).toBe("Frozen browser comment");
+    expect(snapshot.comments[0]).toMatchObject({ commentText: "Frozen browser comment", authorUuid: actor,
+      authorName: "TEST ONLY Section Author", authorDesignation: "Crew Executive" });
+    expect(snapshot.comments[0].authoredAt).toBeTruthy();
+    await browserExpect(page.getByText("TEST ONLY Section Author, Crew Executive", { exact: true })).toBeVisible();
     expect(snapshot.attachments[0].fileName).toBe("TEST-ONLY-proof.png");
     await page.getByTestId("button-b1-submit").scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${out}/isolated-submit.jpg` });
@@ -254,7 +270,7 @@ it("all eight Submit controls write only their own section; edits, resubmission 
     const dialog = page.getByRole("dialog", { name: "Submission history · B1" });
     await dialog.getByRole("button", { name: /^Submission 1 / }).click();
     await browserExpect(dialog.getByRole("heading", { name: "Recorded answers" })).toBeVisible();
-    expect(await dialog.getByText("Not recorded", { exact: true }).count()).toBeGreaterThan(0);
+    expect(await dialog.getByText("Not answered", { exact: true }).count()).toBeGreaterThan(0);
     await page.screenshot({ path: `${out}/frozen-history.jpg` });
     await page.keyboard.press("Escape");
     await browserExpect(history).toBeFocused();
@@ -323,6 +339,8 @@ for (const [index, action] of ["Save Draft", "Submit"].entries()) it(`Saved B6 a
     JOIN screening_b6_interviews b ON b.b6_uuid=i.b6_uuid WHERE b.rec_can_uuid=$1 AND NOT i.is_deleted ORDER BY i.sort_order`, [candidate])).rows;
   try {
     const before = await actors();
+    await browserExpect(page.getByTestId("select-b6-interview-interviewer-0")).toContainText("TEST ONLY Section Author");
+    await browserExpect(page.getByTestId("select-b6-interview-interviewer-1")).toContainText("TEST ONLY Second Interviewer");
     const displayed = await Promise.all([0, 1].map(n => page.getByTestId(`select-b6-interview-interviewer-${n}`).innerText()));
     expect(displayed[0]).toContain("TEST ONLY Section Author");
     expect(displayed[1]).toContain("TEST ONLY Second Interviewer");
@@ -346,6 +364,34 @@ for (const [index, action] of ["Save Draft", "Submit"].entries()) it(`Saved B6 a
     await page.getByTestId("button-step-B").click(); navigating.delete(context);
     await browserExpect(page.getByTestId("select-b6-interview-interviewer-0")).toContainText("TEST ONLY Section Author");
     await browserExpect(page.getByTestId("select-b6-interview-interviewer-1")).toContainText("TEST ONLY Second Interviewer");
+  } finally { await closeContext(context); }
+});
+
+it("editing a saved comment on screen sends no browser identity and displays a separate verified editor", async () => {
+  const candidate = candidates[7], { context, page } = await open(candidate);
+  try {
+    await page.getByTestId("button-b1-age-comment").click();
+    await page.getByPlaceholder("Comment: Add your observations here...").fill("New verified edit fixture");
+    await page.locator("#b1-age-yes").click(); // Blur stages the new comment before section Submit.
+    await browserExpect(page.getByText("New verified edit fixture", { exact: true })).toBeVisible();
+    await page.getByTestId("button-b1-submit").click();
+    await browserExpect(page.getByTestId("submission-line").first()).toContainText("TEST ONLY Section Author");
+    const before = (await pool.query(`SELECT c.* FROM screening_b1_comments c JOIN screening_b1_initial b
+      ON b.b1_uuid=c.b1_uuid WHERE b.rec_can_uuid=$1 AND NOT c.is_deleted`, [candidate])).rows[0];
+    await page.getByText("New verified edit fixture", { exact: true }).click();
+    await page.locator("textarea:focus").fill("Edited through the comment screen");
+    const [response] = await Promise.all([
+      page.waitForResponse(r => /\/screening\/b1\/comments\//.test(r.url()) && r.request().method() === "PUT"),
+      page.getByTestId("button-b1-submit").focus(),
+    ]);
+    expect(response.request().postDataJSON()).toEqual({ commentText: "Edited through the comment screen" });
+    expect(response.status(), await response.text()).toBe(200);
+    await browserExpect(page.getByText(/^Edited by TEST ONLY Section Author, Crew Executive on/)).toBeVisible();
+    const after = (await pool.query("SELECT * FROM screening_b1_comments WHERE comment_uuid=$1", [before.comment_uuid])).rows[0];
+    expect(after).toMatchObject({ author_uuid: before.author_uuid, author_name: before.author_name,
+      author_designation: before.author_designation, authored_at: before.authored_at,
+      editor_uuid: actor, editor_name: "TEST ONLY Section Author", editor_designation: "Crew Executive" });
+    await page.screenshot({ path: `${out}/verified-comment-author-editor.jpg` });
   } finally { await closeContext(context); }
 });
 

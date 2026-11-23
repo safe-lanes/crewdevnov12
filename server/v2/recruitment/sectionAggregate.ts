@@ -8,6 +8,7 @@ import { appendSectionSubmission, camel, ident, publicRow, rowsOf, sectionAggreg
 import { fileStorageService, AttachmentValidationError } from "../shared/fileStorageService";
 import { decodeStoredFile } from "../shared/serveAttachmentHelper";
 import { protectScreeningHistoryRead } from "./screeningWriteAccess";
+import { commentStamp } from "./commentAuthorship";
 
 const rowFields: Record<number, string[]> = {
   2: ["refDate", "nameDesignation", "contactInfo"],
@@ -58,8 +59,7 @@ export function aggregateSectionHandler(section: number, service: {
       if (!object(body) || Object.keys(body).some(k => !["answers", "rows", "comments", "attachments", "submitSection"].includes(k))
         || !object(body.answers) || (body.submitSection !== undefined && typeof body.submitSection !== "boolean")) invalid();
       const { answers, submit } = submissionAnswers(`b${section}`, { ...body.answers, submitSection: body.submitSection === true });
-      const actor = await submissionActor(req, submit);
-      const actorUuid = actor?.uuid;
+      let actor = await submissionActor(req, submit);
       const parentKey = `b${section}Uuid`, column = `b${section}_uuid`;
       const old = await sectionAggregate(section, req.params.recCanUuid);
       const plans: Array<{ type: string; table: string; key: string; rows: IntendedRow[]; existing: any[] }> = [];
@@ -70,7 +70,7 @@ export function aggregateSectionHandler(section: number, service: {
             && !c.table.endsWith("_attachments") && !c.table.endsWith("_selected_approvers")));
         if (!child) { if (!Array.isArray(body[type]) || body[type].length) invalid(); continue; }
         const fields = type === "rows" ? rowFields[section] : type === "comments"
-          ? ["fieldKey", "userUuid", "commentText"] : ["fileName", "fileType", "fileSize", "fileData"];
+          ? ["fieldKey", "commentText"] : ["fileName", "fileType", "fileSize", "fileData"];
         const rows = intended(body[type], fields, type === "attachments");
         const key = type === "attachments" ? "attUuid" : camel(child.key);
         const ids = rows.filter(r => r.id).map(r => r.id);
@@ -86,6 +86,12 @@ export function aggregateSectionHandler(section: number, service: {
         && plannedRows?.some(r => !r.values.interviewerUuid?.trim())) invalid("Interviewer is required for each interview in B6.");
       if (section === 7 && plannedRows?.some(r => !r.values.training?.trim())) invalid("Training name is required for each training need in B7.");
       const at = new Date();
+      const commentsChanged = plans.some(plan => plan.type === "comments" && plan.rows.some(item => {
+        const previous = plan.existing.find(row => row[plan.key] === item.id);
+        return !previous || Object.entries(item.values).some(([key, value]) => value !== previous[key]);
+      }));
+      if (commentsChanged) actor = await submissionActor(req, true);
+      const actorUuid = actor?.uuid;
       const stamp = submit ? { submittedByUuid: actor!.uuid, submittedByName: actor!.name,
         submittedByDesignation: actor!.designation, submittedAt: at } : {};
       const parent = await service.upsert(req.params.recCanUuid, { ...answers, ...stamp }, actorUuid);
@@ -103,6 +109,11 @@ export function aggregateSectionHandler(section: number, service: {
         for (const [index, item] of plan.rows.entries()) {
           const id = item.id || randomUUID();
           const values = { ...item.values };
+          if (plan.type === "comments") {
+            const previous = plan.existing.find(row => row[plan.key] === item.id);
+            if (!previous || Object.entries(values).some(([key, value]) => value !== previous[key]))
+              Object.assign(values, commentStamp(actor!, Boolean(previous)));
+          }
           if (plan.type === "attachments") {
             if (item.id && Object.keys(values).some(k => k !== "fileData")) {
               // Existing attachments keep their recorded metadata; delete/re-add to replace one.

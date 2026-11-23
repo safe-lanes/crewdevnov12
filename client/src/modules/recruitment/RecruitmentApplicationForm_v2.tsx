@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { RuleAwareDateInput } from './RuleAwareDateInput';
 import { FormattedDateInput } from '@/components/ui/formatted-date-input';
 import { Label } from '@/components/ui/label';
+import { CommentAuthorship } from "./components/CommentAuthorship";
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent } from '@/components/ui/card';
 import { 
@@ -5206,7 +5207,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           {formData.b1Comments[question.id]?.map((comment) => (
                             <div key={comment.id} className="flex justify-between items-start">
                               <div className="flex-1">
-                                <div className="text-blue-600 italic text-[13px] mb-2">{comment.user}:</div>
+                                <div className="text-blue-600 italic text-[13px] mb-2"><CommentAuthorship comment={comment} />:</div>
                                 {editingB1Comment === comment.id ? (
                                   <Textarea
                                     value={comment.text}
@@ -5526,7 +5527,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                         {formData.b2Comments['b2-completed']?.map((comment) => (
                           <div key={comment.id} className="flex justify-between items-start">
                             <div className="flex-1">
-                              <div className="text-blue-600 italic text-[13px] mb-2">{comment.user}:</div>
+                              <div className="text-blue-600 italic text-[13px] mb-2"><CommentAuthorship comment={comment} />:</div>
                               {editingB2Comment === comment.id ? (
                                 <Textarea
                                   value={comment.text}
@@ -5679,7 +5680,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                         {formData.b2Comments['b2-results']?.map((comment) => (
                           <div key={comment.id} className="flex justify-between items-start">
                             <div className="flex-1">
-                              <div className="text-blue-600 italic text-[13px] mb-2">{comment.user}:</div>
+                              <div className="text-blue-600 italic text-[13px] mb-2"><CommentAuthorship comment={comment} />:</div>
                               {editingB2Comment === comment.id ? (
                                 <Textarea
                                   value={comment.text}
@@ -5970,7 +5971,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           {formData.b3Comments['b3-completed']?.map((comment) => (
                             <div key={comment.id} className="flex justify-between items-start">
                               <div className="flex-1">
-                                <div className="text-blue-600 italic text-[13px] mb-2">{comment.user}:</div>
+                                <div className="text-blue-600 italic text-[13px] mb-2"><CommentAuthorship comment={comment} />:</div>
                                 {editingB3Comment === comment.id ? (
                                   <Textarea
                                     value={comment.text}
@@ -6123,7 +6124,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           {formData.b3Comments['b3-results']?.map((comment) => (
                             <div key={comment.id} className="flex justify-between items-start">
                               <div className="flex-1">
-                                <div className="text-blue-600 italic text-[13px] mb-2">{comment.user}:</div>
+                                <div className="text-blue-600 italic text-[13px] mb-2"><CommentAuthorship comment={comment} />:</div>
                                 {editingB3Comment === comment.id ? (
                                   <Textarea
                                     value={comment.text}
@@ -6436,7 +6437,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           {formData.b4Comments['b4-authenticated']?.map((comment) => (
                             <div key={comment.id} className="flex justify-between items-start">
                               <div className="flex-1">
-                                <div className="text-blue-600 italic text-[13px] mb-2">{comment.user}:</div>
+                                <div className="text-blue-600 italic text-[13px] mb-2"><CommentAuthorship comment={comment} />:</div>
                                 {editingB4Comment === comment.id ? (
                                   <Textarea
                                     value={comment.text}
@@ -6589,7 +6590,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           {formData.b4Comments['b4-results']?.map((comment) => (
                             <div key={comment.id} className="flex justify-between items-start">
                               <div className="flex-1">
-                                <div className="text-blue-600 italic text-[13px] mb-2">{comment.user}:</div>
+                                <div className="text-blue-600 italic text-[13px] mb-2"><CommentAuthorship comment={comment} />:</div>
                                 {editingB4Comment === comment.id ? (
                                   <Textarea
                                     value={comment.text}
@@ -6931,7 +6932,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           {formData.b5Comments['b5-completed']?.map((comment) => (
                             <div key={comment.id} className="flex justify-between items-start">
                               <div className="flex-1">
-                                <div className="text-blue-600 italic text-[13px] mb-2">{comment.user}:</div>
+                                <div className="text-blue-600 italic text-[13px] mb-2"><CommentAuthorship comment={comment} />:</div>
                                 {editingB5Comment === comment.id ? (
                                   <Textarea
                                     value={comment.text}
@@ -7374,7 +7375,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           {formData.b6Comments['b6-completed']?.map((comment) => (
                             <div key={comment.id} className="flex justify-between items-start">
                               <div className="flex-1">
-                                <div className="text-blue-600 italic text-[13px] mb-2">{comment.user}:</div>
+                                <div className="text-blue-600 italic text-[13px] mb-2"><CommentAuthorship comment={comment} />:</div>
                                 {editingB6Comment === comment.id ? (
                                   <Textarea
                                     value={comment.text}
@@ -7804,7 +7805,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           {formData.b8Comments['b8-shortlisted']?.map((comment) => (
                             <div key={comment.id} className="flex justify-between items-start">
                               <div className="flex-1">
-                                <div className="text-blue-600 italic text-[13px] mb-2">{comment.user}:</div>
+                                <div className="text-blue-600 italic text-[13px] mb-2"><CommentAuthorship comment={comment} />:</div>
                                 {editingB8Comment === comment.id ? (
                                   <Textarea
                                     value={comment.text}

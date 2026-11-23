@@ -94,11 +94,84 @@ const rowValues: Record<number, Record<string, string>> = {
   6: { interviewerUuid: user, comments: "Frozen interview", status: "Scheduled" },
   7: { training: "Fixture training", category: "Mandatory", dueDate: "2026-12-01", identifiedByUuid: user },
 };
+it.each([1, 2, 3, 4, 5, 6, 8])("B%i records verified authors and separate editors on both write paths, rejecting forged stamps", async n => {
+  const response = await call("put", `${base(n)}/aggregate`, { answers: {},
+    comments: [{ clientKey: "verified", values: { fieldKey: "general", commentText: "Original verified comment" } }] });
+  expect(response.status, JSON.stringify(response.body)).toBe(200);
+  const saved = response.body.comments[0], parent = response.body.parent[`b${n}Uuid`];
+  expect(saved).toMatchObject({ authorUuid: user, authorName: "Frozen test author",
+    authorDesignation: "Crew Executive", userUuid: null, editorUuid: null });
+  expect(Number.isNaN(Date.parse(saved.authoredAt))).toBe(false);
+  const direct = `/screening/b${n}/${parent}/comments`;
+  const edit = `/screening/b${n}/comments/${saved.commentUuid}`;
+  for (const [key, value] of Object.entries({ userUuid: user, author: "Forged", authorUuid: user,
+    authorName: "Forged", authorDesignation: "Role is not a designation", authoredAt: "2001-01-01",
+    editorUuid: user, editorName: "Forged", editorDesignation: "Forged", editedAt: "2001-01-01",
+    createdAt: "2001-01-01", updatedAt: "2001-01-01", auditUserUuid: user })) {
+    const before = await fingerprints(0);
+    for (const [method, path, body] of [
+      ["post", direct, { commentText: "forged", [key]: value }],
+      ["put", edit, { commentText: "forged", [key]: value }],
+      ["put", `${base(n)}/aggregate`, { answers: {}, comments: [{ values: { commentText: "forged", [key]: value } }] }],
+    ] as const) expect((await call(method, path, body)).status, `${n} ${key} ${path}`).toBe(400);
+    expect(await fingerprints(0)).toEqual(before);
+  }
+  // A different authenticated master user edits; a role name is never substituted.
+  const editor = randomUUID();
+  const editorId = (await pool.query(`INSERT INTO master_users(user_uuid,fullname,designation,user_type,role)
+    VALUES($1,'Verified editor',NULL,'Office',$2) RETURNING id`, [editor, roleName])).rows[0].id;
+  const oldHeaders = headers;
+  try {
+    await pool.query("UPDATE master_users SET fullname='Renamed author',designation='Changed designation' WHERE user_uuid=$1", [user]);
+    headers = { Authorization: `Bearer ${jwt.sign({ id: editorId, userType: "Office", domain }, secret)}` };
+    const changed = await call("put", edit, { commentText: "Edited via child route" });
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+    expect(changed.body).toMatchObject({ authorUuid: user, authorName: saved.authorName,
+      authorDesignation: saved.authorDesignation, authoredAt: saved.authoredAt,
+      editorUuid: editor, editorName: "Verified editor", editorDesignation: "designation not recorded" });
+    const submitted = await call("put", `${base(n)}/aggregate`, { answers: {}, comments: [
+      { id: saved.commentUuid, values: { fieldKey: "general", commentText: "Edited via aggregate" } }], submitSection: true });
+    expect(submitted.status, JSON.stringify(submitted.body)).toBe(200);
+    const frozen = await call("get", `${base(n)}/history/${submitted.body.history.entries[0].submissionUuid}`);
+    expect(frozen.body.snapshot.comments[0]).toMatchObject({ authorUuid: user, authorName: "Frozen test author",
+      authorDesignation: "Crew Executive", editorUuid: editor, editorName: "Verified editor",
+      editorDesignation: "designation not recorded", commentText: "Edited via aggregate" });
+    await pool.query("UPDATE master_users SET fullname='Renamed editor',designation='Now changed' WHERE user_uuid=$1", [editor]);
+    expect((await call("get", `${base(n)}/history/${submitted.body.history.entries[0].submissionUuid}`)).body).toEqual(frozen.body);
+    const created = await call("post", direct, { fieldKey: "general", commentText: "Direct route create" });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ authorUuid: editor, authorName: "Renamed editor", authorDesignation: "Now changed" });
+  } finally {
+    headers = oldHeaders;
+    await pool.query("UPDATE master_users SET fullname='Frozen test author',designation='Crew Executive' WHERE user_uuid=$1", [user]);
+    await pool.query("DELETE FROM master_users WHERE user_uuid=$1", [editor]);
+  }
+});
+
+it.each([1, 2, 3, 4, 5, 6, 8])("B%i preserves legacy authors through ordinary saves and records only the editor on change", async n => {
+  const parent = (await call("get", `${base(n)}/aggregate`)).body.parent[`b${n}Uuid`];
+  const legacy = randomUUID(), text = "SAIL, other — exact legacy string";
+  await pool.query(`INSERT INTO screening_b${n}_comments(comment_uuid,b${n}_uuid,field_key,user_uuid,comment_text)
+    VALUES($1,$2,'general',$3,'Legacy text')`, [legacy, parent, text]);
+  const old = (await pool.query(`SELECT row_to_json(t) AS r FROM screening_b${n}_comments t WHERE comment_uuid=$1`, [legacy])).rows[0].r;
+  const existing = (await call("get", `${base(n)}/aggregate`)).body.comments;
+  const saved = await call("put", `${base(n)}/aggregate`, { answers: {}, comments: existing.map((r: any) => ({
+    id: r.commentUuid, values: { fieldKey: r.fieldKey, commentText: r.commentText } })) });
+  expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+  const unchanged = saved.body.comments.find((r: any) => r.commentUuid === legacy);
+  expect(unchanged).toMatchObject({ userUuid: text, authorUuid: null, editorUuid: null });
+  const changed = await call("put", `/screening/b${n}/comments/${legacy}`, { commentText: "Changed legacy comment" });
+  expect(changed.status).toBe(200);
+  expect(changed.body).toMatchObject({ userUuid: text, authorUuid: null, editorUuid: user, editorName: "Frozen test author" });
+  expect((await pool.query(`SELECT user_uuid,created_at FROM screening_b${n}_comments WHERE comment_uuid=$1`, [legacy])).rows[0])
+    .toEqual({ user_uuid: old.user_uuid, created_at: new Date(old.created_at) });
+});
+
 it.each([1, 2, 3, 4, 5, 6, 7, 8])("B%i Submit snapshots fully saved own content, never other sections or Part C", async n => {
   const before = await fingerprints(n);
   const response = await call("put", `${base(n)}/aggregate`, { answers: n === 8 ? { selectedApproverUuids: [user] } : {},
     rows: rowValues[n] ? [{ clientKey: `row-${n}`, values: rowValues[n] }] : [],
-    comments: n === 7 ? [] : [{ clientKey: `comment-${n}`, values: { fieldKey: `b${n}`, userUuid: user, commentText: `Frozen B${n} comment` } }],
+    comments: n === 7 ? [] : [{ clientKey: `comment-${n}`, values: { fieldKey: `b${n}`, commentText: `Frozen B${n} comment` } }],
     attachments: [], submitSection: true });
   expect(response.status, JSON.stringify(response.body)).toBe(200);
   expect(await fingerprints(n)).toEqual(before);
@@ -254,7 +327,7 @@ it("concurrent child writes produce a complete snapshot or a persisted changed f
   const parent = (await call("get", base(3))).body;
   const [submit, child] = await Promise.all([
     call("put", `${base(3)}/aggregate`, { answers: {}, submitSection: true }),
-    call("post", `/screening/b3/${parent.b3Uuid}/comments`, { commentText: "Concurrent comment", fieldKey: "b3", userUuid: user }),
+    call("post", `/screening/b3/${parent.b3Uuid}/comments`, { commentText: "Concurrent comment", fieldKey: "b3" }),
   ]);
   expect(submit.status).toBe(200); expect(child.status).toBe(201);
   const h = await history(3), frozen = (await call("get", `${base(3)}/history/${h.entries[0].submissionUuid}`)).body.snapshot;
