@@ -4,7 +4,7 @@
   "attributedMerge": "f9340d5b601c6973cf885038cf15a6f00ae2e5da",
   "evidenceHead": "5537883ba0a53ee091fc73b66dd4fd66b7357daa",
   "policy": {
-    "numericBaseline": { "failed": 162, "pending": 67, "typescript": 222 },
+    "numericBaseline": { "failed": 161, "pending": 67, "typescript": 212 },
     "failureIdentity": "Repository-relative file plus exact full test name, including multiplicity",
     "pendingIdentity": "Repository-relative file plus exact sorted full-name set, frozen by count and SHA-256(JSON.stringify(sortedNames))",
     "typescriptIdentity": "Known compiler baseline by file, code and stable source anchor, including multiplicity; ordinary line shifts are permitted",
@@ -18,7 +18,7 @@
     "failures": {
       "document": "docs/test-suite-stability-2026-11-17.md",
       "section": "Stable failing set by name",
-      "count": 162
+      "count": 161
     },
     "typescript": {
       "sourceCommit": "fd567998d5b7fdb1c281be93d8dcfcd62841cc44",

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import crypto from "node:crypto";
+import fs from "node:fs";
 import { checkNamedTestBaseline, checkDiagnosticBaseline, parseStableFailures } from "../../scripts/verify-named-test-baseline.mjs";
 
 const root = process.cwd(), file = "tests/known.test.ts";
@@ -19,6 +20,18 @@ function report(tests = [{ fullName: "known failure", status: "failed" }, { full
     numPassedTests: tests.filter(t => t.status === "passed").length };
 }
 describe("named full-run baseline gate", () => {
+  it("keeps the reviewed allowance at 161 and refuses the retired reliever failure", () => {
+    const reviewed = JSON.parse(fs.readFileSync("docs/merge-f9340d5b-named-exceptions.json", "utf8"));
+    const pairs = parseStableFailures(fs.readFileSync(reviewed.knownBaseline.failures.document, "utf8"));
+    expect(pairs).toHaveLength(161);
+    expect(reviewed.policy.numericBaseline).toEqual({ failed: 161, pending: 67, typescript: 212 });
+    const name = "reliever assignment cancellation on planning unassign enforces supported assignment types and NOT NULL in the database";
+    expect(pairs.some(([, fullName]: string[]) => fullName === name)).toBe(false);
+    const r = report([{ fullName: name, status: "failed" }]);
+    r.testResults[0].name = `${root}/tests/integration/api/reliever-unassign-assignment.test.ts`;
+    r.fullRun.discoveredFiles = r.fullRun.selectedFiles = ["tests/integration/api/reliever-unassign-assignment.test.ts"];
+    expect(checkNamedTestBaseline(r, reviewed, pairs).errors.join()).toContain("Unknown failing test");
+  });
   it("parses the reviewed section without including other report bullets", () => {
     expect(parseStableFailures(`- ignored\n## Stable failing set by name\n### \`${file}\` — 1\n- known failure\n## Other\n- ignored`)).toEqual(pair);
   });

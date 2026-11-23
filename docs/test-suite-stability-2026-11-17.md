@@ -147,7 +147,10 @@ loss. Suite/hook errors must be checked independently.
 
 ## Stable failing set by name
 
-**162 tests across 18 files. Every entry below failed in 5/5 new runs.**
+**Current reviewed allowance: 161 tests across 18 files.**
+The historical five-run evidence above remains unchanged. On 23-Nov-2026,
+the passing `reliever assignment cancellation on planning unassign enforces supported assignment types and NOT NULL in the database`
+was removed from this allowance; its return is a regression, not an exception.
 Each heading supplies the file half of the identity; each bullet is the
 exact `fullName` half from the JSON report.
 
@@ -233,10 +236,9 @@ exact `fullName` half from the JSON report.
 - Recruitment API Integration POST /api/recruitment-candidates should create new recruitment candidate
 - Recruitment API Integration POST /api/recruitment-candidates should return 400 for missing required fields
 
-### `tests/integration/api/reliever-unassign-assignment.test.ts` — 2
+### `tests/integration/api/reliever-unassign-assignment.test.ts` — 1
 
 - assignment vessel UUID guard rejects malformed and absent master IDs in SQL, canonicalizes case, and preserves legacy unrelated updates
-- reliever assignment cancellation on planning unassign enforces supported assignment types and NOT NULL in the database
 
 ### `tests/integration/api/rest-hours.test.ts` — 12
 
