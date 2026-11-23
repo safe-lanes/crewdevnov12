@@ -207,6 +207,7 @@ router.get("/access-control/audit", requireTrustedAccessControlAdmin(), accessCo
 router.get("/access-control/roles/:ruid/management", requireTrustedAccessControlAdmin(), accessControlController.getManagement);
 router.put("/access-control/roles/:ruid/management", requireTrustedAccessControlAdmin(), accessControlController.saveManagement);
 router.get("/access-control/roles/:ruid/permissions", requireTrustedAccessControlAdmin(), accessControlController.getPermissions);
+router.get("/access-control/roles/:ruid/recruitment-sections", requireTrustedAccessControlAdmin(), accessControlController.getRecruitmentSections);
 router.put("/access-control/roles/:ruid/permissions", requireTrustedAccessControlAdmin(), accessControlController.savePermissions);
 router.put("/access-control/roles/:ruid/combined-permissions", requireTrustedAccessControlAdmin(), accessControlController.saveCombinedPermissions);
 router.get("/access-control/roles/:ruid/action-permissions", requireTrustedAccessControlAdmin(), actionPermissionsController.get);

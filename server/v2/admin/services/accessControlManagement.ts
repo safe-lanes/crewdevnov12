@@ -99,7 +99,7 @@ async function auditActorDisplayName(tx: any, masterUserId: number): Promise<str
 }
 export async function appendAudit(tx: any, actor: AuditActor, event: string, roleId: string | null,
   resource: string, action: string, before: unknown, after: unknown, details: unknown = {},
-  affectedRoleName?: string | null) {
+  affectedRoleName?: string | null, permissionLabel?: string) {
   // Compare the actual JSON values stored, not key order or object identity.
   // This applies to every event, including internal writers and null/null.
   const beforeJson = JSON.stringify(before ?? null), afterJson = JSON.stringify(after ?? null);
@@ -116,7 +116,7 @@ export async function appendAudit(tx: any, actor: AuditActor, event: string, rol
     VALUES (${event},${JSON.stringify(identifiers)}::jsonb,
       ${frozenName?.trim() || "A user whose name was not recorded"},${roleId},
       ${roleId ? roleName?.trim() || "a role whose name was not recorded" : null},
-      ${liveAuditActionLabel({ id: "", event, resource, action })},${resource},${action},
+      ${permissionLabel ?? liveAuditActionLabel({ id: "", event, resource, action })},${resource},${action},
       ${before === null ? null : JSON.stringify(before)}::jsonb,
       ${after === null ? null : JSON.stringify(after)}::jsonb,${JSON.stringify(details)}::jsonb,
       ${/* KPI last-change must reflect insertion after lock waits, not transaction start.

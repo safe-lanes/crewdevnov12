@@ -1,4 +1,4 @@
-import { foreignKey, pgTable, serial, text, boolean, timestamp, integer, uniqueIndex, date, jsonb } from "drizzle-orm/pg-core";
+import { foreignKey, pgTable, serial, text, boolean, timestamp, integer, uniqueIndex, date, jsonb, primaryKey, check } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { frmSubjectStages, frmSubjectTypes } from "../forms-engine/subjectRegistry";
 
@@ -300,3 +300,16 @@ export const admRoleAccessAc = pgTable("adm_roleaccess_ac", {
   sortOrder: integer("sort_order").default(0),
   ...auditColumns,
 });
+
+export const admRecruitmentSectionOverrides = pgTable("adm_recruitment_section_overrides", {
+  roleId:text("role_id").notNull(), resourceKey:text("resource_key").notNull(),
+  action:text("action").notNull(), decision:text("decision").notNull().default("deny"),
+  updatedByUuid:text("updated_by_uuid").notNull(),
+  createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+  updatedAt:timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+}, t=>({
+  pk:primaryKey({columns:[t.roleId,t.resourceKey,t.action]}),
+  decisionCheck:check("recruitment_section_deny_only",sql`${t.decision}='deny'`),
+  actionCheck:check("recruitment_section_known_action",sql`${t.action} IN ('view','create','edit','delete')`),
+  resourceCheck:check("recruitment_section_known_resource",sql`${t.resourceKey} IN ('recruitment.part_b.b1','recruitment.part_b.b2','recruitment.part_b.b3','recruitment.part_b.b4','recruitment.part_b.b5','recruitment.part_b.b6','recruitment.part_b.b7','recruitment.part_b.b8')`),
+}));

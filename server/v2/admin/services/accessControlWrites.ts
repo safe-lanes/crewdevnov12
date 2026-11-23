@@ -5,6 +5,7 @@ import { z } from "zod";
 import { admMenuMasterAc, admRoleMasterAc, admRoleAccessAc } from "../../../../shared/v2/admin/schema";
 import { AccessControlError, appendAudit, managedWrite, writeActionDecisions, type AuditActor } from "./accessControlManagement";
 import { companyFormGrantsSchema } from "./companyFormGrantSchema";
+import { sectionDenialsSchema, writeSectionDenials } from "./recruitmentSectionGrants";
 
 const menuFields = z.object({ name: z.string().min(1), displayName: z.string().nullable().optional(),
   route: z.string().min(1), parentMenu: z.string().nullable().optional(), isActive: z.boolean().optional(),
@@ -63,9 +64,12 @@ export async function writeCombinedRoleGrants(req: Request, roleId: string) {
     companyFormGrants: companyFormGrantsSchema,
     trainingComplianceAllowed: z.boolean(),
     kpiTargetsAllowed: z.boolean().optional(),
+    recruitmentSectionDenials: sectionDenialsSchema.optional(),
   }), req.body);
   validateMenuDecisions(body.permissions);
   return managedWrite(req, async (tx, actor) => {
+    if (body.recruitmentSectionDenials !== undefined)
+      await writeSectionDenials(tx,actor,roleId,body.recruitmentSectionDenials);
     const permissions = await writeMenuDecisions(tx, actor, roleId, body.permissions);
     const companyFormGrants = await writeActionDecisions(tx, actor, roleId, "company_forms", body.companyFormGrants);
     await writeActionDecisions(tx, actor, roleId, "training_compliance", { override: body.trainingComplianceAllowed });

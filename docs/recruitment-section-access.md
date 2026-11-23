@@ -144,3 +144,27 @@ several it is not required at all. External/vessel reachability additionally
 depends on existing authentication, tenant and category guards; do not infer
 office-only write protection from the GET-only attachment guard.
 No authority outside Part B will be repaired, granted or changed in this task.
+
+## Step 2: inherited decisions and audited configuration
+
+Installed the preflighted empty deny-only table. No grant copies, business
+record changes or override seeds. The existing atomic permission-save request
+accepts an optional section-denial group, so older callers preserve it and
+new callers save it in the same managed transaction as the other groups.
+Only real deny/restore transitions generate audit rows; labels are frozen.
+
+Changed files:
+
+- `migrations/0281_recruitment_section_permissions.sql`: additive empty table.
+- `migrations/rollback/0281_recruitment_section_permissions.sql`: refuses nonempty rollback.
+- `shared/v2/admin/schema.ts`: matching table model and constrained identities.
+- `shared/recruitment-section-permissions.ts`: stable catalog and pure capped resolver.
+- `server/v2/recruitment/sectionPermissions.ts`: tenant role/tab/section resolver.
+- `server/v2/admin/services/recruitmentSectionGrants.ts`: validated deny/restore and audit.
+- `server/v2/admin/services/accessControlWrites.ts`: atomic optional permission group.
+- `server/v2/admin/services/accessControlManagement.ts`: optional server-frozen label override.
+- `server/v2/admin/controllers/accessControlController.ts`: managed read of section configuration.
+- `server/v2/admin/routes.ts`: managed section-configuration read endpoint.
+- `shared/v2/admin/accessAuditPresentation.ts`: plain-language deny/restore presentation.
+- `tests/unit/recruitment-section-permissions.test.ts`: ten identity/inheritance/narrowing cases.
+- `docs/recruitment-section-access.md`: this implementation record.

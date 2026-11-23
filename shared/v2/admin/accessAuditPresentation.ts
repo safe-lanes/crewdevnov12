@@ -88,6 +88,12 @@ export function presentAccessAudit(row: AccessAuditEntry): { sentence: string; u
         : `updated “${label}”`;
       break;
     case "grant_change": {
+      if (row.resource?.startsWith("recruitment.part_b.")) {
+        change = row.after_value === "deny"
+          ? `denied “${label}” for ${role}`
+          : `restored “${label}” for ${role}`;
+        break;
+      }
       const menu = safeLabel(row.menu_display_label) ?? safeLabel(row.menu_name) ?? safeLabel(details.menuName);
       if (row.resource?.startsWith("menu:") && !menu) unmapped.push(`menu:${row.resource.slice(5)}`);
       const permission = `${label}${row.resource?.startsWith("menu:") ? ` — ${menu ?? "an unavailable screen"}` : ""}`;
