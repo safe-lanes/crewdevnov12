@@ -596,7 +596,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
       const next={...previous},empty=getInitialFormData();let changed=false;
       for(const key of Object.keys(empty) as Array<keyof LocalFormData>){
         const section=/^b([1-8])/.exec(key)?.[1]??(key==="selectedApproversForSubmission"?"8":null);
-        if(section&&!screeningAccess.data[Number(section)-1].view&&JSON.stringify(previous[key])!==JSON.stringify(empty[key])){
+        if(section&&!screeningAccess.data![Number(section)-1].view&&JSON.stringify(previous[key])!==JSON.stringify(empty[key])){
           (next as any)[key]=empty[key];changed=true;
         }
       }
