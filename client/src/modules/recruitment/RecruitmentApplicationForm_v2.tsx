@@ -3,6 +3,7 @@ import { hasCertificateDatabaseId } from './certificateBinding';
 import { RecruitmentSectionHistory } from './components/RecruitmentSectionHistory';
 import { useScreeningSections } from './hooks/useScreeningSections';
 import { screeningValidation } from './lib/screeningSections';
+import { screeningQuestionText } from '../../../../shared/recruitment-screening-questions';
 import { StandardFormPopup } from '@/components/ui/form-popup';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -5148,10 +5149,10 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                   </div>
                   
                   {[
-                    { id: 'b1-age', field: 'b1AgeMeetsCriteria', label: 'B1.1 Age meets Company Criteria for the Rank applied for?', hasNA: true },
-                    { id: 'b1-rank', field: 'b1RankMeetsCriteria', label: 'B1.2 Experience meets Company Criteria for the Rank applied for?', hasNA: true },
-                    { id: 'b1-cert', field: 'b1CertificatesValid', label: 'B1.3 Certificates & Documents in order & valid as per Company Criteria?', hasNA: true },
-                    { id: 'b1-shortlist', field: 'b1Shortlisted', label: 'B1.4 Shortlisted (Initial Screening)?', hasNA: false },
+                    { id: 'b1-age', field: 'b1AgeMeetsCriteria', label: screeningQuestionText(1, 'ageMeetsCriteria'), hasNA: true },
+                    { id: 'b1-rank', field: 'b1RankMeetsCriteria', label: screeningQuestionText(1, 'rankMeetsCriteria'), hasNA: true },
+                    { id: 'b1-cert', field: 'b1CertificatesValid', label: screeningQuestionText(1, 'certificatesValid'), hasNA: true },
+                    { id: 'b1-shortlist', field: 'b1Shortlisted', label: screeningQuestionText(1, 'shortlisted'), hasNA: false },
                   ].map((question) => (
                     <React.Fragment key={question.id}>
                       <div className="flex justify-between items-center mb-2">
@@ -5370,7 +5371,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                   <div>
                     <div className="flex justify-between items-center mb-4">
                       <Label className="text-xs text-gray-500 tracking-wide flex-1 pr-4">
-                        B2.1 Reference checks completed?
+                        {screeningQuestionText(2, 'referencesCompleted')}
                       </Label>
                       <div className="flex items-center min-w-[300px]">
                         <div className="flex gap-6 w-[200px]">
@@ -5630,7 +5631,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                   <div>
                     <div className="flex justify-between items-center mb-4">
                       <Label className="text-xs text-gray-500 tracking-wide flex-1 pr-4">
-                        B2.2 Reference checks results positive? If yes, record brief overview of verification in comment. If no state details.
+                        {screeningQuestionText(2, 'employerFeedback')}
                       </Label>
                       <div className="flex items-center min-w-[300px]">
                         <div className="flex gap-6 w-[200px]">
@@ -5835,7 +5836,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                     <div>
                       <div className="flex justify-between items-center mb-4">
                         <Label className="text-xs text-gray-500 tracking-wide flex-1 pr-4">
-                          B3.1 Background security checks completed?
+                          {screeningQuestionText(3, 'checksCompleted')}
                         </Label>
                         <div className="flex items-center min-w-[300px]">
                           <div className="flex gap-6 w-[200px]">
@@ -6074,7 +6075,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                     <div>
                       <div className="flex justify-between items-center mb-4">
                         <Label className="text-xs text-gray-500 tracking-wide flex-1 pr-4">
-                          B3.2 Background Security checks results positive? If yes, record brief overview of verification. If no state details.
+                          {screeningQuestionText(3, 'results')}
                         </Label>
                         <div className="flex items-center min-w-[300px]">
                           <div className="flex gap-6 w-[200px]">
@@ -6280,7 +6281,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                     <div>
                       <div className="flex justify-between items-center mb-4">
                         <Label className="text-xs text-gray-500 tracking-wide flex-1 pr-4">
-                          B4.1 Certificates & Documents Authenticated?
+                          {screeningQuestionText(4, 'certificatesAuthenticated')}
                         </Label>
                         <div className="flex items-center min-w-[300px]">
                           <div className="flex gap-6 w-[200px]">
@@ -6540,7 +6541,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                     <div>
                       <div className="flex justify-between items-center mb-4">
                         <Label className="text-xs text-gray-500 tracking-wide flex-1 pr-4">
-                          B4.2 Authentication checks results positive? If yes, record brief overview of verification in comment. If no state details
+                          {screeningQuestionText(4, 'results')}
                         </Label>
                         <div className="flex items-center min-w-[300px]">
                           <div className="flex gap-6 w-[200px]">
@@ -6746,7 +6747,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                     <div>
                       <div className="flex justify-between items-center mb-4">
                         <Label className="text-xs text-gray-500 tracking-wide flex-1 pr-4">
-                          B5.1 Applicable CES / Language Tests completed?
+                          {screeningQuestionText(5, 'testsCompleted')}
                         </Label>
                         <div className="flex items-center min-w-[300px]">
                           <div className="flex gap-6 w-[200px]">
@@ -7088,7 +7089,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                     <div>
                       <div className="flex justify-between items-center mb-4">
                         <Label className="text-xs text-gray-500 tracking-wide flex-1 pr-4">
-                          B6.1 Interview completed?
+                          {screeningQuestionText(6, 'interviewCompleted')}
                         </Label>
                         <div className="flex items-center min-w-[300px]">
                           <div className="flex gap-6 w-[200px]">
@@ -7185,13 +7186,16 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                                     <SelectValue placeholder="Interviewer *" />
                                   </SelectTrigger>
                                   <SelectContent>
+                                  {interview.interviewer && !approverMasterData.some((user: { userUuid: string }) => user.userUuid === interview.interviewer) && (
+                                    <SelectItem value={interview.interviewer}>Saved user unavailable — choose a user</SelectItem>
+                                  )}
                                     {isLoadingUsers ? (
                                       <SelectItem value="_loading" disabled>Loading interviewers...</SelectItem>
                                     ) : approverMasterData.length === 0 ? (
                                       <SelectItem value="_empty" disabled>No office users found</SelectItem>
                                     ) : (
                                       approverMasterData.map((interviewer: { userUuid: string; displayName: string }) => (
-                                        <SelectItem key={interviewer.userUuid} value={interviewer.displayName}>
+                                        <SelectItem key={interviewer.userUuid} value={interviewer.userUuid}>
                                           {interviewer.displayName}
                                         </SelectItem>
                                       ))
@@ -7607,13 +7611,16 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                                   <SelectValue placeholder="Select person" />
                                 </SelectTrigger>
                                 <SelectContent>
+                                  {training.identifiedBy && !approverMasterData.some((user: { userUuid: string }) => user.userUuid === training.identifiedBy) && (
+                                    <SelectItem value={training.identifiedBy}>Saved user unavailable — choose a user</SelectItem>
+                                  )}
                                   {isLoadingUsers ? (
                                     <SelectItem value="_loading" disabled>Loading...</SelectItem>
                                   ) : approverMasterData.length === 0 ? (
                                     <SelectItem value="_empty" disabled>No users found</SelectItem>
                                   ) : (
                                     approverMasterData.map((user: { userUuid: string; displayName: string }) => (
-                                      <SelectItem key={user.userUuid} value={user.displayName}>
+                                      <SelectItem key={user.userUuid} value={user.userUuid}>
                                         {user.displayName}
                                       </SelectItem>
                                     ))
@@ -7752,7 +7759,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                     <div>
                       <div className="flex justify-between items-center mb-4">
                         <Label className="text-xs text-gray-500 tracking-wide flex-1 pr-4">
-                          B8.1 Shortlisted for approval?
+                          {screeningQuestionText(8, 'shortlisted')}
                         </Label>
                         <div className="flex items-center min-w-[300px]">
                           <div className="flex gap-6 w-[200px]">

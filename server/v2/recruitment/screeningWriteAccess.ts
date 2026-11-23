@@ -5,6 +5,7 @@ import { resolveRequestRole } from "../auth/roleResolutionService";
 import { recruitmentTab, screeningParents, screeningChildren } from "../../../shared/recruitment-screening-access.mjs";
 import { withScreeningTransaction, type ScreeningEffects } from "./screeningDb";
 import { authorizeAttachmentSubject, AttachmentAccessError } from "../shared/attachmentAccess";
+import { ScreeningActorIdError, validateScreeningActorRequest } from "./screeningActorIds";
 
 class ScreeningAccessError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -88,6 +89,7 @@ export function protectScreeningController<T extends Record<string, Handler>>(se
         const base = getDb();
         await base.transaction(async (tx: any) => {
           await authorize(tx, req, section);
+          validateScreeningActorRequest(section, req.body);
           await withScreeningTransaction(base, tx, async () => {
             // Do not report success until COMMIT; roll back controller-handled errors too.
             res.json = ((value: any) => { body = value; responded = true; return res; }) as Response["json"];
@@ -105,6 +107,8 @@ export function protectScreeningController<T extends Record<string, Handler>>(se
           try { await cleanup(); } catch { console.error("[Recruitment screening] Staged file cleanup needs attention."); }
         }
         res.json = sendJson;
+        if (error instanceof ScreeningActorIdError)
+          return res.status(400).json({ message: error.message });
         if (error instanceof ScreeningAccessError)
           return res.status(error.status).json(responded ? body : { message: error.message });
         console.error("[Recruitment screening] Write failed", error instanceof Error ? error.name : "Unknown error");

@@ -8,9 +8,11 @@ import { Pool } from "pg";
 import { cleanupRecruitmentTestHistory } from "../helpers/recruitment-history-cleanup";
 import { screeningParents, screeningChildren } from "../../shared/recruitment-screening-access.mjs";
 import { fileStorageService } from "../../server/v2/shared/fileStorageService";
+import { screeningQuestionnaires } from "../../shared/recruitment-screening-questions";
 
 const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
-const role = randomUUID(), actor = randomUUID(), candidates = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+const role = randomUUID(), actor = randomUUID(), secondActor = randomUUID();
+const candidates = Array.from({ length: 8 }, () => randomUUID());
 const roleName = `TEST ONLY section browser ${role.slice(0, 8)}`;
 const out = "generated-artifacts/recruitment-section-browser";
 const inFlight = new Set<Promise<unknown>>();
@@ -28,6 +30,10 @@ beforeAll(async () => {
   await pool.query("INSERT INTO adm_rolemaster_ac(ruid,assigned_role,roletype) VALUES($1,$2,'Office')", [role, roleName]);
   userId = (await pool.query(`INSERT INTO master_users(user_uuid,fullname,user_type,role,designation)
     VALUES($1,'TEST ONLY Section Author','Office',$2,'Crew Executive') RETURNING id`, [actor, roleName])).rows[0].id;
+  await pool.query(`INSERT INTO master_users(user_uuid,fullname,user_type,role,designation)
+    VALUES($1,'TEST ONLY Second Interviewer','Office',$2,'Marine Superintendent')`, [secondActor, roleName]);
+  await pool.query(`UPDATE master_users SET display_name=fullname||', '||designation,firstname=fullname,lastname=''
+    WHERE user_uuid=ANY($1::text[])`, [[actor, secondActor]]);
   await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,menu_id,role_id,canview,canedit)
     SELECT gen_random_uuid()::text,muid,$1,true,true FROM adm_menumaster_ac
     WHERE name IN('Recruitment','In Progress','Recruited','Waitlist','Rejected') AND NOT is_deleted`, [role]);
@@ -35,7 +41,7 @@ beforeAll(async () => {
     VALUES($1,'TEST ONLY','Section browser','In Progress')`, [candidate]);
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const auth = `${encode({ alg: "none" })}.${encode({ id: userId, userType: "Office" })}.fixture`;
-  for (const candidate of candidates.slice(2)) {
+  for (const candidate of candidates.slice(2, 4)) {
     await pool.query(`INSERT INTO ${screeningParents[1]}(b2_uuid,rec_can_uuid) VALUES($1,$2)`, [randomUUID(), candidate]);
     const image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aM1kAAAAASUVORK5CYII=";
     const response = await fetch(`${process.env.TEST_API_URL}/api/v2/recruitment/candidates/${candidate}/screening/b1/aggregate`, {
@@ -44,6 +50,41 @@ beforeAll(async () => {
         fileType: "image/png", fileSize: String(Buffer.from(image, "base64").length), fileData: `data:image/png;base64,${image}` } }] }),
     });
     expect(response.status).toBe(200);
+  }
+  for (const candidate of candidates.slice(4, 7)) {
+    const parent = randomUUID();
+    await pool.query("INSERT INTO screening_b6_interviews(b6_uuid,rec_can_uuid,interview_completed) VALUES($1,$2,'yes')", [parent, candidate]);
+    for (const [sort, uuid] of [actor, secondActor].entries())
+      await pool.query(`INSERT INTO screening_b6_interview_items(int_uuid,b6_uuid,interviewer_uuid,sort_order)
+        VALUES($1,$2,$3,$4)`, [randomUUID(), parent, uuid, sort]);
+  }
+  const trainingParent = randomUUID();
+  await pool.query("INSERT INTO screening_b7_training(b7_uuid,rec_can_uuid) VALUES($1,$2)", [trainingParent, candidates[7]]);
+  await pool.query(`INSERT INTO screening_b7_training_items(train_item_uuid,b7_uuid,training,identified_by_uuid,source)
+    VALUES($1,$2,'TEST ONLY course',$3,'manual')`, [randomUUID(), trainingParent, actor]);
+  const values: Record<number, Record<string, unknown>> = {
+    1: { age_meets_criteria: "no", rank_meets_criteria: "yes", certificates_valid: "na" },
+    2: { references_completed: "no", employer_feedback: "yes" }, 3: { checks_completed: "no", results: "na" },
+    4: { certificates_authenticated: "yes", results: "no" }, 5: { tests_completed: "yes" },
+    6: { interview_completed: "yes" }, 7: {}, 8: { shortlisted: "yes", selected_approver_uuids: [actor] },
+  };
+  const rows: Record<number, Record<string, unknown>> = {
+    2: { name_designation: "TEST ONLY reference", contact_info: "TEST ONLY contact" },
+    3: { authority: "TEST ONLY authority" }, 4: { certificate: "TEST ONLY document", authority: "TEST ONLY issuer" },
+    5: { subject: "English", score: "80", result: "Pass" },
+    6: { interviewer_uuid: actor, status: "completed", result: "recommended" },
+    7: { training: "TEST ONLY course", identified_by_uuid: actor, source: "manual" },
+  };
+  for (let n = 1; n <= 8; n++) {
+    const parent = randomUUID(), columns = Object.keys(values[n]);
+    await pool.query(`INSERT INTO ${screeningParents[n - 1]}(b${n}_uuid,rec_can_uuid${columns.length ? "," + columns.join(",") : ""})
+      VALUES($1,$2${columns.map((_, i) => `,$${i + 3}`).join("")})`, [parent, candidates[1], ...Object.values(values[n])]);
+    if (rows[n]) {
+      const child = screeningChildren.find(c => c.section === n && !c.table.endsWith("_comments") && !c.table.endsWith("_attachments"))!;
+      const keys = Object.keys(rows[n]);
+      await pool.query(`INSERT INTO ${child.table}(${child.key},b${n}_uuid,${keys.join(",")})
+        VALUES($1,$2,${keys.map((_, i) => `$${i + 3}`).join(",")})`, [randomUUID(), parent, ...Object.values(rows[n])]);
+    }
   }
   browser = await chromium.launch({ executablePath: execFileSync("which", ["chromium"], { encoding: "utf8" }).trim(),
     args: ["--no-sandbox", "--disable-dev-shm-usage"] });
@@ -66,7 +107,7 @@ afterAll(async () => {
     await pool.query(`DELETE FROM ${table} WHERE rec_can_uuid=ANY($1::text[])`, [candidates]);
   await pool.query("DELETE FROM recruitment_candidates_v2 WHERE rec_can_uuid=ANY($1::text[])", [candidates]);
   await pool.query("DELETE FROM adm_roleaccess_ac WHERE role_id=$1", [role]);
-  await pool.query("DELETE FROM master_users WHERE id=$1", [userId]);
+  await pool.query("DELETE FROM master_users WHERE user_uuid=ANY($1::text[])", [[actor, secondActor]]);
   await pool.query("DELETE FROM adm_rolemaster_ac WHERE ruid=$1", [role]);
   for (const path of paths) if (!path.startsWith("data:")) await fileStorageService.deleteAttachment(path);
   await pool.end();
@@ -101,6 +142,7 @@ async function open(candidate: string) {
   });
   const page = await context.newPage(), writes: string[] = [];
   page.setDefaultTimeout(5000);
+  page.on("pageerror", error => transportErrors.push(`Browser rendering error: ${error.message}`));
   page.on("request", r => {
     const u = new URL(r.url());
     if (u.pathname.startsWith("/api/v2/recruitment/") && !["GET", "HEAD"].includes(r.method())) writes.push(`${r.method()} ${u.pathname}`);
@@ -273,4 +315,121 @@ for (const [index, action] of ["Submit for Approval", "Save Approval"].entries()
     await browserExpect(page.getByRole("dialog", { name: "Manage Attachments" }).getByText("No attachments yet")).toBeVisible();
     await page.screenshot({ path: `${out}/workflow-${index}-after-reload.jpg` });
   } finally { await closeContext(context); }
+});
+
+for (const [index, action] of ["Save Draft", "Submit"].entries()) it(`Saved B6 actor UUIDs survive ${action} from populated screen controls`, async () => {
+  const candidate = candidates[index + 4], { context, page, writes } = await open(candidate);
+  const actors = async () => (await pool.query(`SELECT i.int_uuid,i.interviewer_uuid FROM screening_b6_interview_items i
+    JOIN screening_b6_interviews b ON b.b6_uuid=i.b6_uuid WHERE b.rec_can_uuid=$1 AND NOT i.is_deleted ORDER BY i.sort_order`, [candidate])).rows;
+  try {
+    const before = await actors();
+    const displayed = await Promise.all([0, 1].map(n => page.getByTestId(`select-b6-interview-interviewer-${n}`).innerText()));
+    expect(displayed[0]).toContain("TEST ONLY Section Author");
+    expect(displayed[1]).toContain("TEST ONLY Second Interviewer");
+    if (index === 0) {
+      writes.length = 0;
+      await page.getByTestId("button-save-draft").click();
+      expect(writes.filter(w => /\/screening\/b6\/aggregate$/.test(w))).toHaveLength(0);
+      expect(await actors()).toEqual(before);
+      await dismissNotifications(page);
+    }
+    await page.getByTestId("input-b6-interview-date-0-manual").fill("01-Nov-2026");
+    const button = page.getByTestId(index === 0 ? "button-save-draft" : "button-b6-submit");
+    await button.focus();
+    const [response] = await Promise.all([
+      page.waitForResponse(r => /\/screening\/b6\/aggregate$/.test(r.url()) && r.request().method() === "PUT"),
+      button.click(),
+    ]);
+    expect(response.status()).toBe(200);
+    expect(await actors()).toEqual(before);
+    await drain(); navigating.add(context); await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByTestId("button-step-B").click(); navigating.delete(context);
+    await browserExpect(page.getByTestId("select-b6-interview-interviewer-0")).toContainText("TEST ONLY Section Author");
+    await browserExpect(page.getByTestId("select-b6-interview-interviewer-1")).toContainText("TEST ONLY Second Interviewer");
+  } finally { await closeContext(context); }
+});
+
+for (let section = 1; section <= 8; section++) it(`B${section} history shows frozen numbered questions, display values and recorded table columns in form order`, async () => {
+  const { context, page } = await open(candidates[1]);
+  try {
+    await page.getByTestId(`button-b${section}-history`).click();
+    const dialog = page.getByRole("dialog", { name: `Submission history · B${section}` });
+    await dialog.getByRole("button", { name: /^Submission 1 / }).click();
+    const expected = screeningQuestionnaires[section].questions.map(q => `${q.number} ${q.label}`.trim());
+    const headings = await dialog.locator("h4").allTextContents();
+    expect(headings.slice(0, expected.length)).toEqual(expected);
+    await browserExpect(dialog.getByText(/Original question wording was not recorded/)).toHaveCount(0);
+    for (const question of screeningQuestionnaires[section].questions)
+      for (const column of question.columns || []) await browserExpect(dialog.getByText(column.label, { exact: true }).first()).toBeVisible();
+    if (section === 1) {
+      await browserExpect(dialog.getByText("B1.2 Experience meets Company Criteria for the Rank applied for?", { exact: true })).toBeVisible();
+      for (const answer of ["Yes", "No", "NA"]) await browserExpect(dialog.getByText(answer, { exact: true }).first()).toBeVisible();
+    }
+    if ([6, 7, 8].includes(section)) await browserExpect(dialog.getByText("TEST ONLY Section Author, Crew Executive", { exact: true })).toBeVisible();
+    await page.screenshot({ path: `${out}/numbered-history-b${section}.jpg` });
+  } finally { await closeContext(context); }
+});
+
+it("B6 changed interviewer remains a UUID through section Submit and Submit for Approval and freezes the actor label", async () => {
+  const candidate = candidates[6], { context, page } = await open(candidate);
+  try {
+    const picker = page.getByTestId("select-b6-interview-interviewer-0");
+    await browserExpect(picker).toContainText("TEST ONLY Section Author");
+    await picker.click();
+    await page.getByRole("option", { name: "TEST ONLY Second Interviewer, Marine Superintendent", exact: true }).click();
+    await page.getByTestId("button-b6-submit").click();
+    await browserExpect(page.getByText("B6 submitted", { exact: true })).toBeVisible();
+    await dismissNotifications(page);
+    const stored = async () => (await pool.query(`SELECT i.interviewer_uuid FROM screening_b6_interview_items i JOIN screening_b6_interviews b
+      ON b.b6_uuid=i.b6_uuid WHERE b.rec_can_uuid=$1 AND NOT i.is_deleted ORDER BY i.sort_order`, [candidate])).rows;
+    expect(await stored()).toEqual([{ interviewer_uuid: secondActor }, { interviewer_uuid: secondActor }]);
+    const snap = (await pool.query("SELECT snapshot FROM recruitment_screening_submissions WHERE candidate_uuid=$1 AND section_number=6", [candidate])).rows[0].snapshot;
+    expect(snap.labels[secondActor]).toEqual({ name: "TEST ONLY Second Interviewer", designation: "Marine Superintendent" });
+    await page.getByTestId("button-approver-multi-select").click();
+    await page.getByTestId(`checkbox-approver-${actor}`).click(); await page.keyboard.press("Escape");
+    await page.getByTestId("button-submit-for-approval").click();
+    await browserExpect(page.getByText("Screening data saved successfully", { exact: true })).toBeVisible();
+    expect(await stored()).toEqual([{ interviewer_uuid: secondActor }, { interviewer_uuid: secondActor }]);
+    await drain(); navigating.add(context); await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByTestId("button-step-B").click(); navigating.delete(context);
+    await browserExpect(page.getByTestId("select-b6-interview-interviewer-0")).toContainText("TEST ONLY Second Interviewer");
+    await page.screenshot({ path: `${out}/b6-changed-actor-reload.jpg` });
+  } finally { await closeContext(context); }
+});
+
+it("B7 identified-by remains a UUID through section Submit and Save Approval; history retains the original actor name and designation", async () => {
+  const candidate = candidates[7], { context, page } = await open(candidate);
+  try {
+    const picker = page.getByTestId("select-b7-training-identified-0");
+    await browserExpect(picker).toContainText("TEST ONLY Section Author");
+    await picker.click();
+    await page.getByRole("option", { name: "TEST ONLY Second Interviewer, Marine Superintendent", exact: true }).click();
+    await page.getByTestId("button-b7-submit").click();
+    await browserExpect(page.getByText("B7 submitted", { exact: true })).toBeVisible();
+    await dismissNotifications(page);
+    const stored = async () => (await pool.query(`SELECT i.identified_by_uuid FROM screening_b7_training_items i JOIN screening_b7_training b
+      ON b.b7_uuid=i.b7_uuid WHERE b.rec_can_uuid=$1 AND NOT i.is_deleted`, [candidate])).rows;
+    expect(await stored()).toEqual([{ identified_by_uuid: secondActor }]);
+    await page.getByTestId("button-step-C").click();
+    await page.locator('input[name="recruitment-status"][value="Waitlist"]').click();
+    await page.getByTestId("input-c3-recruitment-date-manual").fill("01-Nov-2026");
+    await page.getByTestId("button-save-approval").focus(); await page.getByTestId("button-save-approval").click();
+    await browserExpect(page.getByText("Screening data saved successfully", { exact: true })).toBeVisible();
+    expect(await stored()).toEqual([{ identified_by_uuid: secondActor }]);
+    await pool.query(`UPDATE master_users SET fullname='TEST ONLY Renamed',firstname='TEST ONLY Renamed',
+      display_name='TEST ONLY Renamed, Changed role',designation='Changed role' WHERE user_uuid=$1`, [secondActor]);
+    await drain(); navigating.add(context); await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByTestId("button-step-B").click(); navigating.delete(context);
+    await browserExpect(page.getByTestId("select-b7-training-identified-0")).toContainText("TEST ONLY Renamed");
+    await page.getByTestId("button-b7-history").click();
+    const dialog = page.getByRole("dialog", { name: "Submission history · B7" });
+    await dialog.getByRole("button", { name: /^Submission 1 / }).click();
+    await browserExpect(dialog.getByText("TEST ONLY Second Interviewer, Marine Superintendent", { exact: true })).toBeVisible();
+    await browserExpect(dialog.getByText("TEST ONLY Renamed", { exact: true })).toHaveCount(0);
+    await page.screenshot({ path: `${out}/b7-frozen-actor-history.jpg` });
+  } finally {
+    await pool.query(`UPDATE master_users SET fullname='TEST ONLY Second Interviewer',firstname='TEST ONLY Second Interviewer',
+      display_name='TEST ONLY Second Interviewer, Marine Superintendent',designation='Marine Superintendent' WHERE user_uuid=$1`, [secondActor]);
+    await closeContext(context);
+  }
 });

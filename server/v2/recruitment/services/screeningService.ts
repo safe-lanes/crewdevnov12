@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getScreeningDb as getDb } from "../screeningDb";
 import { onScreeningCommit } from "../screeningDb";
 import { masterUsers } from "../../../../shared/schema";
+import { screeningActorId } from "../screeningActorIds";
 import {
   screeningB1Repository,
   screeningB2Repository,
@@ -58,74 +59,7 @@ function extractAuditUser(userUuid?: string, data?: Record<string, unknown>): st
 }
 
 async function resolveUserUuid(value: string): Promise<string | null> {
-  if (!value) return null;
-  
-  const db = getDb();
-  
-  // 1. Try exact match by userUuid directly (if it was passed as UUID)
-  const byUuid = await db.select().from(masterUsers)
-    .where(eq(masterUsers.userUuid, value))
-    .limit(1);
-  if (byUuid.length > 0 && byUuid[0].userUuid) {
-    return byUuid[0].userUuid;
-  }
-  
-  // 2. Try exact match by displayName column (corresponds to dropdown value)
-  const byDisplayName = await db.select().from(masterUsers)
-    .where(eq(masterUsers.displayName, value))
-    .limit(1);
-  if (byDisplayName.length > 0 && byDisplayName[0].userUuid) {
-    return byDisplayName[0].userUuid;
-  }
-  
-  // 3. Try parsing string split by designation separator (fullname + " ," + designation)
-  const separator = value.includes(' ,') ? ' ,' : (value.includes(',') ? ',' : null);
-  if (separator) {
-    const parts = value.split(separator);
-    const namePart = parts[0].trim();
-    const designationPart = parts[1].trim();
-    
-    // Try matching namePart against fullname
-    let results = await db.select().from(masterUsers)
-      .where(eq(masterUsers.fullname, namePart))
-      .limit(10);
-      
-    // Fall back to matching namePart against firstname if fullname is empty
-    if (results.length === 0) {
-      results = await db.select().from(masterUsers)
-        .where(eq(masterUsers.firstname, namePart))
-        .limit(10);
-    }
-    
-    // Disambiguate multiple matches using designation
-    const exactMatch = results.find((u: { designation?: string | null; userUuid?: string | null }) => 
-      u.designation && u.designation.trim().toLowerCase() === designationPart.toLowerCase()
-    );
-    if (exactMatch && exactMatch.userUuid) {
-      return exactMatch.userUuid;
-    }
-    if (results.length > 0 && results[0].userUuid) {
-      return results[0].userUuid;
-    }
-  }
-  
-  // 4. Try matching exact string against fullname
-  const byFullname = await db.select().from(masterUsers)
-    .where(eq(masterUsers.fullname, value))
-    .limit(1);
-  if (byFullname.length > 0 && byFullname[0].userUuid) {
-    return byFullname[0].userUuid;
-  }
-
-  // 5. Try matching exact string against firstname
-  const byFirstname = await db.select().from(masterUsers)
-    .where(eq(masterUsers.firstname, value))
-    .limit(1);
-  if (byFirstname.length > 0 && byFirstname[0].userUuid) {
-    return byFirstname[0].userUuid;
-  }
-  
-  return null;
+  return screeningActorId(value);
 }
 
 

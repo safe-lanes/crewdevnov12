@@ -4,6 +4,7 @@ import { getScreeningDb } from "./screeningDb";
 import { screeningParents, screeningChildren } from "../../../shared/recruitment-screening-access.mjs";
 import { fileStorageService } from "../shared/fileStorageService";
 import { decodeStoredFile } from "../shared/serveAttachmentHelper";
+import { screeningQuestionnaires } from "../../../shared/recruitment-screening-questions";
 
 export const ident = (name: string) => sql.identifier(name);
 export const camel = (name: string) => name.replace(/_([a-z])/g, (_all, c: string) => c.toUpperCase());
@@ -53,7 +54,9 @@ export async function appendSectionSubmission(section: number, parent: string, c
   if (!state) throw Error("The section revision is unavailable.");
   const saved = (await rowsOf(sql`SELECT * FROM ${ident(table)} WHERE ${ident(key)}=${parent} AND rec_can_uuid=${candidate} AND NOT is_deleted`))[0];
   if (!saved) throw Error("The submitted section is unavailable.");
-  const snapshot: any = { schemaVersion: 1, section, answers: frozenRow(saved), rows: [], comments: [], attachments: [], legacyApprovers: [], labels: {} };
+  // Additive v1 metadata: the existing database snapshot contract stays intact.
+  const snapshot: any = { schemaVersion: 1, section, questionnaire: screeningQuestionnaires[section],
+    answers: frozenRow(saved), rows: [], comments: [], attachments: [], legacyApprovers: [], labels: {} };
   const files: Array<{ id: string; name: string; type: string; bytes: Buffer }> = [];
   const users = new Set<string>();
   for (const child of screeningChildren.filter(c => c.section === section)) {

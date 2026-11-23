@@ -10,6 +10,8 @@ export interface ScreeningSubmissionEntry {
   snapshotSha256?: string | null;
   snapshot?: ScreeningSnapshot | null;
 }
+import type { ScreeningQuestionnaire } from "../../../../../shared/recruitment-screening-questions";
+
 export interface ScreeningSnapshot {
   schemaVersion: number;
   section: number;
@@ -19,6 +21,7 @@ export interface ScreeningSnapshot {
   legacyApprovers: Array<Record<string, unknown>>;
   attachments: Array<{ attUuid: string; fileName: string; fileType: string; fileSize: number; sha256: string }>;
   labels: Record<string, { name: string; designation: string }>;
+  questionnaire?: ScreeningQuestionnaire;
 }
 export interface ScreeningHistory {
   state: null | { changedSinceSubmitted: boolean; latestSubmissionUuid: string | null; contentRevision: string; submittedRevision: string | null };

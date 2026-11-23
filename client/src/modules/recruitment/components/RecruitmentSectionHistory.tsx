@@ -19,6 +19,7 @@ import {
   type ScreeningSnapshot,
   type ScreeningSubmissionEntry,
 } from "../lib/screeningApi";
+import { screeningQuestionnaires, type ScreeningQuestionnaire } from "../../../../../shared/recruitment-screening-questions";
 
 type Props = {
   candidateUuid: string;
@@ -144,24 +145,246 @@ function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
+function isInternalIdField(key: string): boolean {
+  return ["id", "serverId", "sortOrder", "_sectionLabel", "b1Uuid", "b2Uuid", "b3Uuid", "b4Uuid", "b5Uuid", "b6Uuid", "b7Uuid", "b8Uuid", "recCanUuid", "intUuid", "appUuid", "attUuid",
+    "refUuid", "authUuid", "certUuid", "testUuid", "trainItemUuid", "commentUuid"].includes(key);
+}
+
 function capturedLabel(uuid: string, labels: ScreeningSnapshot["labels"]): string {
   const label = labels?.[uuid];
   if (!label?.name) return "Not recorded";
   return [label.name, label.designation].filter(Boolean).join(", ");
 }
 
-function displayValue(value: unknown, labels: ScreeningSnapshot["labels"]): string {
+function capturedActorValue(value: unknown, labels: ScreeningSnapshot["labels"]): string {
+  if (typeof value === "string") return isUuid(value) ? capturedLabel(value, labels) : "Not recorded";
+  if (Array.isArray(value)) return value.map(item => typeof item === "string" && isUuid(item) ? capturedLabel(item, labels) : "Not recorded").join(", ") || "Not recorded";
+  return "Not recorded";
+}
+
+const ACTOR_NAME_FIELDS: Record<string, string> = {
+  approverName: "approverUuid",
+  approverRole: "approverUuid",
+  interviewer: "interviewerUuid",
+  interviewerName: "interviewerUuid",
+  identifiedBy: "identifiedByUuid",
+  userName: "userUuid",
+  userDesignation: "userUuid",
+  submittedByName: "submittedByUuid",
+  submittedByDesignation: "submittedByUuid",
+  createdBy: "createdByUuid",
+  createdByName: "createdByUuid",
+};
+
+function capturedActorFieldValue(key: string, value: unknown, record: Record<string, unknown>, labels: ScreeningSnapshot["labels"]): string | null {
+  if (key.endsWith("Uuid")) return capturedActorValue(value, labels);
+  const uuidKey = ACTOR_NAME_FIELDS[key];
+  return uuidKey ? capturedActorValue(record[uuidKey], labels) : null;
+}
+
+function frozenDisplayValue(value: unknown, labels: ScreeningSnapshot["labels"], valueLabels: ScreeningQuestionnaire["valueLabels"]): string {
   if (value === null || value === undefined || value === "") return "Not recorded";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "number") return String(value);
+  if (typeof value === "boolean") return valueLabels[value ? "yes" : "no"] || (value ? "Yes" : "No");
   if (typeof value === "string") {
+    if (Object.prototype.hasOwnProperty.call(valueLabels, value)) return valueLabels[value];
     if (isUuid(value)) return capturedLabel(value, labels);
     return value;
   }
-  if (Array.isArray(value)) {
-    return value.map(item => displayValue(item, labels)).filter(Boolean).join(", ") || "Not recorded";
+  if (typeof value === "number") return String(value);
+  if (Array.isArray(value)) return value.map(item => frozenDisplayValue(item, labels, valueLabels)).join(", ") || "Not recorded";
+  if (typeof value === "object") {
+    const details = Object.entries(value as Record<string, unknown>)
+      .filter(([key]) => !isInternalIdField(key))
+      .map(([key, nested]) => `${humanLabel(key)}: ${key.endsWith("Uuid")
+        ? capturedActorValue(nested, labels)
+        : frozenDisplayValue(nested, labels, valueLabels)}`);
+    return details.join("; ") || "See recorded details";
   }
   return "See recorded details";
+}
+
+function keyLabel(questionnaire: ScreeningQuestionnaire, key: string): string | undefined {
+  const question = questionnaire.questions.find(item =>
+    item.key === key || item.commentKeys?.includes(key) || item.columns?.some(column => column.key === key));
+  if (!question) return undefined;
+  if (question.commentKeys?.includes(key)) return question.label;
+  return question.columns?.find(column => column.key === key)?.label || question.label;
+}
+
+const LEGACY_ANSWER_ALIASES: Record<number, Record<string, string[]>> = {
+  1: { ageMeetsCriteria: ["b1AgeMeetsCriteria"], rankMeetsCriteria: ["b1RankMeetsCriteria"], certificatesValid: ["b1CertificatesValid"], shortlisted: ["b1Shortlisted"] },
+  2: { referencesCompleted: ["b2ReferencesCompleted"], employerFeedback: ["b2EmployerFeedback"] },
+  3: { checksCompleted: ["b3ChecksCompleted"], results: ["b3Results"] },
+  4: { certificatesAuthenticated: ["b4CertificatesAuthenticated"], results: ["b4Results"] },
+  5: { testsCompleted: ["b5TestsCompleted"] },
+  6: { interviewCompleted: ["b6InterviewCompleted"] },
+  7: { trainingNeeds: ["b7TrainingNeeds"] },
+  8: { shortlisted: ["b8Shortlisted"], selectedApproverUuids: ["selectedApproversForSubmission"] },
+};
+
+function QuestionnaireSnapshot({ snapshot, questionnaire, candidateUuid, section, submissionUuid, legacy = false }: {
+  snapshot: ScreeningSnapshot;
+  questionnaire: ScreeningQuestionnaire;
+  candidateUuid: string;
+  section: number;
+  submissionUuid: string;
+  legacy?: boolean;
+}) {
+  const labels = snapshot.labels || {};
+  const answers = snapshot.answers || {};
+  const comments = snapshot.comments || [];
+  const rows = snapshot.rows || [];
+  const renderedAnswers = new Set<string>();
+
+  const answerKeyFor = (key: string) => {
+    if (Object.prototype.hasOwnProperty.call(answers, key)) return key;
+    if (!legacy) return key;
+    return (LEGACY_ANSWER_ALIASES[snapshot.section]?.[key] || []).find(alias => Object.prototype.hasOwnProperty.call(answers, alias)) || key;
+  };
+  const answerContent = (key: string) => {
+    const effectiveKey = answerKeyFor(key);
+    renderedAnswers.add(effectiveKey);
+    const value = answers[effectiveKey];
+    const approvers = (key === "selectedApproverUuids" || effectiveKey === "selectedApproversForSubmission") && Array.isArray(value);
+    return approvers
+      ? value.map(item => typeof item === "string" ? capturedLabel(item, labels) : "Not recorded").join(", ") || "Not recorded"
+      : frozenDisplayValue(value, labels, questionnaire.valueLabels || {});
+  };
+
+  const renderRowValue = (value: unknown, key: string) => {
+    if (typeof value === "string" && isDateField(key)) return readableDate(value);
+    if (key === "status" || key === "result") return frozenDisplayValue(value, labels, questionnaire.valueLabels || {});
+    // Course names, contact details and comments are literal recorded text,
+    // not answer codes (a comment containing "yes" must stay "yes").
+    return typeof value === "string" ? value || "Not recorded" : frozenDisplayValue(value, labels, {});
+  };
+
+  return (
+    <div className="space-y-6">
+      <section aria-labelledby="snapshot-answers-heading">
+        <h3 id="snapshot-answers-heading" className="mb-3 text-sm font-semibold">Recorded answers</h3>
+        <p className="mb-3 text-sm text-muted-foreground">{questionnaire.title}</p>
+        <div className="space-y-3">
+          {questionnaire.questions.map((question, index) => {
+            const key = question.key;
+            const effectiveKey = key ? answerKeyFor(key) : undefined;
+            const hasAnswer = Boolean(effectiveKey && Object.prototype.hasOwnProperty.call(answers, effectiveKey));
+            if (effectiveKey) renderedAnswers.add(effectiveKey);
+            const value = hasAnswer ? answerContent(key!) : null;
+            return (
+              <div key={`${question.number}-${index}`} className="rounded-md border bg-muted/20 px-3 py-3">
+                <h4 className="text-sm font-medium leading-snug">
+                  {question.number && <span className="mr-2 font-semibold text-muted-foreground">{question.number} </span>}
+                  {question.label}
+                </h4>
+                {key && (
+                  <p className="mt-1.5 whitespace-pre-wrap break-words text-sm text-foreground">
+                    {hasAnswer ? value : "Not recorded"}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+          {Object.entries(answers).filter(([key]) => !renderedAnswers.has(key) && !isInternalIdField(key)).map(([key, value]) => (
+            <div key={key} className="min-w-0">
+              <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{humanLabel(key)}</dt>
+              <dd className="mt-1 whitespace-pre-wrap break-words text-sm">{capturedActorFieldValue(key, value, answers, labels)
+                ?? frozenDisplayValue(value, labels, questionnaire.valueLabels || {})}</dd>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {rows.map((row, index) => {
+        const tableQuestion = questionnaire.questions.find(question => question.columns?.some(column => Object.prototype.hasOwnProperty.call(row, column.key)));
+        const columns = tableQuestion?.columns || [];
+        const tableRows = tableQuestion
+          ? rows.filter(candidateRow => tableQuestion.columns!.some(column => Object.prototype.hasOwnProperty.call(candidateRow, column.key)))
+          : [row];
+        const firstTableRowIndex = tableQuestion
+          ? rows.findIndex(candidateRow => tableQuestion.columns!.some(column => Object.prototype.hasOwnProperty.call(candidateRow, column.key)))
+          : index;
+        if (tableQuestion && firstTableRowIndex !== index) return null;
+        const rowsWithExtras = tableRows.map(tableRow => Object.fromEntries(Object.entries(tableRow)
+          .filter(([key]) => !columns.some(column => column.key === key) && !isInternalIdField(key))));
+        const title = row._sectionLabel ? String(row._sectionLabel) : tableQuestion
+          ? `${tableQuestion.number ? `${tableQuestion.number} ` : ""}${tableQuestion.label}`
+          : `Recorded details ${index + 1}`;
+        return (
+          <section key={index} aria-label={title}>
+            <h3 className="mb-3 text-sm font-semibold">{title}</h3>
+            {columns.length > 0 && (
+              <div className="overflow-x-auto rounded-md border">
+                <table className="w-full min-w-[32rem] text-left text-sm">
+                  <thead className="bg-muted/40 text-xs text-muted-foreground">
+                    <tr>{columns.map(column => <th key={column.key} className="px-3 py-2 font-medium">{column.label}</th>)}</tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {tableRows.map((tableRow, rowIndex) => (
+                      <tr key={rowIndex}>{columns.map(column => (
+                        <td key={column.key} className="px-3 py-2 align-top whitespace-pre-wrap">
+                          {Object.prototype.hasOwnProperty.call(tableRow, column.key)
+                            ? capturedActorFieldValue(column.key, tableRow[column.key], tableRow, labels)
+                              ?? renderRowValue(tableRow[column.key], column.key)
+                            : "Not recorded"}
+                        </td>
+                      ))}</tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {rowsWithExtras.some(extra => Object.keys(extra).length > 0) && (
+              <div className="mt-3 space-y-3">
+                {rowsWithExtras.filter(extra => Object.keys(extra).length > 0).map((extra, extraIndex) => (
+                  <DetailRows key={extraIndex} values={extra} labels={labels} valueLabels={questionnaire.valueLabels} />
+                ))}
+              </div>
+            )}
+            {!columns.length && !rowsWithExtras.some(extra => Object.keys(extra).length > 0) && <p className="text-sm text-muted-foreground">No details recorded.</p>}
+          </section>
+        );
+      })}
+
+      {comments.length > 0 && (
+        <section aria-labelledby="snapshot-comments-heading">
+          <h3 id="snapshot-comments-heading" className="mb-3 text-sm font-semibold">Comments</h3>
+          <ul className="space-y-2">
+            {comments.map((comment, index) => {
+              const fieldKey = comment.fieldKey ? String(comment.fieldKey) : "";
+              return (
+                <li key={index} className="rounded-md border bg-muted/30 px-3 py-2.5">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <span className="text-xs font-medium text-muted-foreground">{fieldKey
+                      ? keyLabel(questionnaire, fieldKey) || (isUuid(fieldKey) ? "Recorded question" : humanLabel(fieldKey))
+                      : "Section comment"}</span>
+                    {typeof comment.userUuid === "string" && (
+                      <span className="text-xs text-muted-foreground">{isUuid(comment.userUuid) ? capturedLabel(comment.userUuid, labels) : comment.userUuid}</span>
+                    )}
+                  </div>
+                  <p className="mt-1 whitespace-pre-wrap text-sm">{typeof (comment.commentText ?? comment.comment) === "string"
+                    ? String(comment.commentText ?? comment.comment) : frozenDisplayValue(comment.commentText ?? comment.comment, labels, {})}</p>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {snapshot.legacyApprovers?.length > 0 && (
+        <section aria-labelledby="snapshot-approvers-heading">
+          <h3 id="snapshot-approvers-heading" className="mb-3 text-sm font-semibold">Approvals</h3>
+          <div className="space-y-3">{snapshot.legacyApprovers.map((approver, index) => (
+            <div key={index} className="rounded-md border px-3 py-3"><DetailRows values={approver} labels={labels} valueLabels={questionnaire.valueLabels} omit={["id", "serverId", "sortOrder", "appUuid"]} /></div>
+          ))}</div>
+        </section>
+      )}
+
+      {snapshot.attachments?.length > 0 && (
+        <AttachmentList snapshot={snapshot} candidateUuid={candidateUuid} section={section} submissionUuid={submissionUuid} />
+      )}
+    </div>
+  );
 }
 
 function isApproverAnswer(key: string): boolean {
@@ -175,16 +398,15 @@ function isDateField(key: string): boolean {
 function DetailRows({
   values,
   labels,
+  valueLabels,
   omit = [],
 }: {
   values: Record<string, unknown>;
   labels: ScreeningSnapshot["labels"];
+  valueLabels?: ScreeningQuestionnaire["valueLabels"];
   omit?: string[];
 }) {
-  const actorFields = new Set(["userUuid", "interviewerUuid", "identifiedByUuid", "approverUuid"]);
-  const rows = Object.entries(values).filter(([key]) =>
-    !omit.includes(key) && !["id", "serverId", "sortOrder", "_sectionLabel"].includes(key)
-    && (!key.endsWith("Uuid") || actorFields.has(key)));
+  const rows = Object.entries(values).filter(([key]) => !omit.includes(key) && !isInternalIdField(key));
   if (!rows.length) return <p className="text-sm text-muted-foreground">No details recorded.</p>;
   return (
     <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
@@ -196,9 +418,12 @@ function DetailRows({
             <dd className="mt-1 whitespace-pre-wrap break-words text-sm text-foreground">
               {approverValues
                 ? approverValues.map(item => typeof item === "string" ? capturedLabel(item, labels) : "Not recorded").join(", ") || "Not recorded"
-                : isDateField(key) && typeof value === "string"
-                  ? readableDate(value)
-                  : displayValue(value, labels)}
+                  : capturedActorFieldValue(key, value, values, labels)
+                    ?? (isDateField(key) && typeof value === "string"
+                      ? readableDate(value)
+                      : typeof value === "string" && ["comments", "commentText", "comment", "remarks", "training", "contactInfo", "nameDesignation", "authority", "certificate", "subject"].includes(key)
+                        ? value || "Not recorded"
+                        : frozenDisplayValue(value, labels, valueLabels || {}))}
             </dd>
           </div>
         );
@@ -207,15 +432,13 @@ function DetailRows({
   );
 }
 
-function FrozenSnapshot({ snapshot, candidateUuid, section, submissionUuid }: {
+function AttachmentList({ snapshot, candidateUuid, section, submissionUuid }: {
   snapshot: ScreeningSnapshot;
   candidateUuid: string;
   section: number;
   submissionUuid: string;
 }) {
   const [attachmentError, setAttachmentError] = useState("");
-  const labels = snapshot.labels || {};
-
   async function openAttachment(attUuid: string) {
     const popup = window.open("", "_blank");
     if (!popup) {
@@ -239,77 +462,27 @@ function FrozenSnapshot({ snapshot, candidateUuid, section, submissionUuid }: {
       setAttachmentError("Attachment could not be opened. Try again, or ask your administrator to check your access.");
     }
   }
-
+  if (!snapshot.attachments?.length) return null;
   return (
-    <div className="space-y-6">
-      <section aria-labelledby="snapshot-answers-heading">
-        <h3 id="snapshot-answers-heading" className="mb-3 text-sm font-semibold">Recorded answers</h3>
-        <DetailRows values={snapshot.answers || {}} labels={labels} />
-      </section>
-
-      {snapshot.rows?.map((row, index) => (
-        <section key={index} aria-label={`Recorded details ${index + 1}`}>
-          <h3 className="mb-3 text-sm font-semibold">{row._sectionLabel ? String(row._sectionLabel) : `Recorded details ${index + 1}`}</h3>
-          <DetailRows values={row} labels={labels} omit={["_sectionLabel", "id", "serverId", "sortOrder"]} />
-        </section>
-      ))}
-
-      {snapshot.comments?.length > 0 && (
-        <section aria-labelledby="snapshot-comments-heading">
-          <h3 id="snapshot-comments-heading" className="mb-3 text-sm font-semibold">Comments</h3>
-          <ul className="space-y-2">
-            {snapshot.comments.map((comment, index) => (
-              <li key={index} className="rounded-md border bg-muted/30 px-3 py-2.5">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {comment.fieldKey ? humanLabel(String(comment.fieldKey)) : "Section comment"}
-                  </span>
-                  {typeof comment.userUuid === "string" && (
-                    <span className="text-xs text-muted-foreground">{isUuid(comment.userUuid) ? capturedLabel(comment.userUuid, labels) : comment.userUuid}</span>
-                  )}
-                </div>
-                <p className="mt-1 whitespace-pre-wrap text-sm">{displayValue(comment.commentText ?? comment.comment, labels)}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {snapshot.legacyApprovers?.length > 0 && (
-        <section aria-labelledby="snapshot-approvers-heading">
-          <h3 id="snapshot-approvers-heading" className="mb-3 text-sm font-semibold">Approvals</h3>
-          <div className="space-y-3">
-            {snapshot.legacyApprovers.map((approver, index) => (
-              <div key={index} className="rounded-md border px-3 py-3">
-                <DetailRows values={approver} labels={labels} omit={["id", "serverId", "sortOrder", "appUuid"]} />
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {snapshot.attachments?.length > 0 && (
-        <section aria-labelledby="snapshot-attachments-heading">
-          <h3 id="snapshot-attachments-heading" className="mb-3 text-sm font-semibold">Attachments</h3>
-          <ul className="space-y-2">
-            {snapshot.attachments.map(attachment => (
-              <li key={attachment.attUuid} className="flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2">
-                <span className="flex min-w-0 items-center gap-2 text-sm">
-                  <Paperclip aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  <span className="truncate">{attachment.fileName || "Attachment"}</span>
-                  {attachment.fileSize > 0 && <span className="shrink-0 text-xs text-muted-foreground">{Math.ceil(attachment.fileSize / 1024)} KB</span>}
-                </span>
-                  <Button type="button" variant="outline" size="sm" onClick={() => void openAttachment(attachment.attUuid)}>
-                  <ExternalLink aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
-                  Open
-                </Button>
-              </li>
-            ))}
-          </ul>
-          {attachmentError && <p role="alert" className="mt-2 text-sm text-destructive">{attachmentError}</p>}
-        </section>
-      )}
-    </div>
+    <section aria-labelledby="snapshot-attachments-heading">
+      <h3 id="snapshot-attachments-heading" className="mb-3 text-sm font-semibold">Attachments</h3>
+      <ul className="space-y-2">
+        {snapshot.attachments.map(attachment => (
+          <li key={attachment.attUuid} className="flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2">
+            <span className="flex min-w-0 items-center gap-2 text-sm">
+              <Paperclip aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <span className="truncate">{attachment.fileName || "Attachment"}</span>
+              {attachment.fileSize > 0 && <span className="shrink-0 text-xs text-muted-foreground">{Math.ceil(attachment.fileSize / 1024)} KB</span>}
+            </span>
+            <Button type="button" variant="outline" size="sm" onClick={() => void openAttachment(attachment.attUuid)}>
+              <ExternalLink aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
+              Open
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {attachmentError && <p role="alert" className="mt-2 text-sm text-destructive">{attachmentError}</p>}
+    </section>
   );
 }
 
@@ -436,8 +609,17 @@ export function RecruitmentSectionHistory({ candidateUuid, section, stamp, local
                     </div>
                   </header>
                   {detail.data.snapshot ? (
-                    detail.data.snapshot.schemaVersion === 1 ? (
-                      <FrozenSnapshot snapshot={detail.data.snapshot} candidateUuid={candidateUuid} section={section} submissionUuid={detail.data.submissionUuid} />
+                    detail.data.snapshot.schemaVersion === 1 && detail.data.snapshot.questionnaire ? (
+                      <QuestionnaireSnapshot snapshot={detail.data.snapshot} questionnaire={detail.data.snapshot.questionnaire}
+                        candidateUuid={candidateUuid} section={section} submissionUuid={detail.data.submissionUuid} />
+                    ) : detail.data.snapshot.schemaVersion === 1 && screeningQuestionnaires[section] ? (
+                      <>
+                        <p className="rounded-md border border-amber-300/60 bg-amber-50/60 px-3 py-2.5 text-sm text-amber-950">
+                          Original question wording was not recorded. Current question labels are shown; recorded answers are unchanged.
+                        </p>
+                        <QuestionnaireSnapshot snapshot={detail.data.snapshot} questionnaire={screeningQuestionnaires[section]}
+                          candidateUuid={candidateUuid} section={section} submissionUuid={detail.data.submissionUuid} legacy />
+                      </>
                     ) : (
                       <p className="text-sm text-muted-foreground">This content snapshot version cannot be displayed.</p>
                     )

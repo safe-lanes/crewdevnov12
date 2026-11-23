@@ -9,6 +9,7 @@ import fs from "node:fs/promises";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { screeningParents, screeningChildren } from "../../shared/recruitment-screening-access.mjs";
 import { cleanupRecruitmentTestHistory } from "../helpers/recruitment-history-cleanup";
+import { screeningQuestionnaires } from "../../shared/recruitment-screening-questions";
 
 const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
 const role = randomUUID(), user = randomUUID(), candidate = randomUUID(), other = randomUUID();
@@ -91,7 +92,7 @@ const rowValues: Record<number, Record<string, string>> = {
   4: { certificate: "Fixture certificate", authority: "Fixture issuer" },
   5: { subject: "Fixture subject", result: "Pass" },
   6: { interviewerUuid: user, comments: "Frozen interview", status: "Scheduled" },
-  7: { training: "Fixture training", category: "Mandatory", dueDate: "2026-12-01" },
+  7: { training: "Fixture training", category: "Mandatory", dueDate: "2026-12-01", identifiedByUuid: user },
 };
 it.each([1, 2, 3, 4, 5, 6, 7, 8])("B%i Submit snapshots fully saved own content, never other sections or Part C", async n => {
   const before = await fingerprints(n);
@@ -110,10 +111,40 @@ it.each([1, 2, 3, 4, 5, 6, 7, 8])("B%i Submit snapshots fully saved own content,
   const entry = (await history(n)).entries[0];
   const frozen = await call("get", `${base(n)}/history/${entry.submissionUuid}`);
   expect(frozen.body.snapshot.schemaVersion).toBe(1);
+  expect(frozen.body.snapshot.questionnaire).toEqual(screeningQuestionnaires[n]);
+  if ([6, 7, 8].includes(n))
+    expect(frozen.body.snapshot.labels[user]).toEqual({ name: "Frozen test author", designation: "Crew Executive" });
   expect(frozen.body.snapshot.section).toBe(n);
   expect(frozen.body.snapshot.rows).toHaveLength(rowValues[n] ? 1 : 0);
   expect(frozen.body.snapshot.comments).toHaveLength(n === 7 ? 0 : 1);
   if (n === 8) expect(frozen.body.snapshot.answers.selectedApproverUuids).toEqual([user]);
+});
+it("retains frozen question wording after the live question definition changes", async () => {
+  const entry = (await history(1)).entries[0];
+  const first = (await call("get", `${base(1)}/history/${entry.submissionUuid}`)).body.snapshot;
+  const question = screeningQuestionnaires[1].questions[1], original = question.label;
+  try {
+    question.label = "A future question wording";
+    const reread = (await call("get", `${base(1)}/history/${entry.submissionUuid}`)).body.snapshot;
+    expect(reread).toEqual(first);
+    expect(reread.questionnaire.questions[1].label).toBe("Experience meets Company Criteria for the Rank applied for?");
+  } finally { question.label = original; }
+});
+for (const section of [6, 7]) it(`B${section} rejects names as actor IDs before aggregate or legacy writes`, async () => {
+  const before = await fingerprints(0);
+  const field = section === 6 ? "interviewerUuid" : "identifiedByUuid";
+  const aggregate = (await call("get", `${base(section)}/aggregate`)).body;
+  const parent = aggregate.parent[`b${section}Uuid`], child = aggregate.rows[0];
+  const id = child[section === 6 ? "intUuid" : "trainItemUuid"];
+  const childType = section === 6 ? "interview-items" : "training-items";
+  for (const value of ["Frozen test author", "Frozen test author, Crew Executive", "3", " "]) {
+    const rejected = await call("put", `${base(section)}/aggregate`, { answers: {}, attachments: section === 6 ? [upload] : [],
+      rows: [{ id, values: { ...rowValues[section], [field]: value } }], submitSection: true });
+    expect(rejected.status).toBe(400); expect(rejected.body.message).toContain("Names cannot be saved as user identifiers");
+    expect((await call("post", `/screening/b${section}/${parent}/${childType}`, { [field]: value, training: "Do not create" })).status).toBe(400);
+    expect((await call("put", `/screening/b${section}/${childType}/${id}`, { [field]: value })).status).toBe(400);
+  }
+  expect(await fingerprints(0)).toEqual(before);
 });
 it("Save Draft appends nothing; no-ops stay clear; edit-and-revert stays changed; explicit resubmission appends", async () => {
   const first = await history(1), parent = (await call("get", base(1))).body;
