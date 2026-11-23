@@ -464,6 +464,9 @@ for (let section = 1; section <= 8; section++) it(`B${section} history shows fro
     const dialog = page.getByRole("dialog", { name: `Submission history · B${section}` });
     await dialog.getByRole("button", { name: /^Submission 1 / }).click();
     const expected = screeningQuestionnaires[section].questions.map(q => `${q.number} ${q.label}`.trim());
+    // Selecting a list entry starts a separate snapshot query. A list click
+    // alone does not make allTextContents() wait for that content to render.
+    await browserExpect(dialog.locator("h4").first()).toHaveText(expected[0]);
     const headings = await dialog.locator("h4").allTextContents();
     expect(headings.slice(0, expected.length)).toEqual(expected);
     await browserExpect(dialog.getByText(/Original question wording was not recorded/)).toHaveCount(0);
