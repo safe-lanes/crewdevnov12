@@ -1,0 +1,123 @@
+// Deliberate main-preview acceptance only: reuse registered records, mutate
+// section configuration THROUGH THE UI, restore it, and retain its audit.
+import fs from "node:fs/promises";
+import pg from "pg";
+import { chromium,expect } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+if(!process.argv.includes("--main-preview-acceptance"))throw Error("Explicit main-preview acceptance argument required.");
+const base=`https://${process.env.REPLIT_DEV_DOMAIN}`;
+if(!new URL(base).hostname.endsWith(".replit.dev"))throw Error("A development preview origin is required.");
+const candidate="a4200000-0000-4000-8000-000000000040";
+const out="generated-artifacts/recruitment-section-access-main";
+await fs.mkdir(out,{recursive:true});
+const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
+const head=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();
+const pid=()=>execFileSync("ps",["-eo","pid,lstart,args"],{encoding:"utf8"}).split("\n")
+  .find(l=>l.includes("tsx/dist/loader.mjs server/index.ts"))?.trim().split(/\s+/).slice(0,6).join(" ");
+const backend=pid(),report={head,backend,requests:[],screenshots:[],pageErrors:[],restored:false};
+if(!backend)throw Error("The existing main backend process could not be identified.");
+let browser,admin,office,roleId,denySaved=false;
+try{
+  await pool.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  const row=(await pool.query(`SELECT first_name,family_name FROM recruitment_candidates_v2 WHERE rec_can_uuid=$1 AND NOT is_deleted`,[candidate])).rows[0];
+  if(!row||!`${row.first_name} ${row.family_name}`.includes("TEST ONLY ATTACHMENT CANDIDATE"))throw Error("Registered candidate identity changed.");
+  const actors=(await pool.query(`SELECT u.id,u.user_uuid,u.role,u.user_type,r.ruid
+    FROM master_users u JOIN adm_rolemaster_ac r ON lower(trim(r.assigned_role))=lower(trim(u.role))
+    WHERE u.id IN(1,3) AND NOT r.is_deleted AND r.is_active ORDER BY u.id`)).rows;
+  if(actors.length!==2||actors[0].role!=="Sail Admin"||actors[1].role!=="Crewing Manager")throw Error("Registered persona roles changed.");
+  roleId=actors[1].ruid;
+  const members=(await pool.query("SELECT id FROM master_users WHERE lower(trim(role))='crewing manager'")).rows;
+  if(members.length!==1||members[0].id!==3)throw Error("This role is no longer confined to the registered development persona.");
+  if((await pool.query("SELECT 1 FROM adm_recruitment_section_overrides WHERE role_id=$1",[roleId])).rowCount)throw Error("Existing section overrides must not be overwritten.");
+  const recruitment=(await pool.query("SELECT muid FROM adm_menumaster_ac WHERE name='Recruitment' AND NOT is_deleted AND is_active")).rows;
+  if(recruitment.length!==1)throw Error("Recruitment menu identity is ambiguous.");
+  report.roleId=roleId;report.candidate=candidate;report.personas=actors.map(a=>({id:a.id,role:a.role,roleId:a.ruid}));
+  await pool.query("COMMIT");
+  browser=await chromium.launch({executablePath:execFileSync("which",["chromium"],{encoding:"utf8"}).trim(),headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
+  async function pageFor(actor){
+    const b=x=>Buffer.from(JSON.stringify(x)).toString("base64url");
+    const token=`${b({alg:"none",typ:"JWT"})}.${b({id:actor.id,userType:actor.user_type})}.devsig`;
+    const context=await browser.newContext({viewport:{width:1600,height:1000},extraHTTPHeaders:{Authorization:`Bearer ${token}`}});
+    await context.addInitScript(({actor,token})=>{
+      const profile={role:actor.role,roleId:actor.ruid,userId:String(actor.id),userType:actor.user_type,myVessels:[]};
+      localStorage.setItem("userProfile",JSON.stringify(profile));
+      localStorage.setItem("devPersona",JSON.stringify({...profile,personaKey:"admin",masterUserId:actor.id}));
+      localStorage.setItem("devAuthToken",token);
+    },{actor,token});
+    const page=await context.newPage();
+    page.on("pageerror",e=>report.pageErrors.push(e.message));
+    page.on("response",r=>{const u=new URL(r.url());if(u.pathname.includes("/screening/")||u.pathname.includes("/combined-permissions"))
+      report.requests.push({path:u.pathname,method:r.request().method(),status:r.status(),actorId:actor.id});});
+    return page;
+  }
+  const capture=async(page,name)=>{
+    const path=`${out}/${name}.jpg`;await page.screenshot({path,quality:85});report.screenshots.push(path);
+  };
+  admin=await pageFor(actors[0]);office=await pageFor(actors[1]);
+  await admin.goto(`${base}/admin`,{waitUntil:"domcontentloaded"});
+  await admin.getByText("Access Control",{exact:true}).first().click();
+  await admin.getByTestId(`role-item-${roleId}`).click();
+  await expect(admin.getByTestId("access-control-page")).toHaveAttribute("data-section-permissions-ready","true");
+  const menuToggle=admin.getByTestId(`toggle-menu-${recruitment[0].muid}`);
+  if(!await admin.getByTestId("recruitment-section-permissions").isVisible())await menuToggle.click();
+  const b3=admin.getByLabel("B3 — Security Checks view",{exact:true});
+  await expect(b3).toHaveValue("inherit");
+  await b3.scrollIntoViewIfNeeded();await capture(admin,"01-inherited-grid");
+  async function save(){
+    const saved=admin.waitForResponse(r=>r.request().method()==="PUT"&&r.url().endsWith("/combined-permissions"));
+    await admin.getByTestId("button-save-access-control").click();
+    const response=await saved;expect(response.status()).toBe(200);
+    await expect(admin.getByTestId("button-save-access-control")).toBeDisabled();
+  }
+  async function openOffice(){
+    await office.goto(`${base}/recruitment/${candidate}`,{waitUntil:"domcontentloaded"});
+    await office.getByTestId("button-step-B").click();
+    await expect(office.getByTestId("button-b1-submit")).toBeVisible();
+  }
+  await openOffice();await expect(office.getByTestId("button-b3-submit")).toBeVisible();
+  await b3.selectOption("deny");await save();denySaved=true;
+  await openOffice();
+  await expect(office.getByTestId("screening-access-b3")).toHaveCount(0);
+  const notice=office.getByText("You do not have permission to view this section.",{exact:true});
+  await expect(notice).toBeVisible();await notice.scrollIntoViewIfNeeded();
+  await capture(office,"02-b3-hidden-b1-retained");
+  const download=office.waitForEvent("download");
+  await office.getByTestId("button-export").click();
+  const pdf=await download;
+  const pdfPath=`${out}/b3-hidden-profile.pdf`;
+  await pdf.saveAs(pdfPath);
+  const pdfText=execFileSync("pdftotext",[pdfPath,"-"],{encoding:"utf8"});
+  if(!pdfText.includes("B1. Initial Screening")||pdfText.includes("B3. Background Security Checks"))
+    throw Error("The browser PDF did not contain only permitted screening sections.");
+  report.pdf={path:pdfPath,b1Present:true,b3Absent:true};
+  await b3.selectOption("inherit");await save();denySaved=false;report.restored=true;
+  await openOffice();await expect(office.getByTestId("button-b3-submit")).toBeVisible();
+  await office.getByTestId("button-b3-submit").scrollIntoViewIfNeeded();await capture(office,"03-restored");
+  const editor=admin.getByTestId("recruitment-section-permissions");
+  await editor.locator("summary").nth(1).focus();await admin.keyboard.press("Tab");
+  expect(await admin.evaluate(()=>document.activeElement?.getAttribute("aria-label"))).toBe("B1 — Initial Screening view");
+  await capture(admin,"04-keyboard-focus");
+  await admin.setViewportSize({width:900,height:900});await b3.scrollIntoViewIfNeeded();await capture(admin,"05-narrow-grid");
+  await admin.setViewportSize({width:1600,height:1000});
+  const rejected=(await pool.query(`SELECT muid FROM adm_menumaster_ac WHERE parent_menu=$1 AND name='Rejected' AND NOT is_deleted`,[recruitment[0].muid])).rows[0];
+  await admin.getByTestId(`checkbox-${rejected.muid}-canview`).click();
+  const breakdown=editor.getByText("By tab",{exact:true}).first();await breakdown.click();
+  await breakdown.scrollIntoViewIfNeeded();await capture(admin,"06-different-tabs-unsaved");
+  report.unsavedTabChangeOnly=true;
+  expect(report.pageErrors).toEqual([]);
+  expect(pid()).toBe(backend);expect(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim()).toBe(head);
+}catch(error){
+  report.error=String(error);if(admin)await admin.screenshot({path:`${out}/failure.jpg`}).catch(()=>{});
+  throw error;
+}finally{
+  if(denySaved&&admin){
+    try{
+      await admin.getByLabel("B3 — Security Checks view",{exact:true}).selectOption("inherit");
+      const saved=admin.waitForResponse(r=>r.request().method()==="PUT"&&r.url().endsWith("/combined-permissions"));
+      await admin.getByTestId("button-save-access-control").click();expect((await saved).status()).toBe(200);report.restored=true;
+    }catch(error){report.restorationError=String(error);}
+  }
+  report.at=new Date().toISOString();
+  await fs.writeFile(`${out}/evidence.json`,JSON.stringify(report,null,2));
+  await browser?.close();await pool.end();
+}

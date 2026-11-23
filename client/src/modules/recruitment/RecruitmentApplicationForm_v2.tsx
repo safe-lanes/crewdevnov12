@@ -581,11 +581,12 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
       return response.json();
     },
   });
+  const { data: candidateData, isLoading: candidateLoading } = useV2Candidate(recCanUuid);
   const [formData, setFormData] = useState<LocalFormData>(getInitialFormData);
-  const screeningAccess=useScreeningAccess(recCanUuid);
+  const screeningAccess=useScreeningAccess(recCanUuid,candidateData?.status??candidate?.status);
   const canViewSection=(n:number)=>screeningAccess.data?.[n-1]?.view===true;
   const sectionDrafts = useScreeningSections(recCanUuid, formData, setFormData,
-    Array.from({length:8},(_,i)=>canViewSection(i+1)));
+    Array.from({length:8},(_,i)=>canViewSection(i+1)),screeningAccess.scope);
   const sectionAccessProps=(n:number)=>({section:n,rights:screeningAccess.data?.[n-1],
     ready:sectionDrafts.ready(n),error:sectionDrafts.errors.find(e=>e.section===n)?.message,
     retry:()=>void sectionDrafts.refresh()});
@@ -748,7 +749,6 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
   const [isVisaDialogOpen, setIsVisaDialogOpen] = useState(false);
   const [isVesselSearchDialogOpen, setIsVesselSearchDialogOpen] = useState(false);
 
-  const { data: candidateData, isLoading: candidateLoading } = useV2Candidate(recCanUuid);
   const { data: personalDetails, isLoading: personalDetailsLoading } = useV2PersonalDetails(recCanUuid);
   const { data: addressData, isLoading: addressLoading } = useV2Address(recCanUuid);
   const { data: familyInfo, isLoading: familyInfoLoading } = useV2FamilyInfo(recCanUuid);
@@ -5156,8 +5156,6 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
 
     switch (activeSection) {
       case 'B':
-        if (![1, 2, 3, 4, 5, 6, 7, 8].every(sectionDrafts.loaded))
-          return <p role="status" className="p-4 text-sm text-gray-600">Loading screening sections. If a section could not load, use its Retry button above.</p>;
         return (
           <Card className="bg-white border border-gray-200 shadow-sm">
             <CardContent className="p-3 sm:p-4 lg:p-6">

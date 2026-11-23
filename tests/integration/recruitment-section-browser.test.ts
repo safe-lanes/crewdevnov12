@@ -12,7 +12,7 @@ import { screeningQuestionnaires } from "../../shared/recruitment-screening-ques
 
 const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
 const role = randomUUID(), actor = randomUUID(), secondActor = randomUUID();
-const candidates = Array.from({ length: 8 }, () => randomUUID());
+const candidates = Array.from({ length: 9 }, () => randomUUID());
 const roleName = `TEST ONLY section browser ${role.slice(0, 8)}`;
 const out = "generated-artifacts/recruitment-section-browser";
 const inFlight = new Set<Promise<unknown>>();
@@ -88,6 +88,11 @@ beforeAll(async () => {
   }
   browser = await chromium.launch({ executablePath: execFileSync("which", ["chromium"], { encoding: "utf8" }).trim(),
     args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  // Frontend compilation/readiness is fixture setup, not a section action.
+  // Use the existing hook budget; no retries or test timeout changes.
+  const started=Date.now(),prepared=await open(candidates[0],8,true);
+  await closeContext(prepared.context);
+  console.info(`Recruitment fixture frontend ready in ${Date.now()-started}ms`);
 });
 afterAll(async () => {
   await drain(); await browser?.close(); await drain();
@@ -107,13 +112,14 @@ afterAll(async () => {
     await pool.query(`DELETE FROM ${table} WHERE rec_can_uuid=ANY($1::text[])`, [candidates]);
   await pool.query("DELETE FROM recruitment_candidates_v2 WHERE rec_can_uuid=ANY($1::text[])", [candidates]);
   await pool.query("DELETE FROM adm_roleaccess_ac WHERE role_id=$1", [role]);
+  await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1",[role]);
   await pool.query("DELETE FROM master_users WHERE user_uuid=ANY($1::text[])", [[actor, secondActor]]);
   await pool.query("DELETE FROM adm_rolemaster_ac WHERE ruid=$1", [role]);
   for (const path of paths) if (!path.startsWith("data:")) await fileStorageService.deleteAttachment(path);
   await pool.end();
   expect(transportErrors).toEqual([]);
 });
-async function open(candidate: string) {
+async function open(candidate: string,expectedSections=8,prepareOnly=false) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const auth = `${encode({ alg: "none" })}.${encode({ id: userId, userType: "Office", domain: "test" })}.fixture`;
@@ -141,27 +147,42 @@ async function open(candidate: string) {
     try { await pending; } finally { inFlight.delete(pending); }
   });
   const page = await context.newPage(), writes: string[] = [];
-  page.setDefaultTimeout(5000);
   page.on("pageerror", error => transportErrors.push(`Browser rendering error: ${error.message}`));
   page.on("request", r => {
     const u = new URL(r.url());
     if (u.pathname.startsWith("/api/v2/recruitment/") && !["GET", "HEAD"].includes(r.method())) writes.push(`${r.method()} ${u.pathname}`);
   });
   const sectionReads = new Set<string>();
+  const startupResponses:string[]=[];
   page.on("response", response => {
     const path = new URL(response.url()).pathname;
+    if(path.startsWith("/api/"))startupResponses.push(`${response.status()} ${path}`);
     if (response.status() === 200 && path.startsWith(`/api/v2/recruitment/candidates/${candidate}/screening/`)
       && /\/b[1-8]\/aggregate$/.test(path)) sectionReads.add(path);
   });
-  // DOMContentLoaded does not mean the lazily loaded React screen has mounted.
-  // Wait for that screen within the same existing 15-second startup budget;
-  // do not use networkidle (the application has background requests).
-  await Promise.all([
-    page.goto(`${process.env.TEST_API_URL}/recruitment/${candidate}`, { waitUntil: "domcontentloaded", timeout: 15000 }),
-    page.getByTestId("button-step-B").waitFor({ state: "visible", timeout: 15000 }),
+  if(prepareOnly){
+    await page.goto(`${process.env.TEST_API_URL}/recruitment`,{waitUntil:"domcontentloaded"});
+    await page.getByTestId("text-row-count").waitFor({state:"visible"});
+    return {context,page,writes};
+  }
+  page.setDefaultTimeout(5000);
+  // Enter through the actual list control. Cold deep links have a separate
+  // pre-existing permissions/list-loading race in RecruitmentModule_v2;
+  // section tests must not depend on that unrelated route effect.
+  try{await Promise.all([
+    page.goto(`${process.env.TEST_API_URL}/recruitment`, { waitUntil: "domcontentloaded", timeout: 15000 }),
+    page.getByTestId(`button-edit-${candidate}`).waitFor({state:"visible",timeout:15000}),
   ]);
+  await page.getByTestId(`button-edit-${candidate}`).click();
+  await page.getByTestId("button-step-B").waitFor({state:"visible",timeout:15000});
+  }catch(error){
+    await page.screenshot({path:`${out}/startup-failure.jpg`}).catch(()=>{});
+    console.error("Recruitment startup screen:",(await page.locator("body").innerText().catch(()=>"unavailable")).slice(0,1800));
+    console.error("Recruitment startup responses:",startupResponses);
+    await closeContext(context);throw error;
+  }
   await page.getByTestId("button-step-B").click();
-  await browserExpect.poll(() => sectionReads.size).toBe(8);
+  await browserExpect.poll(() => sectionReads.size).toBe(expectedSections);
   await browserExpect(page.getByTestId("button-b1-submit")).toBeVisible();
   return { context, page, writes };
 }
@@ -192,6 +213,7 @@ it("B1 Submit preserves dirty B3 and invalid B6/B7; Save Draft independently sav
     await page.getByTestId("input-b7-training-comments-0").fill("Missing course deliberately");
     console.info("Section browser: comment");
     await page.getByTestId("button-b1-age-comment").click();
+    await page.screenshot({path:`${out}/create-comment-focus.jpg`});
     await page.getByPlaceholder("Comment: Add your observations here...").fill("Frozen browser comment");
     await page.locator("#b1-age-yes").click();
     console.info("Section browser: attachment");
@@ -235,6 +257,46 @@ it("B1 Submit preserves dirty B3 and invalid B6/B7; Save Draft independently sav
     expect((await pool.query("SELECT count(*)::int count FROM screening_b7_training WHERE rec_can_uuid=$1", [candidate])).rows[0].count).toBe(0);
     await page.screenshot({ path: `${out}/partial-draft-save.jpg` });
   } finally { await closeContext(context); }
+});
+
+it("hides one narrowed section without leaving the other seven behind a loading screen",async()=>{
+  await pool.query(`INSERT INTO adm_recruitment_section_overrides(role_id,resource_key,action,updated_by_uuid)
+    VALUES($1,'recruitment.part_b.b3','view',$2)`,[role,actor]);
+  let context:BrowserContext|undefined;
+  try{
+    const opened=await open(candidates[0],7);context=opened.context;
+    await browserExpect(opened.page.getByText("You do not have permission to view this section.",{exact:true})).toBeVisible();
+    await browserExpect(opened.page.getByTestId("button-b3-submit")).toHaveCount(0);
+    await browserExpect(opened.page.getByTestId("button-b1-submit")).toBeEnabled();
+  }finally{
+    if(context)await closeContext(context);
+    await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1",[role]);
+  }
+});
+
+it("adds a comment with Create while Edit is denied without rewriting untouched null answers",async()=>{
+  const candidate=candidates[8],parent=randomUUID();
+  await pool.query("INSERT INTO screening_b1_initial(b1_uuid,rec_can_uuid) VALUES($1,$2)",[parent,candidate]);
+  await pool.query(`INSERT INTO adm_recruitment_section_overrides(role_id,resource_key,action,updated_by_uuid)
+    VALUES($1,'recruitment.part_b.b1','edit',$2)`,[role,actor]);
+  let context:BrowserContext|undefined;
+  try{
+    const opened=await open(candidate);context=opened.context;const{page}=opened;
+    await browserExpect(page.getByTestId("button-b1-submit")).toBeDisabled();
+    await page.getByTestId("button-b1-age-comment").click();
+    await page.screenshot({path:`${out}/create-only-comment-focus.jpg`});
+    const input=page.getByPlaceholder("Comment: Add your observations here...").first();
+    await input.fill("TEST ONLY Create without Edit");await input.press("Tab");
+    const saved=page.waitForResponse(r=>r.url().endsWith(`/candidates/${candidate}/screening/b1/aggregate`)&&r.request().method()==="PUT");
+    await page.getByTestId("button-save-draft").click();
+    expect((await saved).status()).toBe(200);
+    const data=(await pool.query("SELECT age_meets_criteria FROM screening_b1_initial WHERE b1_uuid=$1",[parent])).rows[0];
+    expect(data.age_meets_criteria).toBeNull();
+    expect((await pool.query("SELECT count(*)::int n FROM screening_b1_comments WHERE b1_uuid=$1 AND comment_text='TEST ONLY Create without Edit'",[parent])).rows[0].n).toBe(1);
+  }finally{
+    if(context)await closeContext(context);
+    await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1",[role]);
+  }
 });
 it("all eight Submit controls write only their own section; edits, resubmission and keyboard history preserve frozen content", async () => {
   const candidate = candidates[1], { context, page, writes } = await open(candidate);

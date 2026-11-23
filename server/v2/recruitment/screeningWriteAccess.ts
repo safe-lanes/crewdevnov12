@@ -62,7 +62,7 @@ async function authorize(tx: any, req: Request, section: number, read = false) {
   if (!grant) throw new ScreeningAccessError(403, read
     ? `You need View permission for Recruitment — ${tab} to open this history. Ask your administrator to check your access.`
     : `You need Edit permission for Recruitment — ${tab} to change this screening. Ask your administrator to check your access.`);
-  const rights = (await candidateSectionPermissions(tx,req,candidateUuid!,candidate.status))[section-1];
+  const rights = (await candidateSectionPermissions(tx,req,candidateUuid!,candidate.status,read))[section-1];
   if (read && !rights.view)
     throw new ScreeningAccessError(403,`You do not have permission to view B${section}. Ask your administrator to check your access.`);
   const lockedParent = await first(tx, sql`SELECT ${ident(parentKey)} AS parent FROM ${ident(parent)}

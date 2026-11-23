@@ -17,7 +17,7 @@ export async function roleSectionPermissions(tx: any, roleId: string) {
   }]));
   return { tabs, denies };
 }
-export async function candidateSectionPermissions(tx: any, req: Request, candidate: string, status?: string) {
+export async function candidateSectionPermissions(tx: any, req: Request, candidate: string, status?: string,requireModuleView=true) {
   const resolution = await resolveRequestRole(req, tx);
   if (!resolution.ok) return Array.from({length:8},noSectionRights);
   if (status === undefined) {
@@ -37,6 +37,8 @@ export async function candidateSectionPermissions(tx: any, req: Request, candida
     JOIN adm_menumaster_ac m ON m.muid=g.menu_id WHERE g.role_id=${role.roleId}
     AND NOT coalesce(g.is_deleted,false) AND m.is_active AND NOT coalesce(m.is_deleted,false)
     AND lower(btrim(m.name))='recruitment'`)).rows;
-  const viewBoundary=office&&moduleGrants.length===1&&moduleGrants[0].canview===true;
+  // Legacy mutation replies did not require module View. Preserve that route's
+  // authority for tab-View holders; ordinary reads retain the module boundary.
+  const viewBoundary=office&&(!requireModuleView||(moduleGrants.length===1&&moduleGrants[0].canview===true));
   return Array.from({length:8},(_,i) => effectiveSectionRights({...inherited,view:inherited.view&&viewBoundary},state.denies,i+1));
 }

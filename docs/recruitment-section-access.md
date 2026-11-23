@@ -29,9 +29,10 @@ Before installing any migration or changing any watched server source:
 - 318 role/status comparisons; eight sections and 70 mutation routes per
   combination. No default status mapping was invented.
 - No lost grant-level write authority and no unexplained widening.
-- No current development role/status combination loses a legacy read for
-  lacking current-tab View. The approved no-tab-View gap closure is still
-  required and will be proved using synthetic actors in the test database.
+- No current development role/status combination loses an ordinary legacy
+  GET/HEAD for lacking current-tab View. That first model did not separately
+  count the B8 POST lookup; the completed semantic-read comparison and its
+  approved closures are recorded below.
 - No active role has current-tab View without Recruitment-module View.
 - Existing master-user/role resolution, categories, tenant scoping and deleted
   record boundaries remain additional unchanged constraints; this is a stored
@@ -139,11 +140,64 @@ Do not mistake a browser's disabled control for a server grant check.
 
 Thus a role configured for “B6 only” is **not** confined to B6 throughout
 Recruitment: section denials constrain Part B, not the above operations.
-Tab Edit is not a universal server authorization gate for those routes; on
-several it is not required at all. External/vessel reachability additionally
-depends on existing authentication, tenant and category guards; do not infer
-office-only write protection from the GET-only attachment guard.
+Tab Edit is not a universal server authorization gate for those routes: it
+is not checked by the 59 non-Part-B mutation declarations listed below.
+In the normal authenticated mode, a valid tenant-bound Office, External or
+Ship token can reach these bare mutation handlers; the controllers/services
+do not impose an additional role, category or vessel-scope permission test.
+Ordinary field/master/reference validation still applies. An unauthenticated
+normal-mode request is refused by the global JWT middleware. This is a source
+assessment, not a production exercise.
+
+By contrast, **every Recruitment GET/HEAD** passes the existing module-View
+and Office-category aggregate guard, with additional subject/attachment
+ownership and deletion checks where applicable. That GET-only guard does
+not protect POST/PUT/PATCH/DELETE. CV import has a distinct server check:
+the signed numeric user ID must resolve in the tenant's user master; its
+existing policy deliberately does not require tab rights. Preserve the
+accepted manning-agent creation/import flow in any later repair.
 No authority outside Part B will be repaired, granted or changed in this task.
+
+#### Exact non-Part-B mutation inventory and UI distinction
+
+Paths below are relative to `/api/v2/recruitment`. Braces enumerate alternatives,
+not an additional wildcard route.
+
+| Family | Exact mutation paths | Tab/action checked by the server |
+|---|---|---|
+| Candidate and status | POST `/candidates`; PATCH/DELETE `/candidates/:recCanUuid` | None. PATCH includes status. Browser list Edit uses current-tab Edit; list Delete uses current-tab Delete. |
+| Applied vessel types | POST/PUT `/candidates/:recCanUuid/vessel-types`; DELETE `/candidates/:recCanUuid/vessel-types/:id` | None. |
+| Personal details | PUT `/candidates/:recCanUuid/{personal-details,address,family-info,next-of-kin}` | None. |
+| Children | POST/PUT `/candidates/:recCanUuid/children`; PATCH/DELETE `/candidates/:recCanUuid/children/:id` | None. |
+| Documents | POST `/candidates/:recCanUuid/documents`; PATCH/DELETE `/documents/:id`; POST `/documents/:docUuid/attachments`; DELETE `/documents/attachments/:id` | None. |
+| Visas | POST `/candidates/:recCanUuid/visas`; PATCH/DELETE `/visas/:id`; POST `/visas/:visaUuid/attachments`; DELETE `/visas/attachments/:id` | None. |
+| Education | POST `/candidates/:recCanUuid/education`; PATCH/DELETE `/education/:id`; POST `/education/:eduUuid/attachments`; DELETE `/education/attachments/:id` | None. |
+| Licences | POST `/candidates/:recCanUuid/licenses`; PATCH/DELETE `/licenses/:id`; POST `/licenses/:licUuid/attachments`; DELETE `/licenses/attachments/:id` | None. |
+| Training | POST `/candidates/:recCanUuid/training`; PATCH/DELETE `/training/:id`; POST `/training/:trainUuid/attachments`; DELETE `/training/attachments/:id` | None. |
+| Sea service | POST `/candidates/:recCanUuid/sea-service`; PATCH/DELETE `/sea-service/:id`; POST `/sea-service/:seaUuid/attachments`; DELETE `/sea-service/attachments/:id` | None. |
+| Additional information | POST `/candidates/:recCanUuid/additional-info`; PATCH/DELETE `/additional-info/:id`; POST `/additional-info/:infoUuid/attachments`; DELETE `/additional-info/attachments/:id` | None. |
+| Part C1 | POST `/candidates/:recCanUuid/approvals`; PATCH/DELETE `/approvals/:id` | None. These are Recruitment's stored approval-detail rows, not a change to the separate Approval Workflow engine. |
+| Part C2 | PUT `/candidates/:recCanUuid/suitability`; POST `/suitability/:suitUuid/{vessel-types,fleet-groups}` | None. Master value resolution is validation, not authorization. |
+| Part C3 | PUT `/candidates/:recCanUuid/decision`; POST `/decisions/:decisionUuid/assigned-groups` | None. |
+| Sanctions/compliance | POST `/candidates/:recCanUuid/compliance-screening/screen`; PUT `/candidates/:recCanUuid/compliance-screening/remark` | None. |
+| CV import, separate mounted router | POST `/import/{validate,execute}` | Signed user ID and tenant-master user existence, not tab Edit/Create/Delete. Browser Add/Import normally uses current-tab Create. Template GET has the same import-actor check and the module/category GET guard. |
+
+The list's Edit, Delete and Create controls retain their existing
+`permissions.length === 0` UI fallback. The application form is not a new
+whole-form authorization boundary: hiding its list Edit button cannot secure
+a direct request. Tab Edit alone is neither required by nor a sufficient
+description of the server policy of these outside-Part-B routes. It does not
+replace their field validation or import-actor requirement.
+
+Source references: `server/index.ts:95–97`; `server/middleware/authMiddleware.ts:133–188`;
+`server/routes.ts:76–77`; `server/routes/v2/recruitment.ts:119–199,314–339`;
+`server/v2/shared/attachmentAggregateAccess.ts:12–16`;
+`server/v2/recruitment/controllers/candidateController.ts:51–141`;
+`server/v2/recruitment/controllers/documentsController.ts`;
+`server/v2/recruitment/controllers/approvalsController.ts`;
+`server/v2/recruitment/import/routes.ts:10–16`;
+`server/v2/recruitment/import/access.ts:10–29`;
+`client/src/modules/recruitment/RecruitmentModule_v2.tsx:395–396,1085`.
 
 ## Step 2: inherited decisions and audited configuration
 
@@ -184,6 +238,236 @@ Changed files:
 - `server/v2/recruitment/sectionAggregate.ts`: complete intended-delta authorization before any content or file effects.
 - `tests/integration/recruitment-screening-access.test.ts`: 70-route narrowing and actual-delta regression coverage.
 - `docs/recruitment-section-access.md`: this verification record.
+
+## Step 6: verification and closing evidence
+
+### Main-preview acceptance and registered fixtures
+
+Reused candidate `a4200000-0000-4000-8000-000000000040`
+(**TEST ONLY ATTACHMENT CANDIDATE**). No new candidate, seafarer, vessel,
+submission or attachment was created in development.
+
+- Trusted manager: existing master user 1, Sail Admin, for the configuration UI.
+- Ordinary office reader/editor: existing master user 3, **Crewing Manager**,
+  with ordinary Recruitment module View and all four tabs' View/Edit rights.
+  The fixture check verified that this role has only that existing registered
+  fixture user before temporarily narrowing it.
+- Development personas were used for the main UI, not parent sign-in.
+  They pass through the same new section, persisted-role and ownership checks;
+  the B3 refusal was real. Automated API/browser fixtures use verified JWTs
+  with `AUTH_BYPASS=false` on the registered test target.
+- Clicked the grid to deny B3 View, saved, opened the candidate and Part B:
+  B3 showed a plain refusal while B1 and the other allowed sections remained
+  usable. Restored inheritance and saw B3 again.
+- Clicked **Export** while B3 was denied. The downloaded PDF contains
+  **B1. Initial Screening** and omits **B3. Background Security Checks**,
+  confirmed by extracting its text. It used the fresh filtered export endpoint.
+- Recorded desktop, 900px, keyboard-focus and differing-tab disclosure
+  screenshots. The differing-tab example was unsaved and discarded.
+  No browser page errors occurred in the successful final journey.
+
+Evidence: `generated-artifacts/recruitment-section-access-main/evidence.json`,
+screenshots `01`–`06`, and `b3-hidden-profile.pdf`. These screenshots were taken
+against step 5's HEAD with the step 6 working-tree fixes, not claimed to be
+screenshots taken after the final commit.
+
+### Regressions found and corrected before sign-off
+
+Main-preview acceptance caught a real Radix `asChild` composition error
+(a single child had become an array), and the old all-eight-loaded condition
+left permitted sections behind a loading message when one section was denied.
+Both were fixed and covered without increasing test timeouts.
+
+The first full run was **3,033 passed / 177 failed / 67 pending**. Its Company
+Forms and named gates failed. Nine provenance tests exposed an over-broad
+module-View restriction on **mutation replies**: their actors already held
+current-tab View. The fix preserves that existing reply authority while
+retaining the existing module-View boundary for ordinary reads. Provenance
+assertions and fixture grants were not weakened or changed.
+
+The other seven failures were attachment positive fixtures lacking a
+current-tab View grant. Their setup now supplies that grant and an explicit
+supported candidate status; all refusal assertions remain. This represents
+the approved direct-read gap closure, not a new grant in development.
+
+Additional focused coverage verifies B5 report filtering **before** totals and
+pagination; Create-only comments without rewriting untouched null answers;
+all-70-route denial fingerprints including submission tables; independent
+visible-section loading; real Radix composition; actor/role/status/tab-right
+cache separation, including a return to a previously cached actor.
+
+Capabilities are freshly checked on mount. Aggregate keys include the security
+context, and legacy/history caches are discarded on context changes. An old
+in-flight save cannot hydrate a new context. Export never relies on those
+caches. Already downloaded bytes cannot be revoked.
+
+The cold fixture frontend took 16.8 seconds in the initial focused check,
+and 18.0 seconds in a later cold check. Readiness is handled in the existing
+fixture setup budget and through the normal list's Edit control; case and
+operation timeouts were not increased and no retry was added. A foreground
+shell's five-minute limit interrupted a longer otherwise-passing browser
+check after 18 cases; that is not counted as a completed gate. The guarded
+`npm run test:reset` was run afterwards, recreating only the registered
+`sail_automated_tests` database, applying 298 migrations and synthetic seeds.
+The final full run uses a monitored background shell.
+
+### Development writes and content comparison
+
+The initial public snapshot was **293 tables / 16,316 rows**; the final
+comparison was **294 tables / 16,345 rows**:
+
+| Change | Before | After |
+|---|---:|---:|
+| Access audit | 398 | 412 |
+| Audit search index | 36 | 50 |
+| Migration ledger | 302 | 303 |
+| New section-override table | absent | 0 rows |
+
+**290 existing tables have identical counts and full-content fingerprints**,
+including all 15 candidate rows, existing users/roles/menus, submissions,
+files and business data. The approved migration created the empty override
+table; no grant or business seed was installed.
+
+Six temporary B3 deny/restore changes were audited. The existing combined
+Save also created a previously absent all-false Approval Workflow menu row
+twice, producing eight additional audit entries. This did not grant access.
+Only those provably new empty fixture-configuration rows were removed to
+restore the original state; all 14 audit entries and their search records
+were retained. Both restorations refused unless excluding the exact new row
+reproduced the original whole role/menu fingerprint, and verified the final
+fingerprint afterwards: `868ebe6c333cfb40c43b637599cc196b`.
+
+Records: `section-access-config-restoration.json`,
+`section-access-config-restoration-final.json`, and
+`section-access-development-{before,final}.json` under
+`generated-artifacts/recruitment-history-preflight/`.
+
+Thus **no development business records changed**, but **there were development
+DDL, migration-ledger, temporary configuration, audit and audit-index writes**.
+Do not describe this as “no development-data writes.” The combined Save's
+unrelated empty-row/audit behavior was reported, not refactored here.
+
+### Completed semantic-read preflight
+
+The closing comparison explicitly distinguishes the B8 approver-details POST
+from GETs, and mutation response content from mutation authority. The old
+lookup accepted arbitrary supplied user UUIDs after authentication without a
+candidate/tab check; it was not protected by the GET-only module guard.
+
+The final read-only comparison found **252 approved potential closures**:
+the 42 role IDs below, each across all six stored status/count combinations.
+Every closure concerns **POST `/screening/b8/approver-details`** without
+current-tab View. This is potential direct-request access, **not a claim that
+these roles previously invoked the route**, or that an inactive/unassigned role
+currently has a signed-in user. Duplicate display names are kept separate by ID.
+There were **zero losses for a current-tab View holder, zero mutation-authority
+losses, zero ordinary GET/history losses, and zero blockers**. No role was
+granted or reclassified.
+
+| Stored status | Current tab | Live candidates |
+|---|---|---:|
+| Applied | In Progress | 1 |
+| In Progress | In Progress | 1 |
+| Screening | In Progress | 1 |
+| Recruited | Recruited | 2 |
+| Rejected | Rejected | 2 |
+| Waitlisted | Waitlist | 2 |
+
+Each role below applies to **every** row of that status table:
+
+| Role ID | Recorded role name | Recorded parent category |
+|---|---|---|
+| 93dea77c-6389-49f3-9ad9-6d68225f9640 | Admin | Office |
+| 408d5d06-1d0f-11f1-925d-5419ffd80f01 | Auditors | Office |
+| crewob00-0000-0000-0000-000000000002 | Crew OB | Ship |
+| crewol00-0000-0000-0000-000000000001 | Crew OL | Ship |
+| 408da043-1d0f-11f1-925d-5419ffd80f01 | Crewing Support2 | Office |
+| 5f06d995-832d-42ba-96bd-7928ab9f099g | External 1 | Office |
+| 6809fb30-c419-4820-a91d-499fc9c83701 | External 1 | Office |
+| 85d2d204-c2b8-4d02-812f-af7bf41c3367 | External 2 | Office |
+| 5f06d995-832d-42ba-96bd-7928ab9f099u | External 3 | Office |
+| 65b7376f-2e3f-4885-9a4d-f4b15092bf2c | External 3 | Office |
+| 0d323122-912e-40fb-98ec-3f039f46e5b2 | External 4 | Office |
+| 5f06d995-832d-42ba-96bd-7928ab9f09io | External 4 | Office |
+| 14da2c90-f6ea-448d-94ce-538ecee82426 | External 5 | Office |
+| 5f06d995-832d-42ba-96bd-7928ab9f098o | External 5 | Office |
+| 81a0de26-bf19-4c83-96e8-9b7aaf73c388 | Manager | Office |
+| 40893011-1d0f-11f1-925d-5419ffd80f01 | Marine Dept - View | Office |
+| 408d5b1d-1d0f-11f1-925d-5419ffd80f01 | Marine Support Technical Suppport | Office |
+| 73fa5c3c-0d65-486d-a493-e82eebaaa11e | Master | Ship |
+| a4120000-0000-4000-8000-000000000052 | PDF Layout Review Vessel | Ship |
+| 883dda80-5f25-4ae9-8d04-a87583ee42cf | Sail Admin | Office |
+| 277e6550-fea0-4b13-875e-dbbead3e5ab6 | Super Admin | Office |
+| 408ce5d7-1d0f-11f1-925d-5419ffd80f01 | Technical Dept - View | Office |
+| 408d5cb3-1d0f-11f1-925d-5419ffd80f01 | Top Management | Office |
+| 5f06d995-832d-42ba-96bd-7928ab9f099b | User | Office |
+| dd6b733f-3edc-4795-8582-f7fee10d4ec6 | User | Office |
+| 18e536c7-e0df-40fc-a867-1c367e1a1f67 | Vessel Admin | Ship |
+| 5f06d995-832d-42ba-96bd-7928ab9f099e | Vessel Admin | Ship |
+| 102d9bb7-cd0f-4514-b6c7-09b5b5a99912 | Vessel Management | Ship |
+| 34299522-df6b-42e8-8b39-2319e0bc1404 | Vessel User | Ship |
+| 5f06d995-832d-42ba-96bd-7928ab9f099f | Vessel User | Ship |
+| 4561735c-1d0f-11f1-925d-5419ffd80f01 | Vessel User 10 | Ship |
+| b1dcced3-0c2a-11ee-b5dc-0ab7f96323de | Vessel User 2 | Ship |
+| f2d5bf0b-75a0-40d3-8a4d-2efa3a823048 | Vessel User 2 | Ship |
+| 74bedef1-2e0c-4964-8dd1-2c585165f9fa | Vessel User 3 | Ship |
+| b1de8a10-0c2a-11ee-b5dc-0ab7f96323de | Vessel User 3 | Ship |
+| b1df5bd7-0c2a-11ee-b5dc-0ab7f96323de | Vessel User 4 | Ship |
+| d7adc27e-9e05-49e5-b8d4-a44f919840db | Vessel User 4 | Ship |
+| 45613edf-1d0f-11f1-925d-5419ffd80f01 | Vessel User 5 | Ship |
+| 45616cde-1d0f-11f1-925d-5419ffd80f01 | Vessel User 6 | Ship |
+| 456170a3-1d0f-11f1-925d-5419ffd80f01 | Vessel User 7 | Ship |
+| 456171b3-1d0f-11f1-925d-5419ffd80f01 | Vessel User 8 | Ship |
+| 4561728b-1d0f-11f1-925d-5419ffd80f01 | Vessel User 9 | Ship |
+
+The complete reproducible matrix is
+`generated-artifacts/recruitment-history-preflight/section-access-preflight-final.json`.
+Null, empty and unknown status probes all remain unmapped; no fallback was added.
+
+### Final full-run gates
+
+Command: unchanged `npm test`, normal `fileParallelism:false`, followed by
+the two gate scripts against **that same saved full-run JSON**.
+**3,055 passed / 161 failed / 67 pending**, 274 files, 736.53 seconds.
+All 19 Recruitment section browser cases and all 44 screening-access API cases
+passed within this full run.
+
+Exact script output:
+
+```text
+PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 failed, 0 skipped, 0 unhandled errors.
+PASS named test baseline: 161 known failures, 67 known pending, 0 unknown failures, 0 unknown pending, 0 unhandled errors.
+```
+
+Evidence files use the `section-access-full-final` and
+`section-access-*-final-gate` names under
+`generated-artifacts/recruitment-history-preflight/`.
+The actual final-HEAD compiler comparison is captured separately in
+`.local/verification/signoff-typescript-comparison.json`, and the closing
+response reports its actual count and the backend's post-commit PID/start time;
+neither is inferred from this test result.
+
+### Step 6 changed files
+
+- `client/src/modules/admin/RecruitmentSectionPermissionEditor.tsx`: fit the native inherited/denied selectors at narrow grid widths.
+- `client/src/modules/admin/hooks/useAdminV2.ts`: invalidate screening capabilities after the combined managed save.
+- `client/src/modules/recruitment/RecruitmentApplicationForm_v2.tsx`: independent section readiness and actor/status-scoped capability integration.
+- `client/src/modules/recruitment/components/ScreeningSectionAccess.tsx`: preserve real Radix single-child composition.
+- `client/src/modules/recruitment/hooks/useScreeningAccess.ts`: separate capability caches by actor, role, status and tab rights; require a fresh check on mount.
+- `client/src/modules/recruitment/hooks/useScreeningSections.ts`: scope/evict content caches, reject old-context hydration, and omit unchanged default answers from child-only saves.
+- `server/v2/recruitment/screeningWriteAccess.ts`: distinguish existing mutation-reply authority from normal read guards.
+- `server/v2/recruitment/sectionPermissions.ts`: preserve tab-View mutation replies without weakening ordinary module-guarded reads.
+- `server/v2/recruitment/sectionReportAccess.ts`: map visible tabs to stored statuses correctly before report pagination.
+- `scripts/recruitment-section-access-preflight.mjs`: separately inventory the semantic POST read and mutation replies.
+- `scripts/verify-recruitment-section-access-main.mjs`: guarded registered-fixture UI, keyboard, disclosure and filtered-PDF evidence.
+- `tests/integration/api/attachment-security.test.ts`: give authorized attachment readers explicit current-tab View; retain refusal tests.
+- `tests/integration/recruitment-screening-access.test.ts`: cover response compatibility, complete denial fingerprints and pre-pagination B5 filtering.
+- `tests/integration/recruitment-section-browser.test.ts`: normal-entry readiness, hidden-section independence and Create-only child saves.
+- `tests/unit/recruitment-section-grid.test.tsx`: real Radix composition regression.
+- `tests/unit/recruitment-section-cache.test.tsx`: actor/role/status/tab-right and return-to-old-actor cache regressions.
+- `docs/recruitment-section-access.md`: route assessment, full-run gates, changed files and exact development-write record.
+- `docs/company-form-regression-fixtures.md`: register fixture reuse, temporary denials and restoration.
+- `docs/production-checklist.md`: preflight, rollout, residual outside-Part-B authority and parent-login checks.
 
 ## Step 5: permission-aware screens
 

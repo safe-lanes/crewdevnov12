@@ -26,7 +26,7 @@ export function RecruitmentSectionPermissionEditor({denies,tabs,disabled,onChang
           const denied=denies.some(d=>d.resource===section.key&&d.action===action);
           return <div key={action} className="min-w-0 px-1 py-2">
             <select aria-label={`${section.label} ${action}`} disabled={disabled} value={denied?"deny":"inherit"}
-              className="w-full rounded border border-gray-300 bg-white px-1 py-1 text-[10px]"
+              className="w-full rounded border border-gray-300 bg-white px-0 py-1 text-[10px]"
               onChange={event=>onChange([...denies.filter(d=>!(d.resource===section.key&&d.action===action)),
                 ...(event.target.value==="deny"?[{resource:section.key,action}]:[])])}>
               <option value="inherit">Inherited</option>

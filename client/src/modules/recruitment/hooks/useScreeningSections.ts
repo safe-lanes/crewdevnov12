@@ -5,7 +5,7 @@ import { collectPersisted, emptyIds, remapScreeningIds, screeningFingerprint, sc
   serializeScreeningSection, type ScreeningAggregate } from "../lib/screeningSections";
 
 const sections = [1, 2, 3, 4, 5, 6, 7, 8];
-const key = (candidate: string | null | undefined, section: number) => ["recruitment-section", candidate, section];
+const key = (candidate: string | null | undefined, section: number,scope?:string) => ["recruitment-section", candidate, section,...(scope?[scope]:[])];
 function isOlder(incoming: ScreeningAggregate, latest?: ScreeningAggregate) {
   if (!latest) return false;
   const incomingRevision = BigInt(incoming.history.state?.contentRevision ?? "0");
@@ -14,20 +14,29 @@ function isOlder(incoming: ScreeningAggregate, latest?: ScreeningAggregate) {
   return (incoming.history.entries[0]?.sequence ?? 0) < (latest.history.entries[0]?.sequence ?? 0);
 }
 export function useScreeningSections<T extends Record<string, any>>(candidate: string | null | undefined,
-  form: T, setForm: Dispatch<SetStateAction<T>>, visible?:boolean[]) {
+  form: T, setForm: Dispatch<SetStateAction<T>>, visible?:boolean[],cacheScope?:string) {
   const queryClient = useQueryClient(), current = useRef(form);
   current.current = form;
-  const owner = useRef(candidate);
+  const contextOwner=JSON.stringify([candidate,cacheScope??null]);
+  const owner = useRef(contextOwner);
   const baseline = useRef<Record<number, Record<string, any>>>({});
   const persisted = useRef(Object.fromEntries(sections.map(n => [n, emptyIds()])));
   const seen = useRef<Record<number, ScreeningAggregate>>({});
-  if (owner.current !== candidate) {
-    owner.current = candidate; baseline.current = {}; seen.current = {};
+  if (owner.current !== contextOwner) {
+    owner.current = contextOwner; baseline.current = {}; seen.current = {};
     persisted.current = Object.fromEntries(sections.map(n => [n, emptyIds()]));
   }
   for (const n of sections) if (!baseline.current[n]) baseline.current[n] = form;
+  useEffect(()=>{
+    if(!cacheScope||!candidate)return;
+    queryClient.removeQueries({queryKey:["recruitment-section",candidate]});
+    for(const n of sections){
+      queryClient.removeQueries({queryKey:["v2",`screening-b${n}`,candidate]});
+      queryClient.removeQueries({queryKey:screeningHistoryKey(candidate,n)});
+    }
+  },[candidate,cacheScope,queryClient]);
   const queries = useQueries({ queries: sections.map(section => ({
-    queryKey: key(candidate, section),
+    queryKey: key(candidate, section,cacheScope),
     queryFn: () => screeningRequest<ScreeningAggregate>(candidate!, section, "/aggregate"),
     enabled: !!candidate && (visible?.[section-1]??visible===undefined), staleTime: 20000,
   })) });
@@ -46,14 +55,15 @@ export function useScreeningSections<T extends Record<string, any>>(candidate: s
       // A read started before a save must not restore an older row/ID set or
       // submission stamp after that save has completed.
       if (isOlder(saved, seen.current[section])) {
-        queryClient.setQueryData(key(candidate, section), seen.current[section]);
+        queryClient.setQueryData(key(candidate, section,cacheScope), seen.current[section]);
         continue;
       }
+      const firstScopedRead=!!cacheScope&&!seen.current[section];
       seen.current[section] = saved; collectPersisted(section, saved, persisted.current[section]);
       const old = baseline.current[section], patch = screeningFormPatch(section, saved, old);
       baseline.current[section] = { ...old, ...patch };
       queryClient.setQueryData(screeningHistoryKey(candidate!, section), saved.history);
-      setForm(prev => (screeningFingerprint(prev, section) === screeningFingerprint(old, section)
+      setForm(prev => (firstScopedRead||screeningFingerprint(prev, section) === screeningFingerprint(old, section)
         || screeningFingerprint(prev, section) === screeningFingerprint({ ...old, ...patch }, section))
         ? { ...prev, ...patch } : prev);
     }
@@ -62,8 +72,13 @@ export function useScreeningSections<T extends Record<string, any>>(candidate: s
   async function save(section: number, submit = false) {
     if (!candidate) throw Error("Save the candidate before saving screening.");
     if (!queries[section - 1].isSuccess) throw Error(`B${section} has not finished loading. Reload the section and try again.`);
-    const requestedOwner = candidate, sent = current.current;
+    const requestedOwner = owner.current, sent = current.current;
     const body = { ...serializeScreeningSection(sent, section, persisted.current[section]), submitSection: submit };
+    const previous=serializeScreeningSection(baseline.current[section],section,persisted.current[section]);
+    // Do not turn an untouched display default (for example null -> "") into
+    // an Edit when the user is only adding a child with Create permission.
+    body.answers=Object.fromEntries(Object.entries(body.answers).filter(([key,value])=>
+      JSON.stringify(value)!==JSON.stringify(previous.answers[key])));
     const result = await screeningRequest<ScreeningAggregate>(candidate, section, "/aggregate", { method: "PUT", body });
     if(!result.history){
       await queryClient.invalidateQueries({queryKey:["recruitment-section-access",candidate]});
@@ -95,7 +110,7 @@ export function useScreeningSections<T extends Record<string, any>>(candidate: s
         [`b${section}SubmittedBy`]: savedPatch[`b${section}SubmittedBy`],
         [`b${section}SubmittedDate`]: savedPatch[`b${section}SubmittedDate`] };
     });
-    queryClient.setQueryData(key(candidate, section), result);
+    queryClient.setQueryData(key(candidate, section,cacheScope), result);
     queryClient.setQueryData(["v2", `screening-b${section}`, candidate], result.parent);
     queryClient.setQueryData(screeningHistoryKey(candidate, section), result.history);
     return result;

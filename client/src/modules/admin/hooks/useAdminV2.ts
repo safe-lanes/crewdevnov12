@@ -867,6 +867,7 @@ export function useSaveCombinedAccessControlPermissionsV2() {
       queryClient.invalidateQueries({ queryKey: ['/api/v2/admin/access-control/state'] });
       queryClient.invalidateQueries({ queryKey: ['/api/v2/admin/access-control/audit'] });
       queryClient.invalidateQueries({ queryKey: ['/api/v2/admin/access-control/my-permissions'] });
+      queryClient.invalidateQueries({queryKey:["recruitment-section-access"]});
       queryClient.invalidateQueries({ queryKey: ['/api/v2/admin/training-compliance/my-permission'] });
     },
   });

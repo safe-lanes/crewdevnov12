@@ -57,9 +57,40 @@ beforeAll(async () => {
   const { default: routes } = await import("../../server/routes/v2/recruitment");
   const { tenantConnectionManager } = await import("../../server/utils/tenantConnectionManager");
   app = express(); app.use(express.json()); app.use(authMiddleware);
+  app.get("/api/v2/fixture-b5-report",async(req,res,next)=>{
+    try{
+      const {b5VisibleStatuses}=await import("../../server/v2/recruitment/sectionReportAccess");
+      const {recMedicalPendingReport}=await import("../../server/v2/reports/handlers/recruitment");
+      const statuses=await b5VisibleStatuses(req);
+      res.json({...await recMedicalPendingReport.run({rank:String(req.query.rank),withinDays:30},{
+        recruitmentB5Statuses:statuses,page:1,pageSize:1,sort:null,
+      }),fixtureStatuses:statuses});
+    }catch(error){next(error);}
+  });
   app.use((req, _res, next) => req.headers["x-other-fixture-tenant"]
     ? tenantConnectionManager.tenantStorage.run({ db: drizzle(otherPool), tenantId: "other-fixture" }, next) : next());
   app.use("/api/v2/recruitment", routes);
+});
+
+it("filters B5-derived report rows and totals before pagination using section and current-tab View",async()=>{
+  const extra=randomUUID(),rank=`TEST ONLY report ${randomUUID()}`;
+  const original=(await pool.query("SELECT status,rank_applied_for FROM recruitment_candidates_v2 WHERE rec_can_uuid=$1",[second])).rows[0];
+  await pool.query("UPDATE recruitment_candidates_v2 SET status='Screening',rank_applied_for=$2 WHERE rec_can_uuid=$1",[second,rank]);
+  await pool.query("INSERT INTO recruitment_candidates_v2(rec_can_uuid,first_name,status,rank_applied_for) VALUES($1,'TEST ONLY report','Recruited',$2)",[extra,rank]);
+  const run=()=>request(app).get("/api/v2/fixture-b5-report").query({rank}).set("Authorization",`Bearer ${token()}`);
+  try{
+    let result=await run();expect(result.status).toBe(200);expect(result.body.fixtureStatuses).toContain("Screening");expect(result.body.total).toBe(2);expect(result.body.rows).toHaveLength(1);
+    await pool.query(`UPDATE adm_roleaccess_ac a SET canview=false FROM adm_menumaster_ac m
+      WHERE a.role_id=$1 AND a.menu_id=m.muid AND m.name='In Progress'`,[role]);
+    result=await run();expect(result.status).toBe(200);expect(result.body.total).toBe(1);expect(result.body.rows[0].name).toContain("TEST ONLY report");
+    await pool.query(`INSERT INTO adm_recruitment_section_overrides(role_id,resource_key,action,updated_by_uuid) VALUES($1,'recruitment.part_b.b5','view',$2)`,[role,user]);
+    result=await run();expect(result.status).toBe(200);expect(result.body.total).toBe(0);expect(result.body.rows).toEqual([]);
+  }finally{
+    await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1",[role]);
+    await pool.query("UPDATE adm_roleaccess_ac SET canview=true WHERE role_id=$1",[role]);
+    await pool.query("UPDATE recruitment_candidates_v2 SET status=$2,rank_applied_for=$3 WHERE rec_can_uuid=$1",[second,original.status,original.rank_applied_for]);
+    await pool.query("DELETE FROM recruitment_candidates_v2 WHERE rec_can_uuid=$1",[extra]);
+  }
 });
 afterAll(async () => {
   await otherPool?.end(); await pool.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
@@ -131,7 +162,7 @@ it("applies section narrowing to all 70 mutations even with valid tab Edit, befo
   const {fileStorageService}=await import("../../server/v2/shared/fileStorageService");
   const write=vi.spyOn(fileStorageService,"writeAttachment"),remove=vi.spyOn(fileStorageService,"deleteAttachment");
   const hash=async()=> (await pool.query(`SELECT md5(string_agg(t::text,'' ORDER BY t::text)) AS hash FROM (
-    ${[...screeningParents,...screeningChildren.map(c=>c.table)].map(t=>`SELECT row_to_json(r)::text AS t FROM ${t} r`).join(" UNION ALL ")}
+    ${[...screeningParents,...screeningChildren.map(c=>c.table),"recruitment_screening_section_state","recruitment_screening_submissions","recruitment_screening_submission_files"].map(t=>`SELECT row_to_json(r)::text AS t FROM ${t} r`).join(" UNION ALL ")}
   ) rows`)).rows[0].hash;
   const before=await hash();
   try {
@@ -211,6 +242,21 @@ it("closes the direct-request legacy read gap without current-tab View and prese
     const blind=await req("PUT",`/candidates/${candidate}/screening/b2`,{});
     expect(blind.status).toBe(200);expect(blind.body).toEqual({saved:true});
   } finally {await pool.query("UPDATE adm_roleaccess_ac SET canview=true WHERE role_id=$1",[role]);}
+});
+
+it("preserves existing mutation response access for tab-View holders without widening module-guarded reads",async()=>{
+  await grants("In Progress",true);
+  await pool.query(`UPDATE recruitment_candidates_v2 SET status='Screening' WHERE rec_can_uuid=$1`,[candidate]);
+  await pool.query(`UPDATE adm_roleaccess_ac a SET canview=false FROM adm_menumaster_ac m
+    WHERE a.role_id=$1 AND a.menu_id=m.muid AND m.name='Recruitment'`,[role]);
+  try{
+    const saved=await req("put",`/candidates/${candidate}/screening/b1`,{});
+    expect(saved.status).toBe(200);expect(saved.body.b1Uuid).toBe(parents[0]);
+    expect((await req("get",`/candidates/${candidate}/screening/b1`)).status).toBe(403);
+  }finally{
+    await pool.query(`UPDATE adm_roleaccess_ac a SET canview=true FROM adm_menumaster_ac m
+      WHERE a.role_id=$1 AND a.menu_id=m.muid AND m.name='Recruitment'`,[role]);
+  }
 });
 
 it("denies reparenting, deleted, orphaned, unmapped and other-tenant records without changes", async () => {

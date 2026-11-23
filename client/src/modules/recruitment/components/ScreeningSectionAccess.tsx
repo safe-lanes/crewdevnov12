@@ -10,7 +10,7 @@ function deleteIcon(children:ReactNode):boolean {
 }
 /** Presentation only. Every operation is independently authorized on the server. */
 function controls(children:ReactNode,rights:SectionRights,newEntry=false):ReactNode {
-  return Children.map(children,child=>{
+  const mapped=Children.map(children,child=>{
     if(!isValidElement(child))return child;
     const node=child as ReactElement<any>,p=node.props,isNew=newEntry||p["data-screening-new"]===true;
     let action:SectionAction|undefined=p["data-section-action"];
@@ -32,6 +32,8 @@ function controls(children:ReactNode,rights:SectionRights,newEntry=false):ReactN
       ...(p.children!==undefined?{children:controls(p.children,rights,isNew)}:{}),
     });
   });
+  // Radix asChild/Slot requires an element, not a one-element array.
+  return Array.isArray(children)?mapped:mapped?.[0]??children;
 }
 export function ScreeningSectionAccess({section,rights,ready,error,retry,children}:{
   section:number;rights?:SectionRights;ready:boolean;error?:string;retry:()=>void;children:ReactNode;

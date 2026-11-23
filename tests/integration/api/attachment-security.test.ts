@@ -151,17 +151,22 @@ beforeAll(async () => {
     pools.push(new Pool({ connectionString: process.env.TEST_DATABASE_URL, options: `-c search_path=${schema}` }));
   }
   await insert("crew_members_v2", { crew_uuid: crew, emp_no: "ATTACHMENT-CREW", first_name: "Synthetic", family_name: "Attachment Evidence" });
-  await insert("recruitment_candidates_v2", { rec_can_uuid: crew });
+  await insert("recruitment_candidates_v2", { rec_can_uuid: crew,status:"Screening" });
   await insert("master_vessels", { id: 880001, vessel_uuid: vessel, vessel: "TEST ONLY Attachment Own", is_active: true, is_deleted: false });
   await insert("master_vessels", { id: 880002, vessel_uuid: otherVessel, vessel: "TEST ONLY Attachment Other", is_active: true, is_deleted: false });
   await insert("crew_assignments", { assign_uuid: randomUUID(), crew_uuid: crew, vessel_uuid: vessel,
     is_current: true, assignment_type: "OnBoard", sign_on_date: "2026-10-01" });
   const menus: string[] = [];
+  let recruitmentMenu="";
   for (const name of new Set(specs.map(s => s.owner.menu))) {
     const menu = randomUUID();
     await insert("adm_menumaster_ac", { muid: menu, name, is_active: true, is_deleted: false });
     menus.push(menu);
+    if(name==="Recruitment")recruitmentMenu=menu;
   }
+  const currentTab=randomUUID();
+  await insert("adm_menumaster_ac",{muid:currentTab,name:"In Progress",parent_menu:recruitmentMenu,is_active:true,is_deleted:false});
+  menus.push(currentTab);
   for (const [name, id] of Object.entries(users)) {
     const role = randomUUID(), ship = ["ship", "other", "shipDenied"].includes(name);
     await insert("adm_rolemaster_ac", { ruid: role, assigned_role: `Attachment ${name}`, roletype: ship ? "Ship" : "Office", is_active: true, is_deleted: false });

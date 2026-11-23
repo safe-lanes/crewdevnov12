@@ -132,3 +132,36 @@ For the parent developers. These are checks and outstanding work, not a declarat
 | Released Company Form content/applicability comparison and snapshots | `server/v2/admin/services/versionChanges.ts:89–115` compares with the previous release and stores `content_changed`, `applicability_changed`, detail and content/policy snapshots in `frm_version_release_changes`. It is release history, not every draft-field edit. |
 | Access Control before/after audit | `server/v2/admin/services/accessControlManagement.ts:64–79` derives an authenticated actor and appends resource/action, affected role, before/after JSON and details. `migrations/0236_access_control_management.sql:27–31` makes that audit append-only. It is tied to grant-management events, not a general certificate audit service. |
 | Training-matrix equivalents and Training Needs suggestion histories | `server/v2/admin/services/trainingMatrixEquivalents.ts:86–92` records actor and before/after equivalent links. `server/v2/training-needs/complianceSuggestions.ts:16–22` records suggestion events, before/after, actor, reason and closing certificate. These are domain-specific logs; neither captures changes to a certificate's `courseId`. |
+
+## Recruitment Part B section narrowing
+
+- Apply the empty deny-only override migration; it does not seed/copy grants
+  or alter candidates, submissions, master roles or menus. With no overrides,
+  section actions inherit the current candidate status tab: View from View,
+  all three writes from Edit. No privileged-role exception bypasses denials.
+- Run the read-only `scripts/recruitment-section-access-preflight.mjs`
+  against the intended tenant using its secured database connection and
+  review its findings before release. Production was not queried for this
+  development verification. Direct-request read losses without current-tab
+  View are the approved gap closure; losses with that View or unexplained
+  widening remain stop conditions.
+- Test retained/historical links, raw GET/HEAD, blind-write replies, B5-derived
+  report totals, fresh PDF export and role/status changes, not just the grid.
+  Clearing overrides is audited using frozen labels and server identity.
+  Rollback refuses while override rows exist; review and clear deliberately.
+- **A “B6 only” role is limited only inside Part B.** Existing Parts A/C,
+  status changes, profile/file mutations and CV import are unchanged.
+  The 59 outside-Part-B mutation declarations do not check tab Edit.
+  Import separately checks signed user ID and user-master existence, preserving
+  the accepted agent import path. See the exact method/path and UI/server
+  distinction in `docs/recruitment-section-access.md`; these findings need
+  a separately approved authorization repair, not an assumption that the
+  screen's Edit button secures the server.
+- Development main-preview checks used registered personas, not parent sign-in.
+  Include the normal parent-login role checks in release acceptance.
+  Already downloaded bytes cannot be withdrawn by a later permission change.
+- No Approval Workflow component or `server/v2/approval-engine` file was changed
+  by this section-access work. The old combined permission Save may create an
+  absent all-false menu row and audit it even when only a section override
+  changes; this is recorded separately for follow-up, not fixed by changing
+  Approval Workflow or erasing audit entries.

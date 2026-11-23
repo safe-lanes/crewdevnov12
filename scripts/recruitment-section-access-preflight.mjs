@@ -26,12 +26,28 @@ export async function sectionAccessPreflight(connectionString) {
       const oldWrite = active(r) && allowed(tabMenus, "canedit");
       const newRead = oldLegacyRead && allowed(tabMenus, "canview");
       const newWrite = oldWrite; // No overrides: all mutations still inherit tab Edit.
+      const tabView=active(r)&&allowed(tabMenus,"canview");
+      // The old POST lookup was NOT wrapped as a mutation and did not run the
+      // GET-only module/category guard. Compare it separately, not as a GET.
+      const oldApproverLookup=true;
+      const newMutationReply=oldWrite&&tabView&&category;
       const row = { roleId:r.ruid,role:r.assigned_role,category:r.roletype,status:s.status,tab,
-        candidates:s.candidates,oldLegacyRead,oldHistoryRead,newRead,oldWrite,newWrite };
+        candidates:s.candidates,oldLegacyRead,oldHistoryRead,newRead,oldWrite,newWrite,
+        tabView,oldApproverLookup,newApproverLookup:newRead,oldMutationReply:oldWrite,newMutationReply };
       table.push(row);
       if (oldLegacyRead && !newRead) {
         if (!tab) blockers.push({ ...row, reason:"Stored status has no mapped current tab; no mapping inferred." });
-        else approvedReadGapClosures.push(row);
+        else approvedReadGapClosures.push({...row,family:"Legacy GET/HEAD"});
+      }
+      for(const [family,before,after] of [
+        ["POST /screening/b8/approver-details",oldApproverLookup,newRead],
+        ["Mutation response content",oldWrite,newMutationReply],
+      ]){
+        if(before&&!after){
+          const change={...row,family};
+          if(tabView)blockers.push({...change,reason:"Current-tab View holder would lose content; review before release."});
+          else approvedReadGapClosures.push(change);
+        }
       }
       if (oldHistoryRead && !newRead || oldWrite !== newWrite || newRead && !oldLegacyRead)
         blockers.push({ ...row,reason:"Unexplained access change" });
@@ -39,6 +55,8 @@ export async function sectionAccessPreflight(connectionString) {
     await db.query("COMMIT");
     return { roles:roles.length,statuses,roleStatusComparisons:table.length,
       mutationsComparedPerCombination:70,sectionsComparedPerCombination:8,
+      edgeStatusProbes:[null,"","__unmapped_status__"].map(status=>({status,tab:recruitmentTab(status)})),
+      note:"Role/status entries are potential direct-request access, not evidence that a role invoked a route.",
       approvedReadGapClosures,blockers,table };
   } finally { db.release(); await pool.end(); }
 }

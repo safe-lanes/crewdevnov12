@@ -5,6 +5,7 @@ import {Trash2} from "lucide-react";
 import {RecruitmentSectionPermissionEditor} from "../../client/src/modules/admin/RecruitmentSectionPermissionEditor";
 import {ScreeningSectionAccess} from "../../client/src/modules/recruitment/components/ScreeningSectionAccess";
 import {TAB_NAMES,type SectionDenial} from "../../shared/recruitment-section-permissions";
+import {Tooltip,TooltipProvider,TooltipTrigger,TooltipContent} from "../../client/src/components/ui/tooltip";
 afterEach(cleanup);
 function Grid({different=false}:{different?:boolean}){
   const[denies,onChange]=useState<SectionDenial[]>([]);
@@ -44,4 +45,10 @@ it("permits typing in a new child with Create but not changing an existing child
   </ScreeningSectionAccess>);
   expect(screen.getByLabelText("New").hasAttribute("disabled")).toBe(false);
   expect(screen.getByLabelText("Existing").hasAttribute("disabled")).toBe(true);
+});
+it("preserves a single child for real Radix asChild triggers",()=>{
+  render(<ScreeningSectionAccess section={1} rights={{view:true,create:true,edit:true,delete:true}} ready retry={()=>{}}>
+    <TooltipProvider><Tooltip><TooltipTrigger asChild><button>Guidance</button></TooltipTrigger><TooltipContent>Help</TooltipContent></Tooltip></TooltipProvider>
+  </ScreeningSectionAccess>);
+  expect(screen.getByRole("button",{name:"Guidance"})).toBeTruthy();
 });

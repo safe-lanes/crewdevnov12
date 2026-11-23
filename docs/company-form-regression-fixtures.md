@@ -35011,3 +35011,36 @@ B2, B4–B8, Part C, candidate data and unrelated table content fingerprints
 were unchanged. Evidence is under
 `generated-artifacts/recruitment-history-main/`; reuse these records rather
 than repeating submissions or creating another fixture.
+
+### Recruitment section-access acceptance — 23-Nov-2026
+
+Reused **TEST ONLY ATTACHMENT CANDIDATE**
+`a4200000-0000-4000-8000-000000000040`; no new business fixture was created.
+Configuration used existing Sail Admin master user 1. The ordinary office
+persona was existing master user 3, **Crewing Manager**, role
+`408d9fe9-1d0f-11f1-925d-5419ffd80f01`. Membership was checked before narrowing:
+only that registered fixture user held this role. Its existing Recruitment
+module View and all-four-tab View/Edit grants were not increased.
+
+Three main-preview UI attempts/cycles produced six audited B3 View deny/restore
+events, with the override table empty afterwards. The successful final journey
+verified B1 remained available, B3 was plainly refused, inheritance restored B3,
+and browser Export omitted B3 while retaining B1. Keyboard and 900px grid
+screenshots were captured. A differing-tab example was unsaved and discarded.
+No candidate answers, comments, files, submission stamps or history were changed.
+
+The existing combined Save created one new all-false Approval Workflow menu
+row in each of two cycles. Both test-introduced rows were restored to their
+original absence, **not an existing grant removed**, after full fingerprint
+checks; their eight audit entries remain. Together with the six override
+entries, development gained 14 audit and 14 search rows. The role/menu table
+returned exactly to fingerprint `868ebe6c333cfb40c43b637599cc196b`.
+No View/Create/Edit/Delete grant was added.
+
+Main evidence is in `generated-artifacts/recruitment-section-access-main/`.
+The two guarded configuration-restoration records and before/final public
+fingerprints are in `generated-artifacts/recruitment-history-preflight/`.
+Reusing this verification script is a deliberate audited configuration check,
+not a read-only operation: compare fingerprints afterwards and report the
+existing combined Save's default-denial-row behavior rather than deleting
+audit history or claiming no development writes.
