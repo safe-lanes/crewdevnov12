@@ -14,7 +14,7 @@ function isOlder(incoming: ScreeningAggregate, latest?: ScreeningAggregate) {
   return (incoming.history.entries[0]?.sequence ?? 0) < (latest.history.entries[0]?.sequence ?? 0);
 }
 export function useScreeningSections<T extends Record<string, any>>(candidate: string | null | undefined,
-  form: T, setForm: Dispatch<SetStateAction<T>>) {
+  form: T, setForm: Dispatch<SetStateAction<T>>, visible?:boolean[]) {
   const queryClient = useQueryClient(), current = useRef(form);
   current.current = form;
   const owner = useRef(candidate);
@@ -29,11 +29,19 @@ export function useScreeningSections<T extends Record<string, any>>(candidate: s
   const queries = useQueries({ queries: sections.map(section => ({
     queryKey: key(candidate, section),
     queryFn: () => screeningRequest<ScreeningAggregate>(candidate!, section, "/aggregate"),
-    enabled: !!candidate, staleTime: 20000,
+    enabled: !!candidate && (visible?.[section-1]??visible===undefined), staleTime: 20000,
   })) });
   useEffect(() => {
     for (const [index, query] of queries.entries()) {
       const section = index + 1, saved = query.data;
+      if(visible&&!visible[index]){
+        if(seen.current[section]){
+          delete seen.current[section];persisted.current[section]=emptyIds();
+          queryClient.removeQueries({queryKey:key(candidate,section)});
+          queryClient.removeQueries({queryKey:screeningHistoryKey(candidate!,section)});
+        }
+        continue;
+      }
       if (!saved || seen.current[section] === saved) continue;
       // A read started before a save must not restore an older row/ID set or
       // submission stamp after that save has completed.
@@ -57,6 +65,10 @@ export function useScreeningSections<T extends Record<string, any>>(candidate: s
     const requestedOwner = candidate, sent = current.current;
     const body = { ...serializeScreeningSection(sent, section, persisted.current[section]), submitSection: submit };
     const result = await screeningRequest<ScreeningAggregate>(candidate, section, "/aggregate", { method: "PUT", body });
+    if(!result.history){
+      await queryClient.invalidateQueries({queryKey:["recruitment-section-access",candidate]});
+      throw Error("This section was saved but your read access changed. Reload the candidate before continuing.");
+    }
     if (owner.current !== requestedOwner) return result; // A completed save must never hydrate another candidate.
     collectPersisted(section, result, persisted.current[section]);
     const savedPatch = screeningFormPatch(section, result, sent);

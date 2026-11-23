@@ -23,6 +23,8 @@ import type { CompanyFormGrants } from "@shared/v2/admin/companyFormPermissions"
 import { TrainingCompliancePermissionRow, TrainingCompliancePolicyDialog } from "@/modules/vessel/components/TrainingComplianceAccessEditors";
 import { usePermissions } from "@/contexts/PermissionsContext";
 import { adminApiV2 } from "./api/adminApiV2";
+import { RecruitmentSectionPermissionEditor } from "./RecruitmentSectionPermissionEditor";
+import { TAB_NAMES,type SectionDenial } from "@shared/recruitment-section-permissions";
 import {
   useAccessControlMenusV2,
   useAccessControlRolesV2,
@@ -169,6 +171,8 @@ export default function AccessControlPage() {
   const [isDirty, setIsDirty] = useState(false);
   const [roleChangeRequest, setRoleChangeRequest] = useState<string | null>(null);
   const [combinedSaveError, setCombinedSaveError] = useState("");
+  const [sectionDenials,setSectionDenials]=useState<SectionDenial[]|null>(null);
+  const [sectionRole,setSectionRole]=useState<string|null>(null);
 
   const { data: menusData = [], isLoading: menusLoading } = useAccessControlMenusV2();
   const { data: rolesData = [], isLoading: rolesLoading } = useAccessControlRolesV2();
@@ -180,6 +184,16 @@ export default function AccessControlPage() {
     queryKey: ["/api/v2/admin/access-control/state"],
     queryFn: () => adminApiV2.getAccessControlState(),
   });
+  const sectionQuery=useQuery({
+    queryKey:[`/api/v2/admin/access-control/roles/${selectedRoleUuid}/recruitment-sections`],
+    enabled:!!selectedRoleUuid&&!!stateQuery.data?.allowed,
+    queryFn:()=>adminApiV2.getRecruitmentSections(selectedRoleUuid!),
+  });
+  useEffect(()=>{
+    if(!isDirty&&sectionQuery.data&&selectedRoleUuid){
+      setSectionDenials(sectionQuery.data.denies);setSectionRole(selectedRoleUuid);
+    }
+  },[sectionQuery.data,selectedRoleUuid,isDirty]);
   const trainingComplianceQuery = useRoleTrainingComplianceGrantV2(selectedRoleUuid, {
     enabled: !!stateQuery.data?.allowed,
   });
@@ -368,6 +382,7 @@ export default function AccessControlPage() {
   );
 
   const handleSave = useCallback(async () => {
+    if(sectionRole!==selectedRoleUuid||!sectionDenials||sectionQuery.isFetching||sectionQuery.isError)return;
     if (kpiTargetsRoleUuid !== selectedRoleUuid || !kpiTargetsQuery.data || kpiTargetsQuery.isFetching || kpiTargetsQuery.isError) return;
     if (!selectedRoleUuid || menuPermissionsRoleUuid !== selectedRoleUuid || !companyFormGrants || companyFormGrantsRoleUuid !== selectedRoleUuid ||
       trainingComplianceRoleUuid !== selectedRoleUuid || !trainingComplianceQuery.data ||
@@ -393,6 +408,7 @@ export default function AccessControlPage() {
         companyFormGrants,
         trainingComplianceAllowed,
         kpiTargetsAllowed,
+        recruitmentSectionDenials:sectionDenials,
       });
     } catch (error) {
       // A transport failure can lose a successful response after commit.
@@ -402,12 +418,13 @@ export default function AccessControlPage() {
       return;
     }
     setIsDirty(false);
+    await sectionQuery.refetch();
     await Promise.all([permissionsQuery.refetch(), companyFormsQuery.refetch(), trainingComplianceQuery.refetch(), kpiTargetsQuery.refetch()]);
     toast({
       title: "Changes Saved",
       description: `Permissions for "${selectedRole?.assignedRole}" have been saved successfully.`,
     });
-  }, [selectedRoleUuid, menuPermissionsRoleUuid, companyFormGrants, companyFormGrantsRoleUuid, trainingComplianceRoleUuid,
+  }, [sectionRole,sectionDenials,sectionQuery,selectedRoleUuid, menuPermissionsRoleUuid, companyFormGrants, companyFormGrantsRoleUuid, trainingComplianceRoleUuid,
     trainingComplianceAllowed, trainingComplianceQuery, permissionsLoading, permissionsQuery,
     companyFormsQuery, saveCombinedMutation, allMenuMuids, localPermissions, toast, dismiss, selectedRole,
     kpiTargetsRoleUuid, kpiTargetsQuery, kpiTargetsAllowed]);
@@ -498,6 +515,17 @@ export default function AccessControlPage() {
         {hasChildren && isExpanded && (
           <div>
             {item.children.map((child) => renderMenuRow(child, depth + 1))}
+            {item.name==="Recruitment"&&selectedRoleUuid&&stateQuery.data?.allowed&&(
+              sectionQuery.isError?<p role="alert" className="p-3 text-sm">Section permissions could not be loaded. <button onClick={()=>sectionQuery.refetch()} className="underline">Retry</button></p>:
+              sectionRole!==selectedRoleUuid||!sectionDenials?<p className="p-3 text-sm">Loading section permissions…</p>:
+              <RecruitmentSectionPermissionEditor denies={sectionDenials} disabled={grantControlsDisabled}
+                tabs={Object.fromEntries(TAB_NAMES.map(tab=>{
+                  const menu=(menusData as MenuItemApi[]).find(m=>m.name===tab&&m.parentMenu===item.muid);
+                  const grant=menu?localPermissions[menu.muid]:undefined;
+                  return [tab,{view:!!grant?.canview,edit:!!grant?.canedit}];
+                }))}
+                onChange={next=>{setSectionDenials(next);setIsDirty(true);setCombinedSaveError("");}}/>
+            )}
           </div>
         )}
       </div>
@@ -508,7 +536,7 @@ export default function AccessControlPage() {
   const combinedSavePending = saveCombinedMutation.isPending;
   // No group can become dirty before all role-bound drafts are loaded.
   // Otherwise a late response could never initialize the remaining draft.
-  const grantControlsDisabled = combinedSavePending || !selectedRoleUuid ||
+  const grantControlsDisabled = sectionRole!==selectedRoleUuid||sectionQuery.isFetching||sectionQuery.isError||combinedSavePending || !selectedRoleUuid ||
     kpiTargetsRoleUuid !== selectedRoleUuid || kpiTargetsQuery.isFetching || kpiTargetsQuery.isError ||
     menuPermissionsRoleUuid !== selectedRoleUuid || companyFormGrantsRoleUuid !== selectedRoleUuid ||
     trainingComplianceRoleUuid !== selectedRoleUuid || permissionsLoading ||
@@ -525,7 +553,8 @@ export default function AccessControlPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 max-w-full overflow-hidden pb-2" data-testid="access-control-page">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 max-w-full overflow-hidden pb-2" data-testid="access-control-page"
+      data-section-permissions-ready={sectionRole===selectedRoleUuid&&sectionDenials!==null}>
       <div className="flex flex-wrap items-center justify-end gap-3" data-testid="access-control-top-actions">
         <Button variant="outline" onClick={openManagement} data-testid="button-management-grants">
           <ShieldCheck aria-hidden="true" className="mr-2 h-4 w-4" />Management grants

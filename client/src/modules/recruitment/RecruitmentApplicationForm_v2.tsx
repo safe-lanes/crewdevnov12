@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { hasCertificateDatabaseId } from './certificateBinding';
 import { RecruitmentSectionHistory } from './components/RecruitmentSectionHistory';
 import { useScreeningSections } from './hooks/useScreeningSections';
+import { useScreeningAccess } from "./hooks/useScreeningAccess";
+import { ScreeningSectionAccess } from "./components/ScreeningSectionAccess";
 import { screeningCandidateRequest } from "./lib/screeningApi";
 import { screeningFormPatch,type ScreeningAggregate } from "./lib/screeningSections";
 import { screeningValidation } from './lib/screeningSections';
@@ -580,7 +582,26 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
     },
   });
   const [formData, setFormData] = useState<LocalFormData>(getInitialFormData);
-  const sectionDrafts = useScreeningSections(recCanUuid, formData, setFormData);
+  const screeningAccess=useScreeningAccess(recCanUuid);
+  const canViewSection=(n:number)=>screeningAccess.data?.[n-1]?.view===true;
+  const sectionDrafts = useScreeningSections(recCanUuid, formData, setFormData,
+    Array.from({length:8},(_,i)=>canViewSection(i+1)));
+  const sectionAccessProps=(n:number)=>({section:n,rights:screeningAccess.data?.[n-1],
+    ready:sectionDrafts.ready(n),error:sectionDrafts.errors.find(e=>e.section===n)?.message,
+    retry:()=>void sectionDrafts.refresh()});
+  useEffect(()=>{
+    if(!screeningAccess.data)return;
+    setFormData(previous=>{
+      const next={...previous},empty=getInitialFormData();let changed=false;
+      for(const key of Object.keys(empty) as Array<keyof LocalFormData>){
+        const section=/^b([1-8])/.exec(key)?.[1]??(key==="selectedApproversForSubmission"?"8":null);
+        if(section&&!screeningAccess.data[Number(section)-1].view&&JSON.stringify(previous[key])!==JSON.stringify(empty[key])){
+          (next as any)[key]=empty[key];changed=true;
+        }
+      }
+      return changed?next:previous;
+    });
+  },[screeningAccess.data,recCanUuid]);
   const [editingSections, setEditingSections] = useState<{[key: string]: boolean}>({
     'A1.1': false,
     'A1.2': false,
@@ -742,14 +763,14 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
   const { data: seaServiceData } = useV2SeaService(recCanUuid);
   const { data: additionalInfoData } = useV2AdditionalInfo(recCanUuid);
 
-  const { data: screeningB1Data } = useV2ScreeningB1(recCanUuid);
-  const { data: screeningB2Data } = useV2ScreeningB2(recCanUuid);
-  const { data: screeningB3Data } = useV2ScreeningB3(recCanUuid);
-  const { data: screeningB4Data } = useV2ScreeningB4(recCanUuid);
-  const { data: screeningB5Data } = useV2ScreeningB5(recCanUuid);
-  const { data: screeningB6Data } = useV2ScreeningB6(recCanUuid);
-  const { data: screeningB7Data } = useV2ScreeningB7(recCanUuid);
-  const { data: screeningB8Data } = useV2ScreeningB8(recCanUuid);
+  const { data: screeningB1Data } = useV2ScreeningB1(canViewSection(1)?recCanUuid:null);
+  const { data: screeningB2Data } = useV2ScreeningB2(canViewSection(2)?recCanUuid:null);
+  const { data: screeningB3Data } = useV2ScreeningB3(canViewSection(3)?recCanUuid:null);
+  const { data: screeningB4Data } = useV2ScreeningB4(canViewSection(4)?recCanUuid:null);
+  const { data: screeningB5Data } = useV2ScreeningB5(canViewSection(5)?recCanUuid:null);
+  const { data: screeningB6Data } = useV2ScreeningB6(canViewSection(6)?recCanUuid:null);
+  const { data: screeningB7Data } = useV2ScreeningB7(canViewSection(7)?recCanUuid:null);
+  const { data: screeningB8Data } = useV2ScreeningB8(canViewSection(8)?recCanUuid:null);
 
   // Part C - Approval data
   const { data: approvalsData } = useV2Approvals(recCanUuid);
@@ -3003,7 +3024,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
 
   const saveDirtyScreeningSections = async () => {
     if (isSavingScreening) return;
-    const dirty = [1, 2, 3, 4, 5, 6, 7, 8].filter(sectionDrafts.dirty);
+    const dirty = [1, 2, 3, 4, 5, 6, 7, 8].filter(n=>canViewSection(n)&&sectionDrafts.dirty(n));
     if (!dirty.length) {
       toast({ title: "No screening changes", description: "There are no changed screening sections to save." });
       return;
@@ -3109,7 +3130,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
       // Whole-application saves use the same authoritative section aggregates,
       // including persisted IDs and staged removals. Never reconcile against
       // separately cached legacy child lists after a section save.
-      const sections = [1, 2, 3, 4, 5, 6, 7, 8];
+      const sections = [1, 2, 3, 4, 5, 6, 7, 8].filter(n=>canViewSection(n)&&(screeningAccess.data?.[n-1].edit||sectionDrafts.dirty(n)));
       const results = await Promise.allSettled(sections.map(section => sectionDrafts.save(section)));
       const failed = results.flatMap((result, index) => result.status === "rejected"
         ? [`B${sections[index]}: ${result.reason instanceof Error ? result.reason.message : "Could not save. Try again."}`] : []);
@@ -5147,7 +5168,9 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
               </div>
               
               <div className="space-y-8">
+                {screeningAccess.isError&&<p role="alert">Screening access could not be checked. <button className="underline" onClick={()=>screeningAccess.refetch()}>Retry</button></p>}
                 {/* B1. Initial Screening - matching legacy exactly with full comment functionality */}
+                <ScreeningSectionAccess {...sectionAccessProps(1)}>
                 <div className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
@@ -5283,6 +5306,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                               <div className="text-sm font-medium text-gray-600 mb-2">{currentUserDisplay}</div>
                               <Textarea
                                 value={newB1Comment[question.id]}
+                                data-section-action="create"
                                 onChange={(e) => {
                                   setNewB1Comment(prev => ({
                                     ...prev,
@@ -5370,6 +5394,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                 </div>
 
                 {/* B2. Reference Checks - matching legacy exactly */}
+                </ScreeningSectionAccess>
+                <ScreeningSectionAccess {...sectionAccessProps(2)}>
                 <div className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
                   <div className="flex items-center gap-2 mb-4">
                     <h3 className="text-base font-medium" style={{ color: '#16569e' }}>B2. Reference Checks with Previous Employer</h3>
@@ -5428,7 +5454,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                     {formData.b2ReferencesCompleted === 'yes' && (
                       <div className="ml-4 mb-4 space-y-3">
                         {formData.b2References.map((reference, index) => (
-                          <div key={reference.id} className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                          <div key={reference.id} data-screening-new={!('serverId' in reference&&reference.serverId)} className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <div>
                               <FormattedDateInput
                                 className="text-sm"
@@ -5602,6 +5628,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                             <div className="text-sm font-medium text-gray-600 mb-2">{currentUserDisplay}</div>
                             <Textarea
                               value={newB2Comment['b2-completed']}
+                              data-section-action="create"
                               onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
                                 setNewB2Comment(prev => ({ ...prev, 'b2-completed': e.target.value }));
                               }}
@@ -5755,6 +5782,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                             <div className="text-sm font-medium text-gray-600 mb-2">{currentUserDisplay}</div>
                             <Textarea
                               value={newB2Comment['b2-results']}
+                              data-section-action="create"
                               onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
                                 setNewB2Comment(prev => ({ ...prev, 'b2-results': e.target.value }));
                               }}
@@ -5834,6 +5862,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                 </div>
 
                 {/* B3. Background Security Checks - matching legacy exactly */}
+                </ScreeningSectionAccess>
+                <ScreeningSectionAccess {...sectionAccessProps(3)}>
                 <div className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
                   <div className="flex items-center gap-2 mb-4">
                     <h3 className="text-base font-medium" style={{ color: '#16569e' }}>B3. Background Security Checks</h3>
@@ -5893,7 +5923,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                       {formData.b3ChecksCompleted === 'yes' && (
                         <div className="ml-4 mb-4 space-y-3">
                           {formData.b3Authorities.map((authority, index) => (
-                            <div key={authority.id} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div key={authority.id} data-screening-new={!authority.serverId} className="grid grid-cols-1 md:grid-cols-2 gap-4">
                               <div>
                                 <FormattedDateInput
                                   className="text-sm"
@@ -6046,6 +6076,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                               <div className="text-sm font-medium text-gray-600 mb-2">{currentUserDisplay}</div>
                               <Textarea
                                 value={newB3Comment['b3-completed']}
+                                data-section-action="create"
                                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
                                   setNewB3Comment(prev => ({ ...prev, 'b3-completed': e.target.value }));
                                 }}
@@ -6199,6 +6230,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                               <div className="text-sm font-medium text-gray-600 mb-2">{currentUserDisplay}</div>
                               <Textarea
                                 value={newB3Comment['b3-results']}
+                                data-section-action="create"
                                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
                                   setNewB3Comment(prev => ({ ...prev, 'b3-results': e.target.value }));
                                 }}
@@ -6279,6 +6311,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                 </div>
 
                 {/* B4. Authentication of Certificates & Documents - matching legacy exactly */}
+                </ScreeningSectionAccess>
+                <ScreeningSectionAccess {...sectionAccessProps(4)}>
                 <div className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
                   <div className="flex items-center gap-2 mb-4">
                     <h3 className="text-base font-medium" style={{ color: '#16569e' }}>B4. Authentication of Certificates & Documents</h3>
@@ -6338,7 +6372,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                       {formData.b4CertificatesAuthenticated === 'yes' && (
                         <div className="ml-4 mb-4 space-y-3">
                           {formData.b4Certs.map((certificate, index) => (
-                            <div key={certificate.id} className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div key={certificate.id} data-screening-new={!certificate.serverId} className="grid grid-cols-1 md:grid-cols-3 gap-4">
                               <div>
                                 <FormattedDateInput
                                   className="text-sm"
@@ -6512,6 +6546,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                               <div className="text-sm font-medium text-gray-600 mb-2">{currentUserDisplay}</div>
                               <Textarea
                                 value={newB4Comment['b4-authenticated']}
+                                data-section-action="create"
                                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
                                   setNewB4Comment(prev => ({ ...prev, 'b4-authenticated': e.target.value }));
                                 }}
@@ -6665,6 +6700,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                               <div className="text-sm font-medium text-gray-600 mb-2">{currentUserDisplay}</div>
                               <Textarea
                                 value={newB4Comment['b4-results']}
+                                data-section-action="create"
                                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
                                   setNewB4Comment(prev => ({ ...prev, 'b4-results': e.target.value }));
                                 }}
@@ -6745,6 +6781,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                 </div>
 
                 {/* B5. CES / Language Test Results - matching legacy exactly */}
+                </ScreeningSectionAccess>
+                <ScreeningSectionAccess {...sectionAccessProps(5)}>
                 <div className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
                   <div className="flex items-center gap-2 mb-4">
                     <h3 className="text-base font-medium" style={{ color: '#16569e' }}>B5. CES / Language Test Results</h3>
@@ -6804,7 +6842,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                       {formData.b5TestsCompleted === 'yes' && (
                         <div className="ml-4 mb-4 space-y-3">
                           {formData.b5Tests.map((test, index) => (
-                            <div key={test.id} className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                            <div key={test.id} data-screening-new={!test.serverId} className="grid grid-cols-1 md:grid-cols-4 gap-4">
                               <div>
                                 <FormattedDateInput
                                   className="text-sm"
@@ -7007,6 +7045,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                               <div className="text-sm font-medium text-gray-600 mb-2">{currentUserDisplay}</div>
                               <Textarea
                                 value={newB5Comment['b5-completed']}
+                                data-section-action="create"
                                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
                                   setNewB5Comment(prev => ({ ...prev, 'b5-completed': e.target.value }));
                                 }}
@@ -7087,6 +7126,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                 </div>
 
                 {/* B6. Interview(s) - matching legacy exactly */}
+                </ScreeningSectionAccess>
+                <ScreeningSectionAccess {...sectionAccessProps(6)}>
                 <div className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
                   <div className="flex items-center gap-2 mb-4">
                     <h3 className="text-base font-medium" style={{ color: '#16569e' }}>B6. Interview(s)</h3>
@@ -7149,7 +7190,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                       {formData.b6InterviewCompleted === 'yes' && (
                         <div className="ml-4 mb-4 space-y-3">
                           {formData.b6Interviews.map((interview, index) => (
-                            <div key={interview.id}>
+                            <div key={interview.id} data-screening-new={!interview.serverId}>
                               <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                               <div>
                                 <FormattedDateInput
@@ -7450,6 +7491,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                               <div className="text-sm font-medium text-gray-600 mb-2">{currentUserDisplay}</div>
                               <Textarea
                                 value={newB6Comment['b6-completed']}
+                                data-section-action="create"
                                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
                                   setNewB6Comment(prev => ({ ...prev, 'b6-completed': e.target.value }));
                                 }}
@@ -7530,6 +7572,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                 </div>
 
                 {/* B7. Training Needs Identified - matching legacy exactly */}
+                </ScreeningSectionAccess>
+                <ScreeningSectionAccess {...sectionAccessProps(7)}>
                 <div className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
                   <div className="flex justify-between items-center mb-4">
                     <h3 className="text-base font-medium" style={{ color: '#16569e' }}>B7. Training Needs Identified</h3>
@@ -7578,7 +7622,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                       </TableHeader>
                       <TableBody>
                         {formData.b7TrainingNeeds.map((training, idx) => (
-                          <TableRow key={training.id} className="border-b border-gray-200">
+                          <TableRow key={training.id} data-screening-new={!training.serverId} className="border-b border-gray-200">
                             <TableCell className="p-3">
                               <Input
                                 value={training.training || ''}
@@ -7760,6 +7804,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                 </div>
 
                 {/* B8. Short Listing - matching legacy exactly */}
+                </ScreeningSectionAccess>
+                <ScreeningSectionAccess {...sectionAccessProps(8)}>
                 <div className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
                   <div className="flex items-center gap-2 mb-4">
                     <h3 className="text-base font-medium" style={{ color: '#16569e' }}>B8. Short Listing</h3>
@@ -7880,6 +7926,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                               <div className="text-sm font-medium text-gray-600 mb-2">{currentUserDisplay}</div>
                               <Textarea
                                 value={newB8Comment['b8-shortlisted']}
+                                data-section-action="create"
                                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
                                   setNewB8Comment(prev => ({ ...prev, 'b8-shortlisted': e.target.value }));
                                 }}
@@ -8019,6 +8066,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                     {savingInProgress ? 'Saving...' : 'Submit for Approval'}
                   </Button>
                 </div>
+                </ScreeningSectionAccess>
               </div>
             </CardContent>
           </Card>
@@ -8625,6 +8673,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
       />
       
       <FileAttachmentDialog
+        canAdd={!/^b[1-8]$/.test(attachmentDialog.type||"")||screeningAccess.data?.[Number(attachmentDialog.type?.slice(1))-1]?.create===true}
+        canDelete={!/^b[1-8]$/.test(attachmentDialog.type||"")||screeningAccess.data?.[Number(attachmentDialog.type?.slice(1))-1]?.delete===true}
         open={attachmentDialog.open}
         onOpenChange={(open) => setAttachmentDialog(prev => ({ ...prev, open }))}
         attachments={getAttachmentsForItem()}

@@ -843,13 +843,15 @@ export function useSaveCombinedAccessControlPermissionsV2() {
       companyFormGrants,
       trainingComplianceAllowed,
       kpiTargetsAllowed,
+      recruitmentSectionDenials,
     }: {
       ruid: string;
       permissions: any[];
       companyFormGrants: CompanyFormGrants;
       trainingComplianceAllowed: boolean;
       kpiTargetsAllowed?: boolean;
-    }) => adminApiV2.saveCombinedAccessControlPermissions(ruid, { permissions, companyFormGrants, trainingComplianceAllowed, kpiTargetsAllowed }),
+      recruitmentSectionDenials?: import("@shared/recruitment-section-permissions").SectionDenial[];
+    }) => adminApiV2.saveCombinedAccessControlPermissions(ruid, { permissions, companyFormGrants, trainingComplianceAllowed, kpiTargetsAllowed,recruitmentSectionDenials }),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: [V2_KEY, 'access-control', 'permissions', variables.ruid] });
       queryClient.invalidateQueries({

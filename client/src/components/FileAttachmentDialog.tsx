@@ -36,6 +36,8 @@ interface FileAttachmentDialogProps {
   itemName?: string;
   contentClassName?: string;
   readOnly?: boolean;
+  canAdd?:boolean;
+  canDelete?:boolean;
 }
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -51,6 +53,8 @@ export function FileAttachmentDialog({
   itemName,
   contentClassName,
   readOnly = false,
+  canAdd=true,
+  canDelete=true,
 }: FileAttachmentDialogProps) {
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -60,7 +64,7 @@ export function FileAttachmentDialog({
   const [thumbUrls, setThumbUrls] = useState<Record<string, string>>({});
 
   const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (readOnly) return;
+    if (readOnly||!canAdd) return;
     const files = event.target.files;
     if (!files || files.length === 0) return;
 
@@ -130,7 +134,7 @@ export function FileAttachmentDialog({
   };
 
   const handleRemoveAttachment = async (id: string) => {
-    if (readOnly) return;
+    if (readOnly||!canDelete) return;
     const attachment = attachments.find((a) => a.id === id);
     
     if (attachment) {
@@ -378,7 +382,7 @@ export function FileAttachmentDialog({
         </DialogHeader>
 
         <div className="space-y-4">
-          {!readOnly && <>
+          {!readOnly && canAdd && <>
           <input
             ref={fileInputRef}
             type="file"
@@ -474,7 +478,7 @@ export function FileAttachmentDialog({
                       >
                         <Download className="h-4 w-4" />
                       </Button>
-                      {!readOnly && <Button
+                      {!readOnly && canDelete && <Button
                         type="button"
                         variant="ghost"
                         size="icon"

@@ -10,5 +10,5 @@ export async function b5VisibleStatuses(req:Request):Promise<string[]> {
   const role=await resolveRequestRole(req);if(!role.ok)return [];
   const state=await roleSectionPermissions(getDb(),role.role.roleId);
   if(state.denies.some(d=>d.resource==="recruitment.part_b.b5"&&d.action==="view"))return [];
-  return Object.entries(recruitmentStatusTabs).filter(([,tab])=>state.tabs[tab]?.view).map(([status])=>status);
+  return Object.entries(recruitmentStatusTabs as Record<string,string>).filter(([,tab])=>state.tabs[tab]?.view).map(([status])=>status);
 }

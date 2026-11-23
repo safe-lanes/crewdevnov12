@@ -540,7 +540,7 @@ export const adminApiV2 = {
 
   async saveCombinedAccessControlPermissions(
     ruid: string,
-    payload: { permissions: any[]; companyFormGrants: CompanyFormGrants; trainingComplianceAllowed: boolean; kpiTargetsAllowed?: boolean },
+    payload: { permissions: any[]; companyFormGrants: CompanyFormGrants; trainingComplianceAllowed: boolean; kpiTargetsAllowed?: boolean; recruitmentSectionDenials?: import("@shared/recruitment-section-permissions").SectionDenial[] },
   ): Promise<{ permissions: unknown[]; companyFormGrants: CompanyFormGrants; trainingComplianceAllowed: boolean; kpiTargetsAllowed?: boolean }> {
     const res = await apiRequest(
       'PUT',
@@ -548,6 +548,11 @@ export const adminApiV2 = {
       payload,
     );
     return res.json();
+  },
+  async getRecruitmentSections(ruid:string):Promise<{denies:import("@shared/recruitment-section-permissions").SectionDenial[]}>{
+    const response=await apiRequest("GET",`${V2_BASE}/access-control/roles/${encodeURIComponent(ruid)}/recruitment-sections`);
+    const data=await response.json();if(!Array.isArray(data.denies))throw Error("Section permissions could not be loaded.");
+    return data;
   },
 
   async getRoleCompanyFormGrants(ruid: string): Promise<{ grants: CompanyFormGrants }> {

@@ -30,6 +30,7 @@ vi.mock("@/modules/admin/AccessAuditHistory", () => ({
 }));
 vi.mock("@/modules/admin/api/adminApiV2", () => ({
   adminApiV2: {
+    getRecruitmentSections:async()=>({denies:[]}),
     getAccessControlState: async () => ({ ...mocks.state }),
     getRoleManagementGrant: async (id: string) => ({ allowed: mocks.grants[id] }),
     getRoleTrainingComplianceGrant: async () => {
@@ -100,6 +101,7 @@ async function boot(role = "reviewer", management = false) {
   }
   if (mocks.state.allowed && !mocks.kpiError)
     await screen.findByRole("checkbox", { name: "Set KPI targets" });
+  if(mocks.state.allowed)await waitFor(()=>expect(screen.getByTestId("access-control-page")).toHaveAttribute("data-section-permissions-ready","true"));
   if (!management) return;
   fireEvent.click(screen.getByTestId("button-management-grants"));
   await screen.findByRole("checkbox", { name: "Management access granted" });
@@ -156,6 +158,7 @@ describe("Access Control configure-once panels", () => {
       companyFormGrants: { ...emptyCompanyFormGrants(), witness: true },
       trainingComplianceAllowed: true,
       kpiTargetsAllowed: true,
+      recruitmentSectionDenials:[],
     }));
     expect(mocks.refetchForms).toHaveBeenCalled();
     expect(mocks.refetchMenus).toHaveBeenCalled();

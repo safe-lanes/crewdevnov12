@@ -102,8 +102,9 @@ export function aggregateSectionHandler(section: number, service: {
       }
       if (section === 8 && Array.isArray(answers.selectedApproverUuids)) {
         const before: string[] = old.parent?.selectedApproverUuids ?? [];
-        if (answers.selectedApproverUuids.some((v:string)=>!before.includes(v))) actions.push("create");
-        if (before.some(v=>!answers.selectedApproverUuids.includes(v))) actions.push("delete");
+        const selected=answers.selectedApproverUuids;
+        if (selected.some((v:string)=>!before.includes(v))) actions.push("create");
+        if (before.some(v=>!selected.includes(v))) actions.push("delete");
       }
       requireSectionActions(res,actions);
       const at = new Date();

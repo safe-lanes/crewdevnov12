@@ -185,6 +185,41 @@ Changed files:
 - `tests/integration/recruitment-screening-access.test.ts`: 70-route narrowing and actual-delta regression coverage.
 - `docs/recruitment-section-access.md`: this verification record.
 
+## Step 5: permission-aware screens
+
+The existing role grid now nests Recruitment Application → Part B → B1–B8.
+Uniform inheritance is shown once per action; differing tab values are in a
+keyboard-accessible disclosure. “Denied” is explicit text; there is no Allow
+override. Restoration clears the row's denials through the atomic Save Changes.
+
+Recruitment waits for server-effective rights and complete aggregate data,
+does not request hidden section parents, hides inaccessible contents, clears
+hidden draft/cache data, and gates controls using the relevant action. New
+child fields use Create; persisted fields/Submit use Edit. View-only history
+and attachment access remain usable. The attachment dialog has optional
+independent add/delete controls, defaulting to its previous behavior elsewhere.
+Part C fields, decisions, notifications and server handlers were not changed.
+Its shared save prelude preserves all eight saves with inherited access and
+does not send hidden or unchanged noneditable Part B sections.
+
+Changed files:
+
+- `client/src/modules/admin/RecruitmentSectionPermissionEditor.tsx`: nested, deny-only inherited-state editor.
+- `client/src/modules/admin/AccessControlPage.tsx`: role-bound load/dirty/save and grid placement.
+- `client/src/modules/admin/api/adminApiV2.ts`: section configuration read and combined payload.
+- `client/src/modules/admin/hooks/useAdminV2.ts`: forward the optional atomic decision group.
+- `client/src/modules/recruitment/components/ScreeningSectionAccess.tsx`: hidden/loading/read-only/action presentation boundary.
+- `client/src/modules/recruitment/hooks/useScreeningAccess.ts`: validated fresh server-effective rights.
+- `client/src/modules/recruitment/hooks/useScreeningSections.ts`: visible-only hydration and access-change handling.
+- `client/src/modules/recruitment/RecruitmentApplicationForm_v2.tsx`: per-section boundaries, new-row context and safe shared saves.
+- `client/src/components/FileAttachmentDialog.tsx`: optional add/delete controls; defaults unchanged.
+- `server/v2/recruitment/sectionAggregate.ts`: retain narrowed array type across the delta callback.
+- `server/v2/recruitment/sectionReportAccess.ts`: explicitly type the fixed imported status map.
+- `tests/unit/recruitment-section-grid.test.tsx`: four compact-grid, keyboard, read-only and new-child cases.
+- `tests/unit/access-control-panels.test.tsx`: model the new role-bound read and expanded combined contract.
+- `tests/integration/access-control-management.test.ts`: real migration, no-op/atomic audit and rollback protection tests.
+- `docs/recruitment-section-access.md`: this implementation record.
+
 ## Step 4: reads and egress
 
 Section View now protects the legacy reads/read POST, aggregate/history and

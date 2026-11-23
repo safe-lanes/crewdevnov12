@@ -69,6 +69,7 @@ beforeEach(async () => {
   await pool.query(await readFile("migrations/0275_access_audit_search.sql", "utf8"));
   await pool.query(await readFile("migrations/0276_access_audit_menu_search_parts.sql", "utf8"));
   await pool.query(await readFile("migrations/0277_access_audit_menu_label.sql", "utf8"));
+  await pool.query(await readFile("migrations/0281_recruitment_section_permissions.sql","utf8"));
   const rows = snapshotRows();
   for (let i = 0; i < rows.length; i++) {
     await pool.query("INSERT INTO adm_rolemaster_ac(ruid,assigned_role,roletype,parent_owned) VALUES ($1,$2,$3,true)", [rows[i].ruid, rows[i].role, rows[i].roletype]);
@@ -105,6 +106,34 @@ describe("Access Control real database authority, audit and parent synchronizati
     expect((await pool.query("SELECT * FROM adm_resource_action_grants ORDER BY role_id,resource,action")).rows).toEqual(before.rows);
     await pool.query("UPDATE master_users SET firstname='Changed' WHERE id=1; UPDATE adm_rolemaster_ac SET assigned_role='Changed role' WHERE ruid='target'");
     expect(await audit()).toEqual(entries);
+  });
+  it("saves deny-only Recruitment narrowing and freezes restoration labels without no-op audits",async()=>{
+    const denial={resource:"recruitment.part_b.b3",action:"view"};
+    const body={...combinedBody(),recruitmentSectionDenials:[denial]};
+    await writeCombinedRoleGrants(req(1,body),"target");
+    const before=(await pool.query("SELECT * FROM adm_access_control_audit WHERE resource=$1",[denial.resource])).rows;
+    expect(before).toHaveLength(1);expect(before[0].after_value).toBe("deny");
+    expect(before[0].permission_display_label).toContain("B3");
+    expect(before[0].actor.masterUserId).toBe(1);
+    await writeCombinedRoleGrants(req(1,body),"target");
+    expect((await pool.query("SELECT * FROM adm_access_control_audit WHERE resource=$1",[denial.resource])).rows).toEqual(before);
+    await writeCombinedRoleGrants(req(1,{...combinedBody(),recruitmentSectionDenials:[]}),"target");
+    const rows=(await pool.query("SELECT * FROM adm_access_control_audit WHERE resource=$1 ORDER BY id",[denial.resource])).rows;
+    expect(rows).toHaveLength(2);expect(rows[1].permission_display_label).toContain("uses inherited permissions");
+    expect((await pool.query("SELECT * FROM adm_recruitment_section_overrides")).rows).toEqual([]);
+    await writeCombinedRoleGrants(req(1,{...combinedBody(),recruitmentSectionDenials:[]}),"target");
+    expect((await pool.query("SELECT count(*)::int n FROM adm_access_control_audit WHERE resource=$1",[denial.resource])).rows[0].n).toBe(2);
+  });
+  it("rolls back section decisions and their audit if another permission group fails; refuses unsafe rollback",async()=>{
+    const body={...combinedBody(),recruitmentSectionDenials:[{resource:"recruitment.part_b.b1",action:"delete"}],
+      permissions:[{menuId:"missing-menu",canview:true,cancreate:false,canedit:false,candelete:false}]};
+    await expect(writeCombinedRoleGrants(req(1,body),"target")).rejects.toThrow("Menu not found");
+    expect((await pool.query("SELECT * FROM adm_recruitment_section_overrides")).rows).toEqual([]);
+    expect((await pool.query("SELECT * FROM adm_access_control_audit WHERE resource LIKE 'recruitment.part_b.%'")).rows).toEqual([]);
+    await writeCombinedRoleGrants(req(1,{...combinedBody(),recruitmentSectionDenials:body.recruitmentSectionDenials}),"target");
+    await expect(pool.query(await readFile("migrations/rollback/0281_recruitment_section_permissions.sql","utf8"))).rejects.toThrow("Rollback refused");
+    expect((await pool.query("SELECT * FROM adm_recruitment_section_overrides")).rows).toHaveLength(1);
+    await expect(pool.query("UPDATE adm_recruitment_section_overrides SET decision='allow'")).rejects.toMatchObject({code:"23514"});
   });
   it("rolls back grid writes and their audit if Company Forms eligibility rejects the second writer", async () => {
     await pool.query("UPDATE adm_rolemaster_ac SET parent_owned=false WHERE ruid='target'");
