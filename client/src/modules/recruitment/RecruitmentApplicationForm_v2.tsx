@@ -4,6 +4,7 @@ import { RecruitmentSectionHistory } from './components/RecruitmentSectionHistor
 import { useScreeningSections } from './hooks/useScreeningSections';
 import { useScreeningAccess } from "./hooks/useScreeningAccess";
 import { ScreeningSectionAccess } from "./components/ScreeningSectionAccess";
+import {PartAAccess} from "./components/PartAAccess";
 import { screeningCandidateRequest } from "./lib/screeningApi";
 import { screeningFormPatch,type ScreeningAggregate } from "./lib/screeningSections";
 import { screeningValidation } from './lib/screeningSections';
@@ -5035,7 +5036,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
 
   const renderContinuousSections = () => {
     return (
-      <div className="space-y-6">
+      <PartAAccess candidate={recCanUuid} status={candidateData?.status??candidate?.status}><div className="space-y-6">
         <div ref={a1Ref} data-section-id="A1">
           <Card className="bg-white border border-gray-200 shadow-sm">
             <CardContent className="p-3 sm:p-4 lg:p-6">
@@ -5145,7 +5146,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
             </CardContent>
           </Card>
         </div>
-      </div>
+      </div></PartAAccess>
     );
   };
 

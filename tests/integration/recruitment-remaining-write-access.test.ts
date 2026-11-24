@@ -11,6 +11,15 @@ const role=randomUUID(),user=randomUUID(),candidate=randomUUID(),second=randomUU
 const roleName=`TEST ONLY remaining writes ${role}`,secret="synthetic-remaining-write-key";
 let app:express.Express,userId:number;
 const created:string[]=[];
+const families=[
+  ["documents","cand_documents","doc_uuid","cand_documents_attachments"],
+  ["visas","cand_visas","visa_uuid","cand_visas_attachments"],
+  ["education","cand_education","edu_uuid","cand_education_attachments"],
+  ["licenses","cand_licenses","lic_uuid","cand_licenses_attachments"],
+  ["training","cand_training_courses","train_uuid","cand_training_attachments"],
+  ["sea-service","cand_sea_service","sea_uuid","cand_sea_service_attachments"],
+  ["additional-info","cand_additional_info","info_uuid","cand_additional_info_attachments"],
+];
 const call=(method:string,path:string,body:any={})=>(request(app) as any)[method](`/api/v2/recruitment${path}`)
   .set("Authorization",`Bearer ${jwt.sign({id:userId,userType:"Office",domain:"fixture.invalid"},secret)}`).send(body);
 async function grants(create:boolean,edit:boolean,remove:boolean,destination=false){
@@ -36,6 +45,12 @@ beforeAll(async()=>{
   app.use("/api/v2/recruitment",routes);
 });
 afterAll(async()=>{
+  for(const [,table,key,attachments] of families){
+    await pool.query(`DELETE FROM ${attachments} WHERE ${key} IN(SELECT ${key} FROM ${table} WHERE rec_can_uuid=ANY($1::text[]))`,[[candidate,second]]);
+    await pool.query(`DELETE FROM ${table} WHERE rec_can_uuid=ANY($1::text[])`,[[candidate,second]]);
+  }
+  for(const table of ["cand_children","cand_personal_details","cand_addresses","cand_family_info","cand_next_of_kin","cand_vessel_types_applied"])
+    await pool.query(`DELETE FROM ${table} WHERE rec_can_uuid=ANY($1::text[])`,[[candidate,second]]);
   await pool.query("DELETE FROM recruitment_candidates_v2 WHERE rec_can_uuid=ANY($1::text[])",[[candidate,second,...created]]);
   await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1",[role]);
   await pool.query("DELETE FROM adm_roleaccess_ac WHERE role_id=$1",[role]);
@@ -70,4 +85,45 @@ it("uses Delete rather than Edit for candidate removal and rejects forged owners
   await grants(false,false,true);
   expect((await call("delete",`/candidates/${second}`)).status).toBe(200);
   await pool.query("UPDATE recruitment_candidates_v2 SET is_deleted=false WHERE rec_can_uuid=$1",[second]);
+});
+for(const [family,table,key] of families)it(`authorizes ${family} and files by matching Part A actions before effects`,async()=>{
+  await grants(false,true,false);
+  expect((await call("post",`/candidates/${candidate}/${family}`,{})).status).toBe(403);
+  await grants(true,false,false);
+  const record=await call("post",`/candidates/${candidate}/${family}`,{});
+  expect(record.status,JSON.stringify(record.body)).toBe(201);
+  expect((await call("patch",`/${family}/${record.body.id}`,{sortOrder:7})).status).toBe(403);
+  const parent=record.body[key.replace(/_([a-z])/g,(_m:string,c:string)=>c.toUpperCase())];
+  const file={fileName:"TEST ONLY remaining.png",fileType:"image/png",
+    fileData:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII="};
+  await grants(false,true,true);
+  expect((await call("post",`/${family}/${parent}/attachments`,file)).status).toBe(403);
+  await grants(true,true,true);
+  const uploaded=await call("post",`/${family}/${parent}/attachments`,file);
+  expect(uploaded.status,JSON.stringify(uploaded.body)).toBe(201);
+  expect((await call("patch",`/${family}/${record.body.id}`,{recCanUuid:second})).status).toBe(403);
+  await grants(true,true,false);
+  expect((await call("delete",`/${family}/attachments/${uploaded.body.id}`)).status).toBe(403);
+  expect((await call("delete",`/${family}/${record.body.id}`)).status).toBe(403);
+  await grants(false,false,true);
+  expect((await call("delete",`/${family}/attachments/${uploaded.body.id}`)).status).toBe(200);
+  expect((await call("delete",`/${family}/${record.body.id}`)).status).toBe(200);
+  expect((await call("post",`/${family}/${parent}/attachments`,file)).status).toBe(403);
+  expect((await pool.query(`SELECT is_deleted FROM ${table} WHERE id=$1`,[record.body.id])).rows[0].is_deleted).toBe(true);
+});
+it("refuses a mixed child replacement before adding or removing anything",async()=>{
+  await grants(true,true,true);
+  const child=await call("post",`/candidates/${candidate}/children`,{firstName:"TEST ONLY child"});
+  expect(child.status).toBe(201);
+  await grants(true,true,false);
+  expect((await call("put",`/candidates/${candidate}/children`,[{firstName:"TEST ONLY replacement"}])).status).toBe(403);
+  const current=(await pool.query("SELECT first_name FROM cand_children WHERE rec_can_uuid=$1 AND NOT is_deleted",[candidate])).rows;
+  expect(current).toEqual([{first_name:"TEST ONLY child"}]);
+});
+it("lets a Part A denial narrow the matching action without changing its tab grant",async()=>{
+  await grants(true,true,true);
+  await pool.query(`INSERT INTO adm_recruitment_section_overrides(role_id,resource_key,action,updated_by_uuid)
+    VALUES($1,'recruitment.part_a','create',$2)`,[role,user]);
+  try{expect((await call("post",`/candidates/${candidate}/documents`,{})).status).toBe(403);}
+  finally{await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1",[role]);}
 });

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {remainingWrite,partAAccess} from "../../v2/recruitment/remainingWriteAccess";
 import {createCandidatePolicy,changeCandidatePolicy} from "../../v2/recruitment/lifecycleWritePolicy";
+import {partAWrite} from "../../v2/recruitment/partAWritePolicy";
 import { historyHandlers } from "../../v2/recruitment/sectionAggregate";
 import { screeningAccessHandler } from "../../v2/recruitment/sectionReadAccess";
 import { recruitmentAttachmentAccess } from "../../v2/shared/recruitmentAttachmentAccess";
@@ -135,83 +136,83 @@ router.patch("/candidates/:recCanUuid", remainingWrite(changeCandidatePolicy(),u
 router.delete("/candidates/:recCanUuid", remainingWrite(changeCandidatePolicy(true),deleteCandidateByUuid));
 
 router.get("/candidates/:recCanUuid/vessel-types", getVesselTypesApplied);
-router.post("/candidates/:recCanUuid/vessel-types", addVesselTypeApplied);
-router.put("/candidates/:recCanUuid/vessel-types", replaceVesselTypes);
-router.delete("/candidates/:recCanUuid/vessel-types/:id", removeVesselTypeApplied);
+router.post("/candidates/:recCanUuid/vessel-types", partAWrite({table:"cand_vessel_types_applied"},addVesselTypeApplied));
+router.put("/candidates/:recCanUuid/vessel-types", partAWrite({table:"cand_vessel_types_applied",list:"vessel-types"},replaceVesselTypes));
+router.delete("/candidates/:recCanUuid/vessel-types/:id", partAWrite({table:"cand_vessel_types_applied",key:"id",param:"id"},removeVesselTypeApplied));
 
 router.get("/candidates/:recCanUuid/personal-details", getPersonalDetails);
-router.put("/candidates/:recCanUuid/personal-details", upsertPersonalDetails);
+router.put("/candidates/:recCanUuid/personal-details", partAWrite({table:"cand_personal_details",upsert:true},upsertPersonalDetails));
 
 router.get("/candidates/:recCanUuid/address", getAddress);
-router.put("/candidates/:recCanUuid/address", upsertAddress);
+router.put("/candidates/:recCanUuid/address", partAWrite({table:"cand_addresses",upsert:true},upsertAddress));
 
 router.get("/candidates/:recCanUuid/family-info", getFamilyInfo);
-router.put("/candidates/:recCanUuid/family-info", upsertFamilyInfo);
+router.put("/candidates/:recCanUuid/family-info", partAWrite({table:"cand_family_info",upsert:true},upsertFamilyInfo));
 
 router.get("/candidates/:recCanUuid/children", getChildren);
-router.post("/candidates/:recCanUuid/children", createChild);
-router.put("/candidates/:recCanUuid/children", replaceChildren);
-router.patch("/candidates/:recCanUuid/children/:id", updateChild);
-router.delete("/candidates/:recCanUuid/children/:id", deleteChild);
+router.post("/candidates/:recCanUuid/children", partAWrite({table:"cand_children"},createChild));
+router.put("/candidates/:recCanUuid/children", partAWrite({table:"cand_children",list:"children"},replaceChildren));
+router.patch("/candidates/:recCanUuid/children/:id", partAWrite({table:"cand_children",key:"id",param:"id"},updateChild));
+router.delete("/candidates/:recCanUuid/children/:id", partAWrite({table:"cand_children",key:"id",param:"id"},deleteChild));
 
 router.get("/candidates/:recCanUuid/next-of-kin", getNextOfKin);
-router.put("/candidates/:recCanUuid/next-of-kin", upsertNextOfKin);
+router.put("/candidates/:recCanUuid/next-of-kin", partAWrite({table:"cand_next_of_kin",upsert:true},upsertNextOfKin));
 
 router.get("/candidates/:recCanUuid/documents", getDocuments);
-router.post("/candidates/:recCanUuid/documents", createDocument);
-router.patch("/documents/:id", updateDocument);
-router.delete("/documents/:id", deleteDocument);
+router.post("/candidates/:recCanUuid/documents", partAWrite({table:"cand_documents"},createDocument));
+router.patch("/documents/:id", partAWrite({table:"cand_documents",key:"id",param:"id"},updateDocument));
+router.delete("/documents/:id", partAWrite({table:"cand_documents",key:"id",param:"id"},deleteDocument));
 router.get("/documents/:docUuid/attachments", getDocumentAttachments);
-router.post("/documents/:docUuid/attachments", createDocumentAttachment);
-router.delete("/documents/attachments/:id", deleteDocumentAttachment);
+router.post("/documents/:docUuid/attachments", partAWrite({table:"cand_documents_attachments",parent:{table:"cand_documents",key:"doc_uuid",param:"docUuid"}},createDocumentAttachment));
+router.delete("/documents/attachments/:id", partAWrite({table:"cand_documents_attachments",key:"id",param:"id",parent:{table:"cand_documents",key:"doc_uuid"}},deleteDocumentAttachment));
 
 router.get("/candidates/:recCanUuid/visas", getVisas);
-router.post("/candidates/:recCanUuid/visas", createVisa);
-router.patch("/visas/:id", updateVisa);
-router.delete("/visas/:id", deleteVisa);
+router.post("/candidates/:recCanUuid/visas", partAWrite({table:"cand_visas"},createVisa));
+router.patch("/visas/:id", partAWrite({table:"cand_visas",key:"id",param:"id"},updateVisa));
+router.delete("/visas/:id", partAWrite({table:"cand_visas",key:"id",param:"id"},deleteVisa));
 router.get("/visas/:visaUuid/attachments", getVisaAttachments);
-router.post("/visas/:visaUuid/attachments", createVisaAttachment);
-router.delete("/visas/attachments/:id", deleteVisaAttachment);
+router.post("/visas/:visaUuid/attachments", partAWrite({table:"cand_visas_attachments",parent:{table:"cand_visas",key:"visa_uuid",param:"visaUuid"}},createVisaAttachment));
+router.delete("/visas/attachments/:id", partAWrite({table:"cand_visas_attachments",key:"id",param:"id",parent:{table:"cand_visas",key:"visa_uuid"}},deleteVisaAttachment));
 
 router.get("/candidates/:recCanUuid/education", getEducation);
-router.post("/candidates/:recCanUuid/education", createEducation);
-router.patch("/education/:id", updateEducation);
-router.delete("/education/:id", deleteEducation);
+router.post("/candidates/:recCanUuid/education", partAWrite({table:"cand_education"},createEducation));
+router.patch("/education/:id", partAWrite({table:"cand_education",key:"id",param:"id"},updateEducation));
+router.delete("/education/:id", partAWrite({table:"cand_education",key:"id",param:"id"},deleteEducation));
 router.get("/education/:eduUuid/attachments", getEducationAttachments);
-router.post("/education/:eduUuid/attachments", createEducationAttachment);
-router.delete("/education/attachments/:id", deleteEducationAttachment);
+router.post("/education/:eduUuid/attachments", partAWrite({table:"cand_education_attachments",parent:{table:"cand_education",key:"edu_uuid",param:"eduUuid"}},createEducationAttachment));
+router.delete("/education/attachments/:id", partAWrite({table:"cand_education_attachments",key:"id",param:"id",parent:{table:"cand_education",key:"edu_uuid"}},deleteEducationAttachment));
 
 router.get("/candidates/:recCanUuid/licenses", getLicenses);
-router.post("/candidates/:recCanUuid/licenses", createLicense);
-router.patch("/licenses/:id", updateLicense);
-router.delete("/licenses/:id", deleteLicense);
+router.post("/candidates/:recCanUuid/licenses", partAWrite({table:"cand_licenses"},createLicense));
+router.patch("/licenses/:id", partAWrite({table:"cand_licenses",key:"id",param:"id"},updateLicense));
+router.delete("/licenses/:id", partAWrite({table:"cand_licenses",key:"id",param:"id"},deleteLicense));
 router.get("/licenses/:licUuid/attachments", getLicenseAttachments);
-router.post("/licenses/:licUuid/attachments", createLicenseAttachment);
-router.delete("/licenses/attachments/:id", deleteLicenseAttachment);
+router.post("/licenses/:licUuid/attachments", partAWrite({table:"cand_licenses_attachments",parent:{table:"cand_licenses",key:"lic_uuid",param:"licUuid"}},createLicenseAttachment));
+router.delete("/licenses/attachments/:id", partAWrite({table:"cand_licenses_attachments",key:"id",param:"id",parent:{table:"cand_licenses",key:"lic_uuid"}},deleteLicenseAttachment));
 
 router.get("/candidates/:recCanUuid/training", getTrainingCourses);
-router.post("/candidates/:recCanUuid/training", createTrainingCourse);
-router.patch("/training/:id", updateTrainingCourse);
-router.delete("/training/:id", deleteTrainingCourse);
+router.post("/candidates/:recCanUuid/training", partAWrite({table:"cand_training_courses"},createTrainingCourse));
+router.patch("/training/:id", partAWrite({table:"cand_training_courses",key:"id",param:"id"},updateTrainingCourse));
+router.delete("/training/:id", partAWrite({table:"cand_training_courses",key:"id",param:"id"},deleteTrainingCourse));
 router.get("/training/:trainUuid/attachments", getTrainingAttachments);
-router.post("/training/:trainUuid/attachments", createTrainingAttachment);
-router.delete("/training/attachments/:id", deleteTrainingAttachment);
+router.post("/training/:trainUuid/attachments", partAWrite({table:"cand_training_attachments",parent:{table:"cand_training_courses",key:"train_uuid",param:"trainUuid"}},createTrainingAttachment));
+router.delete("/training/attachments/:id", partAWrite({table:"cand_training_attachments",key:"id",param:"id",parent:{table:"cand_training_courses",key:"train_uuid"}},deleteTrainingAttachment));
 
 router.get("/candidates/:recCanUuid/sea-service", getSeaService);
-router.post("/candidates/:recCanUuid/sea-service", createSeaService);
-router.patch("/sea-service/:id", updateSeaService);
-router.delete("/sea-service/:id", deleteSeaService);
+router.post("/candidates/:recCanUuid/sea-service", partAWrite({table:"cand_sea_service"},createSeaService));
+router.patch("/sea-service/:id", partAWrite({table:"cand_sea_service",key:"id",param:"id"},updateSeaService));
+router.delete("/sea-service/:id", partAWrite({table:"cand_sea_service",key:"id",param:"id"},deleteSeaService));
 router.get("/sea-service/:seaUuid/attachments", getSeaServiceAttachments);
-router.post("/sea-service/:seaUuid/attachments", createSeaServiceAttachment);
-router.delete("/sea-service/attachments/:id", deleteSeaServiceAttachment);
+router.post("/sea-service/:seaUuid/attachments", partAWrite({table:"cand_sea_service_attachments",parent:{table:"cand_sea_service",key:"sea_uuid",param:"seaUuid"}},createSeaServiceAttachment));
+router.delete("/sea-service/attachments/:id", partAWrite({table:"cand_sea_service_attachments",key:"id",param:"id",parent:{table:"cand_sea_service",key:"sea_uuid"}},deleteSeaServiceAttachment));
 
 router.get("/candidates/:recCanUuid/additional-info", getAdditionalInfo);
-router.post("/candidates/:recCanUuid/additional-info", createAdditionalInfo);
-router.patch("/additional-info/:id", updateAdditionalInfo);
-router.delete("/additional-info/:id", deleteAdditionalInfo);
+router.post("/candidates/:recCanUuid/additional-info", partAWrite({table:"cand_additional_info"},createAdditionalInfo));
+router.patch("/additional-info/:id", partAWrite({table:"cand_additional_info",key:"id",param:"id"},updateAdditionalInfo));
+router.delete("/additional-info/:id", partAWrite({table:"cand_additional_info",key:"id",param:"id"},deleteAdditionalInfo));
 router.get("/additional-info/:infoUuid/attachments", getAdditionalInfoAttachments);
-router.post("/additional-info/:infoUuid/attachments", createAdditionalInfoAttachment);
-router.delete("/additional-info/attachments/:id", deleteAdditionalInfoAttachment);
+router.post("/additional-info/:infoUuid/attachments", partAWrite({table:"cand_additional_info_attachments",parent:{table:"cand_additional_info",key:"info_uuid",param:"infoUuid"}},createAdditionalInfoAttachment));
+router.delete("/additional-info/attachments/:id", partAWrite({table:"cand_additional_info_attachments",key:"id",param:"id",parent:{table:"cand_additional_info",key:"info_uuid"}},deleteAdditionalInfoAttachment));
 
 router.get("/candidates/:recCanUuid/screening/summary", screeningSummaryController.get);
 router.get("/candidates/:recCanUuid/screening/access", screeningAccessHandler());

@@ -1,5 +1,5 @@
 import { eq, and, asc } from "drizzle-orm";
-import { getDb } from "../../db";
+import { getRecruitmentWriteDb as getDb } from "../remainingWriteDb";
 import { certificateUpdateFields } from "../../crew-pool/utils/certificateOwnership";
 import {
   candDocuments,

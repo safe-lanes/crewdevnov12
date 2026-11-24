@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from "uuid";
 import { eq, and, asc } from "drizzle-orm";
-import { getDb } from "../../db";
+import { getRecruitmentWriteDb as getDb,afterRecruitmentCommit } from "../remainingWriteDb";
 import { certificateUpdateFields } from "../../crew-pool/utils/certificateOwnership";
 import {
   documentsRepository,
@@ -73,7 +73,7 @@ import { masterCountries, masterVesselTypes } from "../../../../shared/schema";
  */
 async function deleteAttachmentFile(filePath?: string | null): Promise<void> {
   if (!filePath || filePath.startsWith("data:")) return;
-  await fileStorageService.deleteAttachment(filePath);
+  await afterRecruitmentCommit(()=>fileStorageService.deleteAttachment(filePath));
 }
 
 export class DocumentsService {

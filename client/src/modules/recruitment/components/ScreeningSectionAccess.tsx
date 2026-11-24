@@ -9,7 +9,7 @@ function deleteIcon(children:ReactNode):boolean {
     ["Trash","Trash2"].includes((c.type as any)?.displayName)||deleteIcon((c as ReactElement<any>).props.children)));
 }
 /** Presentation only. Every operation is independently authorized on the server. */
-function controls(children:ReactNode,rights:SectionRights,newEntry=false):ReactNode {
+export function sectionActionControls(children:ReactNode,rights:SectionRights,newEntry=false):ReactNode {
   const mapped=Children.map(children,child=>{
     if(!isValidElement(child))return child;
     const node=child as ReactElement<any>,p=node.props,isNew=newEntry||p["data-screening-new"]===true;
@@ -29,7 +29,7 @@ function controls(children:ReactNode,rights:SectionRights,newEntry=false):ReactN
         ["onClick","onChange","onValueChange","onBlur"].filter(k=>typeof p[k]==="function").map(k=>[k,(event?:any)=>{
           event?.preventDefault?.();event?.stopPropagation?.();
         }]))}:{}),
-      ...(p.children!==undefined?{children:controls(p.children,rights,isNew)}:{}),
+      ...(p.children!==undefined?{children:sectionActionControls(p.children,rights,isNew)}:{}),
     });
   });
   // Radix asChild/Slot requires an element, not a one-element array.
@@ -45,6 +45,6 @@ export function ScreeningSectionAccess({section,rights,ready,error,retry,childre
   if(!ready)return <p role="status">{label}: Loading…</p>;
   return <section data-testid={`screening-access-b${section}`}>
     {!rights.create&&!rights.edit&&!rights.delete&&<p className="text-sm text-gray-500">Read only</p>}
-    {controls(children,rights)}
+    {sectionActionControls(children,rights)}
   </section>;
 }

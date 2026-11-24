@@ -1,4 +1,6 @@
 import { Request, Response } from "express";
+import {afterRecruitmentRollback,remainingWriteScope} from "../remainingWriteDb";
+import {RecruitmentWriteError} from "../remainingWriteAccess";
 import { CertificateOwnershipError } from "../../crew-pool/utils/certificateOwnership";
 import { documentsService } from "../services";
 import {
@@ -50,9 +52,11 @@ async function persistIncoming(
       fileName,
       decoded.buffer,
     );
+    afterRecruitmentRollback(()=>fileStorageService.deleteAttachment(filePath));
     return { filePath, fileData: null };
   }
   // Not base64 — assume the client supplied an already-stored relative path.
+  if(remainingWriteScope())throw new RecruitmentWriteError(400,"Choose a file to upload. Stored file paths cannot be attached by request.");
   return { filePath: rawValue, fileData: null };
 }
 
