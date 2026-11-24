@@ -11,6 +11,14 @@ Create gate. Missing/unverified writer pointers and inability to distinguish
 manual creation from import are not evidence of no agent usage. See
 `docs/recruitment-remaining-write-access.md`.
 
+Apply both Part A resource-constraint migrations, 0282 and 0283. They cover the
+SQL-generated and Drizzle-named CHECKs; neither rewrites existing business rows.
+If rollback is required, run 0283's rollback before 0282's. Both refuse while
+Part A denials exist; do not silently remove denials to force a rollback.
+Part C decisions remain on the approved interim Office boundary, not verified
+assigned-approver identity. The production report lists legacy C1 text values;
+development's ten such rows are not a production clearance.
+
 # Recruitment submission retention
 
 Recruitment submission history is append-only and retains files referenced by

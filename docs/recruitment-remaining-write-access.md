@@ -98,3 +98,199 @@ besides the connection. Review all flagged roles/users, especially External/Ship
 creators/importers, to determine whether agents submit CVs directly. Missing
 writer evidence is not clearance. Exit 2 means review required; exit 1 means
 incomplete/error. The Agent must not run this against production.
+
+## Recorded development action losses
+
+The final read-only report still found 122 legacy writer pointers, one
+identifiable creator/importer, ten C1 legacy text values, no unmapped status
+and **zero gained Part A actions**. The 516 lost combinations are 43 role
+records × four tabs × three mutation actions. All lose direct-request
+Create/Edit/Delete that the old non-Part-B routes failed to check.
+
+This is not a change to stored grants. Inactive duplicates are listed
+separately: an inactive duplicate called Sail Admin is not the active
+administrator's role. The operator JSON includes each role UUID and each tab.
+View is not counted as a lost server right here because its existing GET
+enforcement remains out of scope.
+
+| Stored role name | Stored category | Active records losing actions | Inactive records losing actions |
+|---|---|---:|---:|
+| Top Management - View | Office | 1 | 0 |
+| Marine Dept - View | Office | 1 | 0 |
+| Technical Dept - View | Office | 1 | 0 |
+| Vessel Management | Ship | 0 | 1 |
+| User | Office | 1 | 1 |
+| Vessel Admin | Ship | 1 | 1 |
+| Vessel User | Ship | 1 | 1 |
+| External 1 | Office | 1 | 1 |
+| External 3 | Office | 1 | 1 |
+| External 4 | Office | 1 | 1 |
+| External 5 | Office | 1 | 1 |
+| Vessel User 2 | Ship | 1 | 1 |
+| Vessel User 3 | Ship | 1 | 1 |
+| Vessel User 4 | Ship | 1 | 1 |
+| Crew OL | Ship | 1 | 0 |
+| Crew OB | Ship | 1 | 0 |
+| Marine Support Technical Suppport | Office | 1 | 0 |
+| Top Management | Office | 1 | 0 |
+| Auditors | Office | 1 | 0 |
+| Crewing Support2 | Office | 1 | 0 |
+| Vessel User 5 | Ship | 1 | 0 |
+| Vessel User 6 | Ship | 1 | 0 |
+| Vessel User 7 | Ship | 1 | 0 |
+| Vessel User 8 | Ship | 1 | 0 |
+| Vessel User 9 | Ship | 1 | 0 |
+| Vessel User 10 | Ship | 1 | 0 |
+| PDF Layout Review Vessel | Ship | 1 | 0 |
+| Manager | Office | 0 | 1 |
+| External 2 | Office | 1 | 0 |
+| Admin | Office | 0 | 1 |
+| Sail Admin | Office | 0 | 1 |
+| Super Admin | Office | 0 | 1 |
+| Master | Ship | 1 | 0 |
+
+Categories above are what the parent supplied, not inferred from role names.
+For example, the development roles named External are categorized Office.
+Neither their names nor their categories were changed. C1's approved interim
+decision boundary uses the resolved Office category, not a role-name blacklist
+or the legacy text in its approver column.
+
+## Implementation commits and review map
+
+| Step | Commit | Outcome |
+|---|---|---|
+| 1 | `51db37d49ed7e4ac967c4d46909ae2aaabcf0b49` | Read-only preflight, writer/creator report and production release requirement. |
+| 2 | `e9157806e5b901ca57c692829900459224a647b3` | Single Part A row, denial validation, resource constraint and shared transaction boundary. |
+| 2 correction | `b25bdf52fc8c42191d06c07d5a134cbcc34e19e7` | Align the separate Drizzle-named constraint in a new migration; do not rewrite the already applied migration. |
+| 3 | `6096b31fb5d81f45a896b12e97227659ea3f0092` | Candidate lifecycle and both import POSTs. |
+| 4 | `e18a4579df2f6dfe717862ac9194c035e6ec5c3c` | Part A, seven profile families and their files. |
+| 5 | `66abed6126f3549774d73250e08a2f745970ab1f` | Interim Part C authority, without engine or assigned-identity changes. |
+| 6 | `42fe984ae2ab4f9c6ade5c12d825d4ab5e29aa11` | Compliance checks before invocation and before result commit. |
+| 7 implementation | `0019f2f0d3b0e5250b378e3dcd81d82653a7992d` | Actual-change/no-op handling, complete refusal matrix and registered-screen verification. |
+| 7 test contract | `a590c863ccf95e7b8a3673035efd03b9c0885166` | Explicit parent-liveness coverage and import tests aligned to matching Create, without bypassing the new authorization. |
+
+Each step's changed-file list was reported in chat. The following is the
+file-by-file review map for Step 7:
+
+| File | Change |
+|---|---|
+| `client/src/modules/recruitment/RecruitmentApplicationForm_v2.tsx` | New-row and file-dialog controls use matching Part A rights. |
+| `client/src/modules/recruitment/components/PartAAccess.tsx` | Fetch rights and present loading, retry, denied and permitted states. |
+| `client/src/modules/recruitment/components/ScreeningSectionAccess.tsx` | Reuse control traversal with opt-in Part A file-manager behaviour; existing Part B defaults unchanged. |
+| `server/v2/recruitment/lifecycleWritePolicy.ts` | Distinguish status-only changes, particulars changes and unchanged payloads. |
+| `server/v2/recruitment/partAWritePolicy.ts` | Compare actual additions/changes/removals and preserve checked parent UUIDs. |
+| `server/v2/recruitment/partCWritePolicy.ts` | Classify relation changes/reordering and preserve the separate Office decision rule. |
+| `server/v2/recruitment/remainingWriteAccess.ts` | Return success only after commit; support genuinely unchanged replies without writes. |
+| `server/v2/recruitment/unchangedWrite.ts` | Require the existing Office/module read boundary for an unchanged reply. |
+| `scripts/lib/recruitment-remaining-access-report.mjs` | Include compliance check/remark writer pointers. |
+| `scripts/verify-recruitment-section-access-main.mjs` | Nine-row grid and registered Part A screens; discard local changes without saving. |
+| `tests/integration/recruitment-remaining-write-access.test.ts` | Authenticated route matrix, actual actions, atomic refusal, provider boundary, stale status and upload rollback. |
+| `tests/unit/recruitment-part-a-affordances.test.tsx` | New-row Create, existing Edit/Delete, denied View and Retry. |
+| `migrations/rollback/0283_recruitment_part_a_schema_check.sql` | Refuse rollback while Part A denials exist. |
+| `tests/fixtures/recruitment-import-access-db.ts` | Persisted actor/role/grant unit model; real authorization and its transaction wrapper still execute. |
+| `tests/integration/recruitment-write-parent-liveness.test.ts` | 24 live-edit, deleted/orphaned-parent, deleted-candidate and mismatched-owner checks. |
+| `tests/unit/recruitment-import-errors.test.ts` | Authenticated setup, unchanged workbook/error assertions and refusal before malformed-file processing. |
+| `tests/unit/recruitment-import-parent-id.test.ts` | Transaction/grant-aware fixture, stronger refusals without Create/role, preserved signed identity and nullable audit UUID coverage. |
+
+### Save and transaction details
+
+- There are still 59 inventoried main mutations and two import POSTs. No
+  additional mutation route was discovered. The new Part A access endpoint
+  returns permission metadata only.
+- Unchanged values resent by the screen do not require Edit and do not rewrite
+  timestamps. Their reply requires the existing Office/module read boundary.
+  Actual additions, changes and removals still require their own actions.
+- Existing upsert parent UUIDs are pinned. Legacy services seed a new UUID
+  before spreading their data; allowing that UUID to replace a checked
+  existing parent could detach its children.
+- All nested repository calls use the checked transaction. Newly created files
+  are removed on rollback; existing-file deletion waits for commit. Retained
+  submission files remain in their append-only byte archive.
+- The compliance provider is authorized before invocation. Its candidate stays
+  locked, and Edit is reread before committing the result. A grant loss rolls
+  back the result instead of returning the handler's earlier success body.
+- No Approval Workflow engine, host card, accepted named-admin fallback,
+  ship/office sync, role grant, role name or role category was changed.
+- C1's ten existing text values were not converted into identities. Assigned
+  approver enforcement remains deferred, as approved.
+
+## Main-preview and development-write evidence
+
+The presentation-only verifier reused the registered attachment candidate in
+`docs/company-form-regression-fixtures.md`; it created no development fixture.
+It used the existing Sail Admin and Crewing Manager development personas for
+UI checks only. Server authorization evidence uses signed JWTs with bypass off
+in the isolated test database, not those personas.
+
+The browser verified the Part A row above Part B, inherited and locally denied
+states, desktop/narrow controls, keyboard navigation, and the fixture's Part A
+particulars/profile screens. The Part A access request returned HTTP 200 with
+the ordinary manager's stored rights. No browser page errors or write requests
+were recorded. Local checkbox edits were discarded by reload, not saved.
+
+Evidence is retained outside Git under
+`generated-artifacts/recruitment-checkbox-grid/main-preview/`, including
+`02-nine-rows-laptop.jpg`, `06-narrow-grid.jpg`,
+`11-part-a-denied-unsaved.jpg`, `12-part-a-screen.jpg`,
+`13-part-a-profile-controls.jpg` and `evidence.json`.
+
+Fresh read-only content fingerprints covered all 294 development tables.
+Exactly one table differed: `schema_migrations`, from 303 to 305 rows for
+migrations 0282 and 0283. Total rows went from 16,345 to 16,347. The other
+293 tables had identical counts and complete row-content fingerprints.
+The migrations changed resource CHECK constraints, not business data.
+There were **no development candidate, profile, file, audit or grant writes**.
+No production database was queried.
+
+Automated fixture creation/cleanup and the guarded database reset occurred
+only in the independently registered `sail_automated_tests` database. The reset
+was used before the final normal run because an exploratory run had been
+interrupted; that interrupted run is not presented as a completed gate.
+
+## Closing validation record
+
+The first completed normal full run at implementation `0019f2f0d` discovered
+279 files and 3,412 tests: 3,164 passed, 181 failed and 67 pending.
+Company Forms passed its 113-file/828-test manifest, but the overall named gate
+correctly **failed** on 20 unknown failures. It was not accepted as closure.
+
+All 20 were in the two existing import unit files:
+
+| Cause | Tests | Correction |
+|---|---:|---|
+| Error-format harness supplied no authenticated actor. | 5 | Supply a synthetic actor with a persisted Create-granted role; retain all parser, error-message and no-persistence assertions. |
+| Parent-ID harness had no transaction or actual role/grant query model; one agency case also mismatched JWT and master user types. | 8 | Model the checked database interface and use a coherent, synthetic Create-granted agent. Actual authorization remains in the request path. |
+| Old assertions expected imports without Create or without a resolvable role. | 7 | Assert 403 and no catalog/persistence calls, as the approved policy now requires. Template GET access stays unchanged. |
+
+No baseline or exception list was enlarged. The corrected import files passed
+67/67 in a focused run; the separate parent-liveness file passed 24/24.
+Its orphan rows are actually inserted in the test database, and each denial
+asserts that the metadata remains and the stored path was not unlinked.
+Every created fixture belongs only to the test database and is normally removed.
+
+The final normal `npm test` run measured implementation
+`a590c863ccf95e7b8a3673035efd03b9c0885166`: **280 files, 3,440 tests;
+3,212 passed, 161 failed, 67 pending**. Duration: 772.62 seconds.
+All 199 tests across the seven affected verification files passed in that
+full run; the failures and pending tests were exclusively the unchanged named
+baseline. Vitest itself still exits 1 for that accepted, non-green baseline.
+
+Exact closing classifiers, reading that full run (not a dedicated substitute):
+
+```text
+PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 failed, 0 skipped, 0 unhandled errors.
+PASS named test baseline: 161 known failures, 67 known pending, 0 unknown failures, 0 unknown pending, 0 unhandled errors.
+```
+
+The compiler comparison on completed implementation reported baseline 212,
+current 212 and zero introduced diagnostic identities. The closing protocol
+also reruns the compiler at the final documentation HEAD rather than carrying
+that figure forward. Approval-host verification passed 44/44, with all 15
+engine files byte-identical and zero forbidden package-firewall references.
+
+Raw results and classifier outputs are outside Git under
+`generated-artifacts/recruitment-remaining-writes/`:
+`full-results-final.json`, `full-suite-final.log`, `manifest-final.log` and
+`named-baseline-final.log`. Final-HEAD compiler evidence and the newer-backend
+PID/start/commit attestation are recorded there at closure. No test execution
+configuration, failure ceiling, pending baseline or named exception was widened.
