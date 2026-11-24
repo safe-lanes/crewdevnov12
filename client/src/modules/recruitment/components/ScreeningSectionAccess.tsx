@@ -9,12 +9,13 @@ function deleteIcon(children:ReactNode):boolean {
     ["Trash","Trash2"].includes((c.type as any)?.displayName)||deleteIcon((c as ReactElement<any>).props.children)));
 }
 /** Presentation only. Every operation is independently authorized on the server. */
-export function sectionActionControls(children:ReactNode,rights:SectionRights,newEntry=false):ReactNode {
+export function sectionActionControls(children:ReactNode,rights:SectionRights,newEntry=false,partA=false):ReactNode {
   const mapped=Children.map(children,child=>{
     if(!isValidElement(child))return child;
     const node=child as ReactElement<any>,p=node.props,isNew=newEntry||p["data-screening-new"]===true;
     let action:SectionAction|undefined=p["data-section-action"];
     const id=String(p["data-testid"]??"");
+    if(partA&&id.startsWith("button-attach-"))action="view";
     const button=node.type==="button"||(node.type as any)?.displayName==="Button";
     const label=`${id} ${p.title??""} ${p["aria-label"]??""} ${button?text(p.children):""}`.toLowerCase();
     if(!action&&p.onClick){
@@ -29,7 +30,7 @@ export function sectionActionControls(children:ReactNode,rights:SectionRights,ne
         ["onClick","onChange","onValueChange","onBlur"].filter(k=>typeof p[k]==="function").map(k=>[k,(event?:any)=>{
           event?.preventDefault?.();event?.stopPropagation?.();
         }]))}:{}),
-      ...(p.children!==undefined?{children:sectionActionControls(p.children,rights,isNew)}:{}),
+      ...(p.children!==undefined?{children:sectionActionControls(p.children,rights,isNew,partA)}:{}),
     });
   });
   // Radix asChild/Slot requires an element, not a one-element array.

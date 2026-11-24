@@ -52,7 +52,7 @@ try{
       if(path.startsWith("/api/")&&!["GET","HEAD","OPTIONS"].includes(r.method())&&!path.endsWith("/screening/b8/approver-details"))
         report.writes.push({path,method:r.method()});
     });
-    page.on("response",r=>{const u=new URL(r.url());if(u.pathname.includes("/screening/")||u.pathname.includes("/combined-permissions"))
+    page.on("response",r=>{const u=new URL(r.url());if(u.pathname.includes("/screening/")||u.pathname.includes("/part-a/")||u.pathname.includes("/combined-permissions"))
       report.requests.push({path:u.pathname,method:r.request().method(),status:r.status(),actorId:actor.id});});
     return page;
   }
@@ -84,13 +84,14 @@ try{
       });
       return{width:innerWidth,height:innerHeight,viewport:{top:bounds.top,bottom:bounds.bottom},rows};
     });
-    expect(report.laptop.rows).toHaveLength(8);
+    expect(report.laptop.rows).toHaveLength(9);
     for(const row of report.laptop.rows){
       expect(row.height).toBe(40);
       expect(row.top).toBeGreaterThanOrEqual(report.laptop.viewport.top);
       expect(row.bottom).toBeLessThanOrEqual(report.laptop.viewport.bottom);
     }
-    await capture(admin,"02-eight-rows-laptop");
+    await expect(editor.getByRole("checkbox",{name:"Part A — Seafarer’s Particulars view",exact:true})).toBeChecked();
+    await capture(admin,"02-nine-rows-laptop");
     const about=editor.getByRole("button",{name:"About Part B section permissions"});
     await about.hover();await expect(admin.getByRole("tooltip")).toContainText("These sections follow this role’s Recruitment rights above.");
     await capture(admin,"03-information");
@@ -142,6 +143,23 @@ try{
     await expect(admin.getByTestId("access-control-page")).toHaveAttribute("data-section-permissions-ready","true");
     if(!await editor.isVisible())await admin.getByTestId(`toggle-menu-${recruitment[0].muid}`).click();
     await expect(b3).toBeChecked();await expect(admin.getByTestId("button-save-access-control")).toBeDisabled();
+    const partA=editor.getByRole("checkbox",{name:"Part A — Seafarer’s Particulars edit",exact:true});
+    await partA.scrollIntoViewIfNeeded();await partA.uncheck();await capture(admin,"11-part-a-denied-unsaved");await partA.check();
+    // Dirty is intentionally sticky until reload/save, even when a toggle is
+    // returned to its original value. Discard, never save acceptance changes.
+    await admin.reload({waitUntil:"domcontentloaded"});
+    await admin.getByText("Access Control",{exact:true}).first().click();
+    await admin.getByTestId(`role-item-${roleId}`).click();
+    await expect(admin.getByTestId("access-control-page")).toHaveAttribute("data-section-permissions-ready","true");
+    await expect(admin.getByTestId("button-save-access-control")).toBeDisabled();
+    const partAResponse=office.waitForResponse(r=>r.url().endsWith(`/candidates/${candidate}/part-a/access`));
+    await office.goto(`${base}/recruitment/${candidate}`,{waitUntil:"domcontentloaded"});
+    const accessResponse=await partAResponse;
+    report.partAResponse={status:accessResponse.status(),body:await accessResponse.json()};
+    expect(report.partAResponse.status).toBe(200);
+    await expect(office.getByTestId("part-a-access")).toBeVisible();
+    await capture(office,"12-part-a-screen");
+    await office.getByTestId("button-step-A3").click();await capture(office,"13-part-a-profile-controls");
     expect(report.writes).toEqual([]);report.restored=true;report.unsavedChangesDiscarded=true;
   }else{
   async function save(){

@@ -4,7 +4,7 @@ import { RecruitmentSectionHistory } from './components/RecruitmentSectionHistor
 import { useScreeningSections } from './hooks/useScreeningSections';
 import { useScreeningAccess } from "./hooks/useScreeningAccess";
 import { ScreeningSectionAccess } from "./components/ScreeningSectionAccess";
-import {PartAAccess} from "./components/PartAAccess";
+import {PartAAccess,usePartAAccess} from "./components/PartAAccess";
 import { screeningCandidateRequest } from "./lib/screeningApi";
 import { screeningFormPatch,type ScreeningAggregate } from "./lib/screeningSections";
 import { screeningValidation } from './lib/screeningSections';
@@ -585,6 +585,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
   const { data: candidateData, isLoading: candidateLoading } = useV2Candidate(recCanUuid);
   const [formData, setFormData] = useState<LocalFormData>(getInitialFormData);
   const screeningAccess=useScreeningAccess(recCanUuid,candidateData?.status??candidate?.status);
+  const partAAccess=usePartAAccess(recCanUuid,candidateData?.status??candidate?.status);
   const canViewSection=(n:number)=>screeningAccess.data?.[n-1]?.view===true;
   const sectionDrafts = useScreeningSections(recCanUuid, formData, setFormData,
     Array.from({length:8},(_,i)=>canViewSection(i+1)),screeningAccess.scope);
@@ -4160,7 +4161,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                   </TableRow>
                 ) : (
                   formData.children.map((child, index) => (
-                    <TableRow key={child.id} className="border-b border-gray-200">
+                    <TableRow key={child.id} data-screening-new={!childrenData?.some(c=>c.childUuid===child.id)} className="border-b border-gray-200">
                       <TableCell className="p-3 text-[13px]">{index + 1}</TableCell>
                       <TableCell className="p-3">
                         {isEditing ? (
@@ -4316,7 +4317,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
           </TableHeader>
           <TableBody>
             {formData.documents.map((doc) => (
-              <TableRow key={doc.id} className="border-b border-gray-200">
+              <TableRow key={doc.id} data-screening-new={!doc.serverId} className="border-b border-gray-200">
                 <TableCell className="p-3">
                   {doc.documentId ? (
                     <Input value={doc.document} readOnly className="text-[13px] border border-[#EAEBEF] shadow-none p-0 h-auto bg-transparent cursor-default" tabIndex={-1} />
@@ -4392,7 +4393,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
           </TableHeader>
           <TableBody>
             {formData.visas.map((visa) => (
-              <TableRow key={visa.id} className="border-b border-gray-200">
+              <TableRow key={visa.id} data-screening-new={!visa.serverId} className="border-b border-gray-200">
                 <TableCell className="p-3">
                   {visa.source === 'database' ? (
                     <Input value={visaCountryLabel(visa)} readOnly className="text-[13px] border border-[#EAEBEF] shadow-none p-0 h-auto bg-transparent cursor-default" tabIndex={-1} />
@@ -4465,7 +4466,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
           </TableHeader>
           <TableBody>
             {formData.education.map((edu) => (
-              <TableRow key={edu.id} className="border-b border-gray-200">
+              <TableRow key={edu.id} data-screening-new={!edu.serverId} className="border-b border-gray-200">
                 <TableCell className="p-3">
                   <Input value={edu.qualifications} onChange={(e) => { updateEducation(edu.id, 'qualifications', e.target.value); if (eduRequiredErrors[edu.id]?.qualifications && e.target.value.trim()) setEduRequiredErrors(prev => { const n = { ...prev }; if (n[edu.id]) { const { qualifications: _, ...rest } = n[edu.id]; n[edu.id] = rest; } return n; }); }}
                     onBlur={() => { if (!(edu.qualifications || '').trim()) setEduRequiredErrors(prev => ({ ...prev, [edu.id]: { ...prev[edu.id], qualifications: 'Qualification is required.' } })); }}
@@ -4533,7 +4534,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
           </TableHeader>
           <TableBody>
             {formData.licenses.map((lic) => (
-              <TableRow key={lic.id} className="border-b border-gray-200">
+              <TableRow key={lic.id} data-screening-new={!lic.serverId} className="border-b border-gray-200">
                 <TableCell className="p-3 text-[13px]">{lic.licenseId || '-'}</TableCell>
                 <TableCell className="p-3">
                   {lic.fromDatabase ? (
@@ -4663,7 +4664,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
           </TableHeader>
           <TableBody>
             {sortedTrainingCourses.map((course) => (
-              <TableRow key={course.id} className="border-b border-gray-200">
+              <TableRow key={course.id} data-screening-new={!course.serverId} className="border-b border-gray-200">
                 <TableCell className="p-3 text-[13px]">{course.courseId || '-'}</TableCell>
                 <TableCell className="p-3">
                   {course.fromDatabase ? (
@@ -4775,7 +4776,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                 const isFieldLocked = (val?: string) => !!(service.fromApi && (val || '').trim());
 
                 return (
-                  <TableRow key={service.id} className="border-b border-gray-200">
+                  <TableRow key={service.id} data-screening-new={!service.serverId} className="border-b border-gray-200">
                     {/* Vessel Name */}
                     <TableCell className="p-3">
                       <div className="relative flex items-center">
@@ -5006,7 +5007,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
           </TableHeader>
           <TableBody>
             {formData.additionalInfo.map((info) => (
-              <TableRow key={info.id} className="border-b border-gray-200">
+              <TableRow key={info.id} data-screening-new={!info.serverId} className="border-b border-gray-200">
                 <TableCell className="p-3">
                   <Input value={info.information} onChange={(e) => updateAdditionalInfo(info.id, 'information', e.target.value)} className="text-[13px] border border-[#EAEBEF] shadow-none p-0 h-auto" placeholder="Enter information requirement" maxLength={200} />
                 </TableCell>
@@ -5036,7 +5037,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
 
   const renderContinuousSections = () => {
     return (
-      <PartAAccess candidate={recCanUuid} status={candidateData?.status??candidate?.status}><div className="space-y-6">
+      <PartAAccess candidate={recCanUuid} access={partAAccess}><div className="space-y-6">
         <div ref={a1Ref} data-section-id="A1">
           <Card className="bg-white border border-gray-200 shadow-sm">
             <CardContent className="p-3 sm:p-4 lg:p-6">
@@ -8672,8 +8673,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
       />
       
       <FileAttachmentDialog
-        canAdd={!/^b[1-8]$/.test(attachmentDialog.type||"")||screeningAccess.data?.[Number(attachmentDialog.type?.slice(1))-1]?.create===true}
-        canDelete={!/^b[1-8]$/.test(attachmentDialog.type||"")||screeningAccess.data?.[Number(attachmentDialog.type?.slice(1))-1]?.delete===true}
+        canAdd={/^b[1-8]$/.test(attachmentDialog.type||"")?screeningAccess.data?.[Number(attachmentDialog.type?.slice(1))-1]?.create===true:!recCanUuid||partAAccess.data?.create===true}
+        canDelete={/^b[1-8]$/.test(attachmentDialog.type||"")?screeningAccess.data?.[Number(attachmentDialog.type?.slice(1))-1]?.delete===true:!recCanUuid||partAAccess.data?.delete===true}
         open={attachmentDialog.open}
         onOpenChange={(open) => setAttachmentDialog(prev => ({ ...prev, open }))}
         attachments={getAttachmentsForItem()}

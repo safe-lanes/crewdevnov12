@@ -15,7 +15,7 @@ export const unavailable=()=>{throw new RecruitmentWriteError(403,
 export const firstWriteRow=async(tx:any,query:any)=>(await tx.execute(query)).rows[0];
 export const writeIdentifier=(name:string)=>sql.identifier(name);
 export type WriteContext={tx:any;req:Request;candidate:any;role:any;rights:SectionRights;
-  require:(actions:SectionAction[],partA?:boolean)=>Promise<void>};
+  require:(actions:SectionAction[],partA?:boolean)=>Promise<void>;unchangedResponse?:unknown};
 type Handler=(req:Request,res:Response)=>Promise<any>;
 export type WritePolicy=(tx:any,req:Request)=>Promise<{candidate?:string;check:(context:WriteContext)=>Promise<void>}>;
 
@@ -51,6 +51,7 @@ export function remainingWrite(policy:WritePolicy,handler:Handler):Handler{
         const context:WriteContext={tx,req,candidate,role,rights,
           require:async(actions,partA=false)=>{await requireRecruitmentTab(tx,req,tab,actions,partA);}};
         await target.check(context);
+        if(context.unchangedResponse!==undefined){response=context.unchangedResponse;responded=true;return;}
         res.locals.recruitmentWriteContext=context;
         // Never accept ownership relocation or caller-created audit facts.
         await withRemainingWriteDb({base,tx,active:true,commit,rollback},async()=>{

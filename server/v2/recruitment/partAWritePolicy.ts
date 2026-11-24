@@ -2,6 +2,7 @@ import {sql} from "drizzle-orm";
 import {remainingWrite,firstWriteRow,writeIdentifier as ident,unavailable,type WritePolicy} from "./remainingWriteAccess";
 import type {Request,Response} from "express";
 import type {SectionAction} from "../../../shared/recruitment-section-permissions";
+import {unchangedWrite} from "./unchangedWrite";
 
 type Target={table:string;key?:string;param?:string;parent?:{table:string;key:string;param?:string};
   upsert?:boolean;list?:"children"|"vessel-types"};
@@ -24,9 +25,9 @@ export function checkWriteOwnership(body:any,expected:Record<string,unknown>){
 }
 export function changedBusinessFields(before:any,after:any){
   return Object.entries(after??{}).some(([key,value])=>!["auditUserUuid","submitSection"].includes(key)&&
-    snake(key) in before&&JSON.stringify(before[snake(key)]??null)!==JSON.stringify(value??null));
+    snake(key) in before&&JSON.stringify(before[snake(key)]===""?null:before[snake(key)]??null)!==JSON.stringify(value===""?null:value??null));
 }
-export function partAWritePolicy(target:Target):WritePolicy{
+export function partAWritePolicy(target:Target,handleUnchanged=true):WritePolicy{
   return async(tx,req)=>{
     const value=target.param?req.params[target.param]:undefined;
     if(target.key==="id"&&!/^[1-9]\d*$/.test(value??""))unavailable();
@@ -86,16 +87,17 @@ export function partAWritePolicy(target:Target):WritePolicy{
         const key=rootKey[target.table];
         if(target.upsert&&initial&&key)body[key]=initial[snake(key)];
       }
-      let actions:SectionAction[];
+      let actions:SectionAction[],unchanged:any=initial;
       if(target.list){
         const existing=await rows(tx,sql`SELECT * FROM ${ident(target.table)} WHERE rec_can_uuid=${candidate}
           AND NOT coalesce(is_deleted,false) ORDER BY ${ident(target.list==="children"?"sort_order":"id")} FOR UPDATE`);
         if(!Array.isArray(body)){await context.require(["edit"],true);return;}
         actions=[];
+        unchanged=existing;
         if(target.list==="children"){
-          const incoming=body.filter(c=>c.firstName?.trim());
           const kept=new Set();
-          for(const [index,child] of incoming.entries()){
+          for(const [index,child] of body.entries()){
+            if(!child.firstName?.trim())continue;
             const old=existing.find((r:any)=>r.child_uuid===child.childUuid);
             if(child.childUuid&&!old)unavailable();
             checkWriteOwnership(child,{recCanUuid:candidate,rec_can_uuid:candidate,...(old?{id:old.id,child_uuid:old.child_uuid}:{})});
@@ -116,7 +118,9 @@ export function partAWritePolicy(target:Target):WritePolicy{
           if(incoming.some(v=>!existing.some((r:any)=>r.vessel_type_uuid===v)))actions.push("create");
           if(existing.some((r:any)=>!incoming.includes(r.vessel_type_uuid)))actions.push("delete");
         }
-      }else actions=[req.method==="DELETE"?"delete":req.method==="POST"?"create":target.upsert&&!initial?"create":"edit"];
+      }else actions=handleUnchanged&&initial&&["PUT","PATCH"].includes(req.method)&&!changedBusinessFields(initial,body)?[]:
+        [req.method==="DELETE"?"delete":req.method==="POST"?"create":target.upsert&&!initial?"create":"edit"];
+      if(!actions.length){await unchangedWrite(context,unchanged,true);return;}
       await context.require(actions,true);
     }};
   };

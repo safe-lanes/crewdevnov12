@@ -3,6 +3,7 @@ import {sql} from "drizzle-orm";
 import {remainingWrite,firstWriteRow,writeIdentifier as ident,unavailable,type WritePolicy,type WriteContext} from "./remainingWriteAccess";
 import {partAWritePolicy,changedBusinessFields} from "./partAWritePolicy";
 import type {SectionAction} from "../../../shared/recruitment-section-permissions";
+import {unchangedWrite} from "./unchangedWrite";
 
 type Kind="approval"|"suitability"|"decision"|"vessel-type"|"fleet-group"|"assigned-group";
 const configs={
@@ -17,10 +18,12 @@ const decisionFields=["approvalDate","status","approvalResult","comments"];
 export function partCWritePolicy(kind:Kind):WritePolicy{
   return async(tx,req)=>{
     const config=configs[kind];
-    const target=await partAWritePolicy({...config,...(req.params.id?{key:"id",param:"id"}:{})})(tx,req);
+    const target=await partAWritePolicy({...config,...(req.params.id?{key:"id",param:"id"}:{})},false)(tx,req);
     return {...target,check:async(context)=>{
       const actions:SectionAction[]=[];
       // Reuse exact parent/liveness/ownership checks, not Part A narrowing.
+      // Do not treat the helper's no-op response as this policy's authorization:
+      // C1 decisions and C2/C3 relation differences are classified below.
       await target.check({...context,require:async required=>{actions.push(...required);}});
       const before=kind==="approval"&&req.method==="POST"?null:req.params.id?await firstWriteRow(tx,sql`SELECT * FROM ${ident(config.table)} WHERE id=${Number(req.params.id)}`):
         !("parent" in config)?await firstWriteRow(tx,sql`SELECT * FROM ${ident(config.table)}
@@ -34,6 +37,7 @@ export function partCWritePolicy(kind:Kind):WritePolicy{
         const managing=!before||["approverUuid","sortOrder"].some(key=>Object.prototype.hasOwnProperty.call(body,key)&&
           JSON.stringify(body[key]??null)!==JSON.stringify(before[key.replace(/[A-Z]/g,c=>`_${c.toLowerCase()}`)]??null));
         if(managing)await context.require([before?"edit":"create"]);
+        if(!deciding&&!managing)await unchangedWrite(context,before);
         // A decision-only update deliberately has no tab Edit requirement.
         return;
       }
@@ -50,7 +54,8 @@ export function partCWritePolicy(kind:Kind):WritePolicy{
           const existing=before?(await tx.execute(sql`SELECT * FROM ${ident(table)}
             WHERE ${ident(parentKey)}=${before[parentKey]} AND NOT coalesce(is_deleted,false)`)).rows:[];
           const incoming:string[]=[];
-          for(const item of body[field]){
+          const positions:number[]=[];
+          for(const [index,item] of body[field].entries()){
             let value=item[inputKey];
             if(!value)continue;
             if(field==="vesselTypes"){
@@ -61,11 +66,13 @@ export function partCWritePolicy(kind:Kind):WritePolicy{
               value=resolved?.value??value;
             }
             incoming.push(value);
+            positions.push(index);
           }
           if(incoming.some(v=>!existing.some((r:any)=>r[valueKey]===v)))actual.push("create");
           if(existing.some((r:any)=>!incoming.includes(r[valueKey])))actual.push("delete");
-          if(kind==="suitability"&&incoming.some((v,i)=>existing.some((r:any)=>r[valueKey]===v&&r.sort_order!==i)))actual.push("edit");
+          if(incoming.some((v,i)=>existing.some((r:any)=>r[valueKey]===v&&r.sort_order!==positions[i])))actual.push("edit");
         }
+        if(!actual.length){await unchangedWrite(context,before);return;}
         await context.require(actual);
       }else await context.require(actions);
     }};

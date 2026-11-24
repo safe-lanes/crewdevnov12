@@ -14,7 +14,7 @@ const roots = [
   "recruitment_candidates_v2","cand_vessel_types_applied","cand_personal_details",
   "cand_addresses","cand_family_info","cand_children","cand_next_of_kin",
   ...recruitmentProfileFamilies.map(f=>f[1]),"cand_approvals","cand_suitability",
-  "cand_recruitment_decision",
+  "cand_recruitment_decision","rec_candidate_screening",
 ];
 const children = [
   ...recruitmentProfileFamilies.map(f=>[f[3],f[1],f[2]]),
@@ -57,7 +57,7 @@ export async function remainingRecruitmentAccessReport(client, metadata, users, 
   const writerImpact=[], creatorImporters=[], auditGaps=[];
   for(const table of required) {
     const child=children.find(c=>c[0]===table);
-    const fields=["created_by_uuid","updated_by_uuid","uploaded_by_uuid"].filter(f=>cols(table).includes(f));
+    const fields=["created_by_uuid","updated_by_uuid","uploaded_by_uuid","checked_by_uuid","remark_by_uuid"].filter(f=>cols(table).includes(f));
     const records=await rows(`SELECT t.*,c.status AS candidate_status,c.is_deleted AS candidate_deleted
       FROM public."${table}" t ${child?`LEFT JOIN public."${child[1]}" p ON p."${child[2]}"=t."${child[2]}"`:""}
       LEFT JOIN public.recruitment_candidates_v2 c ON c.rec_can_uuid=${child?"p":"t"}.rec_can_uuid`);
