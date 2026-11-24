@@ -58,9 +58,15 @@ beforeAll(async()=>{
   await page.getByText("Access Control",{exact:true}).first().click();
   await page.getByTestId(`role-item-${role}`).click();
   await browserExpect(page.getByTestId("access-control-page")).toHaveAttribute("data-section-permissions-ready","true");
+  // Section data alone can be ready before the other role-bound grant queries.
+  // A premature visibility check followed by a waiting click can close the menu
+  // after its automatic initial expansion. Decide whether to expand only once
+  // the existing navigation control is actually enabled.
+  await browserExpect(page.getByTestId(`toggle-menu-${menu}`)).toBeEnabled();
   if(!await page.getByTestId("recruitment-section-permissions").isVisible())
     await page.getByTestId(`toggle-menu-${menu}`).click();
   await browserExpect(page.getByRole("checkbox",{name:"B3 — Security Checks view",exact:true})).toBeEnabled();
+  await browserExpect(page.getByRole("checkbox",{name:"Part A — Seafarer’s Particulars view",exact:true})).toBeDisabled();
 });
 afterAll(async()=>{
   await drain();closing=true;await context?.close();await drain();await browser?.close();

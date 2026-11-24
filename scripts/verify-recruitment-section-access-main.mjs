@@ -65,6 +65,7 @@ try{
   await admin.getByTestId(`role-item-${roleId}`).click();
   await expect(admin.getByTestId("access-control-page")).toHaveAttribute("data-section-permissions-ready","true");
   const menuToggle=admin.getByTestId(`toggle-menu-${recruitment[0].muid}`);
+  await expect(menuToggle).toBeEnabled();
   if(!await admin.getByTestId("recruitment-section-permissions").isVisible())await menuToggle.click();
   const b3=admin.getByLabel("B3 — Security Checks view",{exact:true});
   await expect(b3).toBeChecked();
@@ -141,6 +142,7 @@ try{
     await admin.getByText("Access Control",{exact:true}).first().click();
     await admin.getByTestId(`role-item-${roleId}`).click();
     await expect(admin.getByTestId("access-control-page")).toHaveAttribute("data-section-permissions-ready","true");
+    await expect(admin.getByTestId(`toggle-menu-${recruitment[0].muid}`)).toBeEnabled();
     if(!await editor.isVisible())await admin.getByTestId(`toggle-menu-${recruitment[0].muid}`).click();
     await expect(b3).toBeChecked();await expect(admin.getByTestId("button-save-access-control")).toBeDisabled();
     await expect(editor.getByRole("checkbox",{name:"Part A — Seafarer’s Particulars view",exact:true})).toBeDisabled();
