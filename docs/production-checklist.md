@@ -1,3 +1,11 @@
+# Current operator release guide
+
+Use `docs/release-readiness-recruitment.md` as the single operator worksheet.
+The 20-Nov-2026 production boundary still needs the operator's deployed commit
+and migration ledger; the guide inventories every migration from 0266 onward
+without assuming it is pending. Its crosswalk carries every item below forward.
+Older measured test counts below are historical, not the current release gates.
+
 # Remaining Recruitment writes: production access review
 
 Before deploying remaining Recruitment write authorization, the operator must
@@ -158,8 +166,9 @@ For the parent developers. These are checks and outstanding work, not a declarat
 
 - Apply the empty deny-only override migration; it does not seed/copy grants
   or alter candidates, submissions, master roles or menus. With no overrides,
-  section actions inherit the current candidate status tab: View from View,
-  all three writes from Edit. No privileged-role exception bypasses denials.
+  section actions inherit the matching current candidate status-tab right:
+  View from View, Create from Create, Edit from Edit and Delete from Delete.
+  No privileged-role exception bypasses denials.
 - Run the read-only `scripts/recruitment-section-access-preflight.mjs`
   against the intended tenant using its secured database connection and
   review its findings before release. Production was not queried for this
@@ -170,14 +179,14 @@ For the parent developers. These are checks and outstanding work, not a declarat
   report totals, fresh PDF export and role/status changes, not just the grid.
   Clearing overrides is audited using frozen labels and server identity.
   Rollback refuses while override rows exist; review and clear deliberately.
-- **A “B6 only” role is limited only inside Part B.** Existing Parts A/C,
-  status changes, profile/file mutations and CV import are unchanged.
-  The 59 outside-Part-B mutation declarations do not check tab Edit.
-  Import separately checks signed user ID and user-master existence, preserving
-  the accepted agent import path. See the exact method/path and UI/server
-  distinction in `docs/recruitment-section-access.md`; these findings need
-  a separately approved authorization repair, not an assumption that the
-  screen's Edit button secures the server.
+- **A “B6 only” role is not automatically private outside Part B.** The older
+  unguarded-write finding was repaired by #465: remaining mutations use matching
+  current-tab actions, Part A denials narrow its writes, creation/import needs
+  In Progress Create, and status changes need Edit on both tabs. C1 decisions
+  retain the interim Office boundary. Part A direct reads still lack section
+  View enforcement; its View control is now disabled rather than suggesting
+  confidentiality that is not implemented. See
+  `docs/recruitment-remaining-write-access.md` and the current release guide.
 - Development main-preview checks used registered personas, not parent sign-in.
   Include the normal parent-login role checks in release acceptance.
   Already downloaded bytes cannot be withdrawn by a later permission change.

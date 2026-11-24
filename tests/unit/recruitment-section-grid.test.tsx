@@ -16,6 +16,28 @@ function Grid({different=false,noEdit=false,noCreateDelete=false,missing=false,d
     tabs={Object.fromEntries(TAB_NAMES.map((t,i)=>[t,{view:!missing,create:!missing&&!noCreateDelete&&(!different||i!==3),
       edit:!missing&&!noEdit&&(!different||i!==3),delete:!missing&&!noCreateDelete&&(!different||i!==3)}]))}/>;
 }
+it("makes only Part A View read-only and explains the limit by keyboard or tap",async()=>{
+  const capture=vi.fn();render(<Grid capture={capture}/>);
+  const view=screen.getByRole("checkbox",{name:"Part A — Seafarer’s Particulars view"});
+  expect(view.hasAttribute("disabled")).toBe(true);expect(view.className).toContain("grayscale");
+  fireEvent.click(view);expect(capture).not.toHaveBeenCalled();
+  for(const action of ["create","edit","delete"]){
+    expect(screen.getByRole("checkbox",{name:`Part A — Seafarer’s Particulars ${action}`}).hasAttribute("disabled")).toBe(false);
+  }
+  const hint=screen.getByRole("group",{name:"Part A — Seafarer’s Particulars view unavailable"});
+  act(()=>hint.focus());expect(document.activeElement).toBe(hint);
+  fireEvent.keyDown(hint,{key:"Enter"});
+  expect((await screen.findByRole("tooltip")).textContent).toContain("Viewing Part A follows this role’s Recruitment rights above. A Part A-only view restriction will be added in a later update.");
+});
+it("preserves a legacy Part A View denial when restoring editable actions",()=>{
+  const view:SectionDenial={resource:"recruitment.part_a",action:"view"},capture=vi.fn();
+  render(<Grid initial={[view,{resource:"recruitment.part_a",action:"edit"}]} capture={capture}/>);
+  expect(screen.getByText("Not enforced for reads")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button",{name:"Use inherited permissions"}));
+  expect(capture).toHaveBeenLastCalledWith([view]);
+  expect(screen.queryByRole("button",{name:"Use inherited permissions"})).toBeNull();
+  expect(screen.getByRole("checkbox",{name:"Part A — Seafarer’s Particulars view"}).getAttribute("data-state")).toBe("unchecked");
+});
 it("shows 36 inherited checkboxes including one Part A row above Part B",()=>{
   render(<Grid/>);expect(screen.getAllByRole("checkbox")).toHaveLength(36);
   const rows=screen.getAllByTestId(/^section-permission-row-/);

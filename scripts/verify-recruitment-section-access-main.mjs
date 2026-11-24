@@ -143,6 +143,14 @@ try{
     await expect(admin.getByTestId("access-control-page")).toHaveAttribute("data-section-permissions-ready","true");
     if(!await editor.isVisible())await admin.getByTestId(`toggle-menu-${recruitment[0].muid}`).click();
     await expect(b3).toBeChecked();await expect(admin.getByTestId("button-save-access-control")).toBeDisabled();
+    await expect(editor.getByRole("checkbox",{name:"Part A — Seafarer’s Particulars view",exact:true})).toBeDisabled();
+    for(const action of ["create","edit","delete"])
+      await expect(editor.getByRole("checkbox",{name:`Part A — Seafarer’s Particulars ${action}`,exact:true})).toBeEnabled();
+    const pendingView=editor.getByRole("group",{name:"Part A — Seafarer’s Particulars view unavailable",exact:true});
+    await pendingView.focus();await expect(pendingView).toBeFocused();await admin.keyboard.press("Enter");
+    await expect(admin.getByRole("tooltip")).toContainText("Viewing Part A follows this role’s Recruitment rights above. A Part A-only view restriction will be added in a later update.");
+    await capture(admin,"14-part-a-view-disabled");await admin.keyboard.press("Escape");
+    report.partAViewReadonly={disabled:true,otherWritesEnabled:true,keyboardHint:true};
     const partA=editor.getByRole("checkbox",{name:"Part A — Seafarer’s Particulars edit",exact:true});
     await partA.scrollIntoViewIfNeeded();await partA.uncheck();await capture(admin,"11-part-a-denied-unsaved");await partA.check();
     // Dirty is intentionally sticky until reload/save, even when a toggle is
