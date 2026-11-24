@@ -8,7 +8,7 @@ import {withRemainingWriteDb} from "./remainingWriteDb";
 import type {SectionAction,SectionRights} from "../../../shared/recruitment-section-permissions";
 
 export class RecruitmentWriteError extends Error{
-  constructor(public status:number,message:string){super(message);}
+  constructor(public status:number,message:string,public responseBody?:unknown){super(message);}
 }
 export const unavailable=()=>{throw new RecruitmentWriteError(403,
   "This Recruitment record is unavailable or you do not have permission to change it. Ask your administrator to check your access.");};
@@ -58,7 +58,7 @@ export function remainingWrite(policy:WritePolicy,handler:Handler):Handler{
           res.send=((value:any)=>{response=value;responded=true;return res;}) as Response["send"];
           await handler(req,res);
           if(!responded||res.statusCode>=400)throw new RecruitmentWriteError(
-            res.statusCode>=400?res.statusCode:500,"Recruitment could not be saved. Reload and try again.");
+            res.statusCode>=400?res.statusCode:500,"Recruitment could not be saved. Reload and try again.",responded?response:undefined);
         });
       });
       for(const work of commit)try{await work();}catch{console.error("[Recruitment] Committed file cleanup needs attention.");}
@@ -67,7 +67,7 @@ export function remainingWrite(policy:WritePolicy,handler:Handler):Handler{
     }catch(error){
       for(const work of rollback.reverse())try{await work();}catch{console.error("[Recruitment] Upload rollback needs attention.");}
       res.json=json;res.send=send;
-      if(error instanceof RecruitmentWriteError)return res.status(error.status).json(responded?response:{message:error.message});
+      if(error instanceof RecruitmentWriteError)return res.status(error.status).json(error.responseBody??{message:error.message});
       console.error("[Recruitment] Authorized write failed",error);
       return res.status(500).json({message:"Recruitment could not be saved. Reload and try again, or contact your administrator."});
     }

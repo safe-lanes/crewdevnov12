@@ -3,6 +3,7 @@ import {remainingWrite,partAAccess} from "../../v2/recruitment/remainingWriteAcc
 import {createCandidatePolicy,changeCandidatePolicy} from "../../v2/recruitment/lifecycleWritePolicy";
 import {partAWrite} from "../../v2/recruitment/partAWritePolicy";
 import {partCWrite} from "../../v2/recruitment/partCWritePolicy";
+import {complianceWrite} from "../../v2/recruitment/complianceWriteAccess";
 import { historyHandlers } from "../../v2/recruitment/sectionAggregate";
 import { screeningAccessHandler } from "../../v2/recruitment/sectionReadAccess";
 import { recruitmentAttachmentAccess } from "../../v2/shared/recruitmentAttachmentAccess";
@@ -339,9 +340,9 @@ router.post("/decisions/:decisionUuid/assigned-groups", partCWrite("assigned-gro
 // ============================================
 // COMPLIANCE SCREENING (Task 578 — OFAC / Global Sanctions)
 // ============================================
-router.post("/candidates/:recCanUuid/compliance-screening/screen", (req, res) => complianceScreeningController.screen(req, res));
+router.post("/candidates/:recCanUuid/compliance-screening/screen", complianceWrite((req, res) => complianceScreeningController.screen(req, res)));
 router.get("/candidates/:recCanUuid/compliance-screening", (req, res) => complianceScreeningController.getScreening(req, res));
-router.put("/candidates/:recCanUuid/compliance-screening/remark", (req, res) => complianceScreeningController.setRemark(req, res));
+router.put("/candidates/:recCanUuid/compliance-screening/remark", complianceWrite((req, res) => complianceScreeningController.setRemark(req, res)));
 
 // ============================================
 // ATTACHMENT RAW STREAMING ROUTES (filesystem)

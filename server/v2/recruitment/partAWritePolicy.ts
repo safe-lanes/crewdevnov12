@@ -78,6 +78,13 @@ export function partAWritePolicy(target:Target):WritePolicy{
           expected[target.parent.key.replace(/_([a-z])/g,(_m,c)=>c.toUpperCase())]=parent[target.parent.key];
         }
         checkWriteOwnership(body,expected);
+        // These legacy upsert services seed a fresh UUID before spreading data.
+        // Pin the checked existing parent identity so an authorized update cannot
+        // detach children or invalidate a subsequent child-ID authorization.
+        const rootKey:Record<string,string>={cand_personal_details:"cpdUuid",cand_addresses:"addrUuid",
+          cand_family_info:"famUuid",cand_next_of_kin:"nokUuid",cand_suitability:"suitUuid",cand_recruitment_decision:"decisionUuid"};
+        const key=rootKey[target.table];
+        if(target.upsert&&initial&&key)body[key]=initial[snake(key)];
       }
       let actions:SectionAction[];
       if(target.list){

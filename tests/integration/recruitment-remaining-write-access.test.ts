@@ -46,6 +46,7 @@ beforeAll(async()=>{
   app.use("/api/v2/recruitment",routes);
 });
 afterAll(async()=>{
+  await pool.query("DELETE FROM rec_candidate_screening WHERE rec_can_uuid=$1",[candidate]);
   await pool.query(`DELETE FROM cand_assigned_groups WHERE decision_uuid IN(SELECT decision_uuid FROM cand_recruitment_decision WHERE rec_can_uuid=$1)`,[candidate]);
   for(const table of ["cand_suitability_vessel_types","cand_suitability_fleet_groups"])
     await pool.query(`DELETE FROM ${table} WHERE suit_uuid IN(SELECT suit_uuid FROM cand_suitability WHERE rec_can_uuid=$1)`,[candidate]);
@@ -164,4 +165,24 @@ it("uses matching tab Create and Edit for C2/C3 rather than Part A denials",asyn
   }
   await grants(true,false,true);
   expect((await call("put",`/candidates/${candidate}/decision`,{recruitmentStatus:"Not recruited"})).status).toBe(403);
+});
+it("authorizes compliance before invocation and rolls back results after an in-flight grant loss",async()=>{
+  const {screeningService}=await import("../../server/v2/recruitment/services/complianceScreeningService");
+  const {screeningRepository}=await import("../../server/v2/recruitment/repositories/complianceScreeningRepository");
+  const spy=vi.spyOn(screeningService,"screen");
+  try{
+    await grants(true,false,true);
+    expect((await call("post",`/candidates/${candidate}/compliance-screening/screen`)).status).toBe(403);
+    expect(spy).not.toHaveBeenCalled();
+    await grants(true,true,true);
+    spy.mockImplementationOnce(async()=>{
+      await grants(true,false,true);
+      const screening=await screeningRepository.upsert(candidate,{overallStatus:"PENDING"});
+      return {screening,validationIssues:[]};
+    });
+    const result=await call("post",`/candidates/${candidate}/compliance-screening/screen`);
+    expect(result.status).toBe(403);
+    expect(result.body).not.toHaveProperty("screening");
+    expect((await pool.query("SELECT id FROM rec_candidate_screening WHERE rec_can_uuid=$1",[candidate])).rows).toEqual([]);
+  }finally{spy.mockRestore();}
 });
