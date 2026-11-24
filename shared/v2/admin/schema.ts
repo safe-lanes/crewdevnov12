@@ -311,5 +311,5 @@ export const admRecruitmentSectionOverrides = pgTable("adm_recruitment_section_o
   pk:primaryKey({columns:[t.roleId,t.resourceKey,t.action]}),
   decisionCheck:check("recruitment_section_deny_only",sql`${t.decision}='deny'`),
   actionCheck:check("recruitment_section_known_action",sql`${t.action} IN ('view','create','edit','delete')`),
-  resourceCheck:check("recruitment_section_known_resource",sql`${t.resourceKey} IN ('recruitment.part_b.b1','recruitment.part_b.b2','recruitment.part_b.b3','recruitment.part_b.b4','recruitment.part_b.b5','recruitment.part_b.b6','recruitment.part_b.b7','recruitment.part_b.b8')`),
+  resourceCheck:check("recruitment_section_known_resource",sql`${t.resourceKey} IN ('recruitment.part_a','recruitment.part_b.b1','recruitment.part_b.b2','recruitment.part_b.b3','recruitment.part_b.b4','recruitment.part_b.b5','recruitment.part_b.b6','recruitment.part_b.b7','recruitment.part_b.b8')`),
 }));
