@@ -10,6 +10,8 @@ import fs from "node:fs";
 const pool=new Pool({connectionString:process.env.TEST_DATABASE_URL,application_name:"remaining-write-fixture"});
 const role=randomUUID(),user=randomUUID(),candidate=randomUUID(),second=randomUUID(),fixtureFleet=randomUUID();
 const inventoryCandidate=randomUUID(),otherSchema=`remaining_${randomUUID().replaceAll("-","")}`;
+const aliasCandidate=randomUUID(),fixtureNationality=randomUUID(),fixtureCountry=randomUUID(),fixtureLanguage=randomUUID();
+const aliasMasters:Record<string,string>={master_nationalities:fixtureNationality,master_countries:fixtureCountry,master_languages:fixtureLanguage};
 let otherPool:Pool;
 const roleName=`TEST ONLY remaining writes ${role}`,secret="synthetic-remaining-write-key";
 let app:express.Express,userId:number;
@@ -34,6 +36,9 @@ async function grants(create:boolean,edit:boolean,remove:boolean,destination=fal
     WHERE a.menu_id=m.muid AND a.role_id=$1 AND m.name='Recruited'`,[role,destination]);
 }
 beforeAll(async()=>{
+  await pool.query("INSERT INTO master_nationalities(nat_uuid,nationality) VALUES($1,$2)",[fixtureNationality,`TEST ONLY nationality ${fixtureNationality}`]);
+  await pool.query("INSERT INTO master_countries(country_uuid,country_name) VALUES($1,$2)",[fixtureCountry,`TEST ONLY country ${fixtureCountry}`]);
+  await pool.query("INSERT INTO master_languages(lang_uuid,language_name) VALUES($1,$2)",[fixtureLanguage,`TEST ONLY language ${fixtureLanguage}`]);
   await pool.query("INSERT INTO master_fleet_groups(fg_uuid,name) VALUES($1,'TEST ONLY remaining fleet')",[fixtureFleet]);
   await pool.query("INSERT INTO adm_rolemaster_ac(ruid,assigned_role,roletype) VALUES($1,$2,'Office')",[role,roleName]);
   userId=(await pool.query("INSERT INTO master_users(user_uuid,fullname,user_type,role) VALUES($1,'TEST ONLY remaining writer','Office',$2) RETURNING id",[user,roleName])).rows[0].id;
@@ -41,6 +46,7 @@ beforeAll(async()=>{
     SELECT gen_random_uuid()::text,$1,muid,true,true,true,true FROM adm_menumaster_ac
     WHERE name=ANY($2::text[]) AND NOT is_deleted`,[role,["Recruitment","In Progress","Recruited","Waitlist","Rejected"]]);
   await pool.query("INSERT INTO recruitment_candidates_v2(rec_can_uuid,first_name,status) VALUES($1,'TEST ONLY remaining','Screening'),($2,'TEST ONLY other','Screening'),($3,'TEST ONLY inventory','Screening')",[candidate,second,inventoryCandidate]);
+  await pool.query("INSERT INTO recruitment_candidates_v2(rec_can_uuid,first_name,status) VALUES($1,'TEST ONLY alias edits','Screening')",[aliasCandidate]);
   await pool.query(`CREATE SCHEMA "${otherSchema}"`);
   const tables=["recruitment_candidates_v2","master_users","adm_rolemaster_ac","adm_roleaccess_ac","adm_menumaster_ac","adm_recruitment_section_overrides",
     "cand_vessel_types_applied","cand_personal_details","cand_addresses","cand_family_info","cand_children","cand_next_of_kin","cand_approvals",
@@ -59,7 +65,7 @@ beforeAll(async()=>{
   app.use("/api/v2/recruitment",routes);
 });
 afterAll(async()=>{
-  const ids=[candidate,second,inventoryCandidate,...created];
+  const ids=[candidate,second,inventoryCandidate,aliasCandidate,...created];
   await pool.query("DELETE FROM rec_candidate_screening WHERE rec_can_uuid=ANY($1::text[])",[ids]);
   await pool.query(`DELETE FROM cand_assigned_groups WHERE decision_uuid IN(SELECT decision_uuid FROM cand_recruitment_decision WHERE rec_can_uuid=ANY($1::text[]))`,[ids]);
   for(const table of ["cand_suitability_vessel_types","cand_suitability_fleet_groups"])
@@ -78,6 +84,9 @@ afterAll(async()=>{
   await pool.query("DELETE FROM master_users WHERE user_uuid=$1",[user]);
   await pool.query("DELETE FROM adm_rolemaster_ac WHERE ruid=$1",[role]);
   await pool.query("DELETE FROM master_fleet_groups WHERE fg_uuid=$1",[fixtureFleet]);
+  await pool.query("DELETE FROM master_nationalities WHERE nat_uuid=$1",[fixtureNationality]);
+  await pool.query("DELETE FROM master_countries WHERE country_uuid=$1",[fixtureCountry]);
+  await pool.query("DELETE FROM master_languages WHERE lang_uuid=$1",[fixtureLanguage]);
   await otherPool.end();await pool.query(`DROP SCHEMA "${otherSchema}" CASCADE`);
   await pool.end();vi.unstubAllEnvs();
 });
@@ -109,7 +118,7 @@ it("uses Delete rather than Edit for candidate removal and rejects forged owners
   expect((await call("delete",`/candidates/${second}`)).status).toBe(200);
   await pool.query("UPDATE recruitment_candidates_v2 SET is_deleted=false WHERE rec_can_uuid=$1",[second]);
 });
-for(const [family,table,key] of families)it(`authorizes ${family} and files by matching Part A actions before effects`,async()=>{
+for(const [family,table,key,attachments] of families)it(`authorizes ${family} and files by matching Part A actions before effects`,async()=>{
   await grants(false,true,false);
   expect((await call("post",`/candidates/${candidate}/${family}`,{})).status).toBe(403);
   await grants(true,false,false);
@@ -122,8 +131,25 @@ for(const [family,table,key] of families)it(`authorizes ${family} and files by m
   await grants(false,true,true);
   expect((await call("post",`/${family}/${parent}/attachments`,file)).status).toBe(403);
   await grants(true,true,true);
-  const uploaded=await call("post",`/${family}/${parent}/attachments`,file);
+  const {fileStorageService}=await import("../../server/v2/shared/fileStorageService");
+  const write=vi.spyOn(fileStorageService,"writeAttachment"),unlink=vi.spyOn(fileStorageService,"deleteAttachment");
+  const foreignPath=`other-tenant/foreign-${randomUUID()}.png`;
+  for(const alias of ["fileData","fileUrl","data"]){
+    for(const empty of ["",false,0,null,[],{}]){
+      const denied=await call("post",`/${family}/${parent}/attachments`,
+        {[alias]:empty,filePath:foreignPath,file_path:foreignPath,fileName:"TEST ONLY forged.png"});
+      expect(denied.status,`${family} ${alias} ${JSON.stringify(empty)}: ${JSON.stringify(denied.body)}`).toBe(400);
+    }
+  }
+  expect(write).not.toHaveBeenCalled();expect(unlink).not.toHaveBeenCalled();
+  expect(Number((await pool.query(`SELECT count(*) FROM ${attachments} WHERE ${key}=$1`,[parent])).rows[0].count)).toBe(0);
+  const uploaded=await call("post",`/${family}/${parent}/attachments`,
+    {...file,filePath:foreignPath,file_path:foreignPath,fileSize:1,fileType:"text/html",attUuid:randomUUID()});
   expect(uploaded.status,JSON.stringify(uploaded.body)).toBe(201);
+  expect(uploaded.body.filePath).not.toBe(foreignPath);
+  expect(uploaded.body.filePath).toMatch(/^isolated-remaining-writes\//);
+  expect(uploaded.body.fileType).toBe("image/png");
+  expect(Number(uploaded.body.fileSize)).toBeGreaterThan(1);
   expect((await call("patch",`/${family}/${record.body.id}`,{recCanUuid:second})).status).toBe(403);
   await grants(true,true,false);
   expect((await call("delete",`/${family}/attachments/${uploaded.body.id}`)).status).toBe(403);
@@ -134,6 +160,56 @@ for(const [family,table,key] of families)it(`authorizes ${family} and files by m
   await grants(true,true,true);
   expect((await call("post",`/${family}/${parent}/attachments`,file)).status).toBe(403);
   expect((await pool.query(`SELECT is_deleted FROM ${table} WHERE id=$1`,[record.body.id])).rows[0].is_deleted).toBe(true);
+});
+for(const [alias,table,column,path,master,uuidKey,labelKey] of [
+  ["nationality","recruitment_candidates_v2","nationality_uuid","", "master_nationalities","nat_uuid","nationality"],
+  ["nativeLanguage","cand_personal_details","native_language_uuid","personal-details","master_languages","lang_uuid","language_name"],
+  ["placeOfBirthCountry","cand_personal_details","place_of_birth_country_uuid","personal-details","master_countries","country_uuid","country_name"],
+  ["countryOfResidence","cand_addresses","country_of_residence_uuid","address","master_countries","country_uuid","country_name"],
+]){
+  it(`resolves alias-only ${alias} changes before Edit and no-op decisions`,async()=>{
+    const candidate=aliasCandidate;
+    await grants(true,true,true);
+    const method=path?"put":"patch",url=`/candidates/${candidate}${path?"/"+path:""}`;
+    if(path)expect((await call(method,url,{})).status).toBe(200);
+    const value=(await pool.query(`SELECT ${uuidKey} AS uuid,${labelKey} AS label FROM ${master} WHERE ${uuidKey}=$1`,[aliasMasters[master]])).rows[0];
+    expect(value).toBeTruthy();
+    await pool.query(`UPDATE ${table} SET ${column}=NULL WHERE rec_can_uuid=$1`,[candidate]);
+    await grants(true,false,true);
+    expect((await call(method,url,{[alias]:value.label})).status).toBe(403);
+    expect((await pool.query(`SELECT ${column} AS value FROM ${table} WHERE rec_can_uuid=$1`,[candidate])).rows[0].value).toBeNull();
+    await grants(true,true,true);
+    const saved=await call(method,url,{[alias]:value.label});
+    expect(saved.status,JSON.stringify(saved.body)).toBe(200);
+    expect((await pool.query(`SELECT ${column} AS value FROM ${table} WHERE rec_can_uuid=$1`,[candidate])).rows[0].value).toBe(value.uuid);
+    const before=(await pool.query(`SELECT to_jsonb(t) AS row FROM ${table} t WHERE rec_can_uuid=$1`,[candidate])).rows;
+    await grants(true,false,true);
+    expect((await call(method,url,{[alias]:value.label})).status).toBe(200);
+    expect((await pool.query(`SELECT to_jsonb(t) AS row FROM ${table} t WHERE rec_can_uuid=$1`,[candidate])).rows).toEqual(before);
+    await grants(true,true,true);
+    await pool.query(`UPDATE ${table} SET ${column}=NULL WHERE rec_can_uuid=$1`,[candidate]);
+    await pool.query("INSERT INTO adm_recruitment_section_overrides(role_id,resource_key,action,updated_by_uuid) VALUES($1,'recruitment.part_a','edit',$2)",[role,user]);
+    try{
+      expect((await call(method,url,{[alias]:value.label})).status).toBe(403);
+      expect((await pool.query(`SELECT ${column} AS value FROM ${table} WHERE rec_can_uuid=$1`,[candidate])).rows[0].value).toBeNull();
+    }finally{await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1",[role]);}
+  });
+}
+it("does not demand Part A Edit for a status change carrying an unchanged nationality alias",async()=>{
+  const candidate=aliasCandidate;
+  const value=(await pool.query("SELECT nat_uuid,nationality FROM master_nationalities WHERE nat_uuid=$1",[fixtureNationality])).rows[0];
+  await pool.query("UPDATE recruitment_candidates_v2 SET nationality_uuid=$2 WHERE rec_can_uuid=$1",[candidate,value.nat_uuid]);
+  await grants(true,true,true,true);
+  await pool.query("INSERT INTO adm_recruitment_section_overrides(role_id,resource_key,action,updated_by_uuid) VALUES($1,'recruitment.part_a','edit',$2)",[role,user]);
+  try{
+    const response=await call("patch",`/candidates/${candidate}`,{status:"Recruited",nationality:value.nationality});
+    expect(response.status,JSON.stringify(response.body)).toBe(200);
+    expect((await pool.query("SELECT status,nationality_uuid FROM recruitment_candidates_v2 WHERE rec_can_uuid=$1",[candidate])).rows[0])
+      .toEqual({status:"Recruited",nationality_uuid:value.nat_uuid});
+  }finally{
+    await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1",[role]);
+    await pool.query("UPDATE recruitment_candidates_v2 SET status='Screening' WHERE rec_can_uuid=$1",[candidate]);
+  }
 });
 it("refuses a mixed child replacement before adding or removing anything",async()=>{
   await grants(true,true,true);

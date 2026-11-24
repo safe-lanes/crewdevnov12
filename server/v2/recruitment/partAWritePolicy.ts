@@ -3,6 +3,7 @@ import {remainingWrite,firstWriteRow,writeIdentifier as ident,unavailable,type W
 import type {Request,Response} from "express";
 import type {SectionAction} from "../../../shared/recruitment-section-permissions";
 import {unchangedWrite} from "./unchangedWrite";
+import {candidateService} from "./services/candidateService";
 
 type Target={table:string;key?:string;param?:string;parent?:{table:string;key:string;param?:string};
   upsert?:boolean;list?:"children"|"vessel-types"};
@@ -88,6 +89,7 @@ export function partAWritePolicy(target:Target,handleUnchanged=true):WritePolicy
         if(target.upsert&&initial&&key)body[key]=initial[snake(key)];
       }
       let actions:SectionAction[],unchanged:any=initial;
+      const aliasesResolved=await candidateService.normalizeWriteAliases(body,target.table,tx);
       if(target.list){
         const existing=await rows(tx,sql`SELECT * FROM ${ident(target.table)} WHERE rec_can_uuid=${candidate}
           AND NOT coalesce(is_deleted,false) ORDER BY ${ident(target.list==="children"?"sort_order":"id")} FOR UPDATE`);
@@ -118,7 +120,7 @@ export function partAWritePolicy(target:Target,handleUnchanged=true):WritePolicy
           if(incoming.some(v=>!existing.some((r:any)=>r.vessel_type_uuid===v)))actions.push("create");
           if(existing.some((r:any)=>!incoming.includes(r.vessel_type_uuid)))actions.push("delete");
         }
-      }else actions=handleUnchanged&&initial&&["PUT","PATCH"].includes(req.method)&&!changedBusinessFields(initial,body)?[]:
+      }else actions=handleUnchanged&&aliasesResolved&&initial&&["PUT","PATCH"].includes(req.method)&&!changedBusinessFields(initial,body)?[]:
         [req.method==="DELETE"?"delete":req.method==="POST"?"create":target.upsert&&!initial?"create":"edit"];
       if(!actions.length){await unchangedWrite(context,unchanged,true);return;}
       await context.require(actions,true);

@@ -1,11 +1,11 @@
 import { Request, Response } from "express";
-import {afterRecruitmentRollback,remainingWriteScope} from "../remainingWriteDb";
-import {RecruitmentWriteError} from "../remainingWriteAccess";
+import {afterRecruitmentRollback} from "../remainingWriteDb";
 import { CertificateOwnershipError } from "../../crew-pool/utils/certificateOwnership";
 import { documentsService } from "../services";
 import {
   fileStorageService,
   AttachmentValidationError,
+  detectMimeBySignature,
 } from "../../shared/fileStorageService.js";
 import {
   serveAttachmentFromFilePath,
@@ -34,8 +34,7 @@ function normalizeForServe(att: {
 }
 
 /**
- * Convert an incoming attachment value (base64 data URL or an already-stored
- * relative disk path) into the persisted {filePath, fileData} pair. New base64
+ * Convert incoming upload bytes into server-owned attachment metadata. New base64
  * uploads are written to disk via the shared service so only the relative path
  * is stored; base64 is never persisted to the database.
  */
@@ -44,7 +43,7 @@ async function persistIncoming(
   fileName: string,
   rawValue: string,
   fileType?: string | null,
-): Promise<{ filePath: string; fileData: null }> {
+): Promise<{ filePath: string; fileData: null; fileSize:string; fileType:string|null }> {
   const decoded = decodeStoredFile(rawValue, fileType);
   if (decoded) {
     const filePath = await fileStorageService.writeAttachment(
@@ -53,24 +52,25 @@ async function persistIncoming(
       decoded.buffer,
     );
     afterRecruitmentRollback(()=>fileStorageService.deleteAttachment(filePath));
-    return { filePath, fileData: null };
+    return { filePath, fileData: null, fileSize:String(decoded.buffer.length),
+      fileType:detectMimeBySignature(decoded.buffer) };
   }
-  // Not base64 — assume the client supplied an already-stored relative path.
-  if(remainingWriteScope())throw new RecruitmentWriteError(400,"Choose a file to upload. Stored file paths cannot be attached by request.");
-  return { filePath: rawValue, fileData: null };
+  throw new AttachmentValidationError("Choose a file to upload. Stored file paths cannot be attached by request.");
 }
 
 /**
  * Build the attachment insert payload from the request body, writing any new
- * base64 upload to disk. Falls back to passing the body unchanged when no file
- * value is present.
+ * base64 upload to disk. Never pass caller-supplied persistence fields through,
+ * including when an upload alias is empty, false or another invalid type.
  */
 async function buildAttachmentData(moduleName: string, body: any) {
-  const rawValue = body?.fileData ?? body?.fileUrl ?? body?.filePath ?? body?.data ?? "";
-  if (!rawValue) return body;
+  const rawValue = body?.fileData ?? body?.fileUrl ?? body?.filePath ?? body?.data;
+  if(typeof rawValue!=="string"||!rawValue.trim())
+    throw new AttachmentValidationError("Choose a file to upload. Stored file paths cannot be attached by request.");
   const fileName = body?.fileName || body?.name || "attachment";
-  const persisted = await persistIncoming(moduleName, fileName, String(rawValue), body?.fileType);
-  return { ...body, filePath: persisted.filePath, fileData: persisted.fileData };
+  if(typeof fileName!=="string")throw new AttachmentValidationError("Choose a valid file name.");
+  const persisted = await persistIncoming(moduleName, fileName, rawValue, body?.fileType);
+  return { fileName, sortOrder:body?.sortOrder, ...persisted };
 }
 
 export async function getDocuments(req: Request, res: Response) {

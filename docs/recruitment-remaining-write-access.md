@@ -268,7 +268,7 @@ Its orphan rows are actually inserted in the test database, and each denial
 asserts that the metadata remains and the stored path was not unlinked.
 Every created fixture belongs only to the test database and is normally removed.
 
-The final normal `npm test` run measured implementation
+The pre-review normal `npm test` run measured implementation
 `a590c863ccf95e7b8a3673035efd03b9c0885166`: **280 files, 3,440 tests;
 3,212 passed, 161 failed, 67 pending**. Duration: 772.62 seconds.
 All 199 tests across the seven affected verification files passed in that
@@ -294,3 +294,31 @@ Raw results and classifier outputs are outside Git under
 `named-baseline-final.log`. Final-HEAD compiler evidence and the newer-backend
 PID/start/commit attestation are recorded there at closure. No test execution
 configuration, failure ceiling, pending baseline or named exception was widened.
+
+### Completion review correction
+
+The completion review blocked closure of that revision. The old attachment
+builder could forward an empty upload alias with a foreign stored path, and
+the no-op comparison ignored supported master-data aliases. The completion
+ledger row was withdrawn pending fresh verification of both corrections.
+
+Attachment inserts now require actual valid upload bytes and construct an
+explicit persistence payload. Caller paths, attachment identities and
+untrusted size/MIME metadata are never spread into that payload. All seven
+families test empty/false/null/zero/object/array aliases with a foreign path:
+400, zero new metadata, zero file writes and zero unlinks. Valid bytes alongside
+foreign metadata produce only a new server-owned path and detected MIME/size.
+
+Candidate, personal-details and address comparison now resolves the four
+supported aliases through the service's existing master resolver, using the
+locked transaction. Invalid resolution cannot become a successful no-op.
+Each alias tests persisted changes with Edit, refusal without tab Edit or
+under a Part A Edit denial, and a genuine no-write reply for an unchanged
+resolved value. A status change carrying an unchanged nationality alias does
+not incorrectly demand Part A Edit.
+
+The focused correction run passed 186/186 across the authenticated write,
+parent-liveness and import-contract files. Synthetic lookup masters and a
+separate alias-test candidate are created/removed only in the test database.
+Fresh full-run, final-HEAD compiler and post-commit backend evidence are required
+before restoring the completion ledger row.

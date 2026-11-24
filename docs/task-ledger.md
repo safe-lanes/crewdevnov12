@@ -47,7 +47,6 @@ Append one row whenever a numbered task fully completes. Record its task number,
 | #436 | Build Admin KPI target settings with independent permission and frozen audit-derived last change | `7fba53cf1d317dcca97fd8b7b2164c1f44c6ed8a` | 2026-11-16 |
 | #439 | Show Dashboard KPI comparisons with Retention-only rolling default and annual D&A states | `f36096486a4e7cb2641486c9a9af2c777b641d41` | 2026-11-16 |
 | #450 | Verify Recruitment submission identity from sign-in; 38 tests passed in the full run; user-approved closure with exact named merge exceptions | `a45a372ef277867811d717c65f692ced5d768ef8` | 2026-11-20 |
-| #465 | Authorize remaining Recruitment writes with matching Part A and tab actions; full-run named and Company Forms gates passed | `a590c863ccf95e7b8a3673035efd03b9c0885166` | 2026-11-24 |
 
 ## Inventory audit — 2026-10-01
 

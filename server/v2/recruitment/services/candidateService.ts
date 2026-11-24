@@ -88,13 +88,14 @@ export class CandidateService {
    */
   private async resolveMasterDataUuid(
     value: string | null | undefined,
-    masterTable: 'nationality' | 'vesselType' | 'country' | 'language' | 'port' | 'fleetGroup' | 'vessel'
+    masterTable: 'nationality' | 'vesselType' | 'country' | 'language' | 'port' | 'fleetGroup' | 'vessel',
+    executor?:any
   ): Promise<string | null> {
     if (!value || value.trim() === '') {
       return null;
     }
 
-    const db = getDb();
+    const db = executor ?? getDb();
 
     // If it's a valid UUID format, verify it exists in the master table
     if (this.isValidUuid(value)) {
@@ -499,6 +500,29 @@ export class CandidateService {
   // ============================================================================
   // UPDATE CANDIDATE (with UUID resolution)
   // ============================================================================
+
+  /** Resolve the same supported master aliases before write action comparison.
+   * Invalid inputs are left for the existing service validation, never a no-op.
+   * The caller supplies its locked transaction; this method makes no writes.
+   */
+  async normalizeWriteAliases(data:any,table:string,executor:any):Promise<boolean>{
+    const fields:Record<string,Array<[string,string,"nationality"|"country"|"language"]>>={
+      recruitment_candidates_v2:[["nationality","nationalityUuid","nationality"]],
+      cand_personal_details:[["placeOfBirthCountry","placeOfBirthCountryUuid","country"],["nativeLanguage","nativeLanguageUuid","language"]],
+      cand_addresses:[["countryOfResidence","countryOfResidenceUuid","country"]],
+    };
+    if(!data||typeof data!=="object"||Array.isArray(data))return true;
+    let resolved=true;
+    for(const [alias,key,master] of fields[table]??[]){
+      if(!(alias in data)&&!(key in data))continue;
+      const input=data[key]||data[alias];
+      if(!input){delete data[alias];continue;}
+      const uuid=await this.resolveMasterDataUuid(input,master,executor);
+      if(!uuid){resolved=false;continue;}
+      data[key]=uuid;delete data[alias];
+    }
+    return resolved;
+  }
 
   async updateCandidate(
     id: number,

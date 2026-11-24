@@ -2,6 +2,7 @@ import {recruitmentTab} from "../../../shared/recruitment-screening-access.mjs";
 import {RecruitmentWriteError,unavailable,requireRecruitmentTab,type WritePolicy} from "./remainingWriteAccess";
 import {changedBusinessFields} from "./partAWritePolicy";
 import {unchangedWrite} from "./unchangedWrite";
+import {candidateService} from "./services/candidateService";
 
 export const createCandidatePolicy:WritePolicy=async(_tx,req)=>({check:async({tx})=>{
   await requireRecruitmentTab(tx,req,"In Progress",["create"]);
@@ -15,11 +16,14 @@ export const importCandidatePolicy:WritePolicy=async()=>({check:async({tx,req})=
 export const changeCandidatePolicy=(remove=false):WritePolicy=>async(_tx,req)=>({
   candidate:req.params.recCanUuid,check:async(context)=>{
     const body=req.body??{};
-    const particulars=!remove&&Object.keys(body).some(key=>!["status","auditUserUuid"].includes(key));
+    const hasParticulars=!remove&&Object.keys(body).some(key=>!["status","auditUserUuid"].includes(key));
     if(remove){await context.require(["delete"]);return;}
     for(const key of ["recCanUuid","id","isDeleted","createdAt","createdByUuid","updatedByUuid","isSync"])
       if(key in body)unavailable();
-    if(!changedBusinessFields(context.candidate,body)){await unchangedWrite(context,context.candidate,particulars);return;}
+    const aliasesResolved=await candidateService.normalizeWriteAliases(body,"recruitment_candidates_v2",context.tx);
+    const particulars=hasParticulars&&(!aliasesResolved||changedBusinessFields(context.candidate,
+      Object.fromEntries(Object.entries(body).filter(([key])=>!["status","auditUserUuid"].includes(key)))));
+    if(aliasesResolved&&!changedBusinessFields(context.candidate,body)){await unchangedWrite(context,context.candidate,hasParticulars);return;}
     await context.require(["edit"],particulars);
     if(Object.hasOwn(body,"status")){
       const destination=recruitmentTab(body.status);
