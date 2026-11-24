@@ -320,5 +320,34 @@ not incorrectly demand Part A Edit.
 The focused correction run passed 186/186 across the authenticated write,
 parent-liveness and import-contract files. Synthetic lookup masters and a
 separate alias-test candidate are created/removed only in the test database.
-Fresh full-run, final-HEAD compiler and post-commit backend evidence are required
-before restoring the completion ledger row.
+The fresh normal full run on correction commit
+`853adb3756e72eb8c419d73a112a4724a69d7e39` finished on 24-Nov-2026 at
+06:48 UTC: **280 files, 3,445 tests; 3,217 passed, 161 known failures,
+67 known pending**. The seven task-specific verification files passed all
+204 tests within that run. Both full-run classifiers printed exactly:
+
+```text
+PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 failed, 0 skipped, 0 unhandled errors.
+PASS named test baseline: 161 known failures, 67 known pending, 0 unknown failures, 0 unknown pending, 0 unhandled errors.
+```
+
+The correction compiler run measured 212 diagnostics, baseline 212, zero
+introduced identities. The final documentation HEAD is compiled again and
+the backend is restarted afterwards; their machine-readable final attestations
+are retained with the other generated evidence. No source changed after this
+full run.
+
+Correction commit changed these files:
+
+| File | Change |
+| --- | --- |
+| `server/v2/recruitment/controllers/documentsController.ts` | Require valid upload bytes and explicitly construct server-owned attachment metadata. |
+| `server/v2/recruitment/services/candidateService.ts` | Reuse master resolution with an explicit checked transaction for canonical comparison. |
+| `server/v2/recruitment/partAWritePolicy.ts` | Normalize supported aliases before classifying Part A changes. |
+| `server/v2/recruitment/lifecycleWritePolicy.ts` | Normalize candidate aliases and distinguish actual particulars changes from status-only changes. |
+| `tests/integration/recruitment-remaining-write-access.test.ts` | Cover all seven upload families, four aliases and status changes carrying unchanged particulars. |
+| `docs/recruitment-remaining-write-access.md` | Record the review findings, correction and fresh verification. |
+| `docs/task-ledger.md` | Withdraw premature closure until the correction passed fresh gates. |
+
+The final documentation commit updates only this report and the completion
+ledger; it makes no product changes.

@@ -1,5 +1,9 @@
 # Task completion ledger
 
+| Task | Completion | Verified implementation | Date |
+| --- | --- | --- | --- |
+| #465 | Remaining Recruitment write authorization, including upload-path and alias corrections; full-run manifest and named gates passed | `853adb3756e72eb8c419d73a112a4724a69d7e39` | 2026-11-24 |
+
 This ledger, not the task panel, is the authoritative record of completed work from task #344 onward.
 
 ## Repository test baseline — 2026-10-05
