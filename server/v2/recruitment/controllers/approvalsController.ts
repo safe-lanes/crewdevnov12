@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { eq } from "drizzle-orm";
-import { getDb } from "../../db";
+import { getRecruitmentWriteDb as getDb } from "../remainingWriteDb";
 import { masterVesselTypes, masterFleetGroups } from "../../../../shared/schema";
 import {
   approvalsService,

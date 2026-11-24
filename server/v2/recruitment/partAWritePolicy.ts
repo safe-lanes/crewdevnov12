@@ -69,7 +69,7 @@ export function partAWritePolicy(target:Target):WritePolicy{
         for(const [column,v] of Object.entries(initial??{})){
           if(column.endsWith("_uuid")&&(column==="rec_can_uuid"||column===target.key||
             !["created_by_uuid","updated_by_uuid","uploaded_by_uuid"].includes(column)&&
-            ["cpd_uuid","addr_uuid","fam_uuid","nok_uuid","doc_uuid","visa_uuid","edu_uuid","lic_uuid","train_uuid","sea_uuid","info_uuid","att_uuid","child_uuid","cvta_uuid"].includes(column))){
+            ["approval_uuid","suit_uuid","decision_uuid","cpd_uuid","addr_uuid","fam_uuid","nok_uuid","doc_uuid","visa_uuid","edu_uuid","lic_uuid","train_uuid","sea_uuid","info_uuid","att_uuid","child_uuid","cvta_uuid"].includes(column))){
             expected[column]=v;expected[column.replace(/_([a-z])/g,(_m,c)=>c.toUpperCase())]=v;
           }
         }

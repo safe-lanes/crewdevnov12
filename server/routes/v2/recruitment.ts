@@ -2,6 +2,7 @@ import { Router } from "express";
 import {remainingWrite,partAAccess} from "../../v2/recruitment/remainingWriteAccess";
 import {createCandidatePolicy,changeCandidatePolicy} from "../../v2/recruitment/lifecycleWritePolicy";
 import {partAWrite} from "../../v2/recruitment/partAWritePolicy";
+import {partCWrite} from "../../v2/recruitment/partCWritePolicy";
 import { historyHandlers } from "../../v2/recruitment/sectionAggregate";
 import { screeningAccessHandler } from "../../v2/recruitment/sectionReadAccess";
 import { recruitmentAttachmentAccess } from "../../v2/shared/recruitmentAttachmentAccess";
@@ -319,21 +320,21 @@ router.post("/screening/b8/:b8Uuid/attachments", screeningB8Controller.createAtt
 router.delete("/screening/b8/attachments/:id", screeningB8Controller.deleteAttachment);
 
 router.get("/candidates/:recCanUuid/approvals", approvalsController.getApprovals);
-router.post("/candidates/:recCanUuid/approvals", approvalsController.createApproval);
-router.patch("/approvals/:id", approvalsController.updateApproval);
-router.delete("/approvals/:id", approvalsController.deleteApproval);
+router.post("/candidates/:recCanUuid/approvals", partCWrite("approval",approvalsController.createApproval));
+router.patch("/approvals/:id", partCWrite("approval",approvalsController.updateApproval));
+router.delete("/approvals/:id", partCWrite("approval",approvalsController.deleteApproval));
 
 router.get("/candidates/:recCanUuid/suitability", suitabilityController.get);
-router.put("/candidates/:recCanUuid/suitability", suitabilityController.upsert);
+router.put("/candidates/:recCanUuid/suitability", partCWrite("suitability",suitabilityController.upsert));
 router.get("/suitability/:suitUuid/vessel-types", suitabilityController.getVesselTypes);
-router.post("/suitability/:suitUuid/vessel-types", suitabilityController.addVesselType);
+router.post("/suitability/:suitUuid/vessel-types", partCWrite("vessel-type",suitabilityController.addVesselType));
 router.get("/suitability/:suitUuid/fleet-groups", suitabilityController.getFleetGroups);
-router.post("/suitability/:suitUuid/fleet-groups", suitabilityController.addFleetGroup);
+router.post("/suitability/:suitUuid/fleet-groups", partCWrite("fleet-group",suitabilityController.addFleetGroup));
 
 router.get("/candidates/:recCanUuid/decision", recruitmentDecisionController.get);
-router.put("/candidates/:recCanUuid/decision", recruitmentDecisionController.upsert);
+router.put("/candidates/:recCanUuid/decision", partCWrite("decision",recruitmentDecisionController.upsert));
 router.get("/decisions/:decisionUuid/assigned-groups", recruitmentDecisionController.getAssignedGroups);
-router.post("/decisions/:decisionUuid/assigned-groups", recruitmentDecisionController.addAssignedGroup);
+router.post("/decisions/:decisionUuid/assigned-groups", partCWrite("assigned-group",recruitmentDecisionController.addAssignedGroup));
 
 // ============================================
 // COMPLIANCE SCREENING (Task 578 — OFAC / Global Sanctions)

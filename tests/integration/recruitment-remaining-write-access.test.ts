@@ -10,6 +10,7 @@ const pool=new Pool({connectionString:process.env.TEST_DATABASE_URL});
 const role=randomUUID(),user=randomUUID(),candidate=randomUUID(),second=randomUUID();
 const roleName=`TEST ONLY remaining writes ${role}`,secret="synthetic-remaining-write-key";
 let app:express.Express,userId:number;
+let actorType="Office";
 const created:string[]=[];
 const families=[
   ["documents","cand_documents","doc_uuid","cand_documents_attachments"],
@@ -21,7 +22,7 @@ const families=[
   ["additional-info","cand_additional_info","info_uuid","cand_additional_info_attachments"],
 ];
 const call=(method:string,path:string,body:any={})=>(request(app) as any)[method](`/api/v2/recruitment${path}`)
-  .set("Authorization",`Bearer ${jwt.sign({id:userId,userType:"Office",domain:"fixture.invalid"},secret)}`).send(body);
+  .set("Authorization",`Bearer ${jwt.sign({id:userId,userType:actorType,domain:"fixture.invalid"},secret)}`).send(body);
 async function grants(create:boolean,edit:boolean,remove:boolean,destination=false){
   await pool.query(`UPDATE adm_roleaccess_ac a SET cancreate=$2,canedit=$3,candelete=$4
     FROM adm_menumaster_ac m WHERE a.menu_id=m.muid AND a.role_id=$1 AND m.name='In Progress'`,[role,create,edit,remove]);
@@ -45,6 +46,11 @@ beforeAll(async()=>{
   app.use("/api/v2/recruitment",routes);
 });
 afterAll(async()=>{
+  await pool.query(`DELETE FROM cand_assigned_groups WHERE decision_uuid IN(SELECT decision_uuid FROM cand_recruitment_decision WHERE rec_can_uuid=$1)`,[candidate]);
+  for(const table of ["cand_suitability_vessel_types","cand_suitability_fleet_groups"])
+    await pool.query(`DELETE FROM ${table} WHERE suit_uuid IN(SELECT suit_uuid FROM cand_suitability WHERE rec_can_uuid=$1)`,[candidate]);
+  for(const table of ["cand_approvals","cand_suitability","cand_recruitment_decision"])
+    await pool.query(`DELETE FROM ${table} WHERE rec_can_uuid=$1`,[candidate]);
   for(const [,table,key,attachments] of families){
     await pool.query(`DELETE FROM ${attachments} WHERE ${key} IN(SELECT ${key} FROM ${table} WHERE rec_can_uuid=ANY($1::text[]))`,[[candidate,second]]);
     await pool.query(`DELETE FROM ${table} WHERE rec_can_uuid=ANY($1::text[])`,[[candidate,second]]);
@@ -126,4 +132,36 @@ it("lets a Part A denial narrow the matching action without changing its tab gra
     VALUES($1,'recruitment.part_a','create',$2)`,[role,user]);
   try{expect((await call("post",`/candidates/${candidate}/documents`,{})).status).toBe(403);}
   finally{await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1",[role]);}
+});
+it("keeps C1 decisions Office-only without adding tab Edit or trusting picked approver names",async()=>{
+  await grants(true,true,true);
+  const created=await call("post",`/candidates/${candidate}/approvals`,{approverUuid:"Legacy display text"});
+  expect(created.status,JSON.stringify(created.body)).toBe(201);
+  await grants(false,false,false);
+  const decided=await call("patch",`/approvals/${created.body.id}`,{approvalResult:"Yes"});
+  expect(decided.status,JSON.stringify(decided.body)).toBe(200);
+  const mixed=await call("patch",`/approvals/${created.body.id}`,{approverUuid:"Changed name",approvalResult:"No"});
+  expect(mixed.status).toBe(403);
+  expect((await pool.query("SELECT approver_uuid,approval_result FROM cand_approvals WHERE id=$1",[created.body.id])).rows[0])
+    .toEqual({approver_uuid:"Legacy display text",approval_result:"Yes"});
+  try{
+    await pool.query("UPDATE master_users SET user_type='Ship' WHERE user_uuid=$1",[user]);
+    await pool.query("UPDATE adm_rolemaster_ac SET roletype='Ship' WHERE ruid=$1",[role]);actorType="Ship";
+    expect((await call("patch",`/approvals/${created.body.id}`,{approvalResult:"No"})).status).toBe(403);
+  }finally{
+    actorType="Office";await pool.query("UPDATE master_users SET user_type='Office' WHERE user_uuid=$1",[user]);
+    await pool.query("UPDATE adm_rolemaster_ac SET roletype='Office' WHERE ruid=$1",[role]);
+  }
+});
+it("uses matching tab Create and Edit for C2/C3 rather than Part A denials",async()=>{
+  await grants(false,true,true);
+  for(const path of ["suitability","decision"])
+    expect((await call("put",`/candidates/${candidate}/${path}`,{})).status).toBe(403);
+  await grants(true,true,true);
+  for(const path of ["suitability","decision"]){
+    const result=await call("put",`/candidates/${candidate}/${path}`,{});
+    expect(result.status,JSON.stringify(result.body)).toBe(200);
+  }
+  await grants(true,false,true);
+  expect((await call("put",`/candidates/${candidate}/decision`,{recruitmentStatus:"Not recruited"})).status).toBe(403);
 });
