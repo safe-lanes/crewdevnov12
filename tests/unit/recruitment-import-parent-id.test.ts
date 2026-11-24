@@ -14,6 +14,7 @@ import { authorizeImport } from "../../server/v2/recruitment/import/access";
 import { generateTemplate } from "../../server/v2/recruitment/import/workbook";
 import { MastersRepository } from "../../server/v2/masters/repositories/mastersRepository";
 import { tenantConnectionManager } from "../../server/utils/tenantConnectionManager";
+import {importAccessDatabase} from "../fixtures/recruitment-import-access-db";
 
 const fixtures = vi.hoisted(() => ({
   databases: new Map<string, any>(), productionApp: null as express.Express | null, listening: false,
@@ -79,21 +80,7 @@ const user = { id: 9999, userUuid: "actor-one", role: "Recruiter", userType: "Of
 let app: express.Express, valid: Buffer;
 let tenantOne: ReturnType<typeof database>, tenantTwo: ReturnType<typeof database>;
 function database(users: Record<string, unknown>[]) {
-  const queries: { sql: string; params: unknown[] }[] = [];
-  const db = {
-    users, queries,
-    execute: vi.fn(async (_query: any) => []),
-    insert: vi.fn((_table: unknown) => ({ values: vi.fn(async (_rows: unknown) => {}) })),
-    select: vi.fn(() => {
-      const chain: any = {
-        from: (table: unknown) => { expect(table).toBe(masterUsers); return chain; },
-        where: (condition: any) => { queries.push(dialect.sqlToQuery(condition)); return chain; },
-        limit: async () => users.filter(row => row.id === queries.at(-1)!.params[0]),
-      };
-      return chain;
-    }),
-  };
-  return db;
+  return importAccessDatabase(users);
 }
 function token(claims: Record<string, unknown> = {}, key = signingKey) {
   return jwt.sign({ id: 9999, domain: "company-one", userType: "Office", ...claims }, key);
@@ -197,11 +184,13 @@ describe("Existing signed parent IDs reach actual Recruitment import routes", ()
       expect(res.status).toBe(action === "execute" ? 201 : 200);
       if (action === "execute") expect(persistCandidate).toHaveBeenCalledWith(expect.anything(), "actor-one");
     });
-    it(`${action} allows a role without create permission`, async () => {
+    it(`${action} ${action==="template"?"retains read access":"refuses mutation"} for a role without Create`, async () => {
       tenantOne.users[0].role = "Viewer";
       const res = await call(action, token({ role: "Recruiter" }));
-      expect(res.status).toBe(action === "execute" ? 201 : 200);
+      expect(res.status).toBe(action==="template"?200:403);
       expect(accessControlService.getMyPermissions).not.toHaveBeenCalled();
+      expect(persistCandidate).not.toHaveBeenCalled();
+      if(action!=="template")expect(loadCatalogs).not.toHaveBeenCalled();
     });
   }
   it("cannot override signed identity or audit UUID using the upload body", async () => {
@@ -235,12 +224,17 @@ describe("Existing signed parent IDs reach actual Recruitment import routes", ()
   it.each([
     { userUuid: null, role: null }, { userUuid: " ", role: " " },
     { userUuid: undefined, role: undefined }, { role: null }, { role: " " },
-  ])("allows a matched user with optional master fields %j", async optional => {
+  ])("refuses import when the matched user has no resolvable role %j", async optional => {
     Object.assign(tenantOne.users[0], optional);
     const res = await call("execute", token({ userUuid: "ignored-claim" }), undefined, { auditUserUuid: "ignored-upload" });
-    expect(res.status).toBe(201);
-    const storedUuid = tenantOne.users[0].userUuid;
-    expect(persistCandidate).toHaveBeenCalledWith(expect.anything(), typeof storedUuid === "string" && storedUuid.trim() ? storedUuid : null);
+    expect(res.status).toBe(403);
+    expect(persistCandidate).not.toHaveBeenCalled();
+    expect(loadCatalogs).not.toHaveBeenCalled();
+  });
+  it.each([null," ",undefined])("allows nullable audit UUID %j when the persisted role holds Create",async userUuid=>{
+    tenantOne.users[0].userUuid=userUuid;
+    expect((await call("execute")).status).toBe(201);
+    expect(persistCandidate).toHaveBeenCalledWith(expect.anything(),null);
   });
   it.each(["Ship", "Vessel", " ship "])("allows a signed vessel account %s", async userType => {
     expect((await call("template", token({ userType }))).status).toBe(200);
@@ -249,8 +243,9 @@ describe("Existing signed parent IDs reach actual Recruitment import routes", ()
     tenantOne.users[0].userType = "Ship";
     expect((await call("template")).status).toBe(200);
   });
-  it("allows Manning Agents without an agency claim and does not filter catalogs or override workbook agency", async () => {
+  it("allows a Create-granted Manning Agent without an agency claim and does not filter catalogs or override workbook agency", async () => {
     tenantOne.users[0].role = "Manning Agent";
+    tenantOne.users[0].userType="Manning Agent";
     const downloaded = await call("template", token({ userType: "Manning Agent", manningAgent: "Agency One" }));
     expect(downloaded.status).toBe(200);
     const book = new ExcelJS.Workbook();
@@ -272,12 +267,12 @@ describe("Existing signed parent IDs reach actual Recruitment import routes", ()
     const index = personal.fields.findIndex(field => field.key === "manningAgent");
     filled.worksheets[0].getCell(cellLocation(personal, index, 0)).value = "Agency Two";
     const fileData = Buffer.from(await filled.xlsx.writeBuffer()).toString("base64");
-    const res = await call("execute", token({ manningAgent: "Agency One" }), undefined, { fileData });
+    const res = await call("execute", token({ userType:"Manning Agent",manningAgent: "Agency One" }), undefined, { fileData });
     expect(res.status).toBe(201);
     expect(vi.mocked(persistCandidate).mock.calls[1][0].data.personal[0].manningAgent).toBe("Agency Two");
     expect((await call("validate", token({ userType: "Manning Agent" }), undefined, { fileData })).body.isValid).toBe(true);
     filled.worksheets[0].getCell(cellLocation(personal, index, 0)).value = "Unknown Agency";
-    const invalid = await call("validate", token(), undefined, { fileData: Buffer.from(await filled.xlsx.writeBuffer()).toString("base64") });
+    const invalid = await call("validate", token({userType:"Manning Agent"}), undefined, { fileData: Buffer.from(await filled.xlsx.writeBuffer()).toString("base64") });
     expect(invalid.body.isValid).toBe(false);
   });
 });
@@ -310,6 +305,8 @@ describe("Verified tenant context and parent-ID synchronization", () => {
     expect(tenantOne.select).not.toHaveBeenCalled();
   });
   it("preserves nonsequential parent IDs and resets the sequence in a simulated sync only", async () => {
+    // This case models master synchronization, not the import authorization SQL.
+    tenantOne.execute.mockResolvedValue([] as any);
     const values = vi.fn(async (_rows: unknown) => {});
     tenantOne.insert.mockReturnValue({ values });
     // Reconciliation now reads and inserts through a transaction, one row at
@@ -330,6 +327,8 @@ describe("Verified tenant context and parent-ID synchronization", () => {
       { id: 42, userUuid: "actor-two", role: "Viewer" },
     ]);
     expect(tenantOne.execute.mock.calls.map(args => dialect.sqlToQuery(args[0]).sql).join("\n")).toContain("setval");
+    expect(tenantOne.execute.mock.calls.map(args => dialect.sqlToQuery(args[0]).sql).join("\n"))
+      .toContain("LOCK TABLE master_users IN SHARE ROW EXCLUSIVE MODE");
   });
   it("does not permit anonymous development bypass when running in production", async () => {
     await expect(authorizeImport({ body: { auditUserUuid: "actor-one" } } as any)).rejects.toThrow("Authentication is required");

@@ -12,7 +12,10 @@ import { loadCatalogs } from "../../server/v2/recruitment/import/catalogs";
 import { authorizeImport, ImportAccessError } from "../../server/v2/recruitment/import/access";
 import { persistCandidate, DuplicateImportError } from "../../server/v2/recruitment/import/persistence";
 import { candidateImportRouter } from "../../server/v2/recruitment/import/routes";
+import {importAccessDatabase} from "../fixtures/recruitment-import-access-db";
 
+const accessFixture=vi.hoisted(()=>({db:null as any}));
+vi.mock("../../server/v2/db",()=>({getDb:()=>accessFixture.db}));
 vi.mock("../../server/v2/recruitment/import/catalogs", () => ({ loadCatalogs: vi.fn() }));
 vi.mock("../../server/v2/recruitment/import/access", () => ({
   authorizeImport: vi.fn(),
@@ -25,7 +28,9 @@ vi.mock("../../server/v2/recruitment/import/persistence", () => ({
 const catalogs = { countries: [], nationalities: [], languages: [], vesselTypes: [], agents: [], ranks: [] };
 let template: Buffer, valid: Buffer, malformed: Buffer;
 const app = express();
-app.use(express.json({ limit: "8mb" }), candidateImportRouter);
+app.use(express.json({ limit: "8mb" }), (req,_res,next)=>{
+  req.user={id:9999,userType:"Office"} as any;next();
+}, candidateImportRouter);
 const upload = (bytes: Buffer, fileName = "candidate.xlsx") => ({ fileData: bytes.toString("base64"), fileName });
 beforeAll(async () => {
   template = await generateTemplate(catalogs);
@@ -38,6 +43,7 @@ beforeAll(async () => {
   malformed = await zip.generateAsync({ type: "nodebuffer" });
 });
 beforeEach(() => {
+  accessFixture.db=importAccessDatabase([{id:9999,role:"Recruiter",userType:"Office"}]);
   vi.mocked(loadCatalogs).mockResolvedValue(catalogs);
   vi.mocked(authorizeImport).mockResolvedValue({ auditUuid: null });
   vi.mocked(persistCandidate).mockResolvedValue("synthetic-candidate");
@@ -92,6 +98,12 @@ describe("Safe workbook read failures", () => {
 });
 
 describe("Import API separates file, access and server failures", () => {
+  it("refuses a missing Create grant before reading even a malformed workbook",async()=>{
+    accessFixture.db.createRoles.clear();
+    expect((await request(app).post("/execute").send(upload(malformed))).status).toBe(403);
+    expect(loadCatalogs).not.toHaveBeenCalled();
+    expect(persistCandidate).not.toHaveBeenCalled();
+  });
   for (const action of ["validate", "execute"]) it(`${action} never exposes ExcelJS internals or writes a malformed workbook`, async () => {
     const result = await request(app).post(`/${action}`).send(upload(malformed));
     expect(result.status).toBe(400);
