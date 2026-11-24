@@ -4,6 +4,11 @@ export const RECRUITMENT_SECTIONS = [
   "Initial Screening", "Reference Checks", "Security Checks", "Certificates",
   "Tests", "Interviews", "Training Needs", "Shortlisting",
 ].map((title, index) => ({ number: index + 1, key: `recruitment.part_b.b${index + 1}`, label: `B${index + 1} — ${title}` }));
+export const PART_A_RESOURCE = "recruitment.part_a";
+export const RECRUITMENT_PERMISSION_ROWS = [
+  {number:0,key:PART_A_RESOURCE,label:"Part A — Seafarer’s Particulars"},
+  ...RECRUITMENT_SECTIONS,
+];
 export type SectionDenial = { resource: string; action: SectionAction };
 export const TAB_NAMES = ["In Progress", "Recruited", "Waitlist", "Rejected"] as const;
 export type SectionRights = Record<SectionAction, boolean>;
@@ -14,7 +19,7 @@ export function sectionResource(section: number) {
   return entry.key;
 }
 export function sectionPermissionLabel(resource: string, action: string) {
-  const section = RECRUITMENT_SECTIONS.find(s => s.key === resource);
+  const section = RECRUITMENT_PERMISSION_ROWS.find(s => s.key === resource);
   return section && SECTION_ACTIONS.includes(action as SectionAction)
     ? `${section.label} — ${action[0].toUpperCase()}${action.slice(1)}` : null;
 }

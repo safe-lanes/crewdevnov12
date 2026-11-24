@@ -16,8 +16,10 @@ function Grid({different=false,noEdit=false,noCreateDelete=false,missing=false,d
     tabs={Object.fromEntries(TAB_NAMES.map((t,i)=>[t,{view:!missing,create:!missing&&!noCreateDelete&&(!different||i!==3),
       edit:!missing&&!noEdit&&(!different||i!==3),delete:!missing&&!noCreateDelete&&(!different||i!==3)}]))}/>;
 }
-it("shows 32 inherited checkboxes with no dropdowns, select-all placeholder or inactive restore links",()=>{
-  render(<Grid/>);expect(screen.getAllByRole("checkbox")).toHaveLength(32);
+it("shows 36 inherited checkboxes including one Part A row above Part B",()=>{
+  render(<Grid/>);expect(screen.getAllByRole("checkbox")).toHaveLength(36);
+  const rows=screen.getAllByTestId(/^section-permission-row-/);
+  expect(rows[0].getAttribute("data-testid")).toBe("section-permission-row-recruitment.part_a");
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(screen.queryByText("Grouping only")).toBeNull();
   expect(screen.queryByText("Allowed")).toBeNull();
@@ -33,7 +35,7 @@ it("shows 32 inherited checkboxes with no dropdowns, select-all placeholder or i
   expect(screen.queryByRole("button",{name:"Use inherited permissions"})).toBeNull();
 });
 it("offers a keyboard/tap accessible per-tab hint only where inheritance differs",async()=>{
-  render(<Grid different/>);expect(screen.getAllByRole("button",{name:/by tab$/})).toHaveLength(24);
+  render(<Grid different/>);expect(screen.getAllByRole("button",{name:/by tab$/})).toHaveLength(27);
   fireEvent.keyDown(screen.getByRole("button",{name:"B1 — Initial Screening create by tab"}),{key:"Enter"});
   expect((await screen.findByRole("tooltip")).textContent).toContain("Rejected: Inherited: Denied");
 });
@@ -49,7 +51,7 @@ it("greys unavailable actions and explains them without creating an override",as
 });
 it("greys Create/Delete when those tab rights are absent even with View and Edit",()=>{
   render(<Grid noCreateDelete/>);
-  expect(screen.getAllByRole("checkbox").filter(el=>el.getAttribute("data-state")==="checked")).toHaveLength(16);
+  expect(screen.getAllByRole("checkbox").filter(el=>el.getAttribute("data-state")==="checked")).toHaveLength(18);
   expect(screen.getByRole("checkbox",{name:"B3 — Security Checks view"}).hasAttribute("disabled")).toBe(false);
   for(const action of ["create","delete"])
     expect(screen.getByRole("checkbox",{name:`B3 — Security Checks ${action}`}).hasAttribute("disabled")).toBe(true);
@@ -93,8 +95,8 @@ it("moves explanation into the Part B information button and uses accessible col
   const group=screen.getByRole("button",{name:"Part B — Company Processing"});
   expect(group.getAttribute("aria-expanded")).toBe("true");fireEvent.click(group);
   expect(group.getAttribute("aria-expanded")).toBe("false");
-  expect(screen.queryByRole("checkbox")).toBeNull();fireEvent.click(group);
-  expect(screen.getAllByRole("checkbox")).toHaveLength(32);expect(capture).not.toHaveBeenCalled();
+  expect(screen.getAllByRole("checkbox")).toHaveLength(4);fireEvent.click(group);
+  expect(screen.getAllByRole("checkbox")).toHaveLength(36);expect(capture).not.toHaveBeenCalled();
 });
 it("hides forbidden contents, and preserves view actions while mutating controls are read-only",()=>{
   const{rerender}=render(<ScreeningSectionAccess section={1} rights={{view:false,create:true,edit:true,delete:true}} ready retry={()=>{}}>

@@ -1,12 +1,12 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { AccessControlError, appendAudit, type AuditActor } from "./accessControlManagement";
-import { SECTION_ACTIONS, RECRUITMENT_SECTIONS, sectionPermissionLabel } from "../../../../shared/recruitment-section-permissions";
+import { SECTION_ACTIONS, RECRUITMENT_PERMISSION_ROWS, sectionPermissionLabel } from "../../../../shared/recruitment-section-permissions";
 
 export const sectionDenialsSchema = z.array(z.object({
-  resource:z.string().refine(v=>RECRUITMENT_SECTIONS.some(s=>s.key===v)),
+  resource:z.string().refine(v=>RECRUITMENT_PERMISSION_ROWS.some(s=>s.key===v)),
   action:z.enum(SECTION_ACTIONS),
-}).strict()).max(32).refine(rows=>new Set(rows.map(r=>`${r.resource}:${r.action}`)).size===rows.length);
+}).strict()).max(36).refine(rows=>new Set(rows.map(r=>`${r.resource}:${r.action}`)).size===rows.length);
 export async function writeSectionDenials(tx: any, actor: AuditActor, roleId: string, input: unknown) {
   const parsed = sectionDenialsSchema.safeParse(input);
   if (!parsed.success) throw new AccessControlError("Choose inherited permissions or deny a supported section action.",400);

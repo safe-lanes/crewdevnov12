@@ -2,7 +2,7 @@ import { useId, useState, type ReactElement, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Info } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { RECRUITMENT_SECTIONS,SECTION_ACTIONS,TAB_NAMES,type SectionDenial,type SectionAction,type SectionRights } from "@shared/recruitment-section-permissions";
+import { RECRUITMENT_PERMISSION_ROWS,SECTION_ACTIONS,TAB_NAMES,type SectionDenial,type SectionAction,type SectionRights } from "@shared/recruitment-section-permissions";
 type Props={
   denies:SectionDenial[];tabs:Record<string,SectionRights>;disabled:boolean;
   onChange:(next:SectionDenial[])=>void;
@@ -38,18 +38,16 @@ export function RecruitmentSectionPermissionEditor({denies,tabs,disabled,onChang
         Recruitment Application
       </button>
       {applicationOpen&&<div id={applicationId}>
-        <div className="flex min-h-10 items-center gap-2 pl-14">
-          <button type="button" aria-expanded={partOpen} aria-controls={partId} onClick={()=>setPartOpen(!partOpen)}
-            className="flex items-center gap-1 py-2 text-sm font-medium">
-            {partOpen?<ChevronDown size={16} className="text-gray-500"/>:<ChevronRight size={16} className="text-gray-500"/>}
-            Part B — Company Processing
-          </button>
-          <PermissionHint trigger={<button type="button" aria-label="About Part B section permissions"
-            className="rounded p-1 text-gray-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500">
-            <Info size={14}/></button>}>{explanation}</PermissionHint>
-        </div>
-        {partOpen&&<div id={partId}>
-          {RECRUITMENT_SECTIONS.map(section=><div key={section.key} className={`${grid} min-h-10`}
+        <div>
+          {RECRUITMENT_PERMISSION_ROWS.map(section=><div key={section.key}>
+            {section.number===1&&<div className="flex min-h-10 items-center gap-2 pl-14">
+              <button type="button" aria-expanded={partOpen} aria-controls={partId} onClick={()=>setPartOpen(!partOpen)}
+                className="flex items-center gap-1 py-2 text-sm font-medium">
+                {partOpen?<ChevronDown size={16}/>:<ChevronRight size={16}/>}Part B — Company Processing
+              </button>
+              <PermissionHint trigger={<button type="button" aria-label="About Part B section permissions"><Info size={14}/></button>}>{explanation}</PermissionHint>
+            </div>}
+            {(section.number===0||partOpen)&&<div className={`${grid} min-h-10`} id={section.number===1?partId:undefined}
             data-testid={`section-permission-row-${section.key}`}>
             <div className="min-w-0 py-1 pl-20 pr-2">
               <span className="block text-xs font-medium leading-4">{section.label}</span>
@@ -80,8 +78,8 @@ export function RecruitmentSectionPermissionEditor({denies,tabs,disabled,onChang
                 {denied&&<span className="text-[10px] leading-3 text-gray-700">Denied</span>}
               </div>;
             })}
-          </div>)}
-        </div>}
+          </div>}</div>)}
+        </div>
       </div>}
     </div>
   </TooltipProvider>;
