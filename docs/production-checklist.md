@@ -1,3 +1,16 @@
+# Remaining Recruitment writes: production access review
+
+Before deploying remaining Recruitment write authorization, the operator must
+run `node scripts/recruitment-production-access-check.mjs` against **each
+production tenant** using its database connection, and review every flagged
+user/role. The Agent does not run this against production. The read-only report
+includes remaining-route writers, Part A matching-action losses/gains, C1 legacy
+approver-value counts, and candidate creators/importers with External/Ship flags.
+Confirm whether agents submit CVs directly before releasing the In Progress
+Create gate. Missing/unverified writer pointers and inability to distinguish
+manual creation from import are not evidence of no agent usage. See
+`docs/recruitment-remaining-write-access.md`.
+
 # Recruitment submission retention
 
 Recruitment submission history is append-only and retains files referenced by

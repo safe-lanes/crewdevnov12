@@ -2,6 +2,7 @@
 import pg from "pg";
 import { pathToFileURL } from "node:url";
 import { recruitmentTab, screeningParents, screeningChildren } from "../shared/recruitment-screening-access.mjs";
+import { remainingRecruitmentAccessReport } from "./lib/recruitment-remaining-access-report.mjs";
 
 export class IncompleteAccessReport extends Error {}
 const quote = value => `"${value.replaceAll('"', '""')}"`;
@@ -120,10 +121,12 @@ export async function recruitmentAccessReport(client) {
     }
     const unmappedStatuses = statuses.filter(s => !s.tab);
     const unmappedWriters = writerImpact.filter(w => w.tab === null && w.candidateUuid);
+    const remainingWrites = await remainingRecruitmentAccessReport(client,metadata,users,roles,roleGrants,sectionDenials);
     return {
+      remainingWrites,
       readOnly: true, roles: roleGrants, statuses, writerImpact, auditGaps, unmappedStatuses, unmappedWriters,
       sectionCreateDeleteLosses, sectionCreateDeleteGains,
-      reviewRequired: writerImpact.some(w => w.result === "FLAGGED") || auditGaps.length > 0 || unmappedStatuses.length > 0 ||
+      reviewRequired: remainingWrites.reviewRequired || writerImpact.some(w => w.result === "FLAGGED") || auditGaps.length > 0 || unmappedStatuses.length > 0 ||
         sectionActionChanges.length > 0,
       caveats: ["Roles and grants are current, not proven historical roles or permissions.",
         "Legacy/browser-supplied pointers and labels do not prove authenticated authorship.",
