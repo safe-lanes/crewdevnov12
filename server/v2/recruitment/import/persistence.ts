@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { v4, v5 } from "uuid";
 import * as tables from "../../../../shared/v2/recruitment/schema";
 import { BLOCKS, type Parsed } from "./contract";
-import { getDb } from "../../db";
+import { getRecruitmentWriteDb as getDb } from "../remainingWriteDb";
 import { lockRecruitmentNumbering, nextRecruitmentFileNumber, recruitmentSubmissionDate } from "../services/candidateNumbering";
 
 const bindings = {

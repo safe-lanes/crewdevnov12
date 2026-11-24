@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from "uuid";
 import { eq, or, inArray, asc, and, sql } from "drizzle-orm";
-import { getDb } from "../../db";
+import { getRecruitmentWriteDb as getDb } from "../remainingWriteDb";
 import { nextRecruitmentFileNumber } from "./candidateNumbering";
 import {
   candidateRepository,

@@ -1,5 +1,5 @@
 import { eq, and, asc, type SQL } from "drizzle-orm";
-import { getDb } from "../../db";
+import { getRecruitmentWriteDb as getDb } from "../remainingWriteDb";
 import { lockRecruitmentNumbering, nextRecruitmentFileNumber } from "../services/candidateNumbering";
 import {
   recruitmentCandidatesV2,

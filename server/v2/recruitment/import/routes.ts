@@ -5,6 +5,8 @@ import { generateTemplate } from "./workbook";
 import { decodeFile, parseWorkbook } from "./parser";
 import { persistCandidate, DuplicateImportError } from "./persistence";
 import { WorkbookValidationError, logImportFailure } from "./errors";
+import {remainingWrite} from "../remainingWriteAccess";
+import {importCandidatePolicy} from "../lifecycleWritePolicy";
 
 export const candidateImportRouter = Router();
 candidateImportRouter.use(async (req, res, next) => {
@@ -27,7 +29,7 @@ candidateImportRouter.get("/template", async (_req, res) => {
     res.status(500).json({ code: "TEMPLATE_UNAVAILABLE", message: "Unable to generate the template. Please try again later." });
   }
 });
-for (const action of ["validate", "execute"] as const) candidateImportRouter.post(`/${action}`, async (req, res) => {
+for (const action of ["validate", "execute"] as const) candidateImportRouter.post(`/${action}`, remainingWrite(importCandidatePolicy,async (req, res) => {
   let stage: "file" | "catalogs" | "parse" | "persist" = "file";
   try {
     const file = decodeFile(req.body?.fileData, req.body?.fileName);
@@ -58,4 +60,4 @@ for (const action of ["validate", "execute"] as const) candidateImportRouter.pos
           "Validation could not finish because of a server problem. Please try again later; you do not need to change your workbook.",
     });
   }
-});
+}));

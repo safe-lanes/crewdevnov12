@@ -1,4 +1,6 @@
 import { Router } from "express";
+import {remainingWrite,partAAccess} from "../../v2/recruitment/remainingWriteAccess";
+import {createCandidatePolicy,changeCandidatePolicy} from "../../v2/recruitment/lifecycleWritePolicy";
 import { historyHandlers } from "../../v2/recruitment/sectionAggregate";
 import { screeningAccessHandler } from "../../v2/recruitment/sectionReadAccess";
 import { recruitmentAttachmentAccess } from "../../v2/shared/recruitmentAttachmentAccess";
@@ -125,11 +127,12 @@ router.use("/import", candidateImportRouter);
 router.get("/vessel-search", searchVessels);
 
 router.get("/candidates", getAllCandidates);
-router.post("/candidates", createCandidate);
+router.post("/candidates", remainingWrite(createCandidatePolicy,createCandidate));
 router.get("/candidates/next-file-number", getNextFileNumber);
 router.get("/candidates/:recCanUuid", getCandidateByUuid);
-router.patch("/candidates/:recCanUuid", updateCandidateByUuid);
-router.delete("/candidates/:recCanUuid", deleteCandidateByUuid);
+router.get("/candidates/:recCanUuid/part-a/access",partAAccess);
+router.patch("/candidates/:recCanUuid", remainingWrite(changeCandidatePolicy(),updateCandidateByUuid));
+router.delete("/candidates/:recCanUuid", remainingWrite(changeCandidatePolicy(true),deleteCandidateByUuid));
 
 router.get("/candidates/:recCanUuid/vessel-types", getVesselTypesApplied);
 router.post("/candidates/:recCanUuid/vessel-types", addVesselTypeApplied);
