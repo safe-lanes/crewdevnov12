@@ -35037,6 +35037,51 @@ entries, development gained 14 audit and 14 search rows. The role/menu table
 returned exactly to fingerprint `868ebe6c333cfb40c43b637599cc196b`.
 No View/Create/Edit/Delete grant was added.
 
+### Recruitment Part C acceptance — 25-Nov-2026
+
+Registered deliberate main-preview acceptance reuses candidate
+`a4200000-0000-4000-8000-000000000040` (**TEST ONLY ATTACHMENT CANDIDATE**),
+Sail Admin persona 1 and Crewing Manager persona 3, already registered above.
+The verification first refuses if the candidate or persona identities change,
+the manager role acquires any nonfixture member, existing denials are present,
+or the original four-tab grants differ. It never creates another candidate,
+seafarer, vessel, role or user.
+
+`scripts/verify-recruitment-part-c-main.mjs --main-preview-acceptance` creates
+at most one C1 assignment for persona 3 and retains its three decision events
+(Yes, No, clear). Reruns reuse that row/history rather than submit again.
+Through Access Control it temporarily removes the fixture role's tab Edit
+and C1 Create/Delete, verifies own decisions and history with effective C1
+View only, then restores inheritance/previous Edit. All permission audits are
+retained. No real-role right is widened.
+
+The evidence/report is retained under `generated-artifacts/recruitment-part-c-main/`.
+Actual row identities and any other effects are recorded in the next-release
+assessment after the run. This is development-persona UI evidence, not parent
+production sign-in. No Company Form is created or released by this script.
+
+The `--section-saves` acceptance also reuses the same candidate for one C2
+suitability choice and one C3 Waitlist decision dated 25-Nov-2026. It retains
+those rows and the candidate's resulting Waitlisted state; reruns reuse them,
+not create further parents. It checks that those saves add no C1 history and
+send no C1 mutation. `--read-only` only reopens the existing evidence, without
+permission or candidate writes.
+
+Recorded outcomes: C1 row **25**, UUID
+`c1433615-19e5-42af-9f7b-d3d42182727a`, assigned to fixture user 3, retains
+decision sequences 1–3 (Yes → No → cleared). C2 parent **57**,
+`224661b6-dbb0-4c7d-8e8d-20a576449b24`, has vessel-type child **250**.
+C3 row **50** is Waitlist dated 25-Nov-2026. C2/C3 left the C1 history at
+three events. No C1 replay was sent.
+
+The permission acceptance/restoration produced 28 access-audit entries and
+28 search rows, all concerning the fixture Crewing Manager role. Existing
+combined permission saving also materialized one all-false **Approval
+Workflow** menu-grant row for that fixture role. It grants no access and is
+retained/registered rather than mistaken for a real-role change. The four
+original Recruitment tab rights were restored; no C1 denial remains.
+No engine table or Approval Workflow source file was changed.
+
 Main evidence is in `generated-artifacts/recruitment-section-access-main/`.
 The two guarded configuration-restoration records and before/final public
 fingerprints are in `generated-artifacts/recruitment-history-preflight/`.

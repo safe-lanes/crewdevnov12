@@ -195,3 +195,32 @@ For the parent developers. These are checks and outstanding work, not a declarat
   absent all-false menu row and audit it even when only a section override
   changes; this is recorded separately for follow-up, not fixed by changing
   Approval Workflow or erasing audit entries.
+
+### Next release: Recruitment Part C verified identities and history
+
+This is **after** the current release boundary `cf5b568`, not an amendment to
+`docs/release-readiness-recruitment.md`. See the separate assessment
+`docs/recruitment-part-c-next-release.md` for migrations 0284–0286, guarded
+rollback, identity findings, development evidence and role-versus-individual
+engine constraints.
+
+- Before deployment, the operator must run
+  `node scripts/recruitment-part-c-access-check.mjs` against every intended
+  production tenant using only its secured database connection. It is
+  read-only and exits 2 for review findings, 1 for an incomplete report.
+  Review pending assigned-UUID access losses, legacy/unresolved identities,
+  B8 nomination/C1 differences and writer impact. Stop for legitimate access
+  loss/unexplained widening; never repair this by silently granting rights.
+  This task did not query production.
+- Verify C1 View-only assigned decisions and history with normal parent sign-in.
+  Grid Create/Edit/Delete administer assignments; they do not authorize acting
+  as another approver. Legacy identities are retained, never matched by name.
+  Sail Admin/Super Admin fallback is only for a genuinely empty assignment set.
+- C1 decision history extends the append-only Recruitment retention policy:
+  past decision comments and frozen actor facts are retained. An unsuccessful
+  applicant's retained content cannot currently be purged through ordinary
+  removal. A controlled administrator-only retention/erasure procedure may be
+  needed; it is not implemented by this task.
+- The engine remains a byte-identical Technical-owned copy. Picked C1
+  individuals are not engine approvers. Review the two future designs in the
+  separate assessment before authorizing any engine integration.

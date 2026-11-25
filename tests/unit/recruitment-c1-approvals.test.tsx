@@ -49,11 +49,14 @@ it("uses the retained legacy text and a discreet accessible information icon",as
   expect(screen.queryByText("Legacy · unverified")).toBeNull();
 });
 it("offers history to C1 View-only readers with frozen prior/new decisions",async()=>{
+  rows=[{...base(),decisionSequence:2,approvalDate:"2026-11-25"}];
   history=[{sequenceNumber:2,actorName:"Historical actor",actorDesignation:"Historical rank",submittedAt:"2026-11-25T04:00:00Z",
-    previousDecision:{approvalResult:"Yes",comments:"Previous wording"},newDecision:{approvalResult:null,comments:null}}];
+    previousDecision:{approvalResult:"Yes",comments:"Previous wording"},newDecision:{approvalResult:null,status:null,comments:null,approvalDate:"2026-11-25"}}];
   show();await screen.findByRole("button",{name:"Decision history"});
   fireEvent.click(screen.getByRole("button",{name:"Decision history"}));
   await screen.findByText(/Historical actor/);expect(screen.getByText(/Previous wording/)).toBeTruthy();
+  expect(screen.getByText("Decision cleared")).toBeTruthy();
+  expect(screen.getByText("Decision cleared · Decision date 25-Nov-2026")).toBeTruthy();
 });
 it("does not infer a no-assignee fallback from legacy identities",async()=>{
   rows=[{...base(),assignedAt:null}];show({canUseNoAssigneeFallback:true});

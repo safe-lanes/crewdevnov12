@@ -3157,6 +3157,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
         setActiveSection('C');
         contentAreaRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       }
+      if (!skipToasts) toast({ title: "Success", description: "Screening data saved successfully" });
     } catch (error) {
       toast({ title: "Error", description: error instanceof Error ? error.message : "Failed to save screening data", variant: "destructive" });
       setIsSavingScreening(false);

@@ -99,10 +99,10 @@ function LegacyInfo() {
     <TooltipContent className="max-w-xs text-xs">Recorded before approvers were verified by sign-in.</TooltipContent>
   </Tooltip></TooltipProvider>;
 }
-function summary(decision: HistoryEntry["newDecision"]) {
+function summary(decision: HistoryEntry["newDecision"], emptyLabel = "No decision recorded") {
   if (!decision) return "No decision recorded";
-  return [decision.approvalResult, decision.status, decision.comments, decision.approvalDate ? `Decision date ${dateLabel(decision.approvalDate)}` : ""]
-    .filter(Boolean).join(" · ") || "Decision cleared";
+  const content = [decision.approvalResult, decision.status, decision.comments].filter(Boolean).join(" · ") || emptyLabel;
+  return [content, decision.approvalDate ? `Decision date ${dateLabel(decision.approvalDate)}` : ""].filter(Boolean).join(" · ");
 }
 
 function UserPicker({ users, value, onChange, label }: {
@@ -296,7 +296,7 @@ export function C1Approvals({
               <div className="flex items-center gap-2">
                 <h3 className="font-medium">{legacy ? legacyIdentity(row.approverUuid) : identity(row.assignedName, row.assignedDesignation)}</h3>
                 {legacy && <LegacyInfo />}
-                {decided && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-900">Decision recorded</span>}
+                {decided && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-900">{!row.approvalResult && !row.status && !row.comments ? "Decision cleared" : "Decision recorded"}</span>}
               </div>
               <p className="mt-1 text-xs text-muted-foreground">Assigned {dateLabel(row.assignedAt)}{row.replacesApprovalUuid ? " · verified replacement" : ""}</p>
               {row.replacementReason && <p className="mt-2 text-sm"><span className="font-medium">Replacement reason:</span> {row.replacementReason}</p>}
@@ -359,7 +359,7 @@ export function C1Approvals({
               {history.data?.length ? <ol className="space-y-3">{history.data.map((entry, index) => <li key={entry.sequenceNumber} className="border-l-2 border-border pl-3">
                 <p className="text-xs font-semibold">Decision {entry.sequenceNumber}{index === 0 ? " · Latest" : ""} · {identity(entry.actorName, entry.actorDesignation)} · {dateTimeLabel(entry.submittedAt)}</p>
                 <p className="mt-1 text-sm"><span className="text-muted-foreground">Previous:</span> {summary(entry.previousDecision)}</p>
-                <p className="text-sm"><span className="text-muted-foreground">Recorded:</span> {summary(entry.newDecision)}</p>
+                <p className="text-sm"><span className="text-muted-foreground">Recorded:</span> {summary(entry.newDecision, "Decision cleared")}</p>
               </li>)}</ol> : null}
             </div>}
           </div>

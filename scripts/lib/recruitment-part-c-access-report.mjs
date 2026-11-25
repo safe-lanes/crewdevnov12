@@ -28,12 +28,22 @@ export function partCImpact({users,roles,grants,denials,approvals,nominations}) 
     return {b8Id:n.id,candidateUuid:n.rec_can_uuid,userUuid:id,
       ...eligible(matches.length===1?matches[0]:null,recruitmentTab(n.candidate_status))};
   }));
+  const nominationAssignmentDifferences=nominations.map(n=>{
+    const selected=new Set(n.selected_approver_uuids??[]);
+    const current=approvals.filter(a=>a.rec_can_uuid===n.rec_can_uuid&&!a.is_deleted&&!a.candidate_deleted);
+    const assigned=new Set(current.filter(a=>uuid(a.approver_uuid)).map(a=>a.approver_uuid));
+    return {b8Id:n.id,candidateUuid:n.rec_can_uuid,
+      nominatedNotAssigned:[...selected].filter(id=>!assigned.has(id)),
+      assignedNotNominated:[...assigned].filter(id=>!selected.has(id)),
+      retainedLegacyRows:current.filter(a=>!uuid(a.approver_uuid)).map(a=>a.id)};
+  }).filter(n=>n.nominatedNotAssigned.length||n.assignedNotNominated.length||n.retainedLegacyRows.length);
   const roleActions=grants.map(g=>({role:g.assigned_role,roleId:g.ruid,category:g.roletype,tab:g.tab,
     active:g.is_active&&!g.is_deleted,sections:[1,2,3].map(n=>({section:`C${n}`,
       actions:Object.fromEntries(["view","create","edit","delete"].map(action=>[action,{
         inherited:!!g[action],effective:!!g[action]&&!denials.some(d=>d.role_id===g.ruid&&d.resource_key===`recruitment.part_c.c${n}`&&d.action===action)
       }]))}))}));
-  return {identities,assignmentLosses,nominees,roleActions,reviewRequired:assignmentLosses.length>0||nominees.some(n=>!n.allowed),
+  return {identities,assignmentLosses,nominees,nominationAssignmentDifferences,roleActions,
+    reviewRequired:assignmentLosses.length>0||nominees.some(n=>!n.allowed)||nominationAssignmentDifferences.length>0,
     caveats:["No name matching. Current roles are not proof of historical grants.",
       "Legacy text is retained, never authority; pending records need explicit verified reassignment.",
       "B8 UUID selections are nominations, not an alternate live decision-authority list.",

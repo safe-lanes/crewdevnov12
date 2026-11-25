@@ -146,3 +146,189 @@ Only an explicit changed C3 status invokes its existing status/transfer flow.
 Section reads and cached content are scoped to current user/role/status, and
 exports omit sections without View. Verified C1 export labels are frozen,
 not the present user master or a name match.
+
+## Engine integration assessment — recommendation only
+
+The copied engine and Approval Workflow UI remain untouched. No engine card,
+gateway call, workflow, notification, role restriction or integration was
+added for C1.
+
+`docs/APPROVAL-ENGINE-REPLIT-RULES.md`, rules 1–3, permits host wiring through
+`server/v2/approvals/gateway.ts` and role-approver resolution. Rule 3 explicitly
+forbids per-record picked approvers in an engine flow. The integration guide's
+section 1 states the same product decision: approvers are roles, not names
+picked on each record. C1's existing personal process is not an engine stage.
+
+Rules 4, 6, 7 and 10 require module checks before submission, authenticated
+actor identity, idempotent outcomes through the module repository, and closed
+generic engine submit/decide HTTP routes. Rules 8–9 prohibit syncing engine
+tables or changing ship/office sync. This task makes no exception to them.
+
+### Possible future designs
+
+**Intersection, only if explicitly approved by the engine owner:** retain a
+role-based active engine stage and resolve its eligible members normally.
+Recruitment's host service could additionally check that the same authenticated
+person is the frozen chosen individual, before calling the gateway. Both
+checks must pass; a chosen UUID never replaces the engine's role resolver.
+This is a new policy choice, not a workaround authorized by rule 3. If the
+rule prohibits even a host-side individual restriction, the engine owner must
+clarify/amend it first.
+
+| Case | Required future behavior or decision |
+| --- | --- |
+| Picked person is outside the active role/stage | Refuse; picking them cannot grant engine authority. Decide separately how to correct the pending selection. |
+| Stage has several possible role members | The host could narrow to the picked eligible member only after policy approval; it cannot silently change role quorum or let that person's vote satisfy other required roles. |
+| Pending reassignment | Requires explicit, audited reassignment and a consistent check against the active stage; decide whether existing stage votes remain valid before building it. Never rewrite a retained decision. |
+| No workflow configured or workflow disabled | Rule 5 requires exactly today's behavior: this task's verified personal C1 process, not an invented automatic approval or new denial. |
+| No assignee | Preserve the accepted Sail Admin/Super Admin policy for the existing personal process. Whether/how that exception intersects a configured engine stage needs explicit policy; do not invent a stage bypass. Legacy/unresolved assignments are not an empty set. |
+
+**Separate recommendation and formal approval:** C1 can remain a person's
+verified recommendation, while a separately named engine action records the
+formal role-authorized stage decision. The recommendation must not appear as
+an engine approval or automatically satisfy a stage. This preserves rule 3
+without narrowing engine role membership; it still needs the user to define
+which record/status the formal stage controls and how recommendations relate
+to it.
+
+**Recommendation:** keep the current personal C1 process independent. For a
+later role-based workflow, prefer the separate-recommendation design unless
+the engine owner explicitly authorizes the intersection. It is the smaller
+engine-policy change, but is not approval to build it now. No engine defect
+was identified or patched in this task.
+
+## Operator actions before the next release
+
+1. Confirm the deployed boundary and tenant migration ledgers; this assessment
+   starts after `cf5b568`, and does not replace the current-release guide.
+2. Run the read-only Part C access report for every intended tenant and review
+   its flagged identities, role access and B8/C1 differences. No production
+   database was queried here. A clean development report is not production
+   clearance.
+3. Apply only missing migrations through the normal ledger runner, in order:
+   0284 identity/history and first resource constraint; 0285 second resource
+   constraint; 0286 direct initial-decision guard. No grants/backfill are
+   seeded. Do not roll back by dropping history or modifying legacy records.
+4. Test parent-authenticated assigned approver without Edit, administrator
+   cross-person refusal, read-only history, pending legacy replacement,
+   section denials and nomination reconciliation on the real role model.
+5. Restrict role creation/renaming to trusted parent administrators because the
+   accepted no-assignee fallback depends on the exact names Sail Admin and
+   Super Admin. That policy remains accepted, not an engine defect.
+
+## Main-preview acceptance and development effects
+
+The fixture register entry is **Recruitment Part C acceptance — 25-Nov-2026**
+in `docs/company-form-regression-fixtures.md`. Existing candidate
+`a4200000-0000-4000-8000-000000000040`, TEST ONLY ATTACHMENT CANDIDATE,
+and existing personas 1 (Sail Admin) and 3 (Crewing Manager) were reused.
+The latter role has only fixture user 3; it originally has all four tab
+View/Create/Edit/Delete grants. The actor's frozen designation is Crew
+Executive, independently of the role name Crewing Manager.
+
+Development personas select an authenticated master-user identity in the
+existing development-only path. The new Office-category, current-tab,
+section-action, exact-candidate/tenant and own-UUID checks still run; no new
+authorization bypass was added. Normal parent sign-in is not verified by
+these personas and remains an operator release check.
+
+Clicked-through evidence under `generated-artifacts/recruitment-part-c-main/`:
+
+| Evidence | Result |
+| --- | --- |
+| `01-part-c-grid-inherited.jpg` | Separate Part C rows and inherited rights. |
+| `03-c1-view-only.jpg` | All tab Edit removed, C1 Create/Delete denied; effective C1 View only. |
+| `04-owned-recording-1.jpg` to `-3.jpg` | Assigned user recorded Yes, changed to No and cleared it without Edit. |
+| `05-history-view-only.jpg` | Three retained, frozen previous/new events readable with C1 View only. |
+| `06-other-person-read-only.jpg` | Sail Admin could read the other person's row but had no decision control. Server impersonation refusals are also covered by the integration tests. |
+| `08-c2-saved-without-c1-replay.jpg`, `09-c3-saved-without-c1-replay.jpg` | Independent C2/C3 saves; C1 history stayed at three events, with no C1 mutation request. |
+| `10-latest-cleared-with-retained-history.jpg`, `07-narrow-part-c.jpg` | Explicitly cleared latest state, retained history and narrow viewport. |
+
+The original acceptance and section-save JSON reports retain the requests,
+identities and row IDs. An early section-save observer used the query-key
+wording rather than the actual `/decision` route and timed out **after** the
+successful screen save. Its saved request report is retained; the corrected
+rerun reused both rows and verified the unchanged history. No duplicate C2/C3
+parents were created.
+
+No registered pending legacy C1 example exists in development. The real ten
+legacy rows were not altered to manufacture evidence. Pending replacement is
+covered by real-DDL, isolated-database integration tests; main-preview
+replacement awaits an explicit decision about historical fixture seeding.
+Do not describe it as main-preview verified.
+
+### Writes, not a claim of zero development changes
+
+The read-only before snapshot contained 294 tables and 16,347 rows. After
+the schema changes and registered acceptance it contains 295 tables and
+16,414 rows:
+
+| Table/category | Before | After | Explanation |
+| --- | ---: | ---: | --- |
+| Migration ledger | 305 | 308 | 0284–0286. |
+| C1 assignments | 10 | 11 | One registered verified assignment; original ten retained. |
+| C1 decision history | absent | 3 | Fixture Yes → No → cleared. |
+| C2 parents / vessel-type children | 13 / 78 | 14 / 79 | One registered suitability and one child. |
+| C3 parents | 7 | 8 | One registered Waitlist decision. |
+| Candidates | 15 | 15 | Only the registered candidate's status moved to Waitlisted. |
+| Menu-grant rows | 1,552 | 1,553 | Existing combined-save behavior materialized an all-false fixture-role Approval Workflow row; it grants nothing. |
+| Access audit / search rows | 412 / 50 | 440 / 78 | Fixture permission changes and restoration; all target the fixture manager role. |
+
+Every other table retained its exact count/content fingerprint. Before
+acceptance, the original C1 content, projected onto its original columns,
+matched the before fingerprint exactly (`8fed17653ac05f53178324e20e00e419`).
+The new columns explain its schema-level row-JSON difference; they do not
+represent a legacy backfill. Fixture tab flags were restored and C1 denials
+removed; their update metadata and the retained audit are expected writes.
+The new all-false fixture menu row is explicitly registered, not hidden.
+Production was never queried or changed.
+
+### Existing limitations left unchanged
+
+- Pending verified reassignment retains the latest assignment stamp, not a
+  full append-only history of every earlier pending assignee. It cannot
+  reassign a row with a recorded decision.
+- C3's existing submitted-by fields remain client-supplied, unlike the new
+  C1 server-verified stamps. The development persona fixture displayed
+  `Unknown User, Unknown Position` there. This is not a verified C3 identity,
+  and it is not silently corrected by the C1 work.
+- No C1 decision-driven candidate transition exists to demonstrate. C3/manual
+  transitions remain independent; no quorum or automatic consequence was
+  invented.
+
+## Closing verification
+
+Normal, unfiltered `npm test`, completed 25-Nov-2026:
+
+- **284 suite files:** 263 passed, 21 contain known failures.
+- **3,508 tests:** 3,280 passed, 161 known failed, 67 known pending.
+- No new failure/pending identity and no unhandled error. The allowance was
+  neither widened nor regenerated.
+- The dedicated approval configuration passed **6 files / 44 tests**.
+- All **15** engine file SHA-256 values match the before inventory. No
+  Approval Workflow source file changed; the private package mirror count
+  in the lockfile is **0**.
+- Original C1, C2, C3 and C2 vessel-type rows, excluding only newly registered
+  fixture rows and projecting C1 onto its original columns, match their
+  before content fingerprints exactly.
+- The final-HEAD compiler count and backend restart time are reported from
+  actual runs in the closing report, not carried forward from interim checks.
+
+Exact full-run gate output:
+
+```text
+PASS named test baseline: 161 known failures, 67 known pending, 0 unknown failures, 0 unknown pending, 0 unhandled errors.
+PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 failed, 0 skipped, 0 unhandled errors.
+```
+
+Evidence: `generated-artifacts/recruitment-part-c-preflight/full-final.log`,
+`full-final.vitest.json`, `named-final.log`, `manifest-final.log`,
+`approvals-final.log`, and `kept-integrity-final.json`.
+
+The first full run exposed four browser failures. The Part B success
+notification had been removed with the obsolete Part C replay and was
+restored unchanged. C3-specific tests now require C3's independent save
+message and prove that it neither persists staged B attachments nor calls C1;
+child identity, comments and snapshot assertions remain. A focused rerun
+passed **35/35**, followed by the complete passing named/manifest gate above.
+The latest cleared state is now explicit even though its event has a date.

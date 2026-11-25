@@ -339,7 +339,7 @@ it("all eight Submit controls write only their own section; edits, resubmission 
   } finally { await closeContext(context); }
 });
 
-for (const [index, action] of ["Submit for Approval", "Save Approval"].entries()) it(`${action} after section save keeps child UUIDs and persists staged attachment removals without reload`, async () => {
+for (const [index, action] of ["Submit for Approval", "Save C3"].entries()) it(`${action} after section save keeps child UUIDs; only Part B submission persists staged Part B removals`, async () => {
   const candidate = candidates[index + 2], { context, page, writes } = await open(candidate);
   try {
     await page.locator("#b2-completed-yes").click();
@@ -373,8 +373,9 @@ for (const [index, action] of ["Submit for Approval", "Save Approval"].entries()
       await page.getByTestId("button-save-approval").focus();
       await page.getByTestId("button-save-approval").click();
     }
-    await browserExpect(page.getByText("Screening data saved successfully", { exact: true })).toBeVisible();
-    expect(writes.filter(w => /\/screening\/b\d\/aggregate$/.test(w))).toHaveLength(8);
+    await browserExpect(page.getByText(index === 0 ? "Screening data saved successfully" : "C3 saved", { exact: true })).toBeVisible();
+    expect(writes.filter(w => /\/screening\/b\d\/aggregate$/.test(w))).toHaveLength(index === 0 ? 8 : 0);
+    expect(writes.some(w => /\/approvals(?:\/|$)/.test(w))).toBe(false);
     expect(writes.some(w => /\/(reference-items|comments|attachments)(\/|$)/.test(w))).toBe(false);
     const rowsAfter = (await pool.query(`SELECT ref_uuid FROM screening_b2_reference_items WHERE b2_uuid IN
       (SELECT b2_uuid FROM ${screeningParents[1]} WHERE rec_can_uuid=$1) AND NOT is_deleted`, [candidate])).rows;
@@ -382,7 +383,9 @@ for (const [index, action] of ["Submit for Approval", "Save Approval"].entries()
       (SELECT b2_uuid FROM ${screeningParents[1]} WHERE rec_can_uuid=$1) AND NOT is_deleted`, [candidate])).rows;
     expect(rowsAfter).toEqual(rowsBefore); expect(commentsAfter).toEqual(commentsBefore);
     expect((await pool.query(`SELECT att_uuid FROM screening_b1_attachments WHERE b1_uuid IN
-      (SELECT b1_uuid FROM screening_b1_initial WHERE rec_can_uuid=$1) AND NOT is_deleted`, [candidate])).rowCount).toBe(0);
+      (SELECT b1_uuid FROM screening_b1_initial WHERE rec_can_uuid=$1) AND NOT is_deleted`, [candidate])).rowCount).toBe(index === 0 ? 0 : 1);
+    expect((await pool.query("SELECT count(*)::int count FROM cand_approvals WHERE rec_can_uuid=$1", [candidate])).rows[0].count).toBe(0);
+    expect((await pool.query("SELECT count(*)::int count FROM recruitment_c1_decision_history WHERE candidate_uuid=$1", [candidate])).rows[0].count).toBe(0);
     expect((await pool.query("SELECT count(*)::int count FROM recruitment_screening_submissions WHERE candidate_uuid=$1", [candidate])).rows[0].count).toBe(1);
     await drain(); navigating.add(context);
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -390,7 +393,9 @@ for (const [index, action] of ["Submit for Approval", "Save Approval"].entries()
     await browserExpect(page.getByTestId("input-b2-ref-name-0")).toHaveValue("TEST ONLY workflow reference");
     navigating.delete(context);
     await page.getByTestId("button-b1-attachments").click();
-    await browserExpect(page.getByRole("dialog", { name: "Manage Attachments" }).getByText("No attachments yet")).toBeVisible();
+    const attachmentDialog = page.getByRole("dialog", { name: "Manage Attachments" });
+    if (index === 0) await browserExpect(attachmentDialog.getByText("No attachments yet")).toBeVisible();
+    else await browserExpect(attachmentDialog.locator('[data-testid^="button-remove-"]')).toHaveCount(1);
     await page.screenshot({ path: `${out}/workflow-${index}-after-reload.jpg` });
   } finally { await closeContext(context); }
 });
@@ -508,7 +513,7 @@ it("B6 changed interviewer remains a UUID through section Submit and Submit for 
   } finally { await closeContext(context); }
 });
 
-it("B7 identified-by remains a UUID through section Submit and Save Approval; history retains the original actor name and designation", async () => {
+it("B7 identified-by remains a UUID through section Submit and independent Save C3; history retains the original actor name and designation", async () => {
   const candidate = candidates[7], { context, page } = await open(candidate);
   try {
     const picker = page.getByTestId("select-b7-training-identified-0");
@@ -525,7 +530,7 @@ it("B7 identified-by remains a UUID through section Submit and Save Approval; hi
     await page.locator('input[name="recruitment-status"][value="Waitlist"]').click();
     await page.getByTestId("input-c3-recruitment-date-manual").fill("01-Nov-2026");
     await page.getByTestId("button-save-approval").focus(); await page.getByTestId("button-save-approval").click();
-    await browserExpect(page.getByText("Screening data saved successfully", { exact: true })).toBeVisible();
+    await browserExpect(page.getByText("C3 saved", { exact: true })).toBeVisible();
     expect(await stored()).toEqual([{ identified_by_uuid: secondActor }]);
     await pool.query(`UPDATE master_users SET fullname='TEST ONLY Renamed',firstname='TEST ONLY Renamed',
       display_name='TEST ONLY Renamed, Changed role',designation='Changed role' WHERE user_uuid=$1`, [secondActor]);
