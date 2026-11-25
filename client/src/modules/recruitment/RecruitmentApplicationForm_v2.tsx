@@ -1453,9 +1453,11 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
     }
   }, [approvalsData, c1Rights?.view]);
 
+  const partCDirty = useRef({ c2: 0, c3: 0 });
+  // Refetching one section must not discard edits in another section.
   // Part C - Load suitability data (use resolved names for display, fallback to UUID if name not available)
   useEffect(() => {
-    if (c2Rights?.view && suitabilityData) {
+    if (c2Rights?.view && suitabilityData && !partCDirty.current.c2) {
       setFormData(prev => ({
         ...prev,
         c2VesselTypes: suitabilityData.vesselTypes?.map(vt => (vt as any).vesselTypeName || vt.vesselTypeUuid).filter(Boolean) || [],
@@ -1466,7 +1468,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
 
   // Part C - Load decision data
   useEffect(() => {
-    if (c3Rights?.view && decisionData) {
+    if (c3Rights?.view && decisionData && !partCDirty.current.c3) {
       setFormData(prev => ({
         ...prev,
         c3RecruitmentStatus: decisionData.recruitmentStatus || '',
@@ -1494,6 +1496,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
   };
 
   const updateFormData = <K extends keyof LocalFormData>(field: K, value: LocalFormData[K]) => {
+    if (String(field).startsWith("c3")) partCDirty.current.c3++;
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
@@ -1812,31 +1815,37 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
 
   const addC2VesselType = (vesselType: string) => {
     if (!formData.c2VesselTypes.includes(vesselType)) {
+      partCDirty.current.c2++;
       setFormData(prev => ({ ...prev, c2VesselTypes: [...prev.c2VesselTypes, vesselType] }));
     }
   };
 
   const removeC2VesselType = (vesselType: string) => {
+    partCDirty.current.c2++;
     setFormData(prev => ({ ...prev, c2VesselTypes: prev.c2VesselTypes.filter(v => v !== vesselType) }));
   };
 
   const addC2FleetGroup = (fleetGroup: string) => {
     if (!formData.c2FleetGroups.includes(fleetGroup)) {
+      partCDirty.current.c2++;
       setFormData(prev => ({ ...prev, c2FleetGroups: [...prev.c2FleetGroups, fleetGroup] }));
     }
   };
 
   const removeC2FleetGroup = (fleetGroup: string) => {
+    partCDirty.current.c2++;
     setFormData(prev => ({ ...prev, c2FleetGroups: prev.c2FleetGroups.filter(f => f !== fleetGroup) }));
   };
 
   const addC3AssignedGroup = (group: string) => {
     if (!formData.c3AssignedGroups.includes(group)) {
+      partCDirty.current.c3++;
       setFormData(prev => ({ ...prev, c3AssignedGroups: [...prev.c3AssignedGroups, group] }));
     }
   };
 
   const removeC3AssignedGroup = (group: string) => {
+    partCDirty.current.c3++;
     setFormData(prev => ({ ...prev, c3AssignedGroups: prev.c3AssignedGroups.filter(g => g !== group) }));
   };
 
@@ -2872,6 +2881,14 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
   };
 
   const handleSaveOnly = async () => {
+    if (activeSection === 'C') {
+      toast({
+        title: "Part C was not saved",
+        description: "Use Save C2 for suitable-for details and Save C3 for the recruitment decision. Your edits remain on screen.",
+        variant: "destructive",
+      });
+      return;
+    }
     if (activeSection === 'B') {
       await saveDirtyScreeningSections();
       return;
@@ -3203,6 +3220,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
 
   const handleSavePartC = async (target: "c2" | "c3", overrides?: Record<string, string>) => {
     if (!recCanUuid || isSavingScreening) return;
+    const savingRevision = partCDirty.current[target];
     const rights = target === "c2" ? c2Rights : c3Rights;
     const requiredActions = target === "c2" ? c2RequiredActions() : c3RequiredActions();
     if (!requiredActions.length) return;
@@ -3264,8 +3282,11 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
         }
         toast({ title: "C3 saved", description: "Recruitment decision and assignment were saved." });
       }
+      // Edits made while the request was in flight are still unsaved.
+      if (partCDirty.current[target] === savingRevision) partCDirty.current[target] = 0;
     } catch (error) {
       toast({ title: `C${target === "c2" ? "2" : "3"} was not saved`, description: error instanceof Error ? error.message : "Could not save this section.", variant: "destructive" });
+      return;
     } finally {
       await queryClient.invalidateQueries({ predicate: query =>
         Array.isArray(query.queryKey) && query.queryKey[0] === "v2" && query.queryKey.includes(recCanUuid) });

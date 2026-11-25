@@ -45,8 +45,6 @@ async function assignments(context:WriteContext){
 async function createAssignment(context:WriteContext,id:string,replaces?:string,reason?:string){
   const nominee=await eligible(context,id),by=await actor(context);
   const current=await assignments(context);
-  if(current.some((r:any)=>r.approver_uuid===id&&!r.replaces_approval_uuid))
-    fail("This user is already assigned to this candidate.");
   if(replaces){
     const legacy=current.find((r:any)=>r.approval_uuid===replaces);
     if(!legacy||legacy.assigned_at||legacy.approval_result||legacy.status==="Review Completed")
@@ -54,6 +52,10 @@ async function createAssignment(context:WriteContext,id:string,replaces?:string,
     if(!reason?.trim())fail("Enter a reason for replacing the legacy approval.");
     if(current.some((r:any)=>r.replaces_approval_uuid===replaces))fail("This legacy approval already has a verified replacement.");
   }
+  // Only the validated legacy source may be excluded. Another active
+  // assignment (including a verified replacement) still conflicts.
+  if(current.some((r:any)=>r.approver_uuid===id&&r.approval_uuid!==replaces))
+    fail("This user is already assigned to this candidate.");
   return firstWriteRow(context.tx,sql`INSERT INTO cand_approvals
     (approval_uuid,rec_can_uuid,approver_uuid,assigned_name,assigned_designation,assigned_at,assigned_by_uuid,
      sort_order,created_by_uuid,updated_by_uuid,replaces_approval_uuid,replacement_reason)

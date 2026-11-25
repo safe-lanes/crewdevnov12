@@ -315,6 +315,40 @@ Production was never queried or changed.
 
 ## Closing verification
 
+### Follow-up repair of the two closing-review findings (next release)
+
+These repairs are **not part of the cf5b568 release**.
+
+* Header **Save Draft** on Part C now reports **“Part C was not saved”**
+  and directs the user to Save C2 / Save C3. It sends no mutation, reports no
+  success, and does not refresh away unsaved input. C1 decisions remain
+  exclusively on their own verified decision path.
+* C2 and C3 keep independent dirty revisions. Background query refreshes,
+  including those caused by saving the other section, do not overwrite
+  unsaved local edits. A successful dedicated save clears only its own saved
+  revision; newer edits made during that request remain dirty. Failed saves
+  leave edits intact. This is in-memory protection against data refetches,
+  not a promise to persist unsaved work across closing the browser.
+* The explicit legacy replacement path first validates the exact source as
+  pending and legacy and requires the written reason. Only that validated
+  source is excluded from the duplicate-approver check. Thus a legacy UUID
+  can be replaced by the same verified UUID, while any other active
+  assignment still conflicts. No legacy row is converted or rewritten.
+* Real-screen regression tests use only the isolated test backend and its
+  synthetic candidates: text and UUID legacy replacements, preserved original
+  rows and replacement decisions, header refusal without writes, dedicated
+  C2/C3 saves and preservation of the other section's dirty input.
+  Historical test setup alters guards only inside the isolated database's
+  setup transaction and restores them before the browser starts.
+* No new migration, permission, role grant, approval-engine change or
+  development fixture mutation is needed for these repairs. The release
+  worksheet separately records the confirmed production git boundary and
+  still requires the operator's per-tenant production ledger check.
+
+The figures below describe the earlier #470 closing run, not the follow-up
+repair run. The repair's closing report quotes its own full-run named-baseline
+and manifest results and actual final-HEAD compiler count.
+
 Normal, unfiltered `npm test`, completed 25-Nov-2026:
 
 - **284 suite files:** 263 passed, 21 contain known failures.

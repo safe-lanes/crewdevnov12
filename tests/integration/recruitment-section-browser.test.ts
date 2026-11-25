@@ -186,15 +186,17 @@ async function open(candidate: string,expectedSections=8,prepareOnly=false) {
   await browserExpect(page.getByTestId("button-b1-submit")).toBeVisible();
   return { context, page, writes };
 }
-it("replaces a pending legacy C1 assignment through the isolated test backend UI", async () => {
+it.each(["TEST ONLY historical text", "same verified UUID"])("replaces a pending legacy C1 assignment (%s) through the isolated test backend UI", async (kind) => {
   // This test-only historical seed never touches the development database.
   // Restore the insert guard in the same transaction, before the browser starts.
   const candidate = candidates[8], legacyUuid = randomUUID();
+  const legacyApprover = kind === "same verified UUID" ? actor : "TEST ONLY historical text";
+  const legacyLabel = kind === "same verified UUID" ? `Unverified identity · ${actor}` : legacyApprover;
   const seed = await pool.connect();
   try {
     await seed.query("BEGIN");
     await seed.query("ALTER TABLE cand_approvals DISABLE TRIGGER recruitment_c1_identity_guard");
-    await seed.query("INSERT INTO cand_approvals(approval_uuid,rec_can_uuid,approver_uuid) VALUES($1,$2,'TEST ONLY historical text')", [legacyUuid,candidate]);
+    await seed.query("INSERT INTO cand_approvals(approval_uuid,rec_can_uuid,approver_uuid) VALUES($1,$2,$3)", [legacyUuid,candidate,legacyApprover]);
     await seed.query("SET CONSTRAINTS recruitment_c1_require_history IMMEDIATE");
     await seed.query("ALTER TABLE cand_approvals ENABLE TRIGGER recruitment_c1_identity_guard");
     await seed.query("COMMIT");
@@ -204,7 +206,7 @@ it("replaces a pending legacy C1 assignment through the isolated test backend UI
   const capture = async (name: string) => page.screenshot({path:`${out}/${name}.jpg`,quality:85});
   try {
     await page.getByTestId("button-step-C").click();
-    await browserExpect(page.getByText("TEST ONLY historical text")).toBeVisible();
+    await browserExpect(page.getByText(legacyLabel,{exact:true})).toBeVisible();
     await browserExpect(page.getByRole("button",{name:"Recorded before approvers were verified by sign-in"})).toBeVisible();
     await capture("c1-legacy-before");
     await page.getByRole("button",{name:"Replace legacy assignment"}).click();
@@ -215,7 +217,7 @@ it("replaces a pending legacy C1 assignment through the isolated test backend UI
     await dialog.getByRole("button",{name:"Confirm assignment"}).click();
     await browserExpect(dialog).toHaveCount(0);
     await browserExpect(page.getByText("TEST ONLY verified replacement")).toBeVisible();
-    await browserExpect(page.getByText("TEST ONLY historical text")).toBeVisible();
+    await browserExpect(page.getByText(legacyLabel,{exact:true})).toBeVisible();
     const replacement=(await pool.query("SELECT * FROM cand_approvals WHERE rec_can_uuid=$1 AND replaces_approval_uuid=$2",[candidate,legacyUuid])).rows[0];
     expect(replacement.approver_uuid).toBe(actor);
     expect(replacement.decision_sequence).toBe(0);
@@ -223,8 +225,8 @@ it("replaces a pending legacy C1 assignment through the isolated test backend UI
     await page.getByLabel("Approval result").selectOption("Yes");
     await page.getByRole("button",{name:"Save decision"}).click();
     await browserExpect(page.getByText("Decision recorded")).toBeVisible();
-    await browserExpect(page.getByText("TEST ONLY historical text")).toBeVisible();
-    expect((await pool.query("SELECT approver_uuid FROM cand_approvals WHERE approval_uuid=$1",[legacyUuid])).rows[0].approver_uuid).toBe("TEST ONLY historical text");
+    await browserExpect(page.getByText(legacyLabel,{exact:true})).toBeVisible();
+    expect((await pool.query("SELECT approver_uuid FROM cand_approvals WHERE approval_uuid=$1",[legacyUuid])).rows[0].approver_uuid).toBe(legacyApprover);
     expect((await pool.query("SELECT count(*)::int n FROM recruitment_c1_decision_history WHERE approval_uuid=$1",[replacement.approval_uuid])).rows[0].n).toBe(1);
     await capture("c1-replacement-decided-legacy-retained");
   } finally {
@@ -269,10 +271,32 @@ it("treats a real-shaped existing C3 decision as Edit, skips unchanged saves and
     await browserExpect(page.getByTestId("button-save-approval")).toBeDisabled();
     expect(writes).toEqual([]);
     await page.locator('input[name="recruitment-status"][value="Rejected"]').check();
+    await page.getByTestId("select-c2-vessel-type").click();
+    const vesselOption = page.getByRole("option").first();
+    const vesselName = (await vesselOption.innerText()).trim();
+    await vesselOption.click();
+    const beforeHeader = writes.length;
+    await page.getByRole("button",{name:"Save Draft",exact:true}).click();
+    await browserExpect(page.getByText("Part C was not saved",{exact:true})).toBeVisible();
+    await browserExpect(page.locator('input[name="recruitment-status"][value="Rejected"]')).toBeChecked();
+    expect(writes).toHaveLength(beforeHeader);
+    await browserExpect(page.getByTestId(`button-remove-c2-vessel-${vesselName}`)).toBeVisible();
+    await page.screenshot({path:`${out}/part-c-header-explicit-not-saved.jpg`});
+    // Simulate a fresh server value arriving while C3 has unsaved local edits.
+    // Saving C2 invalidates both queries; C3 must not be rehydrated over them.
+    await pool.query("UPDATE cand_recruitment_decision SET recruitment_date='2026-11-02' WHERE decision_uuid=$1",[decisionUuid]);
+    await page.getByTestId("button-save-c2").click();
+    await browserExpect(page.getByText("C2 saved",{exact:true})).toBeVisible();
+    await drain();
+    await browserExpect(page.locator('input[name="recruitment-status"][value="Rejected"]')).toBeChecked();
+    await page.screenshot({path:`${out}/part-c-c2-saved-c3-preserved.jpg`});
+    await page.getByTestId(`button-remove-c2-vessel-${vesselName}`).click();
     await browserExpect(page.getByTestId("button-save-approval")).toBeEnabled();
     await page.getByTestId("button-save-approval").click();
     await browserExpect(page.getByText("C3 saved",{exact:true})).toBeVisible();
     await drain();
+    await browserExpect(page.getByTestId(`button-remove-c2-vessel-${vesselName}`)).toHaveCount(0);
+    await browserExpect(page.getByTestId("button-save-c2")).toBeEnabled();
     expect((await pool.query("SELECT recruitment_status FROM cand_recruitment_decision WHERE decision_uuid=$1",[decisionUuid])).rows[0].recruitment_status).toBe("Rejected");
     expect(transfers).toHaveLength(0);
     const statusWrites=writes.filter(path=>/PATCH .*\/candidates\/[^/]+$/.test(path)).length;
@@ -295,6 +319,9 @@ it("treats a real-shaped existing C3 decision as Edit, skips unchanged saves and
     await pool.query("UPDATE recruitment_candidates_v2 SET status='In Progress' WHERE rec_can_uuid=$1",[candidate]);
     await pool.query("DELETE FROM cand_assigned_groups WHERE decision_uuid=$1",[decisionUuid]);
     await pool.query("DELETE FROM cand_recruitment_decision WHERE decision_uuid=$1",[decisionUuid]);
+    await pool.query("DELETE FROM cand_suitability_vessel_types WHERE suit_uuid IN (SELECT suit_uuid FROM cand_suitability WHERE rec_can_uuid=$1)",[candidate]);
+    await pool.query("DELETE FROM cand_suitability_fleet_groups WHERE suit_uuid IN (SELECT suit_uuid FROM cand_suitability WHERE rec_can_uuid=$1)",[candidate]);
+    await pool.query("DELETE FROM cand_suitability WHERE rec_can_uuid=$1",[candidate]);
     await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1 AND resource_key='recruitment.part_c.c3'",[role]);
   }
 });
