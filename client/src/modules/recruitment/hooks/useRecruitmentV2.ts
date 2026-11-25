@@ -1764,11 +1764,11 @@ export function useV2CreateScreeningB8Attachment() {
   });
 }
 
-export function useV2Approvals(recCanUuid: string | null) {
+export function useV2Approvals(recCanUuid: string | null, enabled = true, permissionScope = "") {
   return useQuery<CandidateApproval[]>({
-    queryKey: ["v2", "approvals", recCanUuid],
+    queryKey: ["v2", "approvals", recCanUuid, permissionScope],
     queryFn: () => fetchApi(`/candidates/${recCanUuid}/approvals`),
-    enabled: !!recCanUuid,
+    enabled: !!recCanUuid && enabled,
     staleTime: QUERY_STALE_TIME,
     gcTime: QUERY_GC_TIME,
   });
@@ -1813,11 +1813,11 @@ export function useV2UpdateApproval() {
   });
 }
 
-export function useV2Suitability(recCanUuid: string | null) {
+export function useV2Suitability(recCanUuid: string | null, enabled = true, permissionScope = "") {
   return useQuery<CandidateSuitability>({
-    queryKey: ["v2", "suitability", recCanUuid],
+    queryKey: ["v2", "suitability", recCanUuid, permissionScope],
     queryFn: () => fetchApi(`/candidates/${recCanUuid}/suitability`),
-    enabled: !!recCanUuid,
+    enabled: !!recCanUuid && enabled,
     staleTime: QUERY_STALE_TIME,
     gcTime: QUERY_GC_TIME,
   });
@@ -1845,11 +1845,11 @@ export function useV2SaveSuitability() {
   });
 }
 
-export function useV2RecruitmentDecision(recCanUuid: string | null) {
+export function useV2RecruitmentDecision(recCanUuid: string | null, enabled = true, permissionScope = "") {
   return useQuery<CandidateRecruitmentDecision>({
-    queryKey: ["v2", "recruitment-decision", recCanUuid],
+    queryKey: ["v2", "recruitment-decision", recCanUuid, permissionScope],
     queryFn: () => fetchApi(`/candidates/${recCanUuid}/decision`),
-    enabled: !!recCanUuid,
+    enabled: !!recCanUuid && enabled,
   });
 }
 

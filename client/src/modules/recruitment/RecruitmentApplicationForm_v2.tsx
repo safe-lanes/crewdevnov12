@@ -5,6 +5,9 @@ import { useScreeningSections } from './hooks/useScreeningSections';
 import { useScreeningAccess } from "./hooks/useScreeningAccess";
 import { ScreeningSectionAccess } from "./components/ScreeningSectionAccess";
 import {PartAAccess,usePartAAccess} from "./components/PartAAccess";
+import {usePartCAccess} from "./components/PartCAccess";
+import {C1Approvals} from "./components/C1Approvals";
+import {sectionActionControls} from "./components/ScreeningSectionAccess";
 import { screeningCandidateRequest } from "./lib/screeningApi";
 import { screeningFormPatch,type ScreeningAggregate } from "./lib/screeningSections";
 import { screeningValidation } from './lib/screeningSections';
@@ -38,6 +41,7 @@ import { useCompanyRanks } from '@/hooks/useCompanyRanks';
 import { usePermissions } from '@/contexts/PermissionsContext';
 import { useNationalitiesV2, useVesselTypesV2, useCountriesV2, useLanguagesV2, useUsersV2, useVesselsV2, useFleetGroupsV2, useManningAgentsV2, useTrainingCategoryOptionsV2, withLegacyCategory, useTrainingStatusOptionsV2, withLegacyStatus } from '@/hooks/v2/useMasterDataV2';
 import { generateRecruitmentPDF } from '@/lib/generateRecruitmentPDF';
+import { PART_C_SECTIONS, type SectionAction } from '@shared/recruitment-section-permissions';
 import { formatDate } from '@/utils/format';
 import { applyDialingCode, getDialingCode, normalizeMobileInput, validateMobileNumber } from './countryDialingCodes';
 import {
@@ -163,9 +167,6 @@ import {
   useV2ScreeningB6Attachments,
   useV2ScreeningB8Attachments,
   useV2Approvals,
-  useV2SaveApproval,
-  useV2UpdateApproval,
-  useV2DeleteApproval,
   useV2DeleteScreeningB2Item,
   useV2DeleteScreeningB3Authority,
   useV2DeleteScreeningB4CertItem,
@@ -429,6 +430,19 @@ interface LocalFormData {
   c3SubmittedDate: string;
 }
 
+function partCRelationActions(beforeValues: unknown[], afterValues: unknown[]): SectionAction[] {
+  const normalize = (values: unknown[]) => values
+    .map(value => typeof value === "string" ? value.trim().toLocaleLowerCase() : "")
+    .filter(Boolean);
+  const before = normalize(beforeValues), after = normalize(afterValues);
+  const beforeSet = new Set(before), afterSet = new Set(after);
+  const actions: SectionAction[] = [];
+  if (after.some(value => !beforeSet.has(value))) actions.push("create");
+  if (before.some(value => !afterSet.has(value))) actions.push("delete");
+  if (!actions.length && before.length === after.length && before.some((value, index) => value !== after[index])) actions.push("edit");
+  return actions;
+}
+
 const getInitialFormData = (): LocalFormData => ({
   uploadedPhoto: '',
   firstName: '',
@@ -586,6 +600,10 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
   const [formData, setFormData] = useState<LocalFormData>(getInitialFormData);
   const screeningAccess=useScreeningAccess(recCanUuid,candidateData?.status??candidate?.status);
   const partAAccess=usePartAAccess(recCanUuid,candidateData?.status??candidate?.status);
+  const partCAccess=usePartCAccess(recCanUuid,candidateData?.status??candidate?.status);
+  const c1Rights=partCAccess.data?.rights[0];
+  const c2Rights=partCAccess.data?.rights[1];
+  const c3Rights=partCAccess.data?.rights[2];
   const canViewSection=(n:number)=>screeningAccess.data?.[n-1]?.view===true;
   const sectionDrafts = useScreeningSections(recCanUuid, formData, setFormData,
     Array.from({length:8},(_,i)=>canViewSection(i+1)),screeningAccess.scope);
@@ -605,6 +623,20 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
       return changed?next:previous;
     });
   },[screeningAccess.data,recCanUuid]);
+  useEffect(() => {
+    const rights = partCAccess.data?.rights;
+    setFormData(previous => ({
+      ...previous,
+      c1Approvers: rights?.[0]?.view ? previous.c1Approvers : getInitialFormData().c1Approvers,
+      c2VesselTypes: rights?.[1]?.view ? previous.c2VesselTypes : [],
+      c2FleetGroups: rights?.[1]?.view ? previous.c2FleetGroups : [],
+      c3RecruitmentStatus: rights?.[2]?.view ? previous.c3RecruitmentStatus : "",
+      c3AssignedGroups: rights?.[2]?.view ? previous.c3AssignedGroups : [],
+      c3RecruitmentDate: rights?.[2]?.view ? previous.c3RecruitmentDate : "",
+      c3SubmittedBy: rights?.[2]?.view ? previous.c3SubmittedBy : "",
+      c3SubmittedDate: rights?.[2]?.view ? previous.c3SubmittedDate : "",
+    }));
+  }, [partCAccess.data, recCanUuid]);
   const [editingSections, setEditingSections] = useState<{[key: string]: boolean}>({
     'A1.1': false,
     'A1.2': false,
@@ -775,9 +807,13 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
   const { data: screeningB8Data } = useV2ScreeningB8(canViewSection(8)?recCanUuid:null);
 
   // Part C - Approval data
-  const { data: approvalsData } = useV2Approvals(recCanUuid);
-  const { data: suitabilityData } = useV2Suitability(recCanUuid);
-  const { data: decisionData } = useV2RecruitmentDecision(recCanUuid);
+  const { data: approvalsData } = useV2Approvals(c1Rights?.view ? recCanUuid : null, Boolean(c1Rights?.view), partCAccess.scope);
+  const {
+    data: suitabilityData, isLoading: suitabilityLoading, isError: suitabilityError, refetch: retrySuitability,
+  } = useV2Suitability(c2Rights?.view ? recCanUuid : null, Boolean(c2Rights?.view), partCAccess.scope);
+  const {
+    data: decisionData, isLoading: decisionLoading, isError: decisionError, refetch: retryDecision,
+  } = useV2RecruitmentDecision(c3Rights?.view ? recCanUuid : null, Boolean(c3Rights?.view), partCAccess.scope);
 
   const b1Uuid = screeningB1Data?.b1Uuid || null;
   const b2Uuid = screeningB2Data?.b2Uuid || null;
@@ -922,9 +958,6 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
   const deleteB6InterviewItemMutation = useV2DeleteScreeningB6InterviewItem();
   const deleteB7TrainingItemMutation = useV2DeleteScreeningB7TrainingItem();
 
-  const saveApprovalMutation = useV2SaveApproval();
-  const updateApprovalMutation = useV2UpdateApproval();
-  const deleteApprovalMutation = useV2DeleteApproval();
   const saveSuitabilityMutation = useV2SaveSuitability();
   const saveDecisionMutation = useV2SaveRecruitmentDecision();
   
@@ -935,7 +968,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
     saveVisaMutation.isPending || saveEducationMutation.isPending ||
     saveLicenseMutation.isPending || saveTrainingMutation.isPending ||
     saveSeaServiceMutation.isPending || saveAdditionalInfoMutation.isPending ||
-    saveApprovalMutation.isPending || saveSuitabilityMutation.isPending ||
+    saveSuitabilityMutation.isPending ||
     saveDecisionMutation.isPending ||
     saveDocumentAttachmentMutation.isPending || saveVisaAttachmentMutation.isPending ||
     saveEducationAttachmentMutation.isPending || saveLicenseAttachmentMutation.isPending ||
@@ -1401,37 +1434,39 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
   // parent/child query refreshes must not replace unrelated unsaved edits.
   // Part C - Load approvals data
   useEffect(() => {
-    if (approvalsData && approvalsData.length > 0) {
+    if (c1Rights?.view && approvalsData) {
       setFormData(prev => ({
         ...prev,
-        c1Approvers: approvalsData.map(approval => ({
+        c1Approvers: approvalsData.length ? approvalsData.map(approval => ({
           id: approval.approvalUuid,
           serverId: approval.id,
           appUuid: approval.approvalUuid,
           date: approval.approvalDate || '',
-          approver: approval.approverUuid || '',
+          approver: approval.assignedAt
+            ? `${approval.assignedName || "Name not recorded"} · ${approval.assignedDesignation || "Designation not recorded"}`
+            : approval.approverUuid || '',
           status: approval.status || '',
           approval: approval.approvalResult || '',
           comments: approval.comments || '',
-        })),
+        })) : getInitialFormData().c1Approvers,
       }));
     }
-  }, [approvalsData]);
+  }, [approvalsData, c1Rights?.view]);
 
   // Part C - Load suitability data (use resolved names for display, fallback to UUID if name not available)
   useEffect(() => {
-    if (suitabilityData) {
+    if (c2Rights?.view && suitabilityData) {
       setFormData(prev => ({
         ...prev,
         c2VesselTypes: suitabilityData.vesselTypes?.map(vt => (vt as any).vesselTypeName || vt.vesselTypeUuid).filter(Boolean) || [],
         c2FleetGroups: suitabilityData.fleetGroups?.map(fg => (fg as any).fleetGroupName || fg.fleetGroupUuid).filter(Boolean) || [],
       }));
     }
-  }, [suitabilityData]);
+  }, [suitabilityData, c2Rights?.view]);
 
   // Part C - Load decision data
   useEffect(() => {
-    if (decisionData) {
+    if (c3Rights?.view && decisionData) {
       setFormData(prev => ({
         ...prev,
         c3RecruitmentStatus: decisionData.recruitmentStatus || '',
@@ -1441,7 +1476,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
         c3SubmittedDate: decisionData.submittedDate || '',
       }));
     }
-  }, [decisionData]);
+  }, [decisionData, c3Rights?.view]);
 
   const calculatePeriod = (fromDate: string, toDate: string): string => {
     if (!fromDate || !toDate) return '';
@@ -1772,30 +1807,6 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
     setFormData(prev => ({
       ...prev,
       children: prev.children.map(c => c.id === id ? { ...c, [field]: value } : c)
-    }));
-  };
-
-  // Part C - Approval management functions
-  const addC1Approver = () => {
-    const newApprover = {
-      id: `APP-${Date.now()}`,
-      date: '',
-      approver: '',
-      status: '',
-      approval: '',
-      comments: ''
-    };
-    setFormData(prev => ({ ...prev, c1Approvers: [...prev.c1Approvers, newApprover] }));
-  };
-
-  const removeC1Approver = (id: string) => {
-    setFormData(prev => ({ ...prev, c1Approvers: prev.c1Approvers.filter(a => a.id !== id) }));
-  };
-
-  const updateC1Approver = (id: string, field: string, value: string) => {
-    setFormData(prev => ({
-      ...prev,
-      c1Approvers: prev.c1Approvers.map(a => a.id === id ? { ...a, [field]: value } : a)
     }));
   };
 
@@ -2861,18 +2872,11 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
   };
 
   const handleSaveOnly = async () => {
-    // C3.3 Date is mandatory when a C3.1 status is selected (Approval screen only)
-    if (activeSection === 'C' && !validateC3RecruitmentDate()) return;
-
     if (activeSection === 'B') {
       await saveDirtyScreeningSections();
       return;
     }
     await handleSaveAndContinue();
-    if (activeSection === 'C' && recCanUuid) {
-      await saveDirtyScreeningSections();
-      await handleSavePartC(true);
-    }
   };
 
   // Handle export to PDF (matching legacy functionality)
@@ -2883,6 +2887,13 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
       const fresh=await screeningCandidateRequest<{sections:Record<string,ScreeningAggregate>}>(recCanUuid,"export");
       const empty=getInitialFormData();
       let exportData:any={...displayFormData};
+      const partCRights=partCAccess.data?.rights;
+      if(!partCRights?.[0].view)exportData.c1Approvers=empty.c1Approvers;
+      if(!partCRights?.[1].view){exportData.c2VesselTypes=[];exportData.c2FleetGroups=[];}
+      if(!partCRights?.[2].view){
+        exportData.c3RecruitmentStatus="";exportData.c3AssignedGroups=[];exportData.c3RecruitmentDate="";
+        exportData.c3SubmittedBy="";exportData.c3SubmittedDate="";
+      }
       for(const key of Object.keys(empty) as Array<keyof LocalFormData>)
         if(/^b[1-8]/.test(key)||key==="selectedApproversForSubmission")exportData[key]=empty[key];
       for(const [section,aggregate] of Object.entries(fresh.sections))
@@ -3063,9 +3074,9 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
     } finally { setIsSavingScreening(false); }
   };
 
-  // The explicit whole-application/Part C workflows retain their existing
-  // validation and notification behavior. Individual B submits never enter it.
-  const handleSaveScreening = async (skipToasts: boolean = false, isMainSubmit: boolean = false, overrides?: Record<string, string>, submittedSection?: number) => {
+  // B section saves never write Part C. B's overall submit transition is kept
+  // here; C2 and C3 have dedicated, independently gated save actions below.
+  const handleSaveScreening = async (skipToasts: boolean = false, isMainSubmit: boolean = false, submittedSection?: number) => {
     if (isSavingScreening) return;
     if (submittedSection) return submitScreeningSection(submittedSection);
 
@@ -3138,189 +3149,127 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
         ? [`B${sections[index]}: ${result.reason instanceof Error ? result.reason.message : "Could not save. Try again."}`] : []);
       if (failed.length) throw Error(`${failed.join(" ")} Sections that succeeded remain saved; correct the errors and try again.`);
 
-      await handleSavePartC(skipToasts, isMainSubmit, overrides);
-    } catch (error) {
-      toast({ title: "Error", description: error instanceof Error ? error.message : "Failed to save screening data", variant: "destructive" });
-      setIsSavingScreening(false);
-    } finally {
-      await sectionDrafts.refresh();
-    }
-  };
-
-  // Extracted without changing C1/C2/C3's saved fields, status transitions,
-  // transfer behavior, or Submit-for-Approval navigation.
-  const handleSavePartC = async (skipToasts = false, isMainSubmit = false, overrides?: Record<string, string>) => {
-    if (!recCanUuid) return;
-    setIsSavingScreening(true);
-    try {
-      // Part C - Save approvals (C1)
-      const serverApprovalMap = new Map((approvalsData || []).map(a => [a.approvalUuid, a.id]));
-      for (let index = 0; index < formData.c1Approvers.length; index++) {
-        const approver = formData.c1Approvers[index];
-        const existingServerId = approver.serverId || (approver.appUuid ? serverApprovalMap.get(approver.appUuid) : undefined);
-        if (existingServerId) {
-          await updateApprovalMutation.mutateAsync({
-            recCanUuid,
-            id: existingServerId,
-            data: {
-              approvalDate: approver.date || null,
-              approverUuid: approver.approver || null,
-              status: approver.status || null,
-              approvalResult: approver.approval || null,
-              comments: approver.comments || null,
-              sortOrder: index,
-            } as any,
-          });
-        } else if (approver.date || approver.approver) {
-          const newApproval = await saveApprovalMutation.mutateAsync({
-            recCanUuid,
-            data: {
-              approvalDate: approver.date || null,
-              approverUuid: approver.approver || null,
-              status: approver.status || null,
-              approvalResult: approver.approval || null,
-              comments: approver.comments || null,
-              sortOrder: index,
-            } as any,
-          });
-          if (newApproval?.id) {
-            setFormData(prev => ({
-              ...prev,
-              c1Approvers: prev.c1Approvers.map(a => 
-                a.id === approver.id ? { ...a, serverId: newApproval.id, appUuid: newApproval.approvalUuid } : a
-              ),
-            }));
-          }
-        }
-      }
-
-      const localApprovalIds = new Set(
-        formData.c1Approvers
-          .filter(a => a.appUuid)
-          .map(a => a.appUuid)
-      );
-      const approvalDeletePromises: Promise<any>[] = [];
-      (approvalsData || []).forEach((serverApproval: any) => {
-        if (!localApprovalIds.has(serverApproval.approvalUuid) && serverApproval.id) {
-          approvalDeletePromises.push(deleteApprovalMutation.mutateAsync({ id: serverApproval.id, recCanUuid }));
-        }
-      });
-      await Promise.all(approvalDeletePromises);
-
-      // Part C - Save suitability (C2)
-      await saveSuitabilityMutation.mutateAsync({
-        recCanUuid,
-        data: {
-          vesselTypes: formData.c2VesselTypes.map(vt => ({ vesselTypeUuid: vt })),
-          fleetGroups: formData.c2FleetGroups.map(fg => ({ fleetGroupUuid: fg })),
-        } as any,
-      });
-
-      // Part C - Save decision (C3)
-      if (formData.c3RecruitmentStatus) {
-        await saveDecisionMutation.mutateAsync({
-          recCanUuid,
-          data: {
-            recruitmentStatus: formData.c3RecruitmentStatus || null,
-            recruitmentDate: formData.c3RecruitmentDate || null,
-            submittedByUuid: overrides?.c3SubmittedBy || formData.c3SubmittedBy || null,
-            submittedDate: overrides?.c3SubmittedDate || formData.c3SubmittedDate || null,
-            assignedGroups: formData.c3AssignedGroups.map(g => ({ groupUuid: g })),
-          } as any,
-        });
-        
-        // Update candidate status based on C3 recruitment decision for sidebar filtering
-        const statusMapping: Record<string, string> = {
-          'Yes': 'Recruited',
-          'Waitlist': 'Waitlisted',
-          'Rejected': 'Rejected',
-        };
-        const newStatus = statusMapping[formData.c3RecruitmentStatus];
-        if (newStatus) {
-          await updateCandidateMutation.mutateAsync({
-            recCanUuid,
-            data: { status: newStatus },
-          });
-          
-          // Transfer to Crew Pool when recruitment is confirmed (Yes)
-          if (formData.c3RecruitmentStatus === 'Yes') {
-            try {
-              const transferResponse = await fetch('/api/v2/crew-pool/transfer/recruitment', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ recCanUuid }),
-              });
-              const transferResult = await transferResponse.json();
-              if (transferResult.success) {
-                toast({
-                  title: "Crew Pool Transfer",
-                  description: `Candidate transferred to Crew Pool with Employee No: ${transferResult.data.empNo}`,
-                });
-              } else if (transferResult.error?.includes('already been transferred')) {
-                toast({
-                  title: "Crew Pool",
-                  description: "This candidate has already been transferred to the Crew Pool.",
-                });
-              } else if (transferResult.error) {
-                console.error('Transfer error:', transferResult.error);
-              }
-            } catch (transferError) {
-              console.error('Failed to transfer to crew pool:', transferError);
-            }
-          }
-        }
-      } else {
-        // If no C3 decision yet, update status based on whether this is the main Submit for Approval or a section save
-        const currentStatus = candidate?.status;
-        if (isMainSubmit) {
-          const newStatus = getStatusForSection('B', true); // 'For Approval'
-          await updateCandidateMutation.mutateAsync({
-            recCanUuid,
-            data: { status: newStatus },
-          });
-        } else if (currentStatus && !['Recruited', 'Waitlisted', 'Rejected', 'For Approval'].includes(currentStatus)) {
-          const newStatus = getStatusForSection('B1', false); // 'Screening'
-          await updateCandidateMutation.mutateAsync({
-            recCanUuid,
-            data: { status: newStatus },
-          });
-        }
-      }
-
-      if (!skipToasts) {
-        toast({
-          title: "Success",
-          description: "Screening data saved successfully",
-        });
-      }
-
       if (isMainSubmit) {
+        await updateCandidateMutation.mutateAsync({
+          recCanUuid,
+          data: { status: getStatusForSection('B', true) },
+        });
         setActiveSection('C');
         contentAreaRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       }
     } catch (error) {
-      console.error('Save screening error:', error);
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to save screening data",
-        variant: "destructive",
-      });
+      toast({ title: "Error", description: error instanceof Error ? error.message : "Failed to save screening data", variant: "destructive" });
+      setIsSavingScreening(false);
     } finally {
-      queryClient.invalidateQueries({ 
-        predicate: (query) => 
-          Array.isArray(query.queryKey) && 
-          query.queryKey[0] === 'v2' && 
-          (query.queryKey.includes(recCanUuid) || 
-           query.queryKey.includes(b2Uuid) ||
-           query.queryKey.includes(b3Uuid) ||
-           query.queryKey.includes(b4Uuid) ||
-           query.queryKey.includes(b5Uuid) ||
-           query.queryKey.includes(b6Uuid) ||
-           query.queryKey.includes(b7Uuid) ||
-           query.queryKey.includes(b8Uuid))
-      });
-      queryClient.invalidateQueries({ queryKey: ['v2', 'candidates'] });
-      setTimeout(() => setIsSavingScreening(false), 3000);
+      try { await sectionDrafts.refresh(); }
+      finally { setIsSavingScreening(false); }
+    }
+  };
+
+  const c2RequiredActions = () => {
+    const actions = new Set<SectionAction>();
+    const typeChanges = partCRelationActions(
+      (suitabilityData?.vesselTypes || []).map(item => (item as any).vesselTypeName || item.vesselTypeUuid),
+      formData.c2VesselTypes,
+    );
+    const fleetChanges = partCRelationActions(
+      (suitabilityData?.fleetGroups || []).map(item => (item as any).fleetGroupName || item.fleetGroupUuid),
+      formData.c2FleetGroups,
+    );
+    [...typeChanges, ...fleetChanges].forEach(action => actions.add(action));
+    if (!suitabilityData?.suitUuid && (formData.c2VesselTypes.length || formData.c2FleetGroups.length)) actions.add("create");
+    return [...actions];
+  };
+  const c3DecisionFieldsChanged = () => !decisionData?.decUuid
+    || formData.c3RecruitmentStatus !== (decisionData.recruitmentStatus || "")
+    || (formData.c3RecruitmentDate || "").slice(0, 10) !== (decisionData.recruitmentDate || "").slice(0, 10);
+  const c3RequiredActions = () => {
+    const actions = new Set<SectionAction>();
+    if (!decisionData?.decUuid) actions.add("create");
+    else if (c3DecisionFieldsChanged()) actions.add("edit");
+    const relationActions = partCRelationActions(
+      (decisionData?.assignedGroups || []).map(group => group.groupUuid),
+      formData.c3AssignedGroups,
+    );
+    relationActions.forEach(action => actions.add(action));
+    return [...actions];
+  };
+  const partCRightsAllow = (target: "c2" | "c3") => {
+    const rights = target === "c2" ? c2Rights : c3Rights;
+    const actions = target === "c2" ? c2RequiredActions() : c3RequiredActions();
+    return Boolean(rights?.view && actions.length > 0 && actions.every(action => rights[action]));
+  };
+
+  const handleSavePartC = async (target: "c2" | "c3", overrides?: Record<string, string>) => {
+    if (!recCanUuid || isSavingScreening) return;
+    const rights = target === "c2" ? c2Rights : c3Rights;
+    const requiredActions = target === "c2" ? c2RequiredActions() : c3RequiredActions();
+    if (!requiredActions.length) return;
+    const missingActions = requiredActions.filter(action => !rights?.[action]);
+    if (!rights?.view || missingActions.length) {
+      toast({ title: "Permission required", description: `C${target === "c2" ? "2" : "3"} requires ${missingActions.join(", ") || "View"} permission for these changes.`, variant: "destructive" });
+      return;
+    }
+    if (target === "c3") {
+      if (!formData.c3RecruitmentStatus) {
+        toast({ title: "Validation Error", description: "Please select a recruitment decision (Yes, Waitlist, or Rejected) before saving.", variant: "destructive" });
+        return;
+      }
+      if (!validateC3RecruitmentDate()) return;
+    }
+    setIsSavingScreening(true);
+    try {
+      if (target === "c2") {
+        await saveSuitabilityMutation.mutateAsync({
+          recCanUuid,
+          data: {
+            vesselTypes: formData.c2VesselTypes.map(vt => ({ vesselTypeUuid: vt })),
+            fleetGroups: formData.c2FleetGroups.map(fg => ({ fleetGroupUuid: fg })),
+          } as any,
+        });
+        toast({ title: "C2 saved", description: "Suitable-for details were saved." });
+      } else {
+        const scalarFieldsChanged = c3DecisionFieldsChanged();
+        const statusChanged = !decisionData?.decUuid
+          || formData.c3RecruitmentStatus !== (decisionData.recruitmentStatus || "");
+        await saveDecisionMutation.mutateAsync({
+          recCanUuid,
+          data: {
+            recruitmentStatus: formData.c3RecruitmentStatus,
+            recruitmentDate: formData.c3RecruitmentDate || null,
+            submittedByUuid: scalarFieldsChanged
+              ? overrides?.c3SubmittedBy || formData.c3SubmittedBy || decisionData?.submittedByUuid || null
+              : decisionData?.submittedByUuid || formData.c3SubmittedBy || null,
+            submittedDate: scalarFieldsChanged
+              ? overrides?.c3SubmittedDate || formData.c3SubmittedDate || decisionData?.submittedDate || null
+              : decisionData?.submittedDate || formData.c3SubmittedDate || null,
+            assignedGroups: formData.c3AssignedGroups.map(group => ({ groupUuid: group })),
+          } as any,
+        });
+        const statusMapping: Record<string, string> = { Yes: "Recruited", Waitlist: "Waitlisted", Rejected: "Rejected" };
+        const newStatus = statusMapping[formData.c3RecruitmentStatus];
+        if (statusChanged && newStatus) await updateCandidateMutation.mutateAsync({ recCanUuid, data: { status: newStatus } });
+        if (statusChanged && formData.c3RecruitmentStatus === "Yes") {
+          try {
+            const transferResponse = await fetch("/api/v2/crew-pool/transfer/recruitment", {
+              method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+              body: JSON.stringify({ recCanUuid }),
+            });
+            const transferResult = await transferResponse.json();
+            if (transferResult.success) toast({ title: "Crew Pool Transfer", description: `Candidate transferred to Crew Pool with Employee No: ${transferResult.data.empNo}` });
+            else if (transferResult.error?.includes("already been transferred")) toast({ title: "Crew Pool", description: "This candidate has already been transferred to the Crew Pool." });
+            else if (transferResult.error) console.error("Transfer error:", transferResult.error);
+          } catch (transferError) { console.error("Failed to transfer to crew pool:", transferError); }
+        }
+        toast({ title: "C3 saved", description: "Recruitment decision and assignment were saved." });
+      }
+    } catch (error) {
+      toast({ title: `C${target === "c2" ? "2" : "3"} was not saved`, description: error instanceof Error ? error.message : "Could not save this section.", variant: "destructive" });
+    } finally {
+      await queryClient.invalidateQueries({ predicate: query =>
+        Array.isArray(query.queryKey) && query.queryKey[0] === "v2" && query.queryKey.includes(recCanUuid) });
+      await queryClient.invalidateQueries({ queryKey: ["v2", "candidates"] });
+      setIsSavingScreening(false);
     }
   };
 
@@ -5383,7 +5332,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                         className="bg-green-600 hover:bg-green-700 text-white"
                         disabled={savingInProgress}
                         onClick={() => {
-                          handleSaveScreening(false, false, undefined, 1);
+                          handleSaveScreening(false, false, 1);
                         }}
                         data-testid="button-b1-submit"
                       >
@@ -5851,7 +5800,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           className="bg-green-600 hover:bg-green-700 text-white"
                           disabled={savingInProgress}
                           onClick={() => {
-                            handleSaveScreening(false, false, undefined, 2);
+                            handleSaveScreening(false, false, 2);
                           }}
                           data-testid="button-b2-submit"
                         >
@@ -6299,7 +6248,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           className="bg-green-600 hover:bg-green-700 text-white"
                           disabled={savingInProgress}
                           onClick={() => {
-                            handleSaveScreening(false, false, undefined, 3);
+                            handleSaveScreening(false, false, 3);
                           }}
                           data-testid="button-b3-submit"
                         >
@@ -6769,7 +6718,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           className="bg-green-600 hover:bg-green-700 text-white"
                           disabled={savingInProgress}
                           onClick={() => {
-                            handleSaveScreening(false, false, undefined, 4);
+                            handleSaveScreening(false, false, 4);
                           }}
                           data-testid="button-b4-submit"
                         >
@@ -7114,7 +7063,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           className="bg-green-600 hover:bg-green-700 text-white"
                           disabled={savingInProgress}
                           onClick={() => {
-                            handleSaveScreening(false, false, undefined, 5);
+                            handleSaveScreening(false, false, 5);
                           }}
                           data-testid="button-b5-submit"
                         >
@@ -7560,7 +7509,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           className="bg-green-600 hover:bg-green-700 text-white"
                           disabled={savingInProgress}
                           onClick={() => {
-                            handleSaveScreening(false, false, undefined, 6);
+                            handleSaveScreening(false, false, 6);
                           }}
                           data-testid="button-b6-submit"
                         >
@@ -7792,7 +7741,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           className="bg-green-600 hover:bg-green-700 text-white"
                           disabled={savingInProgress}
                           onClick={() => {
-                            handleSaveScreening(false, false, undefined, 7);
+                            handleSaveScreening(false, false, 7);
                           }}
                           data-testid="button-b7-submit"
                         >
@@ -7995,7 +7944,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                           className="bg-green-600 hover:bg-green-700 text-white"
                           disabled={savingInProgress}
                           onClick={() => {
-                            handleSaveScreening(false, false, undefined, 8);
+                            handleSaveScreening(false, false, 8);
                           }}
                           data-testid="button-b8-submit"
                         >
@@ -8072,171 +8021,40 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
           </Card>
         );
       case 'C':
+        if (!recCanUuid) return <p role="status" className="rounded-md border p-4 text-sm text-muted-foreground">Save the candidate before opening Part C.</p>;
+        if (partCAccess.isError) return <p role="alert" className="rounded-md border p-4 text-sm text-destructive">
+          Part C access could not be checked. <Button type="button" size="sm" variant="outline" onClick={() => void partCAccess.refetch()}>Retry</Button>
+        </p>;
+        if (!partCAccess.data) return <p role="status" className="rounded-md border p-4 text-sm text-muted-foreground">Checking Part C permissions…</p>;
         return (
           <Card className="bg-white border border-gray-200 shadow-sm">
             <CardContent className="p-3 sm:p-4 lg:p-6">
               <div className="pb-4 mb-6">
-                <h2 className="text-xl font-semibold mb-2" style={{ color: '#16569e' }}>Part C - Approval</h2>
+                <h2 className="text-xl font-semibold mb-2" style={{ color: '#16569e' }}>Part C — Approval</h2>
                 <div style={{ color: '#16569e' }} className="text-sm">To be completed by the designated approver</div>
                 <div className="w-full h-0.5 mt-2" style={{ backgroundColor: '#16569e' }}></div>
               </div>
 
-              {/* C1 Approval Section */}
               <div className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
-                <div className="flex items-center gap-2 mb-4">
-                  <h3 className="text-base font-medium" style={{ color: '#16569e' }}>C.1 Approval</h3>
-                  <div className="w-5 h-5 rounded-full bg-gray-200 flex items-center justify-center">
-                    <span className="text-xs text-gray-600">i</span>
-                  </div>
-                </div>
-
-                <div className="space-y-6">
-                  <div>
-                    <div className="flex justify-between items-center mb-4">
-                      <Label className="text-xs text-gray-500 tracking-wide flex-1 pr-4 font-normal">
-                        C1.1 Approved?
-                      </Label>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={addC1Approver}
-                        className="text-gray-600 border-gray-300 hover:bg-gray-50"
-                        data-testid="button-add-c1-approver"
-                      >
-                        <Plus className="h-4 w-4 mr-2" />
-                        Add Approver
-                      </Button>
-                    </div>
-
-                    <div className="ml-4 mb-4 space-y-3">
-                      {formData.c1Approvers.map((approver) => (
-                        <div key={approver.id} className="space-y-3">
-                          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                            <div>
-                              <FormattedDateInput
-                                className="text-sm"
-                                value={approver.date}
-                                onChange={(e) => updateC1Approver(approver.id, 'date', e.target.value)}
-                                data-testid={`input-c1-date-${approver.id}`}
-                              />
-                            </div>
-                            <div>
-                              <Select
-                                value={approver.approver}
-                                onValueChange={(value) => updateC1Approver(approver.id, 'approver', value)}
-                              >
-                                <SelectTrigger className="text-sm" data-testid={`select-c1-approver-${approver.id}`}>
-                                  <SelectValue placeholder="Approver" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {isLoadingUsers ? (
-                                    <SelectItem value="_loading" disabled>Loading approvers...</SelectItem>
-                                  ) : approverMasterData.length === 0 ? (
-                                    <SelectItem value="_empty" disabled>No office users found</SelectItem>
-                                  ) : (
-                                    approverMasterData.map((approver: { userUuid: string; displayName: string }) => (
-                                      <SelectItem key={approver.userUuid} value={approver.displayName}>
-                                        {approver.displayName}
-                                      </SelectItem>
-                                    ))
-                                  )}
-                                </SelectContent>
-                              </Select>
-                            </div>
-                            <div>
-                              <Select
-                                value={approver.status}
-                                onValueChange={(value) => updateC1Approver(approver.id, 'status', value)}
-                              >
-                                <SelectTrigger className="text-sm" data-testid={`select-c1-status-${approver.id}`}>
-                                  <SelectValue placeholder="Status" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="Review Pending">Review Pending</SelectItem>
-                                  <SelectItem value="Review Completed">Review Completed</SelectItem>
-                                </SelectContent>
-                              </Select>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <div className="flex gap-3">
-                                <label className="flex items-center">
-                                  <input
-                                    type="radio"
-                                    name={`approval-${approver.id}`}
-                                    value="Yes"
-                                    checked={approver.approval === 'Yes'}
-                                    onChange={(e) => updateC1Approver(approver.id, 'approval', e.target.value)}
-                                    className="mr-1"
-                                  />
-                                  <span className="text-[13px]">Yes</span>
-                                </label>
-                                <label className="flex items-center">
-                                  <input
-                                    type="radio"
-                                    name={`approval-${approver.id}`}
-                                    value="Yes, Conditional"
-                                    checked={approver.approval === 'Yes, Conditional'}
-                                    onChange={(e) => updateC1Approver(approver.id, 'approval', e.target.value)}
-                                    className="mr-1"
-                                  />
-                                  <span className="text-[13px]">Yes, Conditional</span>
-                                </label>
-                                <label className="flex items-center">
-                                  <input
-                                    type="radio"
-                                    name={`approval-${approver.id}`}
-                                    value="No"
-                                    checked={approver.approval === 'No'}
-                                    onChange={(e) => updateC1Approver(approver.id, 'approval', e.target.value)}
-                                    className="mr-1"
-                                  />
-                                  <span className="text-[13px]">No</span>
-                                </label>
-                              </div>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="h-6 w-6 text-gray-400 hover:text-red-600"
-                                onClick={() => removeC1Approver(approver.id)}
-                                data-testid={`button-remove-c1-approver-${approver.id}`}
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </Button>
-                            </div>
-                          </div>
-
-                          {approver.approver && (
-                            <div className="ml-4">
-                              <div className="text-blue-600 italic text-[13px] mb-2">
-                                {approver.approver}:
-                              </div>
-                              <Textarea
-                                value={approver.comments || ''}
-                                onChange={(e) => updateC1Approver(approver.id, 'comments', e.target.value)}
-                                placeholder="Click to add comment..."
-                                className="text-blue-600 italic border-blue-200 text-[13px] mb-2"
-                                rows={2}
-                                data-testid={`textarea-c1-approver-comment-${approver.id}`}
-                                maxLength={500}
-                              />
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
+                <C1Approvals candidate={recCanUuid} rights={partCAccess.data.rights[0]}
+                  actorUuid={partCAccess.data.actorUuid}
+                  canUseNoAssigneeFallback={partCAccess.data.canUseNoAssigneeFallback}
+                  canPreviewNominations={Boolean(screeningAccess.data?.[7]?.view)}
+                  permissionScope={partCAccess.scope}
+                  onChanged={() => void queryClient.invalidateQueries({ queryKey: ["v2", "approvals", recCanUuid] })}
+                  sectionLabel={PART_C_SECTIONS[0].label} />
               </div>
 
               {/* C2 Suitable for Section */}
               <div className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
                 <div className="flex items-center gap-2 mb-4">
-                  <h3 className="text-base font-medium" style={{ color: '#16569e' }}>C2 Suitable for</h3>
+                  <h3 className="text-base font-medium" style={{ color: '#16569e' }}>{PART_C_SECTIONS[1].label}</h3>
                 </div>
 
-                <div className="space-y-6">
+                {!partCAccess.data.rights[1].view ? <p className="text-sm text-muted-foreground">You do not have permission to view C2 — Suitable For.</p>
+                  : suitabilityError ? <p role="alert" className="text-sm text-destructive">C2 details could not be loaded. <Button type="button" size="sm" variant="outline" onClick={() => void retrySuitability()}>Retry</Button></p>
+                  : suitabilityLoading ? <p role="status" className="text-sm text-muted-foreground">Loading C2 details…</p>
+                  : sectionActionControls(<div className="space-y-6">
                   <div>
                     <label className="text-xs text-gray-500 tracking-wide mb-2 block">C2.1 Vessel type(s):</label>
                     <div className="space-y-3">
@@ -8247,6 +8065,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                             <button
                               onClick={() => removeC2VesselType(vesselType)}
                               className="ml-2 hover:text-blue-600"
+                              data-section-action="delete"
                               data-testid={`button-remove-c2-vessel-${vesselType}`}
                             >
                               <X className="h-4 w-4" />
@@ -8257,6 +8076,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                       <Select
                         value=""
                         onValueChange={(value) => addC2VesselType(value)}
+                        data-section-action="create"
                       >
                         <SelectTrigger className="w-full max-w-md" data-testid="select-c2-vessel-type">
                           <SelectValue placeholder="Add vessel type..." />
@@ -8282,6 +8102,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                             <button
                               onClick={() => removeC2FleetGroup(fleetGroup)}
                               className="ml-2 hover:text-blue-600"
+                              data-section-action="delete"
                               data-testid={`button-remove-c2-fleet-${fleetGroup}`}
                             >
                               <X className="h-4 w-4" />
@@ -8292,6 +8113,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                       <Select
                         value=""
                         onValueChange={(value) => addC2FleetGroup(value)}
+                        data-section-action="create"
                       >
                         <SelectTrigger className="w-full max-w-md" data-testid="select-c2-fleet-group">
                           <SelectValue placeholder={isLoadingVesselFleetData ? "Loading options..." : "Add fleet group..."} />
@@ -8311,16 +8133,26 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                       </Select>
                     </div>
                   </div>
-                </div>
+                  <div className="flex justify-end border-t pt-4">
+                    <Button type="button" size="sm" onClick={() => void handleSavePartC("c2")}
+                      data-section-action="view"
+                      disabled={savingInProgress || !partCRightsAllow("c2")} data-testid="button-save-c2">
+                      {savingInProgress ? "Saving…" : "Save C2"}
+                    </Button>
+                  </div>
+                </div>, partCAccess.data.rights[1])}
               </div>
 
               {/* C3 Recruited & Assigned to Section */}
               <div className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
                 <div className="flex items-center gap-2 mb-4">
-                  <h3 className="text-base font-medium" style={{ color: '#16569e' }}>C3 Recruited & Assigned to</h3>
+                  <h3 className="text-base font-medium" style={{ color: '#16569e' }}>{PART_C_SECTIONS[2].label}</h3>
                 </div>
 
-                <div className="space-y-6">
+                {!partCAccess.data.rights[2].view ? <p className="text-sm text-muted-foreground">You do not have permission to view C3 — Recruited &amp; Assigned To.</p>
+                  : decisionError ? <p role="alert" className="text-sm text-destructive">C3 details could not be loaded. <Button type="button" size="sm" variant="outline" onClick={() => void retryDecision()}>Retry</Button></p>
+                  : decisionLoading ? <p role="status" className="text-sm text-muted-foreground">Loading C3 details…</p>
+                  : sectionActionControls(<div className="space-y-6">
                   <div>
                     <div className="flex justify-between items-center mb-4">
                       <Label className="text-xs text-gray-500 tracking-wide flex-1 pr-4">
@@ -8335,6 +8167,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                               value="Yes"
                               checked={formData.c3RecruitmentStatus === 'Yes'}
                               onChange={(e) => updateFormData('c3RecruitmentStatus', e.target.value)}
+                              data-section-action={decisionData?.decUuid ? "edit" : "create"}
                               className="mr-2"
                             />
                             <span className="text-[13px]">Yes</span>
@@ -8346,6 +8179,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                               value="Waitlist"
                               checked={formData.c3RecruitmentStatus === 'Waitlist'}
                               onChange={(e) => updateFormData('c3RecruitmentStatus', e.target.value)}
+                              data-section-action={decisionData?.decUuid ? "edit" : "create"}
                               className="mr-2"
                             />
                             <span className="text-[13px]">Waitlist</span>
@@ -8357,6 +8191,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                               value="Rejected"
                               checked={formData.c3RecruitmentStatus === 'Rejected'}
                               onChange={(e) => updateFormData('c3RecruitmentStatus', e.target.value)}
+                              data-section-action={decisionData?.decUuid ? "edit" : "create"}
                               className="mr-2"
                             />
                             <span className="text-[13px]">Rejected</span>
@@ -8376,6 +8211,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                             <button
                               onClick={() => removeC3AssignedGroup(group)}
                               className="ml-2 hover:text-blue-600"
+                              data-section-action="delete"
                               data-testid={`button-remove-c3-group-${group}`}
                             >
                               <X className="h-4 w-4" />
@@ -8386,6 +8222,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                       <Select
                         value=""
                         onValueChange={(value) => addC3AssignedGroup(value)}
+                        data-section-action="create"
                       >
                         <SelectTrigger className="w-full max-w-md" data-testid="select-c3-vessel-fleet">
                           <SelectValue placeholder={isLoadingVesselFleetData ? "Loading options..." : "Add vessel/fleet..."} />
@@ -8413,6 +8250,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                         <FormattedDateInput
                           value={formData.c3RecruitmentDate}
                           onChange={(e) => updateFormData('c3RecruitmentDate', e.target.value)}
+                          data-section-action={decisionData?.decUuid ? "edit" : "create"}
                           className="max-w-[200px]"
                           max={todayStr}
                           data-testid="input-c3-recruitment-date"
@@ -8433,32 +8271,28 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                       )}
                     </div>
                   </div>
-                </div>
+                  <div className="flex justify-end border-t pt-4">
+                    <Button type="button" size="sm" onClick={() => {
+                      if (!formData.c3RecruitmentStatus) {
+                        toast({ title: "Validation Error", description: "Please select a recruitment decision (Yes, Waitlist, or Rejected) before submitting.", variant: "destructive" });
+                        return;
+                      }
+                      if (!validateC3RecruitmentDate()) return;
+                      const currentDate = formatDate(new Date());
+                      const stamp = c3DecisionFieldsChanged()
+                        ? { c3SubmittedBy: currentUserDisplay, c3SubmittedDate: currentDate }
+                        : undefined;
+                      if (stamp) setFormData(prev => ({ ...prev, ...stamp }));
+                      void handleSavePartC("c3", stamp);
+                    }}
+                      data-section-action="view"
+                      disabled={savingInProgress || !partCRightsAllow("c3")} data-testid="button-save-approval">
+                      {savingInProgress ? "Saving…" : "Save C3"}
+                    </Button>
+                  </div>
+                </div>, partCAccess.data.rights[2])}
               </div>
 
-              <div className="flex justify-end gap-2 mt-6 pt-4">
-                <Button 
-                  className="bg-[#00AF7B] hover:bg-[#009B6B] text-white px-8"
-                  onClick={() => {
-                    if (!formData.c3RecruitmentStatus) {
-                      toast({
-                        title: "Validation Error",
-                        description: "Please select a recruitment decision (Yes, Waitlist, or Rejected) before submitting.",
-                        variant: "destructive",
-                      });
-                      return;
-                    }
-                    if (!validateC3RecruitmentDate()) return;
-                    const currentDate = formatDate(new Date());
-                    setFormData(prev => ({ ...prev, c3SubmittedBy: currentUserDisplay, c3SubmittedDate: currentDate }));
-                    handleSaveScreening(false, false, { c3SubmittedBy: currentUserDisplay, c3SubmittedDate: currentDate });
-                  }}
-                  disabled={savingInProgress}
-                  data-testid="button-save-approval"
-                >
-                  {savingInProgress ? 'Saving...' : 'Save Approval'}
-                </Button>
-              </div>
             </CardContent>
           </Card>
         );

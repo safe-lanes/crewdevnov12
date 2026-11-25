@@ -38,8 +38,8 @@ it("preserves a legacy Part A View denial when restoring editable actions",()=>{
   expect(screen.queryByRole("button",{name:"Use inherited permissions"})).toBeNull();
   expect(screen.getByRole("checkbox",{name:"Part A — Seafarer’s Particulars view"}).getAttribute("data-state")).toBe("unchecked");
 });
-it("shows 36 inherited checkboxes including one Part A row above Part B",()=>{
-  render(<Grid/>);expect(screen.getAllByRole("checkbox")).toHaveLength(36);
+it("shows 48 inherited checkboxes including Part A, Part B and Part C",()=>{
+  render(<Grid/>);expect(screen.getAllByRole("checkbox")).toHaveLength(48);
   const rows=screen.getAllByTestId(/^section-permission-row-/);
   expect(rows[0].getAttribute("data-testid")).toBe("section-permission-row-recruitment.part_a");
   expect(screen.queryByRole("combobox")).toBeNull();
@@ -57,7 +57,7 @@ it("shows 36 inherited checkboxes including one Part A row above Part B",()=>{
   expect(screen.queryByRole("button",{name:"Use inherited permissions"})).toBeNull();
 });
 it("offers a keyboard/tap accessible per-tab hint only where inheritance differs",async()=>{
-  render(<Grid different/>);expect(screen.getAllByRole("button",{name:/by tab$/})).toHaveLength(27);
+  render(<Grid different/>);expect(screen.getAllByRole("button",{name:/by tab$/})).toHaveLength(36);
   fireEvent.keyDown(screen.getByRole("button",{name:"B1 — Initial Screening create by tab"}),{key:"Enter"});
   expect((await screen.findByRole("tooltip")).textContent).toContain("Rejected: Inherited: Denied");
 });
@@ -73,7 +73,7 @@ it("greys unavailable actions and explains them without creating an override",as
 });
 it("greys Create/Delete when those tab rights are absent even with View and Edit",()=>{
   render(<Grid noCreateDelete/>);
-  expect(screen.getAllByRole("checkbox").filter(el=>el.getAttribute("data-state")==="checked")).toHaveLength(18);
+  expect(screen.getAllByRole("checkbox").filter(el=>el.getAttribute("data-state")==="checked")).toHaveLength(24);
   expect(screen.getByRole("checkbox",{name:"B3 — Security Checks view"}).hasAttribute("disabled")).toBe(false);
   for(const action of ["create","delete"])
     expect(screen.getByRole("checkbox",{name:`B3 — Security Checks ${action}`}).hasAttribute("disabled")).toBe(true);
@@ -117,8 +117,8 @@ it("moves explanation into the Part B information button and uses accessible col
   const group=screen.getByRole("button",{name:"Part B — Company Processing"});
   expect(group.getAttribute("aria-expanded")).toBe("true");fireEvent.click(group);
   expect(group.getAttribute("aria-expanded")).toBe("false");
-  expect(screen.getAllByRole("checkbox")).toHaveLength(4);fireEvent.click(group);
-  expect(screen.getAllByRole("checkbox")).toHaveLength(36);expect(capture).not.toHaveBeenCalled();
+  expect(screen.getAllByRole("checkbox")).toHaveLength(16);fireEvent.click(group);
+  expect(screen.getAllByRole("checkbox")).toHaveLength(48);expect(capture).not.toHaveBeenCalled();
 });
 it("hides forbidden contents, and preserves view actions while mutating controls are read-only",()=>{
   const{rerender}=render(<ScreeningSectionAccess section={1} rights={{view:false,create:true,edit:true,delete:true}} ready retry={()=>{}}>

@@ -397,6 +397,9 @@ export interface ScreeningComment {
 }
 
 export interface CandidateApproval {
+  assignedAt?: string | null;
+  assignedName?: string | null;
+  assignedDesignation?: string | null;
   id?: number;
   approvalUuid: string;
   recCanUuid: string;

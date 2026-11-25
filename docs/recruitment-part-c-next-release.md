@@ -128,3 +128,21 @@ Migration 0286 covers status-only/actor-only direct inserts without history,
 an additional path exercised by the direct-persistence tests. Its guarded
 rollback refuses while any verified C1 records/history exist. Rollback order
 is 0286, 0285, then 0284. No legacy backfill or grant changes.
+
+### Step 5 screen separation
+
+The Access Control grid has independent Part B and Part C collapsible groups,
+with the existing compact inherited/denied action display. C1 explains that
+list administration does not authorize someone else's decision.
+
+C1 uses verified UUID-valued choices and frozen labels; legacy text remains
+literal with an accessible information icon, not a warning badge. Latest
+decision and complete history are separate from assignment administration.
+The genuine no-assignee fallback is offered only on server-confirmed metadata.
+
+C2 and C3 have independent saves based on actual action differences; unchanged
+saves do nothing. Shared Save/Part B submission no longer replay Part C rows.
+Only an explicit changed C3 status invokes its existing status/transfer flow.
+Section reads and cached content are scoped to current user/role/status, and
+exports omit sections without View. Verified C1 export labels are frozen,
+not the present user master or a name match.
