@@ -40,7 +40,9 @@ beforeAll(async()=>{
   }
   childId=(await pool.query("INSERT INTO cand_children(child_uuid,rec_can_uuid,first_name) VALUES($1,$2,'TEST ONLY child') RETURNING id",[child,candidate])).rows[0].id;
   appliedId=(await pool.query("INSERT INTO cand_vessel_types_applied(cvta_uuid,rec_can_uuid) VALUES($1,$2) RETURNING id",[applied,candidate])).rows[0].id;
-  approvalId=(await pool.query("INSERT INTO cand_approvals(approval_uuid,rec_can_uuid,approver_uuid) VALUES($1,$2,'Legacy display text') RETURNING id",[approval,candidate])).rows[0].id;
+  approvalId=(await pool.query(`INSERT INTO cand_approvals(approval_uuid,rec_can_uuid,approver_uuid,
+    assigned_name,assigned_designation,assigned_at,assigned_by_uuid)
+    VALUES($1,$2,$3::text,'TEST ONLY liveness','Fixture reviewer',now(),$3::uuid) RETURNING id`,[approval,candidate,user])).rows[0].id;
   vi.stubEnv("JWT_SECRET",secret);vi.stubEnv("AUTH_BYPASS","false");
   const {authMiddleware}=await import("../../server/middleware/authMiddleware");
   const {tenantConnectionManager}=await import("../../server/utils/tenantConnectionManager");

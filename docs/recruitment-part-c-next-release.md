@@ -98,3 +98,33 @@ The database also has the Drizzle-named `recruitment_section_known_resource`
 constraint alongside the SQL-named resource CHECK. Migration 0285 aligns that
 second CHECK and the Drizzle schema with C1–C3. 0284 was already recorded and
 was not edited. Roll back 0285 before 0284, only when their guards permit it.
+
+### Step 4 verified personal decisions
+
+`c1DecisionService` is Recruitment's host boundary, not an engine adapter.
+Both original PATCH and explicit decision PATCH require the exact assigned
+Office user's UUID and C1 View, independently of Edit. Administrative
+assignment/decision fields cannot be mixed. Each explicit recording, comment
+change, result change or clearing saves its prior/new snapshots and frozen
+actor facts in the same candidate-first transaction. History failure rolls
+the decision back; concurrent decisions preserve a contiguous previous/new
+chain. No C1-derived candidate transition exists, and none was invented.
+
+Pending assignment administration freezes separate assignee facts. Legacy
+rows remain unchanged/read-only; explicit pending replacements retain the old
+row and link/reason/actor/time. Decided rows cannot be reassigned/removed.
+Sail Admin/Super Admin retain the accepted fallback only for a genuinely
+empty assignment set, recording themselves. Invalid/legacy rows do not
+activate fallback.
+
+B8 remains nominations. A read-only preview shows additions, removals,
+retained decisions and retained legacy rows before explicit reconciliation.
+Reconciliation repeats eligibility and matching B8/C1 action checks under
+the candidate lock. B8 edits alone cannot alter C1 authority. The B8 UUID
+label read now binds a single PostgreSQL array; no stored nominations were
+changed.
+
+Migration 0286 covers status-only/actor-only direct inserts without history,
+an additional path exercised by the direct-persistence tests. Its guarded
+rollback refuses while any verified C1 records/history exist. Rollback order
+is 0286, 0285, then 0284. No legacy backfill or grant changes.

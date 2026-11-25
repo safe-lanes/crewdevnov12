@@ -17,6 +17,7 @@ beforeAll(async()=>{
   await db.query("INSERT INTO master_users(user_uuid,fullname) VALUES($1,'TEST ONLY C1 guard')",[actor]);
   await db.query("INSERT INTO cand_approvals(approval_uuid,rec_can_uuid,approver_uuid) VALUES('legacy',$1,'Unverified text')",[candidate]);
   await db.query(migration);
+  await db.query(fs.readFileSync("migrations/0286_recruitment_c1_initial_decision_guard.sql","utf8"));
 });
 afterAll(async()=>{if(db){await db.query(`SET search_path=pg_catalog; DROP SCHEMA "${schema}" CASCADE`);db.release();}await pool.end();});
 async function rejected(work:()=>Promise<any>,pattern:RegExp){
@@ -50,6 +51,11 @@ it("refuses copy-inserting a legacy identity",async()=>{
 it("permits verified pending assignment creation without inventing decision history",async()=>{
   await insert("pending");
   expect((await db.query("SELECT count(*)::int AS n FROM recruitment_c1_decision_history")).rows[0].n).toBe(0);
+});
+it("refuses a status-only decision inserted directly without history",async()=>{
+  await rejected(()=>db.query(`INSERT INTO cand_approvals(approval_uuid,rec_can_uuid,approver_uuid,
+    assigned_name,assigned_designation,assigned_at,assigned_by_uuid,status)
+    VALUES('status-only',$1,$2::text,'Frozen user','Frozen role',now(),$2::uuid,'Review Completed')`,[candidate,actor]),/append-only history/);
 });
 it("refuses history update/delete/truncate at the database boundary",async()=>{
   await rejected(()=>db.query("TRUNCATE recruitment_c1_decision_history"),/append-only/);

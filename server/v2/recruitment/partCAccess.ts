@@ -65,7 +65,10 @@ export async function partCAccess(req:Request,res:Response){
     if(!candidate)unavailable();
     const {rights,role}=await partCRights(tx,req,candidate);
     const actor=await firstWriteRow(tx,sql`SELECT user_uuid FROM master_users WHERE id=${role.masterUserId}`);
+    const assigned=await firstWriteRow(tx,sql`SELECT 1 FROM cand_approvals
+      WHERE rec_can_uuid=${req.params.recCanUuid} AND NOT coalesce(is_deleted,false) LIMIT 1`);
     res.setHeader("Cache-Control","no-store");
-    return res.json({rights,actorUuid:actor?.user_uuid??null});
+    return res.json({rights,actorUuid:actor?.user_uuid??null,canUseNoAssigneeFallback:!assigned&&rights[0].view&&
+      ["sail admin","super admin"].includes(role.roleName.trim().toLowerCase())});
   }catch(error){return res.status(error instanceof RecruitmentWriteError?error.status:500).json({message:"Part C access could not be checked. Retry."});}
 }

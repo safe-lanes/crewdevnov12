@@ -227,17 +227,16 @@ it("lets a Part A denial narrow the matching action without changing its tab gra
   try{expect((await call("post",`/candidates/${candidate}/documents`,{})).status).toBe(403);}
   finally{await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1",[role]);}
 });
-it("keeps C1 decisions Office-only without adding tab Edit or trusting picked approver names",async()=>{
+it("refuses name-based C1 assignments and preserves pending verified identity",async()=>{
   await grants(true,true,true);
-  const created=await call("post",`/candidates/${candidate}/approvals`,{approverUuid:"Legacy display text"});
+  expect((await call("post",`/candidates/${candidate}/approvals`,{approverUuid:"Legacy display text"})).status).toBe(400);
+  const created=await call("post",`/candidates/${candidate}/approvals`,{approverUuid:user});
   expect(created.status,JSON.stringify(created.body)).toBe(201);
   await grants(false,false,false);
-  const decided=await call("patch",`/approvals/${created.body.id}`,{approvalResult:"Yes"});
-  expect(decided.status,JSON.stringify(decided.body)).toBe(200);
   const mixed=await call("patch",`/approvals/${created.body.id}`,{approverUuid:"Changed name",approvalResult:"No"});
-  expect(mixed.status).toBe(403);
+  expect(mixed.status).toBe(400);
   expect((await pool.query("SELECT approver_uuid,approval_result FROM cand_approvals WHERE id=$1",[created.body.id])).rows[0])
-    .toEqual({approver_uuid:"Legacy display text",approval_result:"Yes"});
+    .toEqual({approver_uuid:user,approval_result:null});
   try{
     await pool.query("UPDATE master_users SET user_type='Ship' WHERE user_uuid=$1",[user]);
     await pool.query("UPDATE adm_rolemaster_ac SET roletype='Ship' WHERE ruid=$1",[role]);actorType="Ship";
@@ -318,12 +317,12 @@ it("requires Delete for C2/C3 collection removal before saving any mixed replace
   expect((await pool.query("SELECT vessel_type_uuid FROM cand_suitability_vessel_types WHERE suit_uuid=$1 AND NOT is_deleted",[state.suit_uuid])).rows)
     .toEqual([{vessel_type_uuid:type}]);
 });
-it("keeps all 59 non-Part-B main mutations explicitly wrapped",()=>{
+it("keeps all 62 non-Part-B main mutations explicitly wrapped",()=>{
   const source=fs.readFileSync("server/routes/v2/recruitment.ts","utf8");
   const mutations=source.split("\n").filter(line=>/^router\.(post|put|patch|delete)\(/.test(line)&&
     !/screening\/b[1-8](\/|")/.test(line));
-  expect(mutations).toHaveLength(59);
-  for(const line of mutations)expect(line).toMatch(/remainingWrite\(|partAWrite\(|partCWrite\(|complianceWrite\(/);
+  expect(mutations).toHaveLength(62);
+  for(const line of mutations)expect(line).toMatch(/remainingWrite\(|partAWrite\(|partCWrite\(|c1Write\(|complianceWrite\(/);
 });
 it("returns unchanged Part A records without Edit and without a timestamp/content write",async()=>{
   await grants(true,true,true);
@@ -375,7 +374,9 @@ async function inventoryRows(){
     for(const [table,key] of [["cand_vessel_types_applied","cvta_uuid"],["cand_personal_details","cpd_uuid"],["cand_addresses","addr_uuid"],
       ["cand_family_info","fam_uuid"],["cand_children","child_uuid"],["cand_next_of_kin","nok_uuid"],["cand_approvals","approval_uuid"],
       ["cand_suitability","suit_uuid"],["cand_recruitment_decision","decision_uuid"]])
-      await insert(table,key,{rec_can_uuid:inventoryCandidate});
+      await insert(table,key,{rec_can_uuid:inventoryCandidate,...(table==="cand_approvals"?
+        {approver_uuid:user,assigned_name:"TEST ONLY remaining writer",assigned_designation:"Fixture reviewer",
+          assigned_at:new Date(),assigned_by_uuid:user}:{})});
     return map;
   })();
 }

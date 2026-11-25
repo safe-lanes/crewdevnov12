@@ -997,7 +997,7 @@ export class ScreeningB8Repository {
       displayName: masterUsers.fullname,
       designation: masterUsers.designation,
     }).from(masterUsers).where(
-      sql`${masterUsers.userUuid} = ANY(${userUuids})`
+      sql`${masterUsers.userUuid} = ANY(${sql.param(userUuids)}::text[])`
     );
     return results.map((r: { userUuid: string | null; displayName: string | null; designation: string | null }) => ({
       userUuid: r.userUuid || '',

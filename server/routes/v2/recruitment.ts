@@ -4,6 +4,7 @@ import {createCandidatePolicy,changeCandidatePolicy} from "../../v2/recruitment/
 import {partAWrite} from "../../v2/recruitment/partAWritePolicy";
 import {partCWrite} from "../../v2/recruitment/partCWritePolicy";
 import {partCRead,partCAccess} from "../../v2/recruitment/partCAccess";
+import {c1Write,c1History,c1EligibleUsers,c1NominationPreview} from "../../v2/recruitment/c1DecisionService";
 import {complianceWrite} from "../../v2/recruitment/complianceWriteAccess";
 import { historyHandlers } from "../../v2/recruitment/sectionAggregate";
 import { screeningAccessHandler } from "../../v2/recruitment/sectionReadAccess";
@@ -323,9 +324,15 @@ router.delete("/screening/b8/attachments/:id", screeningB8Controller.deleteAttac
 
 router.get("/candidates/:recCanUuid/part-c/access",partCAccess);
 router.get("/candidates/:recCanUuid/approvals", partCRead("approval",approvalsController.getApprovals));
-router.post("/candidates/:recCanUuid/approvals", partCWrite("approval",approvalsController.createApproval));
-router.patch("/approvals/:id", partCWrite("approval",approvalsController.updateApproval));
-router.delete("/approvals/:id", partCWrite("approval",approvalsController.deleteApproval));
+router.post("/candidates/:recCanUuid/approvals",c1Write("create"));
+router.patch("/approvals/:id",c1Write("update"));
+router.delete("/approvals/:id",c1Write("delete"));
+router.patch("/approvals/:id/decision",c1Write("decision"));
+router.post("/candidates/:recCanUuid/approvals/no-assignee-decision",c1Write("fallback"));
+router.post("/candidates/:recCanUuid/approvals/reconcile-nominations",c1Write("reconcile"));
+router.get("/candidates/:recCanUuid/approvals/eligible-users",partCRead("approval",c1EligibleUsers));
+router.get("/candidates/:recCanUuid/approvals/nomination-preview",partCRead("approval",c1NominationPreview));
+router.get("/candidates/:recCanUuid/approvals/:id/history",partCRead("approval",c1History));
 
 router.get("/candidates/:recCanUuid/suitability", partCRead("suitability",suitabilityController.get));
 router.put("/candidates/:recCanUuid/suitability", partCWrite("suitability",suitabilityController.upsert));
