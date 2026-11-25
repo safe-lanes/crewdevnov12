@@ -265,6 +265,15 @@ the retained original, and the replacement approver's saved decision:
 original wording remains unchanged and the new decision has one history entry.
 This is isolated-test-backend browser evidence, **not main-preview evidence**.
 
+Final review also found that the C3 screen's existing-record checks used a
+stale field name rather than the server's `decisionUuid`. The client now uses
+the actual response identifier for existence, Edit/Create controls, unchanged
+save detection and status transitions. A real-shaped test-backend browser
+fixture verifies that an Edit-only user can change an existing decision,
+unchanged Save is disabled without a write, and an assignment-only change
+does not replay candidate status or Crew Pool transfer. The fixture's
+submitted-by value remains unchanged during that assignment-only save.
+
 ### Writes, not a claim of zero development changes
 
 The read-only before snapshot contained 294 tables and 16,347 rows. After

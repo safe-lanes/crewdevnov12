@@ -3181,12 +3181,12 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
     if (!suitabilityData?.suitUuid && (formData.c2VesselTypes.length || formData.c2FleetGroups.length)) actions.add("create");
     return [...actions];
   };
-  const c3DecisionFieldsChanged = () => !decisionData?.decUuid
+  const c3DecisionFieldsChanged = () => !decisionData?.decisionUuid
     || formData.c3RecruitmentStatus !== (decisionData.recruitmentStatus || "")
     || (formData.c3RecruitmentDate || "").slice(0, 10) !== (decisionData.recruitmentDate || "").slice(0, 10);
   const c3RequiredActions = () => {
     const actions = new Set<SectionAction>();
-    if (!decisionData?.decUuid) actions.add("create");
+    if (!decisionData?.decisionUuid) actions.add("create");
     else if (c3DecisionFieldsChanged()) actions.add("edit");
     const relationActions = partCRelationActions(
       (decisionData?.assignedGroups || []).map(group => group.groupUuid),
@@ -3231,7 +3231,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
         toast({ title: "C2 saved", description: "Suitable-for details were saved." });
       } else {
         const scalarFieldsChanged = c3DecisionFieldsChanged();
-        const statusChanged = !decisionData?.decUuid
+        const statusChanged = !decisionData?.decisionUuid
           || formData.c3RecruitmentStatus !== (decisionData.recruitmentStatus || "");
         await saveDecisionMutation.mutateAsync({
           recCanUuid,
@@ -8168,7 +8168,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                               value="Yes"
                               checked={formData.c3RecruitmentStatus === 'Yes'}
                               onChange={(e) => updateFormData('c3RecruitmentStatus', e.target.value)}
-                              data-section-action={decisionData?.decUuid ? "edit" : "create"}
+                              data-section-action={decisionData?.decisionUuid ? "edit" : "create"}
                               className="mr-2"
                             />
                             <span className="text-[13px]">Yes</span>
@@ -8180,7 +8180,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                               value="Waitlist"
                               checked={formData.c3RecruitmentStatus === 'Waitlist'}
                               onChange={(e) => updateFormData('c3RecruitmentStatus', e.target.value)}
-                              data-section-action={decisionData?.decUuid ? "edit" : "create"}
+                              data-section-action={decisionData?.decisionUuid ? "edit" : "create"}
                               className="mr-2"
                             />
                             <span className="text-[13px]">Waitlist</span>
@@ -8192,7 +8192,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                               value="Rejected"
                               checked={formData.c3RecruitmentStatus === 'Rejected'}
                               onChange={(e) => updateFormData('c3RecruitmentStatus', e.target.value)}
-                              data-section-action={decisionData?.decUuid ? "edit" : "create"}
+                              data-section-action={decisionData?.decisionUuid ? "edit" : "create"}
                               className="mr-2"
                             />
                             <span className="text-[13px]">Rejected</span>
@@ -8251,7 +8251,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                         <FormattedDateInput
                           value={formData.c3RecruitmentDate}
                           onChange={(e) => updateFormData('c3RecruitmentDate', e.target.value)}
-                          data-section-action={decisionData?.decUuid ? "edit" : "create"}
+                          data-section-action={decisionData?.decisionUuid ? "edit" : "create"}
                           className="max-w-[200px]"
                           max={todayStr}
                           data-testid="input-c3-recruitment-date"

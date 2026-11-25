@@ -437,7 +437,7 @@ export interface SuitabilityFleetGroup {
 
 export interface CandidateRecruitmentDecision {
   id?: number;
-  decUuid: string;
+  decisionUuid: string;
   recCanUuid: string;
   recruitmentStatus: string;
   recruitmentDate?: string | null;

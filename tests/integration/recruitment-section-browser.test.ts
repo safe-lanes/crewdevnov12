@@ -246,6 +246,57 @@ it("replaces a pending legacy C1 assignment through the isolated test backend UI
     finally {cleanup.release();}
   }
 });
+it("treats a real-shaped existing C3 decision as Edit, skips unchanged saves and does not replay status on assignment-only changes", async () => {
+  const candidate=candidates[8],decisionUuid=randomUUID(),groupUuid=randomUUID(),groupRow=randomUUID();
+  await pool.query(`INSERT INTO cand_recruitment_decision(decision_uuid,rec_can_uuid,recruitment_status,recruitment_date,submitted_by_uuid,submitted_date)
+    VALUES($1,$2,'Waitlist','2026-11-01',$3,'2026-11-01')`,[decisionUuid,candidate,actor]);
+  await pool.query(`INSERT INTO cand_assigned_groups(cag_uuid,decision_uuid,group_uuid) VALUES($1,$2,$3)`,[groupRow,decisionUuid,groupUuid]);
+  await pool.query(`INSERT INTO adm_recruitment_section_overrides(role_id,resource_key,action,updated_by_uuid)
+    VALUES($1,'recruitment.part_c.c3','create',$2)`,[role,actor]);
+  let context:BrowserContext|undefined;
+  try {
+    const opened=await open(candidate);context=opened.context;const {page,writes}=opened;
+    const transfers:string[]=[];
+    page.on("request",request=>{
+      if(request.url().includes("/api/v2/crew-pool/transfer/recruitment") && request.method()==="POST")
+        transfers.push(request.url());
+    });
+    await page.getByTestId("button-step-C").click();
+    const response=await fetch(`${process.env.TEST_API_URL}/api/v2/recruitment/candidates/${candidate}/decision`,{
+      headers:{Authorization:`Bearer ${Buffer.from(JSON.stringify({alg:"none"})).toString("base64url")}.${Buffer.from(JSON.stringify({id:userId,userType:"Office"})).toString("base64url")}.fixture`},
+    });
+    expect((await response.json()).decisionUuid).toBe(decisionUuid);
+    await browserExpect(page.getByTestId("button-save-approval")).toBeDisabled();
+    expect(writes).toEqual([]);
+    await page.locator('input[name="recruitment-status"][value="Rejected"]').check();
+    await browserExpect(page.getByTestId("button-save-approval")).toBeEnabled();
+    await page.getByTestId("button-save-approval").click();
+    await browserExpect(page.getByText("C3 saved",{exact:true})).toBeVisible();
+    await drain();
+    expect((await pool.query("SELECT recruitment_status FROM cand_recruitment_decision WHERE decision_uuid=$1",[decisionUuid])).rows[0].recruitment_status).toBe("Rejected");
+    expect(transfers).toHaveLength(0);
+    const statusWrites=writes.filter(path=>/PATCH .*\/candidates\/[^/]+$/.test(path)).length;
+    expect(statusWrites).toBe(1);
+    const stampAfterStatus=(await pool.query("SELECT submitted_by_uuid,submitted_date FROM cand_recruitment_decision WHERE decision_uuid=$1",[decisionUuid])).rows[0];
+    await browserExpect(page.getByTestId("button-save-approval")).toBeDisabled();
+    const before=writes.length;
+    await page.getByTestId(`button-remove-c3-group-${groupUuid}`).click();
+    await browserExpect(page.getByTestId("button-save-approval")).toBeEnabled();
+    await page.getByTestId("button-save-approval").click();
+    await browserExpect.poll(()=>writes.length).toBeGreaterThan(before);
+    await drain();
+    expect(writes.filter(path=>/PATCH .*\/candidates\/[^/]+$/.test(path))).toHaveLength(statusWrites);
+    expect(transfers).toHaveLength(0);
+    expect((await pool.query("SELECT recruitment_status FROM cand_recruitment_decision WHERE decision_uuid=$1",[decisionUuid])).rows[0].recruitment_status).toBe("Rejected");
+    const saved=(await pool.query("SELECT submitted_by_uuid,submitted_date FROM cand_recruitment_decision WHERE decision_uuid=$1",[decisionUuid])).rows[0];
+    expect(saved).toEqual(stampAfterStatus);
+  } finally {
+    if(context)await closeContext(context);
+    await pool.query("DELETE FROM cand_assigned_groups WHERE decision_uuid=$1",[decisionUuid]);
+    await pool.query("DELETE FROM cand_recruitment_decision WHERE decision_uuid=$1",[decisionUuid]);
+    await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1 AND resource_key='recruitment.part_c.c3'",[role]);
+  }
+});
 async function fingerprint(candidate: string, except: number) {
   const result: Record<string, unknown> = {};
   for (let n = 1; n <= 8; n++) if (n !== except) {
