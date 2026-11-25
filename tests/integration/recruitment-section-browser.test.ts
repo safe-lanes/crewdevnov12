@@ -186,6 +186,66 @@ async function open(candidate: string,expectedSections=8,prepareOnly=false) {
   await browserExpect(page.getByTestId("button-b1-submit")).toBeVisible();
   return { context, page, writes };
 }
+it("replaces a pending legacy C1 assignment through the isolated test backend UI", async () => {
+  // This test-only historical seed never touches the development database.
+  // Restore the insert guard in the same transaction, before the browser starts.
+  const candidate = candidates[8], legacyUuid = randomUUID();
+  const seed = await pool.connect();
+  try {
+    await seed.query("BEGIN");
+    await seed.query("ALTER TABLE cand_approvals DISABLE TRIGGER recruitment_c1_identity_guard");
+    await seed.query("INSERT INTO cand_approvals(approval_uuid,rec_can_uuid,approver_uuid) VALUES($1,$2,'TEST ONLY historical text')", [legacyUuid,candidate]);
+    await seed.query("SET CONSTRAINTS recruitment_c1_require_history IMMEDIATE");
+    await seed.query("ALTER TABLE cand_approvals ENABLE TRIGGER recruitment_c1_identity_guard");
+    await seed.query("COMMIT");
+  } catch (error) { await seed.query("ROLLBACK"); throw error; }
+  finally { seed.release(); }
+  const {context,page} = await open(candidate);
+  const capture = async (name: string) => page.screenshot({path:`${out}/${name}.jpg`,quality:85});
+  try {
+    await page.getByTestId("button-step-C").click();
+    await browserExpect(page.getByText("TEST ONLY historical text")).toBeVisible();
+    await browserExpect(page.getByRole("button",{name:"Recorded before approvers were verified by sign-in"})).toBeVisible();
+    await capture("c1-legacy-before");
+    await page.getByRole("button",{name:"Replace legacy assignment"}).click();
+    const dialog=page.getByRole("dialog",{name:"Replace legacy assignment"});
+    await dialog.getByLabel("Approver").selectOption(actor);
+    await dialog.getByLabel("Reason for replacement").fill("TEST ONLY verified replacement");
+    await capture("c1-verified-replacement-with-reason");
+    await dialog.getByRole("button",{name:"Confirm assignment"}).click();
+    await browserExpect(dialog).toHaveCount(0);
+    await browserExpect(page.getByText("TEST ONLY verified replacement")).toBeVisible();
+    await browserExpect(page.getByText("TEST ONLY historical text")).toBeVisible();
+    const replacement=(await pool.query("SELECT * FROM cand_approvals WHERE rec_can_uuid=$1 AND replaces_approval_uuid=$2",[candidate,legacyUuid])).rows[0];
+    expect(replacement.approver_uuid).toBe(actor);
+    expect(replacement.decision_sequence).toBe(0);
+    await capture("c1-replacement-pending");
+    await page.getByLabel("Approval result").selectOption("Yes");
+    await page.getByRole("button",{name:"Save decision"}).click();
+    await browserExpect(page.getByText("Decision recorded")).toBeVisible();
+    await browserExpect(page.getByText("TEST ONLY historical text")).toBeVisible();
+    expect((await pool.query("SELECT approver_uuid FROM cand_approvals WHERE approval_uuid=$1",[legacyUuid])).rows[0].approver_uuid).toBe("TEST ONLY historical text");
+    expect((await pool.query("SELECT count(*)::int n FROM recruitment_c1_decision_history WHERE approval_uuid=$1",[replacement.approval_uuid])).rows[0].n).toBe(1);
+    await capture("c1-replacement-decided-legacy-retained");
+  } finally {
+    await closeContext(context);
+    const cleanup=await pool.connect();
+    try {
+      await cleanup.query("BEGIN");
+      await cleanup.query("ALTER TABLE recruitment_c1_decision_history DISABLE TRIGGER recruitment_c1_immutable_rows");
+      await cleanup.query("ALTER TABLE cand_approvals DISABLE TRIGGER recruitment_c1_identity_guard");
+      await cleanup.query("ALTER TABLE cand_approvals DISABLE TRIGGER recruitment_c1_require_history");
+      await cleanup.query("DELETE FROM recruitment_c1_decision_history WHERE candidate_uuid=$1",[candidate]);
+      await cleanup.query("DELETE FROM cand_approvals WHERE rec_can_uuid=$1",[candidate]);
+      await cleanup.query("SET CONSTRAINTS recruitment_c1_require_history IMMEDIATE");
+      await cleanup.query("ALTER TABLE cand_approvals ENABLE TRIGGER recruitment_c1_require_history");
+      await cleanup.query("ALTER TABLE cand_approvals ENABLE TRIGGER recruitment_c1_identity_guard");
+      await cleanup.query("ALTER TABLE recruitment_c1_decision_history ENABLE TRIGGER recruitment_c1_immutable_rows");
+      await cleanup.query("COMMIT");
+    } catch(error) {await cleanup.query("ROLLBACK");throw error;}
+    finally {cleanup.release();}
+  }
+});
 async function fingerprint(candidate: string, except: number) {
   const result: Record<string, unknown> = {};
   for (let n = 1; n <= 8; n++) if (n !== except) {

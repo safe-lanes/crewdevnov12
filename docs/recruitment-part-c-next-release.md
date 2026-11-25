@@ -252,10 +252,18 @@ rerun reused both rows and verified the unchanged history. No duplicate C2/C3
 parents were created.
 
 No registered pending legacy C1 example exists in development. The real ten
-legacy rows were not altered to manufacture evidence. Pending replacement is
-covered by real-DDL, isolated-database integration tests; main-preview
-replacement awaits an explicit decision about historical fixture seeding.
-Do not describe it as main-preview verified.
+legacy rows were not altered to manufacture evidence, and the development C1
+insert guard was never disabled. A browser journey on the separate, identity-
+verified test backend creates its own historical test-only row, restores its
+insert guard before opening the screen, and cleans up the temporary row and
+decision history afterward. It captures the legacy row and information icon,
+the verified selection and written reason, the pending replacement alongside
+the retained original, and the replacement approver's saved decision:
+`generated-artifacts/recruitment-section-browser/c1-legacy-before.jpg`,
+`c1-verified-replacement-with-reason.jpg`, `c1-replacement-pending.jpg`, and
+`c1-replacement-decided-legacy-retained.jpg`. The test also checks the
+original wording remains unchanged and the new decision has one history entry.
+This is isolated-test-backend browser evidence, **not main-preview evidence**.
 
 ### Writes, not a claim of zero development changes
 
