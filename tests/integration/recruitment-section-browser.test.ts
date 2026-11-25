@@ -292,6 +292,7 @@ it("treats a real-shaped existing C3 decision as Edit, skips unchanged saves and
     expect(saved).toEqual(stampAfterStatus);
   } finally {
     if(context)await closeContext(context);
+    await pool.query("UPDATE recruitment_candidates_v2 SET status='In Progress' WHERE rec_can_uuid=$1",[candidate]);
     await pool.query("DELETE FROM cand_assigned_groups WHERE decision_uuid=$1",[decisionUuid]);
     await pool.query("DELETE FROM cand_recruitment_decision WHERE decision_uuid=$1",[decisionUuid]);
     await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1 AND resource_key='recruitment.part_c.c3'",[role]);
