@@ -1,14 +1,34 @@
 # Recruitment release readiness
 
-**Release boundary: to be confirmed by the operator.**
+**Confirmed git boundary: production `crew_main` at `31a92332`;
+release candidate `cf5b568491b2584ee48bfc528ec53629d69b85fb`.**
 
-The last production release was on **20-Nov-2026**. A separate development team
-deploys merges from `crew_dev` on another server, not directly from this branch.
-The deployed commit and last applied migration are not yet known. This is an
-operator worksheet, **not a declaration that everything below is undeployed**.
-Once that boundary is established, mark already-deployed task groups and
-migrations; do not infer their deployment from this branch's HEAD or a date.
+The development team reports production includes migrations through
+`0270_allotment_bond_remarks.sql`, including both files for each of 0267,
+0268 and 0269. This boundary was read from **git, not a production database**.
+The operator must still run the read-only ledger queries below for **each
+tenant**, review discrepancies, and preserve the results before release.
+The separate development team deploys merges from `crew_dev` on another
+server, not directly from this branch. Task groups below remain an operator
+worksheet; a git boundary does not establish each tenant's actual ledger.
 No production database was queried to prepare this guide.
+
+### Release-critical source checks (25-Nov-2026)
+
+* **Duplicate 0270 prefix: safe with this runner.** In
+  `server/migrationRunner.ts:20–30`, the ledger has a unique `filename` and the
+  applied set contains complete filenames. Lines 58–61 skip only an exact
+  filename match; lines 103–106 record that filename. Consequently a recorded
+  `0270_allotment_bond_remarks.sql` does **not** skip `0270_kpi_targets.sql`.
+  This establishes selection, not that its SQL has already succeeded.
+* **Part C header Save Draft regression at cf5b568: no.** Checked in a detached
+  checkout of the exact release candidate. In
+  `client/src/modules/recruitment/RecruitmentApplicationForm_v2.tsx:2863–2875`,
+  `handleSaveOnly` explicitly awaits `handleSavePartC(true)` for Part C.
+  That handler writes C2 at lines 3210–3217 and C3 at 3219–3229. The missing
+  Part C dispatch introduced later is therefore absent from this release.
+  This is source-level evidence, not a claim of a browser run on the release
+  candidate or a guarantee against every possible older save error.
 
 ## 1. Establish the boundary and protect recovery
 
@@ -53,21 +73,23 @@ migrations or their preconditions. See `server/migrationRunner.ts`.
 
 ## 2. Migration worksheet — actual runner order
 
-All rows are **unconfirmed**, not instructions to reapply recorded migrations.
+Struck-through filenames are **reported already applied from the confirmed git
+boundary**, still subject to the operator's per-tenant ledger check. Remaining
+rows are the pending release inventory, not instructions to reapply recorded migrations.
 Most have no automatic reverse migration. Prefer an explicitly reviewed code
 rollback that leaves compatible additive schema in place. Never delete
 historical evidence or grants to force a schema rollback.
 
 | Migration filename | One-line purpose | Rollback limitation | Already applied in production? — operator to confirm from the production migration ledger. |
 | --- | --- | --- | --- |
-| `0266_company_form_unfinished_drafts.sql` | Permit unfinished Company Form drafts while database triggers protect released completeness. | Supplied rollback refuses until unfinished drafts are completed or removed through an authorised workflow; never repairs them. | To confirm |
-| `0267_access_audit_actor_name.sql` | Add captured actor names to new access-audit records, without backfilling old identities. | Dropping captured facts after use destroys history; no supplied reverse SQL. | To confirm |
-| `0267_advance_cancelled_period.sql` | Add `cancelled_period` to Accounts advances. | Live Accounts metadata: retain after use; no supplied reverse SQL. | To confirm |
-| `0268_access_audit_affected_role_name.sql` | Capture affected-role names in new access-audit entries. | Retain captured names; no historical backfill or supplied reverse SQL. | To confirm |
-| `0268_wage_revision_rate_protection.sql` | Store Accounts wage-revision rate-protection records and their revision index. | Do not drop used financial records; Accounts-owner review required. | To confirm |
-| `0269_access_audit_permission_label.sql` | Add frozen human-readable permission labels to new audit entries. | Dropping the column after capture destroys evidence. | To confirm |
-| `0269_contract_pay_item_rules_version.sql` | Add Accounts engagement pay-element eligibility-rules version, default 0. | Removing used version metadata loses provenance; no supplied reverse SQL. | To confirm |
-| `0270_allotment_bond_remarks.sql` | Add remarks to Accounts allotments and bond items. | Do not discard recorded remarks; no supplied reverse SQL. | To confirm |
+| ~~`0266_company_form_unfinished_drafts.sql`~~ | Permit unfinished Company Form drafts while database triggers protect released completeness. | Supplied rollback refuses until unfinished drafts are completed or removed through an authorised workflow; never repairs them. | Reported applied — ledger confirmation required |
+| ~~`0267_access_audit_actor_name.sql`~~ | Add captured actor names to new access-audit records, without backfilling old identities. | Dropping captured facts after use destroys history; no supplied reverse SQL. | Reported applied — ledger confirmation required |
+| ~~`0267_advance_cancelled_period.sql`~~ | Add `cancelled_period` to Accounts advances. | Live Accounts metadata: retain after use; no supplied reverse SQL. | Reported applied — ledger confirmation required |
+| ~~`0268_access_audit_affected_role_name.sql`~~ | Capture affected-role names in new access-audit entries. | Retain captured names; no historical backfill or supplied reverse SQL. | Reported applied — ledger confirmation required |
+| ~~`0268_wage_revision_rate_protection.sql`~~ | Store Accounts wage-revision rate-protection records and their revision index. | Do not drop used financial records; Accounts-owner review required. | Reported applied — ledger confirmation required |
+| ~~`0269_access_audit_permission_label.sql`~~ | Add frozen human-readable permission labels to new audit entries. | Dropping the column after capture destroys evidence. | Reported applied — ledger confirmation required |
+| ~~`0269_contract_pay_item_rules_version.sql`~~ | Add Accounts engagement pay-element eligibility-rules version, default 0. | Removing used version metadata loses provenance; no supplied reverse SQL. | Reported applied — ledger confirmation required |
+| ~~`0270_allotment_bond_remarks.sql`~~ | Add remarks to Accounts allotments and bond items. | Do not discard recorded remarks; no supplied reverse SQL. | Reported applied — ledger confirmation required |
 | `0270_kpi_targets.sql` | Add KPI definitions, components, annual targets and their supporting catalogue. | Refuse destructive rollback once targets or related audit facts exist without an approved preservation plan. | To confirm |
 | `0271_approval_engine_tables.sql` | Install the Technical module's approval-engine tables and indexes. | Treat engine schema as immutable shared ownership; no supplied reverse SQL, preserve decisions. | To confirm |
 | `0271_kpi_permission.sql` | Register Set KPI targets as a default-denied permission action. | Existing grant references prevent catalogue removal; never cascade grants or audits. | To confirm |
@@ -92,6 +114,20 @@ changes. The database administrator must arrange `pg_trgm` availability for
 0275 and privileges to install required DDL. Review migration errors and actual
 constraints/triggers, not just a successful server start. Stop on failure;
 do not bypass a preflight or edit migration history.
+
+**Pending for this release:** `0270_kpi_targets.sql` and every listed file
+from 0271 through 0283, including files sharing a number. The 0271–0273
+approval-engine/host infrastructure (`0271_approval_engine_tables.sql`,
+`0272_approval_workflow_menu.sql`, `0273_approval_notifications.sql`) ships
+with this release, although Approval Workflow is **not yet enabled for
+Recruitment**. Other 0271–0273 files concern KPI and Part H, not the engine.
+
+**Not part of this release — Task #470 / next release only:**
+`0284_recruitment_part_c_identity.sql`,
+`0285_recruitment_part_c_schema_check.sql`,
+`0286_recruitment_c1_initial_decision_guard.sql`.
+See `recruitment-part-c-next-release.md`. Do not deploy this branch's later
+HEAD as though it were the approved cf5b568 release candidate.
 
 ## 3. Production configuration — build and runtime
 
