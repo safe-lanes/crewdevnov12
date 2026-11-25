@@ -21,6 +21,8 @@ const candNameExpr = fullNameExpr(
 
 const updatedDate = sql<string>`to_char(${recruitmentCandidatesV2.updatedAt}, 'YYYY-MM-DD')`;
 const createdDate = sql<string>`to_char(${recruitmentCandidatesV2.createdAt}, 'YYYY-MM-DD')`;
+const c3StatusFilter=(statuses?:string[])=>statuses?.length
+  ?sql`${recruitmentCandidatesV2.status}=ANY(${sql.param(statuses)}::text[])`:sql`false`;
 
 // Generic "list candidates by status" handler factory keeps the four
 // status-driven reports identical except for their target status set.
@@ -148,6 +150,7 @@ export const recRecruitedReport: ReportHandler<{ rank?: string; dateFrom?: strin
         sql<string>`LOWER(COALESCE(${recruitmentCandidatesV2.status}, ''))`,
         ["recruited"],
       ),
+      c3StatusFilter(ctx.recruitmentC3Statuses),
     ];
     if (filters.rank) conds.push(eq(recruitmentCandidatesV2.rankAppliedFor, filters.rank));
     if (filters.dateFrom) conds.push(sql`${recruitedDateExpr}::date >= ${filters.dateFrom}::date`);
@@ -231,6 +234,7 @@ export const recWaitlistReport: ReportHandler<{ rank?: string; dateFrom?: string
         sql<string>`LOWER(COALESCE(${recruitmentCandidatesV2.status}, ''))`,
         ["waitlisted", "waitlist"],
       ),
+      c3StatusFilter(ctx.recruitmentC3Statuses),
     ];
     if (filters.rank) conds.push(eq(recruitmentCandidatesV2.rankAppliedFor, filters.rank));
     if (filters.dateFrom) conds.push(sql`${waitlistedDateExpr}::date >= ${filters.dateFrom}::date`);
@@ -314,6 +318,7 @@ export const recRejectedReport: ReportHandler<{ rank?: string; dateFrom?: string
         sql<string>`LOWER(COALESCE(${recruitmentCandidatesV2.status}, ''))`,
         ["rejected"],
       ),
+      c3StatusFilter(ctx.recruitmentC3Statuses),
     ];
     if (filters.rank) conds.push(eq(recruitmentCandidatesV2.rankAppliedFor, filters.rank));
     if (filters.dateFrom) conds.push(sql`${rejectedDateExpr}::date >= ${filters.dateFrom}::date`);

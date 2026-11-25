@@ -3,6 +3,7 @@ import {RecruitmentWriteError,unavailable,requireRecruitmentTab,type WritePolicy
 import {changedBusinessFields} from "./partAWritePolicy";
 import {unchangedWrite} from "./unchangedWrite";
 import {candidateService} from "./services/candidateService";
+import {requirePartC} from "./partCAccess";
 
 export const createCandidatePolicy:WritePolicy=async(_tx,req)=>({check:async({tx})=>{
   await requireRecruitmentTab(tx,req,"In Progress",["create"]);
@@ -28,6 +29,8 @@ export const changeCandidatePolicy=(remove=false):WritePolicy=>async(_tx,req)=>(
     if(Object.hasOwn(body,"status")){
       const destination=recruitmentTab(body.status);
       if(!destination)throw new RecruitmentWriteError(403,"The requested candidate status has no Recruitment tab. Ask your administrator to review it.");
+      if(["Recruited","Waitlist","Rejected"].includes(destination))
+        await requirePartC(context.tx,context.req,context.candidate,3,["edit"]);
       await requireRecruitmentTab(context.tx,req,destination,["edit"]);
     }
   },

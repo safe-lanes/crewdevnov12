@@ -80,3 +80,21 @@ history exist; it never edits/deletes them to pass. With none of those records,
 the paired rollback restores the previous schema/constraint. Private-schema
 tests install the real migration and exercise direct/bulk/copy writes,
 deferred history checks, append-only row/TRUNCATE paths and rollback refusal.
+
+### Step 3 section boundaries
+
+C1/C2/C3 lists and parent-ID child reads now require matching current-tab
+View and the corresponding section permission. C2/C3 mixed writes require
+every actual action before effects. Terminal candidate-status edits also
+respect C3 Edit; the existing source/destination tab requirements remain.
+Crew Pool's separate transfer endpoint requires C3 View/Edit before invoking
+its existing transfer behavior.
+
+The Recruited/Waitlist/Rejected reports read C3 recruitment dates, so their
+rows/counts are filtered to effective C3 View statuses as well; their HTTP
+exports use the same report handler. No unrelated report semantics changed.
+
+The database also has the Drizzle-named `recruitment_section_known_resource`
+constraint alongside the SQL-named resource CHECK. Migration 0285 aligns that
+second CHECK and the Drizzle schema with C1–C3. 0284 was already recorded and
+was not edited. Roll back 0285 before 0284, only when their guards permit it.

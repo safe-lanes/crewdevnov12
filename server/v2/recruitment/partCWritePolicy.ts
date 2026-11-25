@@ -4,6 +4,7 @@ import {remainingWrite,firstWriteRow,writeIdentifier as ident,unavailable,type W
 import {partAWritePolicy,changedBusinessFields} from "./partAWritePolicy";
 import type {SectionAction} from "../../../shared/recruitment-section-permissions";
 import {unchangedWrite} from "./unchangedWrite";
+import {requirePartC} from "./partCAccess";
 
 type Kind="approval"|"suitability"|"decision"|"vessel-type"|"fleet-group"|"assigned-group";
 const configs={
@@ -20,6 +21,12 @@ export function partCWritePolicy(kind:Kind):WritePolicy{
     const config=configs[kind];
     const target=await partAWritePolicy({...config,...(req.params.id?{key:"id",param:"id"}:{})},false)(tx,req);
     return {...target,check:async(context)=>{
+      const section=kind==="approval"?1:["suitability","vessel-type","fleet-group"].includes(kind)?2:3;
+      const inheritedRequire=context.require;
+      context={...context,require:async(actions)=>{
+        await inheritedRequire(actions);
+        await requirePartC(context.tx,context.req,context.candidate,section,actions);
+      }};
       const actions:SectionAction[]=[];
       // Reuse exact parent/liveness/ownership checks, not Part A narrowing.
       // Do not treat the helper's no-op response as this policy's authorization:

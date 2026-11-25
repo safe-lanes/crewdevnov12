@@ -1,5 +1,9 @@
 import { Request, Response } from "express";
 import { crewTransferService } from "../services";
+import {getDb} from "../../db";
+import {sql} from "drizzle-orm";
+import {requirePartC} from "../../recruitment/partCAccess";
+import {RecruitmentWriteError} from "../../recruitment/remainingWriteAccess";
 
 export const crewTransferController = {
   async transferFromRecruitment(req: Request, res: Response) {
@@ -9,6 +13,11 @@ export const crewTransferController = {
       if (!recCanUuid) {
         return res.status(400).json({ error: "recCanUuid is required" });
       }
+      const db=getDb();
+      const candidate=(await db.execute(sql`SELECT * FROM recruitment_candidates_v2
+        WHERE rec_can_uuid=${recCanUuid} AND NOT coalesce(is_deleted,false)`)).rows[0];
+      if(!candidate)throw new RecruitmentWriteError(403,"This candidate is unavailable.");
+      await requirePartC(db,req,candidate,3,["view","edit"]);
 
       const result = await crewTransferService.transferFromRecruitment(
         recCanUuid,
@@ -16,6 +25,7 @@ export const crewTransferController = {
       );
       res.status(201).json({ success: true, data: result });
     } catch (error: any) {
+      if(error instanceof RecruitmentWriteError)return res.status(error.status).json({success:false,error:error.message});
       if (error.message?.includes("not found")) {
         return res.status(404).json({ success: false, error: error.message });
       }

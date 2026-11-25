@@ -12,3 +12,12 @@ export async function b5VisibleStatuses(req:Request):Promise<string[]> {
   return Object.entries(recruitmentStatusTabs as Record<string,readonly string[]>)
     .filter(([tab])=>state.tabs[tab]?.view).flatMap(([,statuses])=>statuses);
 }
+export async function c3VisibleStatuses(req:Request):Promise<string[]> {
+  let role;
+  try {const access=await authorizeAttachmentMenu(req,"Recruitment");if(access.ship)return [];role=access.role;}
+  catch(error){if(error instanceof AttachmentAccessError&&error.status===403)return [];throw error;}
+  const state=await roleSectionPermissions(getDb(),role.roleId);
+  if(state.denies.some(d=>d.resource==="recruitment.part_c.c3"&&d.action==="view"))return [];
+  return Object.entries(recruitmentStatusTabs as Record<string,readonly string[]>)
+    .filter(([tab])=>state.tabs[tab]?.view).flatMap(([,statuses])=>statuses);
+}

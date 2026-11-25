@@ -7,6 +7,7 @@ import type {
 
 export interface ReportHandlerContext {
   recruitmentB5Statuses?: string[];
+  recruitmentC3Statuses?: string[];
   page: number;
   pageSize: number;
   sort: ReportSort | null;
