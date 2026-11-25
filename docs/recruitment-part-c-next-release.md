@@ -1,0 +1,61 @@
+# Recruitment Part C — next release
+
+Current release boundary: `cf5b568491b2584ee48bfc528ec53629d69b85fb`.
+This assessment is separate from the current Recruitment release-readiness guide.
+
+## Step 1 — read-only development preflight
+
+25-Nov-2026: read-only queries at the boundary above found 10 C1 rows, all
+legacy non-UUID text, seven on live rows/candidates. There are zero UUID C1
+assignments, zero blank identities and no unmapped candidate statuses. No name
+was resolved into an identity. All ten legacy rows must remain unchanged.
+
+There are 13 B8 parents, eight active on active candidates. All selected UUIDs
+resolve uniquely to master users. Five active parents (45, 46, 48, 49, 51)
+contain respectively 1, 2, 2, 2, 2 selected UUIDs while the separate legacy
+selected-approvers child table has none for them. The existing screen, B8
+aggregate save and reload use the **parent UUID array**; the legacy child table
+is independently writable, not a synchronized authoritative mirror. Use the
+parent as nominations, never silently merge the two stores. Any production
+disagreement still requires operator review; never guess a person's identity.
+
+The existing details lookup uses a Drizzle interpolated array in PostgreSQL
+`ANY`, which is independently documented as failing for nonempty selections.
+It does not change saved UUIDs. Correct its binding only where needed for this
+task; do not repair stored selections or backfill names.
+
+C1 presently has no automatic candidate-status transition or quorum rule.
+The current client performs transitions for C3 recruitment status, or submission
+for approval, not for an individual C1 result. Do not invent a transition from
+a C1 Yes/No vote. Manual C3 and candidate transitions retain their own rights.
+
+Evidence: ignored `generated-artifacts/recruitment-part-c-preflight/` contains
+the read-only report, stored-identity assessment, engine fingerprints and a
+294-table development content fingerprint (16,347 rows). It contains record
+identifiers and is not a public release artifact.
+
+## Operator pre-release access check
+
+Run against **each production tenant**, using its securely supplied database
+connection:
+
+```sh
+node scripts/recruitment-part-c-access-check.mjs > recruitment-part-c-access-review.json
+```
+
+This imports no application startup, uses read-only transactions and requires
+no configuration beyond `DATABASE_URL`. It includes the earlier Recruitment
+access report, C1 identity classifications, assigned-user losses, B8 nominee
+eligibility, parent/legacy-child storage differences and per-section/tab
+administrative actions. Exit 2 means review required; 1 is incomplete, not
+clearance. Legacy pointers are not authenticated historical authorship.
+
+Stop for any legitimate UUID-assigned user's loss, a role with its matching
+grant losing legitimate access, or an unexplained access gain. Direct-request
+access without matching grants is a gap to close, not a reason to grant rights.
+No production query has been run here.
+
+## Implementation status
+
+Only the read-only preflight/report is delivered at this step. No Part C
+permission, schema, decision or screen behavior has yet changed.
