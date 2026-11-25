@@ -5,9 +5,13 @@ export const RECRUITMENT_SECTIONS = [
   "Tests", "Interviews", "Training Needs", "Shortlisting",
 ].map((title, index) => ({ number: index + 1, key: `recruitment.part_b.b${index + 1}`, label: `B${index + 1} — ${title}` }));
 export const PART_A_RESOURCE = "recruitment.part_a";
+export const PART_C_SECTIONS = ["Approval","Suitable For","Recruited & Assigned To"].map((title,index)=>({
+  number:9+index,key:`recruitment.part_c.c${index+1}`,label:`C${index+1} — ${title}`,
+}));
 export const RECRUITMENT_PERMISSION_ROWS = [
   {number:0,key:PART_A_RESOURCE,label:"Part A — Seafarer’s Particulars"},
   ...RECRUITMENT_SECTIONS,
+  ...PART_C_SECTIONS,
 ];
 export type SectionDenial = { resource: string; action: SectionAction };
 export const TAB_NAMES = ["In Progress", "Recruited", "Waitlist", "Rejected"] as const;

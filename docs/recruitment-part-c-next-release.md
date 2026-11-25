@@ -57,5 +57,26 @@ No production query has been run here.
 
 ## Implementation status
 
-Only the read-only preflight/report is delivered at this step. No Part C
-permission, schema, decision or screen behavior has yet changed.
+### Step 2 schema foundation
+
+Migration `0284_recruitment_part_c_identity.sql` extends only the allowed
+resource-key CHECK on `adm_recruitment_section_overrides` to C1–C3; it does not
+insert denials or grants. It adds these nullable fields to `cand_approvals`:
+`assigned_name`, `assigned_designation`, `assigned_at`, `assigned_by_uuid`,
+`decision_by_uuid`, `decision_by_name`, `decision_by_designation`, `decided_at`,
+`replaces_approval_uuid`, `replacement_reason`; it adds
+`decision_sequence integer NOT NULL DEFAULT 0`.
+
+The new `recruitment_c1_decision_history` table stores submission UUID,
+approval/candidate UUID, sequence, frozen actor UUID/name/designation and server
+time, plus JSON previous/new decisions. It reuses the screening history
+append-only row/TRUNCATE guard. New guards require verified UUID assignment
+facts, unchanged ownership, retained legacy identities, a coherent history
+chain and a history entry for any decision change at commit. Existing legacy
+decision values are not changed or backfilled.
+
+Rollback refuses if Part C denials, verified assignments, replacement links or
+history exist; it never edits/deletes them to pass. With none of those records,
+the paired rollback restores the previous schema/constraint. Private-schema
+tests install the real migration and exercise direct/bulk/copy writes,
+deferred history checks, append-only row/TRUNCATE paths and rollback refusal.
