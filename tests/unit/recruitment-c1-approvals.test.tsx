@@ -1,6 +1,6 @@
 import React from "react";
 import {afterEach,beforeEach,it,expect,vi} from "vitest";
-import {render,screen,fireEvent,waitFor,cleanup} from "@testing-library/react";
+import {render,screen,fireEvent,waitFor,cleanup,within} from "@testing-library/react";
 import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
 import {C1Approvals} from "../../client/src/modules/recruitment/components/C1Approvals";
 const api=vi.hoisted(()=>vi.fn());
@@ -19,7 +19,8 @@ beforeEach(()=>{
   rows=[base()];history=[];api.mockReset();
   api.mockImplementation(async(method:string,url:string,body:any)=>{
     if(method!=="GET")return new Response(JSON.stringify({...rows[0],...body,decisionSequence:1}),{status:200});
-    return new Response(JSON.stringify(url.endsWith("/history")?history:url.endsWith("/eligible-users")?[]:rows),{status:200});
+    return new Response(JSON.stringify(url.endsWith("/history")?history:url.endsWith("/eligible-users")?[]:
+      url.endsWith("/nomination-preview")?{additions:[{uuid:user,name:"Frozen Reviewer"}],removals:[],retainedDecisions:[],legacyRows:[]}:rows),{status:200});
   });
 });
 afterEach(cleanup);
@@ -29,8 +30,8 @@ it("does not fetch approval content without C1 View",async()=>{
 });
 it("lets a verified assignee record a decision without administrative Edit",async()=>{
   show();await screen.findByText("Your decision");
-  fireEvent.change(screen.getByLabelText("Approval result"),{target:{value:"Yes"}});
-  fireEvent.click(screen.getByRole("button",{name:"Save decision"}));
+  fireEvent.click(screen.getByRole("button",{name:"Yes",exact:true}));
+  fireEvent.click(screen.getByRole("button",{name:"Save my decision"}));
   await waitFor(()=>expect(api).toHaveBeenCalledWith("PATCH","/api/v2/recruitment/approvals/1/decision",
     {approvalResult:"Yes",status:null,comments:null}));
 });
@@ -39,7 +40,7 @@ it("does not offer another person's decision even to an administrator",async()=>
   show({rights:{view:true,create:true,edit:true,delete:true}});
   await screen.findByText("Frozen Reviewer · Crewing Manager");
   expect(screen.queryByText("Your decision")).toBeNull();
-  expect(screen.queryByRole("button",{name:"Save decision"})).toBeNull();
+  expect(screen.queryByRole("button",{name:"Save my decision"})).toBeNull();
 });
 it("uses the retained legacy text and a discreet accessible information icon",async()=>{
   rows=[{...base(),approverUuid:"Original legacy wording",assignedAt:null,assignedName:null,assignedDesignation:null}];
@@ -66,5 +67,57 @@ it("does not infer a no-assignee fallback from legacy identities",async()=>{
 it("does not make a recording merely by loading the current decision",async()=>{
   rows=[{...base(),approvalResult:"Yes",decisionSequence:1}];show();
   await screen.findByRole("button",{name:"Decision history"});
+  expect(api.mock.calls.every(args=>args[0]==="GET")).toBe(true);
+});
+it("shows others' pending and recorded decisions without decision controls",async()=>{
+  rows=[{...base(),approverUuid:"other"}, {...base(),id:2,approverUuid:"decider",assignedName:"Second Reviewer",
+    approvalResult:"Yes, Conditional",status:"Review Completed",decisionSequence:1,decidedAt:"2026-11-25T04:03:00Z"}];
+  show({actorUuid:"viewer"});
+  await screen.findByText("2 approvers · 1 decided.");
+  expect(screen.getByText("Yes, Conditional")).toBeTruthy();
+  expect(screen.getByText("Review Completed")).toBeTruthy();
+  expect(screen.getByText("25-Nov-2026 04:03 UTC")).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"Save my decision"})).toBeNull();
+});
+it("keeps empty-state administrator fallback behind a link, not an inline form",async()=>{
+  rows=[];show({canUseNoAssigneeFallback:true});
+  await screen.findByText("No approver assignments");
+  expect(screen.queryByLabelText("Approval result")).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Record a decision without an approver"}));
+  expect(await screen.findByRole("dialog")).toBeTruthy();
+  expect(screen.getByLabelText("Approval result")).toBeTruthy();
+});
+it("does not show the fallback link to a non-admin on empty C1",async()=>{
+  rows=[];show();
+  await screen.findByText("No approver assignments");
+  expect(screen.queryByRole("button",{name:"Record a decision without an approver"})).toBeNull();
+});
+it("shows legacy values without invented missing metadata",async()=>{
+  rows=[{...base(),assignedAt:null,assignedName:null,assignedDesignation:null,approverUuid:"Historical reviewer",
+    approvalResult:"No",status:null,decisionSequence:0}];
+  show({actorUuid:"viewer"});
+  await screen.findByText("Recorded before sign-in verification.");
+  expect(screen.queryAllByText(/Not recorded/)).toHaveLength(0);
+  expect(screen.getByText("No",{exact:true})).toBeTruthy();
+});
+it("offers administrative menus only for pending rows and matching rights",async()=>{
+  rows=[{...base(),approverUuid:"other"},{...base(),id:2,approverUuid:"decided",approvalResult:"No",decisionSequence:1}];
+  show({actorUuid:"reader",rights:{...rights,edit:true,delete:true}});
+  await screen.findByText("2 approvers · 1 decided.");
+  const tableRows=screen.getAllByRole("row");
+  expect(within(tableRows[1]).getByRole("button",{name:"Approver actions"})).toBeTruthy();
+  expect(within(tableRows[2]).queryByRole("button",{name:"Approver actions"})).toBeNull();
+  fireEvent.pointerDown(screen.getByRole("button",{name:"Approver actions"}),{button:0,ctrlKey:false,pointerType:"mouse"});
+  expect(await screen.findByRole("menuitem",{name:"Reassign",exact:true})).toBeTruthy();
+  expect(screen.getByRole("menuitem",{name:"Remove pending approver"})).toBeTruthy();
+});
+it("does not give View-only readers administrative controls",async()=>{
+  show({actorUuid:"reader"});
+  await screen.findByRole("button",{name:/^Awaiting decision/});
+  expect(screen.queryByRole("button",{name:"Approver actions"})).toBeNull();
+});
+it("shows the eligible B8 count using the existing preview without changing anything",async()=>{
+  rows=[];show({rights:{...rights,create:true},canPreviewNominations:true});
+  await screen.findByRole("button",{name:"Add approvers from B8 (1)"});
   expect(api.mock.calls.every(args=>args[0]==="GET")).toBe(true);
 });

@@ -11,7 +11,7 @@ import { fileStorageService } from "../../server/v2/shared/fileStorageService";
 import { screeningQuestionnaires } from "../../shared/recruitment-screening-questions";
 
 const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
-const role = randomUUID(), actor = randomUUID(), secondActor = randomUUID();
+const role = randomUUID(), actor = randomUUID(), secondActor = randomUUID(), viewerActor = randomUUID();
 const candidates = Array.from({ length: 9 }, () => randomUUID());
 const roleName = `TEST ONLY section browser ${role.slice(0, 8)}`;
 const out = "generated-artifacts/recruitment-section-browser";
@@ -24,7 +24,24 @@ async function closeContext(context: BrowserContext) {
   await context.close();
   await drain();
 }
-let browser: Browser, userId: number;
+async function cleanupC1(candidate: string) {
+  const cleanup=await pool.connect();
+  try {
+    await cleanup.query("BEGIN");
+    await cleanup.query("ALTER TABLE recruitment_c1_decision_history DISABLE TRIGGER recruitment_c1_immutable_rows");
+    await cleanup.query("ALTER TABLE cand_approvals DISABLE TRIGGER recruitment_c1_identity_guard");
+    await cleanup.query("ALTER TABLE cand_approvals DISABLE TRIGGER recruitment_c1_require_history");
+    await cleanup.query("DELETE FROM recruitment_c1_decision_history WHERE candidate_uuid=$1",[candidate]);
+    await cleanup.query("DELETE FROM cand_approvals WHERE rec_can_uuid=$1",[candidate]);
+    await cleanup.query("SET CONSTRAINTS recruitment_c1_require_history IMMEDIATE");
+    await cleanup.query("ALTER TABLE cand_approvals ENABLE TRIGGER recruitment_c1_require_history");
+    await cleanup.query("ALTER TABLE cand_approvals ENABLE TRIGGER recruitment_c1_identity_guard");
+    await cleanup.query("ALTER TABLE recruitment_c1_decision_history ENABLE TRIGGER recruitment_c1_immutable_rows");
+    await cleanup.query("COMMIT");
+  } catch(error) {await cleanup.query("ROLLBACK");throw error;}
+  finally {cleanup.release();}
+}
+let browser: Browser, userId: number, viewerUserId: number;
 beforeAll(async () => {
   await fs.mkdir(out, { recursive: true });
   await pool.query("INSERT INTO adm_rolemaster_ac(ruid,assigned_role,roletype) VALUES($1,$2,'Office')", [role, roleName]);
@@ -32,8 +49,10 @@ beforeAll(async () => {
     VALUES($1,'TEST ONLY Section Author','Office',$2,'Crew Executive') RETURNING id`, [actor, roleName])).rows[0].id;
   await pool.query(`INSERT INTO master_users(user_uuid,fullname,user_type,role,designation)
     VALUES($1,'TEST ONLY Second Interviewer','Office',$2,'Marine Superintendent')`, [secondActor, roleName]);
+  viewerUserId = (await pool.query(`INSERT INTO master_users(user_uuid,fullname,user_type,role,designation)
+    VALUES($1,'TEST ONLY C1 Reader','Office',$2,'Crewing Manager') RETURNING id`, [viewerActor, roleName])).rows[0].id;
   await pool.query(`UPDATE master_users SET display_name=fullname||', '||designation,firstname=fullname,lastname=''
-    WHERE user_uuid=ANY($1::text[])`, [[actor, secondActor]]);
+    WHERE user_uuid=ANY($1::text[])`, [[actor, secondActor, viewerActor]]);
   await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,menu_id,role_id,canview,cancreate,canedit,candelete)
     SELECT gen_random_uuid()::text,muid,$1,true,true,true,true FROM adm_menumaster_ac
     WHERE name IN('Recruitment','In Progress','Recruited','Waitlist','Rejected') AND NOT is_deleted`, [role]);
@@ -113,23 +132,23 @@ afterAll(async () => {
   await pool.query("DELETE FROM recruitment_candidates_v2 WHERE rec_can_uuid=ANY($1::text[])", [candidates]);
   await pool.query("DELETE FROM adm_roleaccess_ac WHERE role_id=$1", [role]);
   await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1",[role]);
-  await pool.query("DELETE FROM master_users WHERE user_uuid=ANY($1::text[])", [[actor, secondActor]]);
+  await pool.query("DELETE FROM master_users WHERE user_uuid=ANY($1::text[])", [[actor, secondActor, viewerActor]]);
   await pool.query("DELETE FROM adm_rolemaster_ac WHERE ruid=$1", [role]);
   for (const path of paths) if (!path.startsWith("data:")) await fileStorageService.deleteAttachment(path);
   await pool.end();
   expect(transportErrors).toEqual([]);
 });
-async function open(candidate: string,expectedSections=8,prepareOnly=false) {
+async function open(candidate: string,expectedSections=8,prepareOnly=false,sessionUserId=userId,sessionRoleName=roleName,sessionRoleId=role) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const auth = `${encode({ alg: "none" })}.${encode({ id: userId, userType: "Office", domain: "test" })}.fixture`;
+  const auth = `${encode({ alg: "none" })}.${encode({ id: sessionUserId, userType: "Office", domain: "test" })}.fixture`;
   await context.addInitScript(({ userId, role, roleName, auth }) => {
     const profile = { personaKey: "crewing-executive", masterUserId: userId, userId: String(userId),
       roleId: role, role: roleName, userType: "Office", myVessels: [] };
     localStorage.setItem("userProfile", JSON.stringify(profile));
     localStorage.setItem("devPersona", JSON.stringify(profile));
     localStorage.setItem("devAuthToken", auth);
-  }, { userId, role, roleName, auth });
+  }, { userId: sessionUserId, role: sessionRoleId, roleName: sessionRoleName, auth });
   await context.route("**/api/**", async route => {
     const url = new URL(route.request().url());
     const pending = (async () => {
@@ -209,22 +228,23 @@ it.each(["TEST ONLY historical text", "same verified UUID"])("replaces a pending
     await browserExpect(page.getByText(legacyLabel,{exact:true})).toBeVisible();
     await browserExpect(page.getByRole("button",{name:"Recorded before approvers were verified by sign-in"})).toBeVisible();
     await capture("c1-legacy-before");
-    await page.getByRole("button",{name:"Replace legacy assignment"}).click();
+    await page.getByRole("button",{name:"Approver actions"}).click();
+    await page.getByRole("menuitem",{name:"Replace legacy assignment"}).click();
     const dialog=page.getByRole("dialog",{name:"Replace legacy assignment"});
     await dialog.getByLabel("Approver").selectOption(actor);
     await dialog.getByLabel("Reason for replacement").fill("TEST ONLY verified replacement");
     await capture("c1-verified-replacement-with-reason");
     await dialog.getByRole("button",{name:"Confirm assignment"}).click();
     await browserExpect(dialog).toHaveCount(0);
-    await browserExpect(page.getByText("TEST ONLY verified replacement")).toBeVisible();
+    await browserExpect(page.getByText("Replacement reason: TEST ONLY verified replacement",{exact:true})).toBeVisible();
     await browserExpect(page.getByText(legacyLabel,{exact:true})).toBeVisible();
     const replacement=(await pool.query("SELECT * FROM cand_approvals WHERE rec_can_uuid=$1 AND replaces_approval_uuid=$2",[candidate,legacyUuid])).rows[0];
     expect(replacement.approver_uuid).toBe(actor);
     expect(replacement.decision_sequence).toBe(0);
     await capture("c1-replacement-pending");
-    await page.getByLabel("Approval result").selectOption("Yes");
-    await page.getByRole("button",{name:"Save decision"}).click();
-    await browserExpect(page.getByText("Decision recorded")).toBeVisible();
+    await page.getByRole("button",{name:"Yes",exact:true}).click();
+    await page.getByRole("button",{name:"Save my decision"}).click();
+    await browserExpect(page.getByText("Decided",{exact:true})).toBeVisible();
     await browserExpect(page.getByText(legacyLabel,{exact:true})).toBeVisible();
     expect((await pool.query("SELECT approver_uuid FROM cand_approvals WHERE approval_uuid=$1",[legacyUuid])).rows[0].approver_uuid).toBe(legacyApprover);
     expect((await pool.query("SELECT count(*)::int n FROM recruitment_c1_decision_history WHERE approval_uuid=$1",[replacement.approval_uuid])).rows[0].n).toBe(1);
@@ -246,6 +266,114 @@ it.each(["TEST ONLY historical text", "same verified UUID"])("replaces a pending
       await cleanup.query("COMMIT");
     } catch(error) {await cleanup.query("ROLLBACK");throw error;}
     finally {cleanup.release();}
+  }
+});
+it("shows compact C1 decisions to assignees and readers, with pending administration in the row menu", async () => {
+  const candidate=candidates[8];
+  const encode=(value:unknown)=>Buffer.from(JSON.stringify(value)).toString("base64url");
+  const token=`${encode({alg:"none"})}.${encode({id:userId,userType:"Office"})}.fixture`;
+  try {
+  for(const approverUuid of [actor,secondActor]){
+    const response=await fetch(`${process.env.TEST_API_URL}/api/v2/recruitment/candidates/${candidate}/approvals`,{
+      method:"POST",headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json"},
+      body:JSON.stringify({approverUuid}),
+    });
+    expect(response.status).toBe(201);
+  }
+  const first=await open(candidate);
+  try {
+    await first.page.getByTestId("button-step-C").click();
+    const c1=first.page.locator('section[aria-labelledby="c1-approvals-heading"]');
+    await browserExpect(c1.getByText("2 approvers · 0 decided.")).toBeVisible();
+    const own=c1.getByRole("row").filter({hasText:"TEST ONLY Section Author"});
+    const other=c1.getByRole("row").filter({hasText:"TEST ONLY Second Interviewer"});
+    await browserExpect(own.getByRole("button",{name:"Save my decision"})).toBeVisible();
+    await browserExpect(other.getByRole("button",{name:"Save my decision"})).toHaveCount(0);
+    const pending=other.getByRole("button",{name:/^Awaiting decision/});
+    await pending.click();
+    await browserExpect(first.page.getByRole("tooltip")).toContainText("Only TEST ONLY Second Interviewer can record this decision.");
+    await first.page.keyboard.press("Escape");
+    await first.page.screenshot({path:`${out}/c1-assignee-before.jpg`,quality:85});
+    await own.getByRole("button",{name:"Yes, Conditional",exact:true}).click();
+    await own.getByLabel("Review status").selectOption("Review Completed");
+    await own.getByLabel("Comment",{exact:true}).fill("TEST ONLY decision comment");
+    await own.getByRole("button",{name:"Save my decision"}).click();
+    await browserExpect(c1.getByText("2 approvers · 1 decided.")).toBeVisible();
+    await browserExpect(own.getByText("Decided",{exact:true})).toBeVisible();
+    await browserExpect(own.getByRole("button",{name:"Approver actions"})).toHaveCount(0);
+    await first.page.screenshot({path:`${out}/c1-assignee-after.jpg`,quality:85});
+    await other.getByRole("button",{name:"Approver actions"}).click();
+    await browserExpect(first.page.getByRole("menuitem",{name:"Reassign",exact:true})).toBeVisible();
+    await browserExpect(first.page.getByRole("menuitem",{name:"Remove pending approver"})).toBeVisible();
+    await first.page.screenshot({path:`${out}/c1-administrator-menu.jpg`,quality:85});
+  } finally {await closeContext(first.context);}
+  const reader=await open(candidate,8,false,viewerUserId);
+  try {
+    await reader.page.getByTestId("button-step-C").click();
+    const c1=reader.page.locator('section[aria-labelledby="c1-approvals-heading"]');
+    const other=c1.getByRole("row").filter({hasText:"TEST ONLY Section Author"});
+    await browserExpect(other.getByText("Yes, Conditional",{exact:true})).toBeVisible();
+    await browserExpect(other.getByRole("button",{name:"Save my decision"})).toHaveCount(0);
+    await browserExpect(c1.getByRole("button",{name:"Save my decision"})).toHaveCount(0);
+    await browserExpect(c1.getByRole("button",{name:/^Awaiting decision/})).toBeVisible();
+    await reader.page.screenshot({path:`${out}/c1-reader-decided-and-own-pending.jpg`,quality:85});
+    await other.getByRole("button",{name:"Decision history",exact:true}).click();
+    await browserExpect(c1.getByText(/Recorded:.*Yes, Conditional/)).toBeVisible();
+  } finally {
+    await closeContext(reader.context);
+  }
+  } finally { await cleanupC1(candidate); }
+});
+it("offers empty C1 primary actions and only the named administrator's fallback link",async()=>{
+  const candidate=candidates[8];
+  const ordinary=await open(candidates[1]);
+  try{
+    await ordinary.page.getByTestId("button-step-C").click();
+    const c1=ordinary.page.locator('section[aria-labelledby="c1-approvals-heading"]');
+    await browserExpect(c1.getByText("No approver assignments")).toBeVisible();
+    await browserExpect(c1.getByRole("button",{name:"Add approver",exact:true})).toBeVisible();
+    await browserExpect(c1.getByRole("button",{name:"Add approvers from B8 (1)",exact:true})).toBeVisible();
+    await browserExpect(c1.getByRole("button",{name:"Record a decision without an approver"})).toHaveCount(0);
+    await ordinary.page.screenshot({path:`${out}/c1-non-admin-empty.jpg`,quality:85});
+    await c1.getByRole("button",{name:"Add approvers from B8 (1)",exact:true}).click();
+    const preview=ordinary.page.getByRole("alertdialog");
+    await browserExpect(preview.getByRole("heading",{name:"Add approvers from B8?"})).toBeVisible();
+    await browserExpect(preview.getByText("TEST ONLY Section Author",{exact:true})).toBeVisible();
+    await ordinary.page.screenshot({path:`${out}/c1-b8-preview.jpg`,quality:85});
+    await preview.getByRole("button",{name:"Cancel",exact:true}).click();
+    expect(ordinary.writes).toEqual([]);
+  }finally{await closeContext(ordinary.context);}
+  // Use the isolated synthetic master role if present; never rename a role or
+  // change its existing grants. Only missing, temporary fixture grants are added.
+  const adminRoles=(await pool.query("SELECT ruid FROM adm_rolemaster_ac WHERE lower(trim(assigned_role))='sail admin' AND NOT is_deleted AND is_active")).rows;
+  expect(adminRoles.length).toBeLessThanOrEqual(1);
+  const adminRole=adminRoles[0]?.ruid || randomUUID(),adminActor=randomUUID();
+  if(!adminRoles.length)await pool.query("INSERT INTO adm_rolemaster_ac(ruid,assigned_role,roletype) VALUES($1,'Sail Admin','Office')",[adminRole]);
+  const grantIds=(await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,menu_id,role_id,canview,cancreate,canedit,candelete)
+    SELECT gen_random_uuid()::text,m.muid,$1::text,true,true,true,true FROM adm_menumaster_ac m
+    WHERE m.name IN('Recruitment','In Progress','Recruited','Waitlist','Rejected') AND NOT m.is_deleted
+    AND NOT EXISTS(SELECT 1 FROM adm_roleaccess_ac a WHERE a.menu_id=m.muid AND a.role_id=$1::text AND NOT a.is_deleted)
+    RETURNING rauid`,[adminRole])).rows.map(r=>r.rauid);
+  const adminId=(await pool.query(`INSERT INTO master_users(user_uuid,fullname,user_type,role,designation)
+    VALUES($1,'TEST ONLY C1 Administrator','Office','Sail Admin','Crewing Manager') RETURNING id`,[adminActor])).rows[0].id;
+  let context:BrowserContext|undefined;
+  try{
+    const admin=await open(candidate,8,false,adminId,"Sail Admin",adminRole);context=admin.context;
+    await admin.page.getByTestId("button-step-C").click();
+    const c1=admin.page.locator('section[aria-labelledby="c1-approvals-heading"]');
+    await browserExpect(c1.getByRole("button",{name:"Record a decision without an approver"})).toBeVisible();
+    await browserExpect(c1.getByLabel("Approval result")).toHaveCount(0);
+    await admin.page.screenshot({path:`${out}/c1-sail-admin-empty.jpg`,quality:85});
+    await c1.getByRole("button",{name:"Record a decision without an approver"}).click();
+    await browserExpect(admin.page.getByRole("dialog",{name:"Record a decision without an approver"})).toBeVisible();
+    await admin.page.screenshot({path:`${out}/c1-sail-admin-fallback-dialog.jpg`,quality:85});
+    await admin.page.getByRole("button",{name:"Cancel",exact:true}).click();
+    expect(admin.writes).toEqual([]);
+  }finally{
+    if(context)await closeContext(context);
+    await pool.query("DELETE FROM master_users WHERE user_uuid=$1",[adminActor]);
+    await pool.query("DELETE FROM adm_roleaccess_ac WHERE rauid=ANY($1::text[])",[grantIds]);
+    if(!adminRoles.length)await pool.query("DELETE FROM adm_rolemaster_ac WHERE ruid=$1",[adminRole]);
   }
 });
 it("treats a real-shaped existing C3 decision as Edit, skips unchanged saves and does not replay status on assignment-only changes", async () => {
