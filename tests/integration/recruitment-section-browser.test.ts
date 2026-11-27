@@ -215,7 +215,7 @@ it("exports fresh particulars, omits revoked Part A despite cached content, and 
     body:JSON.stringify({approverUuid:actor}),
   });
   expect(assigned.status).toBe(201);
-  const candidate=candidates[0],{context,page}=await open(candidate);
+  const candidate=candidates[0],country=randomUUID(),visa=randomUUID(),{context,page}=await open(candidate);
   const exportText=async(label:string)=>{
     await dismissNotifications(page);
     const [download]=await Promise.all([page.waitForEvent("download"),page.getByTestId("button-export").click()]);
@@ -227,11 +227,16 @@ it("exports fresh particulars, omits revoked Part A despite cached content, and 
     // Change storage after hydration: the PDF must fetch fresh data, not reuse
     // the old browser-held candidate/profile.
     await pool.query("UPDATE recruitment_candidates_v2 SET first_name='TEST ONLY FreshPartASecret' WHERE rec_can_uuid=$1",[candidate]);
-    expect(await exportText("allowed")).toContain("FreshPartASecret");
+    await pool.query("INSERT INTO master_countries(country_uuid,country_name) VALUES($1,'TEST ONLY FreshVisaCountryLabel')",[country]);
+    await pool.query("INSERT INTO cand_visas(visa_uuid,rec_can_uuid,country_uuid,visa_type) VALUES($1,$2,$3,'Work')",[visa,candidate,country]);
+    const allowed=await exportText("allowed");
+    expect(allowed).toContain("FreshPartASecret");expect(allowed).toContain("FreshVisaCountryLabel");
+    expect(allowed).not.toContain(country);
     await pool.query(`INSERT INTO adm_recruitment_section_overrides(role_id,resource_key,action,decision,updated_by_uuid)
       VALUES($1,'recruitment.part_a','view','deny',$2)`,[role,actor]);
     const denied=await exportText("denied");
     expect(denied).not.toContain("FreshPartASecret");
+    expect(denied).not.toContain("FreshVisaCountryLabel");
     expect(denied).not.toContain("Seafarers' Particulars");expect(denied).toContain("B1");
     await drain();navigating.add(context);
     try{await page.reload();await drain();}finally{navigating.delete(context);}
@@ -255,6 +260,8 @@ it("exports fresh particulars, omits revoked Part A despite cached content, and 
     await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1 AND resource_key='recruitment.part_a'",[role]);
     await pool.query("UPDATE recruitment_candidates_v2 SET first_name='TEST ONLY' WHERE rec_can_uuid=$1",[candidate]);
     await closeContext(context);
+    await pool.query("DELETE FROM cand_visas WHERE visa_uuid=$1",[visa]);
+    await pool.query("DELETE FROM master_countries WHERE country_uuid=$1",[country]);
     await cleanupC1(candidate);
   }
 });

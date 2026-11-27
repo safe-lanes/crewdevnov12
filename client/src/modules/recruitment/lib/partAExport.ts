@@ -31,7 +31,7 @@ export function partAExportPatch(bundle:Record<string,any>):Record<string,any>{
       number:r.number||"",issued:r.issued||"",expiry:r.expiry||"",issuingAuthority:r.issuingAuthority||"",
       attachments:attachments(r.attachments)})),
     visas:(bundle.visas??[]).map((r:any)=>({id:r.visaUuid,countryId:r.countryUuid||"",countryName:r.countryName,
-      issuingCountry:r.countryUuid||"",serialNo:r.serialNo||"",issued:r.issued||"",expiry:r.expiry||"",
+      issuingCountry:r.countryName||r.countryUuid||"",serialNo:r.serialNo||"",issued:r.issued||"",expiry:r.expiry||"",
       visaType:r.visaType||"",source:r.source==="database"?"database":"manual",attachments:attachments(r.attachments)})),
     education:(bundle.education??[]).map((r:any)=>({id:r.eduUuid,dateOfCompletion:r.dateOfCompletion||"",
       schoolCollegeUniversity:r.institution||"",subjectsField:r.subjectsField||"",qualifications:r.qualifications||"",

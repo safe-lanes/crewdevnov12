@@ -7,7 +7,7 @@ import {roleSectionPermissions} from "./sectionPermissions";
 import {withRemainingWriteDb} from "./remainingWriteDb";
 import {candidateService,documentsService} from "./services";
 
-export type RecruitmentReadScope={statuses:string[];partA:boolean};
+export type RecruitmentReadScope={statuses:string[];partA:boolean;c3:boolean};
 /** Resolve role/grants once per request, not once per candidate. */
 export async function recruitmentReadScope(req:Request):Promise<RecruitmentReadScope>{
   const {role,ship}=await authorizeAttachmentMenu(req,"Recruitment");
@@ -15,7 +15,8 @@ export async function recruitmentReadScope(req:Request):Promise<RecruitmentReadS
   const state=await roleSectionPermissions(getDb(),role.roleId);
   return {statuses:Object.entries(recruitmentStatusTabs).filter(([tab])=>state.tabs[tab]?.view)
     .flatMap(([,statuses])=>[...statuses]),
-    partA:!state.denies.some(d=>d.resource==="recruitment.part_a"&&d.action==="view")};
+    partA:!state.denies.some(d=>d.resource==="recruitment.part_a"&&d.action==="view"),
+    c3:!state.denies.some(d=>d.resource==="recruitment.part_c.c3"&&d.action==="view")};
 }
 const identifier=sql.identifier;
 const coreFields:Record<string,string>={
@@ -39,7 +40,7 @@ export async function readCandidates(req:Request,res:Response){
         'partAView',true,'nationalityName',n.nationality,'nationality',coalesce(n.nationality,c.nationality_uuid,''),
         'manningAgent',coalesce(pd.manning_agent,''),'crewPool',cp.crew_pool,
         'vesselType',coalesce(vt.vessel_type,''),'recruitmentDate',
-          CASE WHEN ${scope.statuses.length>0} THEN rd.recruitment_date ELSE NULL END)
+          CASE WHEN ${scope.c3} THEN rd.recruitment_date ELSE NULL END)
       ELSE jsonb_build_object('id',c.id,'recCanUuid',c.rec_can_uuid,'status',c.status,'partAView',false) END AS data
       FROM recruitment_candidates_v2 c
       LEFT JOIN master_nationalities n ON ${scope.partA} AND n.nat_uuid=c.nationality_uuid AND NOT coalesce(n.is_deleted,false)
@@ -52,7 +53,7 @@ export async function readCandidates(req:Request,res:Response){
         LEFT JOIN master_vessel_types v ON v.vt_uuid=a.vessel_type_uuid
         WHERE ${scope.partA} AND a.rec_can_uuid=c.rec_can_uuid AND NOT coalesce(a.is_deleted,false)
         ORDER BY a.sort_order,a.id LIMIT 1) vt ON true
-      LEFT JOIN LATERAL (SELECT recruitment_date FROM cand_recruitment_decision WHERE ${scope.partA}
+      LEFT JOIN LATERAL (SELECT recruitment_date FROM cand_recruitment_decision WHERE ${scope.partA} AND ${scope.c3}
         AND rec_can_uuid=c.rec_can_uuid AND NOT coalesce(is_deleted,false) ORDER BY id DESC LIMIT 1) rd ON true
       WHERE NOT coalesce(c.is_deleted,false) AND c.status=ANY(${sql.param(scope.statuses)}::text[])
         ${candidate?sql`AND c.rec_can_uuid=${candidate}`:sql``}

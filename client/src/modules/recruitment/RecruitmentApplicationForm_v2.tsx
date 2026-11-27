@@ -2922,6 +2922,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
       const empty=getInitialFormData();
       let exportData:any=clearPartA({...displayFormData},empty);
       if(current.view)exportData={...exportData,...partAExportPatch(await read("part-a/export"))};
+      exportData.visas=exportData.visas.map((visa:LocalFormData["visas"][number])=>({...visa,issuingCountry:visaCountryLabel(visa)}));
       const candidateName=current.view?`${exportData.firstName||"Unknown"} ${exportData.familyName||"Candidate"}`:"Candidate";
       const partCRights=partCAccess.data?.rights;
       if(!partCRights?.[0].view)exportData.c1Approvers=empty.c1Approvers;

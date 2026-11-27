@@ -86,6 +86,23 @@ it("returns only the routing envelope with Part A denied, while keeping permitte
   expect((await get(`/candidates/${candidates[0]}/screening/access`)).body.rights.every((r:any)=>r.view)).toBe(true);
   expect((await get(`/candidates/${candidates[0]}/approvals`)).status).toBe(200);
 });
+it("withholds C3 recruitment dates in collection and individual responses independently of allowed Part A",async()=>{
+  const decision=randomUUID();
+  await pool.query(`INSERT INTO cand_recruitment_decision(decision_uuid,rec_can_uuid,recruitment_date)
+    VALUES($1,$2,'2026-04-16')`,[decision,candidates[0]]);
+  try{
+    expect((await get(`/candidates/${candidates[0]}`)).body.recruitmentDate).toBe("2026-04-16");
+    await pool.query(`INSERT INTO adm_recruitment_section_overrides(role_id,resource_key,action,decision,updated_by_uuid)
+      VALUES($1,'recruitment.part_c.c3','view','deny',$2)`,[role,user]);
+    const detail=await get(`/candidates/${candidates[0]}`);
+    expect(detail.status).toBe(200);expect(detail.body.partAView).toBe(true);
+    expect(detail.body.firstName).toContain("TEST ONLY private");expect(detail.body.recruitmentDate).toBeNull();
+    const list=await get("/candidates");
+    expect(list.body.find((r:any)=>r.recCanUuid===candidates[0]).recruitmentDate).toBeNull();
+    expect(JSON.stringify(list.body)).not.toContain("2026-04-16");
+    expect((await get(`/candidates/${candidates[0]}/decision`)).status).toBe(403);
+  }finally{await pool.query("DELETE FROM cand_recruitment_decision WHERE decision_uuid=$1",[decision]);}
+});
 it("retains the module boundary even when every current-tab View grant is present",async()=>{
   await pool.query(`UPDATE adm_roleaccess_ac a SET canview=false FROM adm_menumaster_ac m
     WHERE a.menu_id=m.muid AND a.role_id=$1 AND m.name='Recruitment'`,[role]);
