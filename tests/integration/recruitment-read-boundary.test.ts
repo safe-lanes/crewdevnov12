@@ -66,6 +66,30 @@ afterAll(async()=>{
   await pool.query("DELETE FROM master_users WHERE id=$1",[id]);
   await pool.query("DELETE FROM adm_rolemaster_ac WHERE ruid=$1",[role]);await pool.end();
 });
+it("keeps the earliest eligible crew pool without duplicates or denied Part A enrichment",async()=>{
+  const crews=Array.from({length:3},()=>randomUUID());
+  try{
+    for(let n=0;n<crews.length;n++)await pool.query(`INSERT INTO crew_members_v2
+      (crew_uuid,emp_no,first_name,source_rec_can_uuid,is_deleted) VALUES($1,$2,'TEST ONLY crew enrichment',$3,$4)`,
+      [crews[n],`TEST-${crews[n]}`,candidates[0],[false,null,true][n]]);
+    for(const [crew,poolName,deleted] of [
+      [crews[2],"DELETED CREW",false],[crews[0],"DELETED PROFILE",true],
+      [crews[1],"EARLIEST LIVE",null],[crews[0],"LATER LIVE",false],
+    ])await pool.query(`INSERT INTO crew_personal_details(cpd_uuid,crew_uuid,crew_pool,is_deleted)
+      VALUES($1,$2,$3,$4)`,[randomUUID(),crew,poolName,deleted]);
+    const list=await get("/candidates");
+    expect(list.status).toBe(200);
+    const matches=list.body.filter((r:any)=>r.recCanUuid===candidates[0]);
+    expect(matches).toHaveLength(1);expect(matches[0].crewPool).toBe("EARLIEST LIVE");
+    expect((await get(`/candidates/${candidates[0]}`)).body.crewPool).toBe("EARLIEST LIVE");
+    await deny();
+    const withheld=(await get("/candidates")).body.find((r:any)=>r.recCanUuid===candidates[0]);
+    expect(withheld.partAView).toBe(false);expect(withheld).not.toHaveProperty("crewPool");
+  }finally{
+    await pool.query("DELETE FROM crew_personal_details WHERE crew_uuid=ANY($1::text[])",[crews]);
+    await pool.query("DELETE FROM crew_members_v2 WHERE crew_uuid=ANY($1::text[])",[crews]);
+  }
+});
 it("filters collection/search in SQL by current tab, without leaking deleted or unmapped rows",async()=>{
   await pool.query(`UPDATE adm_roleaccess_ac a SET canview=false FROM adm_menumaster_ac m
     WHERE a.menu_id=m.muid AND a.role_id=$1 AND m.name IN('Recruited','Waitlist','Rejected')`,[role]);

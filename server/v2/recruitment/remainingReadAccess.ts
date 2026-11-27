@@ -46,9 +46,11 @@ export async function readCandidates(req:Request,res:Response){
       LEFT JOIN master_nationalities n ON ${scope.partA} AND n.nat_uuid=c.nationality_uuid AND NOT coalesce(n.is_deleted,false)
       LEFT JOIN LATERAL (SELECT manning_agent FROM cand_personal_details WHERE ${scope.partA}
         AND rec_can_uuid=c.rec_can_uuid AND NOT coalesce(is_deleted,false) ORDER BY id LIMIT 1) pd ON true
-      LEFT JOIN LATERAL (SELECT p.crew_pool FROM crew_members_v2 m JOIN crew_personal_details p
-        ON p.crew_uuid=m.crew_uuid AND NOT coalesce(p.is_deleted,false) WHERE ${scope.partA}
-        AND m.source_rec_can_uuid=c.rec_can_uuid AND NOT coalesce(m.is_deleted,false) ORDER BY p.id LIMIT 1) cp ON true
+      LEFT JOIN (SELECT DISTINCT ON (m.source_rec_can_uuid) m.source_rec_can_uuid,p.crew_pool
+        FROM crew_members_v2 m JOIN crew_personal_details p
+          ON p.crew_uuid=m.crew_uuid AND NOT coalesce(p.is_deleted,false)
+        WHERE ${scope.partA} AND m.source_rec_can_uuid IS NOT NULL AND NOT coalesce(m.is_deleted,false)
+        ORDER BY m.source_rec_can_uuid,p.id) cp ON cp.source_rec_can_uuid=c.rec_can_uuid
       LEFT JOIN LATERAL (SELECT coalesce(v.vessel_type,a.vessel_type_uuid) AS vessel_type FROM cand_vessel_types_applied a
         LEFT JOIN master_vessel_types v ON v.vt_uuid=a.vessel_type_uuid
         WHERE ${scope.partA} AND a.rec_can_uuid=c.rec_can_uuid AND NOT coalesce(a.is_deleted,false)
