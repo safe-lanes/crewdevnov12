@@ -118,3 +118,109 @@ represent its full collection response, not a pre-existing server-side search.
 Report that result-count difference instead of claiming equivalent filtering.
 Before/after raw evidence is under
 `generated-artifacts/recruitment-read-performance/`.
+
+## Measured performance
+
+Milliseconds; each cell is warm median / p95 / maximum over all 21 requests,
+including the first request in the maximum. These are real Express-router HTTP
+measurements against PostgreSQL, not SQL-only timings or a WAN load test.
+
+| Data / actor / operation | Before | After | After rows |
+|---|---:|---:|---:|
+| Development, existing Office actor, list | 64.14 / 148.45 / 154.91 | 99.04 / 174.81 / 481.36 | 9 |
+| Development, existing Office actor, search | 58.11 / 81.82 / 90.84 | 13.08 / 15.71 / 153.80 | 0 |
+| 10,000 synthetic, all tabs, list | 382.57 / 514.33 / 533.36 | 625.70 / 666.43 / 669.98 | 10,000 |
+| 10,000 synthetic, all tabs, search | 374.05 / 467.71 / 498.58 | 18.87 / 23.11 / 33.11 | 11 |
+| 10,000 synthetic, In Progress only, list | 366.12 / 462.66 / 500.50 | 155.08 / 176.65 / 217.45 | 2,500 |
+| 10,000 synthetic, In Progress only, search | 354.44 / 445.66 / 447.32 | 14.43 / 17.85 / 18.66 | 2 |
+| 10,000 synthetic, Part A denied, list | 357.66 / 420.40 / 457.26 | 67.13 / 92.48 / 93.10 | 10,000 routing envelopes |
+| 10,000 synthetic, Part A denied, search | 349.76 / 412.65 / 426.88 | 10.96 / 13.27 / 16.02 | 0 |
+
+Every measured request finished below one second. The unrestricted full
+10,000-row list is **slower**, not faster, after enforcement: about 243 ms more
+at the warm median, including SQL projection and response construction. It
+remains below 670 ms in this sample; pagination would be a separate future
+improvement, not a reason to remove authorization. Restricted lists and server
+search improve substantially. Before-search returned the whole list (9 or
+10,000 rows) because the old endpoint ignored the query parameter.
+
+The after benchmark removed its synthetic candidates, roles and users from the
+isolated database and recorded teardown under ignored generated artifacts.
+
+## Reviewable commits and changed files
+
+### Step 1 — `f32121ea48f9f0a91b35b411a1e723c01d58c5d6`
+
+- `docs/recruitment-read-boundary.md` — route inventory, role/assignment
+  preflight and before/after measurement protocol.
+- `scripts/benchmark-recruitment-reads.ts` — actual-router HTTP measurements
+  and identity-guarded 10,000-candidate isolated fixture with teardown.
+
+### Step 2 — `d4f7d8905eacd021d8784f327d73c171bd030eb8`
+
+- `scripts/recruitment-read-access-check.mjs` — standalone, database-only,
+  read-only role/status and UUID/legacy assignment impact report.
+- `scripts/recruitment-production-access-check.mjs` — includes the new read
+  report alongside the existing write-impact output.
+- `docs/production-checklist.md` — requires operator review on every
+  production tenant; records the production parent-login build requirement.
+- `docs/recruitment-part-c-next-release.md` — next-release operator checks.
+
+### Step 3 — `572409567f99acb6d0600d5fe158af62c51b09b1`
+
+- `server/v2/recruitment/remainingReadAccess.ts` — persisted-role read scope,
+  SQL collection predicates/projection, locked owner-resolved read wrappers
+  and fresh Part A export bundle.
+- `server/routes/v2/recruitment.ts` — applies guards to remaining candidate,
+  profile, compliance-result and file reads; adds the export-bundle route.
+- `server/v2/reports/routes.ts` — supplies the Recruitment SQL read scope.
+- `server/v2/reports/types.ts` — types the report read-scope context.
+- `server/v2/reports/handlers/recruitment.ts` — SQL-scoped list/count/grouping
+  and denied-personal-field projection.
+- `tests/integration/recruitment-read-boundary.test.ts` — 29 isolated tests
+  for collections, owner resolution, seven file families, exports and reports.
+
+### Step 4 — `cd0b94b935fc695ef895bfc8e1066f232b942a83`
+
+- `client/src/modules/admin/RecruitmentSectionPermissionEditor.tsx` — enables
+  Part A View and makes restoring inheritance clear its denial too.
+- `client/src/modules/recruitment/RecruitmentApplicationForm_v2.tsx` — gates
+  profile queries, clears withheld cached fields/dialogs and refreshes export
+  access/data; suppresses cached names and unavailable-record content.
+- `client/src/modules/recruitment/RecruitmentModule_v2.tsx` — passes search to
+  the server and labels denied Part A rows without a name.
+- `client/src/modules/recruitment/hooks/useRecruitmentV2.ts` — scopes
+  candidate query caches to identity/permissions and refetches on focus.
+- `client/src/modules/recruitment/lib/partAExport.ts` — clears cached Part A
+  and maps only the freshly retrieved permitted bundle.
+- `client/src/modules/recruitment/types/formTypes.ts` — types the routing-only
+  envelope's `partAView` marker.
+- `client/src/lib/generateRecruitmentPDF.ts` — omits Part A entirely when denied.
+- `tests/unit/recruitment-part-a-export.test.ts` — cache-clearing/fresh mapping.
+- `tests/unit/recruitment-section-grid.test.tsx` — enabled View and inheritance.
+- `tests/integration/recruitment-section-grid-browser.test.ts` — browser
+  expectation for the newly enabled checkbox.
+- `tests/integration/recruitment-section-browser.test.ts` — parses real PDF
+  downloads before/after revocation and checks denied UI with B/C still usable.
+- `scripts/verify-recruitment-section-access-main.mjs` — updates the existing
+  optional verification script's obsolete disabled-View assertion; it was not
+  run against development for this task.
+
+### Verification correction — `d2ee641c8346438bbb00374558eb9f8ed1da6a93`
+
+- `server/v2/reports/handlers/recruitment.ts` — prevents document-pending
+  counts from leaking document existence when Part A is denied.
+- `server/v2/reports/routes.ts` — returns the intended forbidden response,
+  rather than a report-processing error, on a rejected read.
+- `tests/integration/recruitment-read-boundary.test.ts` — checks denied
+  document counts and genuine matching Ship/External identities on reports.
+- `docs/production-checklist.md` — keeps the existing C1 explanatory text
+  attached to the right checklist item.
+- `docs/recruitment-read-boundary.md` — clarifies the separate Interview
+  boundary and document-count handling.
+
+## Closing verification
+
+Final full-run results are recorded below only after the normal suite has
+finished against the final product/test changes. A focused run is not a full
+run or a substitute for the Company Forms manifest gate.
