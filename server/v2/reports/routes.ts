@@ -4,6 +4,7 @@ import { getReport } from "./registry";
 import { registerAllReports } from "./handlers";
 import { b5VisibleStatuses,c3VisibleStatuses } from "../recruitment/sectionReportAccess";
 import { recruitmentReadScope } from "../recruitment/remainingReadAccess";
+import {AttachmentAccessError} from "../shared/attachmentAccess";
 import {
   reportRunRequestSchema,
   type ReportRunResponse,
@@ -72,6 +73,9 @@ router.post("/run", async (req: Request, res: Response) => {
     };
     return res.json(response);
   } catch (err) {
+    if(err instanceof AttachmentAccessError)return res.status(err.status).json({
+      error:"report_unavailable",message:"This report is unavailable or you do not have permission to read it.",
+    });
     const message = err instanceof Error ? err.message : "Failed to run report";
     console.error(`[reports] handler "${parsed.reportId}" failed:`, err);
     return res.status(500).json({

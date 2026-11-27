@@ -76,8 +76,10 @@ the profile PDF does not confer Part A access. Screening execution, compliance
 remark changes and every mutation remain outside this change.
 
 Other mounts inspected: Reports uses its own entrypoint and is included above.
-Crew Interview submissions belong to the separately controlled B6 workflow;
-their signature/submission routes keep their existing authorization and snapshots.
+Crew Interview submissions use a separate mount. Its existing Office-identity
+and signature/submission guards and snapshots are unchanged by this task; do
+not mistake that for new current-tab/B6 enforcement on that mount. Review that
+separate boundary in a follow-up before claiming all Interview reads are scoped.
 Training-needs references B7, and Crew Pool transfer consumes recruited data as a
 write; neither is reclassified as a remaining Part A read.
 Protected attachment delivery remains owner-resolved; no public filesystem route
@@ -91,6 +93,9 @@ photo, rank, nationality, dates, audit facts or profile data is required to rout
 to independently permitted B/C. A denied Part A candidate stays navigable by its
 non-personal identifier. Search/sort must not inspect denied particulars; reports
 must not group by a denied personal field. Counts use the same SQL scope.
+Document-pending counts also require Part A View: even a count would otherwise
+disclose private document existence. Status and C3 operational dates remain
+subject to their existing independent section rules.
 
 ## Performance protocol
 

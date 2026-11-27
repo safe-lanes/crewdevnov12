@@ -213,6 +213,9 @@ engine constraints.
   loss/unexplained widening; never repair this by silently granting rights.
   This task did not query production.
 - Verify C1 View-only assigned decisions and history with normal parent sign-in.
+  Grid Create/Edit/Delete administer assignments; they do not authorize acting
+  as another approver. Legacy identities are retained, never matched by name.
+  Sail Admin/Super Admin fallback is only for a genuinely empty assignment set.
 - Before releasing Recruitment read enforcement, run the read-only
   `scripts/recruitment-read-access-check.mjs` (or the extended production access
   report) on each production tenant using its database connection and review
@@ -221,9 +224,6 @@ engine constraints.
   a decision need a verified replacement. Do not infer identity from names.
 - Configure `VITE_PARENT_LOGIN_URL` for production builds even when the client
   bypass flag is set; the build no longer permits that flag to replace login.
-  Grid Create/Edit/Delete administer assignments; they do not authorize acting
-  as another approver. Legacy identities are retained, never matched by name.
-  Sail Admin/Super Admin fallback is only for a genuinely empty assignment set.
 - C1 decision history extends the append-only Recruitment retention policy:
   past decision comments and frozen actor facts are retained. An unsuccessful
   applicant's retained content cannot currently be purged through ordinary

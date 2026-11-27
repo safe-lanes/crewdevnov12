@@ -494,6 +494,9 @@ function makePendingReport(
       const conds: SQL[] = [visible(ctx),
         eq(recruitmentCandidatesV2.isDeleted, false),
         sql`LOWER(COALESCE(${recruitmentCandidatesV2.status}, '')) NOT IN ('rejected', 'transferred')`,
+        // A missing-document count is itself a read of Part A. Masking the
+        // resulting names alone would still disclose private document state.
+        ...(reportId==="rec-document-pending"?[sql`${ctx.recruitmentReads?.partA===true}`]:[]),
         missingNotExists,
         sql`${recruitmentCandidatesV2.createdAt} >= NOW() - (${n} || ' days')::interval`,
       ];

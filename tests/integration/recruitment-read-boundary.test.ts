@@ -19,7 +19,7 @@ const families=[
   ["additional-info","cand_additional_info","info_uuid","cand_additional_info_attachments"],
 ];
 const children:Record<string,{parent:string;file:string}>={};
-let app:express.Express,id:number;
+let app:express.Express,id:number,actorType="Office";
 const get=(path:string)=>request(app).get(`/api/v2/recruitment${path}`);
 const deny=()=>pool.query(`INSERT INTO adm_recruitment_section_overrides(role_id,resource_key,action,decision,updated_by_uuid)
   VALUES($1,'recruitment.part_a','view','deny',$2)`,[role,user]);
@@ -43,11 +43,12 @@ beforeAll(async()=>{
   const {default:routes}=await import("../../server/routes/v2/recruitment");
   const {default:reports}=await import("../../server/v2/reports/routes");
   app=express();app.use(express.json());const db=drizzle(pool);
-  app.use((req,_res,next)=>{(req as any).user={id,userType:"Office"};
+  app.use((req,_res,next)=>{(req as any).user={id,userType:actorType};
     tenantConnectionManager.tenantStorage.run({db,tenantId:"read-boundary-test"},next);});
   app.use("/api/v2/recruitment",routes);app.use("/api/v2/reports",reports);
 });
 afterEach(async()=>{
+  actorType="Office";
   await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1",[role]);
   await pool.query("UPDATE adm_roleaccess_ac SET canview=true WHERE role_id=$1",[role]);
   await pool.query("UPDATE master_users SET user_type='Office' WHERE id=$1",[id]);
@@ -105,9 +106,14 @@ for(const [family] of families)it(`resolves ${family} parent/file owners and che
   expect((await get(`/${family}/attachments/${file}/raw`)).status).toBe(403);
 });
 for(const category of ["Ship","External"])it(`does not widen ${category} access`,async()=>{
+  actorType=category;
   await pool.query("UPDATE master_users SET user_type=$2 WHERE id=$1",[id,category]);
   await pool.query("UPDATE adm_rolemaster_ac SET roletype=$2 WHERE ruid=$1",[role,category]);
   expect((await get("/candidates")).status).toBe(403);
+  expect((await get(`/candidates/${candidates[0]}`)).status).toBe(403);
+  expect((await request(app).post("/api/v2/reports/run").send({
+    reportId:"rec-applications-by-source",page:1,pageSize:50,filters:{},
+  })).status).toBe(403);
 });
 it("exports a fresh authorized Part A bundle and refuses it after the role changes",async()=>{
   const r=await get(`/candidates/${candidates[0]}/part-a/export`);
@@ -117,11 +123,12 @@ it("exports a fresh authorized Part A bundle and refuses it after the role chang
 });
 it("scopes read-like report POST counts, fields and source grouping in SQL",async()=>{
   await deny();
-  for(const reportId of ["rec-recruited","rec-applications-by-source"]){
+  for(const reportId of ["rec-recruited","rec-applications-by-source","rec-document-pending"]){
     const r=await request(app).post("/api/v2/reports/run").send({reportId,page:1,pageSize:50,filters:{}});
     expect(r.status,JSON.stringify(r.body)).toBe(200);
     expect(JSON.stringify(r.body.rows)).not.toContain("TEST ONLY");
     if(reportId==="rec-recruited")for(const row of r.body.rows){expect(row.name).toBeNull();expect(row.fileNo).toBeNull();}
+    if(reportId==="rec-document-pending"){expect(r.body.rows).toEqual([]);expect(r.body.total).toBe(0);}
   }
 });
 it("reports legacy decisions informationally, but flags an active undecided legacy row",()=>{
