@@ -6,6 +6,7 @@ import type {
 } from "../../../shared/v2/reports/types";
 
 export interface ReportHandlerContext {
+  recruitmentReads?: {statuses:string[];partA:boolean};
   recruitmentB5Statuses?: string[];
   recruitmentC3Statuses?: string[];
   page: number;

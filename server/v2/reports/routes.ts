@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import { getReport } from "./registry";
 import { registerAllReports } from "./handlers";
 import { b5VisibleStatuses,c3VisibleStatuses } from "../recruitment/sectionReportAccess";
+import { recruitmentReadScope } from "../recruitment/remainingReadAccess";
 import {
   reportRunRequestSchema,
   type ReportRunResponse,
@@ -51,6 +52,7 @@ router.post("/run", async (req: Request, res: Response) => {
 
   try {
     const { rows, total } = await handler.run(filters, {
+      ...(parsed.reportId.startsWith("rec-")?{recruitmentReads:await recruitmentReadScope(req)}:{}),
       ...(parsed.reportId==="rec-medical-pending"?{recruitmentB5Statuses:await b5VisibleStatuses(req)}:{}),
       ...(["rec-recruited","rec-waitlist","rec-rejected"].includes(parsed.reportId)?
         {recruitmentC3Statuses:await c3VisibleStatuses(req)}:{}),

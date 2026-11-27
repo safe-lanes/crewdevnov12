@@ -10,6 +10,7 @@ import {
 } from "../../../../shared/v2/recruitment/schema";
 import { masterNationalities } from "../../../../shared/schema";
 import type { ReportHandler } from "../types";
+import type { ReportHandlerContext } from "../types";
 import type { ReportColumn, ReportResultRow } from "../../../../shared/v2/reports/types";
 import { dateFilter, fullNameExpr } from "./_shared";
 
@@ -23,6 +24,12 @@ const updatedDate = sql<string>`to_char(${recruitmentCandidatesV2.updatedAt}, 'Y
 const createdDate = sql<string>`to_char(${recruitmentCandidatesV2.createdAt}, 'YYYY-MM-DD')`;
 const c3StatusFilter=(statuses?:string[])=>statuses?.length
   ?sql`${recruitmentCandidatesV2.status}=ANY(${sql.param(statuses)}::text[])`:sql`false`;
+const visible=(ctx:ReportHandlerContext)=>c3StatusFilter(ctx.recruitmentReads?.statuses);
+const masked=(ctx:ReportHandlerContext,value:PgColumn|SQL)=>sql`CASE WHEN ${ctx.recruitmentReads?.partA===true} THEN ${value} ELSE NULL END`;
+function reportColumns(ctx:ReportHandlerContext,columns:Record<string,PgColumn|SQL>){
+  return Object.fromEntries(Object.entries(columns).map(([key,value])=>[key,
+    ["status","lastUpdated","applications","totalGroups"].includes(key)?value:masked(ctx,value)]));
+}
 
 // Generic "list candidates by status" handler factory keeps the four
 // status-driven reports identical except for their target status set.
@@ -66,14 +73,14 @@ function makeStatusReport(
     async run(filters, ctx) {
       const db = getDb();
       const lowered = matchStatuses.map((s) => s.toLowerCase());
-      const conds: SQL[] = [
+      const conds: SQL[] = [visible(ctx),
         eq(recruitmentCandidatesV2.isDeleted, false),
         inArray(
           sql<string>`LOWER(COALESCE(${recruitmentCandidatesV2.status}, ''))`,
           lowered,
         ),
       ];
-      if (filters.rank) conds.push(eq(recruitmentCandidatesV2.rankAppliedFor, filters.rank));
+      if (filters.rank) conds.push(sql`${ctx.recruitmentReads?.partA===true} AND ${recruitmentCandidatesV2.rankAppliedFor}=${filters.rank}`);
       if (filters.dateFrom) conds.push(sql`${recruitmentCandidatesV2.updatedAt} >= ${filters.dateFrom}::date`);
       if (filters.dateTo) conds.push(sql`${recruitmentCandidatesV2.updatedAt} <= (${filters.dateTo}::date + INTERVAL '1 day')`);
       const where = and(...conds);
@@ -86,17 +93,17 @@ function makeStatusReport(
       const total = Number(totalRes[0]?.c ?? 0);
 
       const sortKey = ctx.sort?.key ?? "lastUpdated";
-      const order = (ctx.sort?.direction === "desc" ? desc : asc)(sortMap[sortKey] ?? sortMap.lastUpdated);
+      const order = (ctx.sort?.direction === "desc" ? desc : asc)(masked(ctx,sortMap[sortKey] ?? sortMap.lastUpdated));
 
       const rows = await db
-        .select({
+        .select(reportColumns(ctx,{
           fileNo: recruitmentCandidatesV2.fileNo,
           name: candNameExpr,
           rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
           nationalityName: masterNationalities.nationality,
           status: recruitmentCandidatesV2.status,
           lastUpdated: updatedDate,
-        })
+        }))
         .from(recruitmentCandidatesV2)
         .leftJoin(masterNationalities, eq(recruitmentCandidatesV2.nationalityUuid, masterNationalities.natUuid))
         .where(where)
@@ -144,7 +151,7 @@ export const recRecruitedReport: ReportHandler<{ rank?: string; dateFrom?: strin
   }).strict(),
   async run(filters, ctx) {
     const db = getDb();
-    const conds: SQL[] = [
+    const conds: SQL[] = [visible(ctx),
       eq(recruitmentCandidatesV2.isDeleted, false),
       inArray(
         sql<string>`LOWER(COALESCE(${recruitmentCandidatesV2.status}, ''))`,
@@ -152,7 +159,7 @@ export const recRecruitedReport: ReportHandler<{ rank?: string; dateFrom?: strin
       ),
       c3StatusFilter(ctx.recruitmentC3Statuses),
     ];
-    if (filters.rank) conds.push(eq(recruitmentCandidatesV2.rankAppliedFor, filters.rank));
+    if (filters.rank) conds.push(sql`${ctx.recruitmentReads?.partA===true} AND ${recruitmentCandidatesV2.rankAppliedFor}=${filters.rank}`);
     if (filters.dateFrom) conds.push(sql`${recruitedDateExpr}::date >= ${filters.dateFrom}::date`);
     if (filters.dateTo) conds.push(sql`${recruitedDateExpr}::date <= ${filters.dateTo}::date`);
     const where = and(...conds);
@@ -171,16 +178,16 @@ export const recRecruitedReport: ReportHandler<{ rank?: string; dateFrom?: strin
       lastUpdated: recruitedDateExpr,
     };
     const sortKey = ctx.sort?.key ?? "lastUpdated";
-    const order = (ctx.sort?.direction === "desc" ? desc : asc)(sortMap[sortKey] ?? sortMap.lastUpdated);
+    const order = (ctx.sort?.direction === "desc" ? desc : asc)(masked(ctx,sortMap[sortKey] ?? sortMap.lastUpdated));
     const rows = await db
-      .select({
+      .select(reportColumns(ctx,{
         fileNo: recruitmentCandidatesV2.fileNo,
         name: candNameExpr,
         rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
         nationalityName: masterNationalities.nationality,
         status: recruitmentCandidatesV2.status,
         lastUpdated: recruitedDateExpr,
-      })
+      }))
       .from(recruitmentCandidatesV2)
       .leftJoin(masterNationalities, eq(recruitmentCandidatesV2.nationalityUuid, masterNationalities.natUuid))
       .where(where)
@@ -228,7 +235,7 @@ export const recWaitlistReport: ReportHandler<{ rank?: string; dateFrom?: string
   }).strict(),
   async run(filters, ctx) {
     const db = getDb();
-    const conds: SQL[] = [
+    const conds: SQL[] = [visible(ctx),
       eq(recruitmentCandidatesV2.isDeleted, false),
       inArray(
         sql<string>`LOWER(COALESCE(${recruitmentCandidatesV2.status}, ''))`,
@@ -236,7 +243,7 @@ export const recWaitlistReport: ReportHandler<{ rank?: string; dateFrom?: string
       ),
       c3StatusFilter(ctx.recruitmentC3Statuses),
     ];
-    if (filters.rank) conds.push(eq(recruitmentCandidatesV2.rankAppliedFor, filters.rank));
+    if (filters.rank) conds.push(sql`${ctx.recruitmentReads?.partA===true} AND ${recruitmentCandidatesV2.rankAppliedFor}=${filters.rank}`);
     if (filters.dateFrom) conds.push(sql`${waitlistedDateExpr}::date >= ${filters.dateFrom}::date`);
     if (filters.dateTo) conds.push(sql`${waitlistedDateExpr}::date <= ${filters.dateTo}::date`);
     const where = and(...conds);
@@ -255,16 +262,16 @@ export const recWaitlistReport: ReportHandler<{ rank?: string; dateFrom?: string
       lastUpdated: waitlistedDateExpr,
     };
     const sortKey = ctx.sort?.key ?? "lastUpdated";
-    const order = (ctx.sort?.direction === "desc" ? desc : asc)(sortMap[sortKey] ?? sortMap.lastUpdated);
+    const order = (ctx.sort?.direction === "desc" ? desc : asc)(masked(ctx,sortMap[sortKey] ?? sortMap.lastUpdated));
     const rows = await db
-      .select({
+      .select(reportColumns(ctx,{
         fileNo: recruitmentCandidatesV2.fileNo,
         name: candNameExpr,
         rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
         nationalityName: masterNationalities.nationality,
         status: recruitmentCandidatesV2.status,
         lastUpdated: waitlistedDateExpr,
-      })
+      }))
       .from(recruitmentCandidatesV2)
       .leftJoin(masterNationalities, eq(recruitmentCandidatesV2.nationalityUuid, masterNationalities.natUuid))
       .where(where)
@@ -312,7 +319,7 @@ export const recRejectedReport: ReportHandler<{ rank?: string; dateFrom?: string
   }).strict(),
   async run(filters, ctx) {
     const db = getDb();
-    const conds: SQL[] = [
+    const conds: SQL[] = [visible(ctx),
       eq(recruitmentCandidatesV2.isDeleted, false),
       inArray(
         sql<string>`LOWER(COALESCE(${recruitmentCandidatesV2.status}, ''))`,
@@ -320,7 +327,7 @@ export const recRejectedReport: ReportHandler<{ rank?: string; dateFrom?: string
       ),
       c3StatusFilter(ctx.recruitmentC3Statuses),
     ];
-    if (filters.rank) conds.push(eq(recruitmentCandidatesV2.rankAppliedFor, filters.rank));
+    if (filters.rank) conds.push(sql`${ctx.recruitmentReads?.partA===true} AND ${recruitmentCandidatesV2.rankAppliedFor}=${filters.rank}`);
     if (filters.dateFrom) conds.push(sql`${rejectedDateExpr}::date >= ${filters.dateFrom}::date`);
     if (filters.dateTo) conds.push(sql`${rejectedDateExpr}::date <= ${filters.dateTo}::date`);
     const where = and(...conds);
@@ -339,16 +346,16 @@ export const recRejectedReport: ReportHandler<{ rank?: string; dateFrom?: string
       lastUpdated: rejectedDateExpr,
     };
     const sortKey = ctx.sort?.key ?? "lastUpdated";
-    const order = (ctx.sort?.direction === "desc" ? desc : asc)(sortMap[sortKey] ?? sortMap.lastUpdated);
+    const order = (ctx.sort?.direction === "desc" ? desc : asc)(masked(ctx,sortMap[sortKey] ?? sortMap.lastUpdated));
     const rows = await db
-      .select({
+      .select(reportColumns(ctx,{
         fileNo: recruitmentCandidatesV2.fileNo,
         name: candNameExpr,
         rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
         nationalityName: masterNationalities.nationality,
         status: recruitmentCandidatesV2.status,
         lastUpdated: rejectedDateExpr,
-      })
+      }))
       .from(recruitmentCandidatesV2)
       .leftJoin(masterNationalities, eq(recruitmentCandidatesV2.nationalityUuid, masterNationalities.natUuid))
       .where(where)
@@ -417,21 +424,22 @@ export const recApplicationsBySourceReport: ReportHandler<z.infer<typeof sourceF
   filterSchema: sourceFilters,
   async run(filters, ctx) {
     const db = getDb();
-    const conds: SQL[] = [eq(recruitmentCandidatesV2.isDeleted, false)];
-    if (filters.source) conds.push(sql`${candidateSourceExpr} = ${filters.source}`);
+    const source=masked(ctx,candidateSourceExpr);
+    const conds: SQL[] = [visible(ctx),eq(recruitmentCandidatesV2.isDeleted, false)];
+    if (filters.source) conds.push(sql`${ctx.recruitmentReads?.partA===true} AND ${candidateSourceExpr} = ${filters.source}`);
     if (filters.dateFrom) conds.push(sql`${recruitmentCandidatesV2.createdAt} >= ${filters.dateFrom}::date`);
     if (filters.dateTo) conds.push(sql`${recruitmentCandidatesV2.createdAt} <= (${filters.dateTo}::date + INTERVAL '1 day')`);
     const where = and(...conds);
 
     const sortKey = ctx.sort?.key ?? "applications";
     const orderFn = ctx.sort?.direction === "desc" ? desc : asc;
-    const orderExpr = sortKey === "source" ? orderFn(candidateSourceExpr) : orderFn(appCountExpr);
+    const orderExpr = sortKey === "source" ? orderFn(sql`1`) : orderFn(appCountExpr);
 
     const rows = await db
-      .select({ source: candidateSourceExpr, applications: appCountExpr, totalGroups: totalGroupsExpr })
+      .select({ source, applications: appCountExpr, totalGroups: totalGroupsExpr })
       .from(recruitmentCandidatesV2)
       .where(where)
-      .groupBy(candidateSourceExpr)
+      .groupBy(sql`1`)
       .orderBy(orderExpr)
       .limit(ctx.pageSize)
       .offset((ctx.page - 1) * ctx.pageSize);
@@ -483,7 +491,7 @@ function makePendingReport(
     async run(filters, ctx) {
       const db = getDb();
       const n = filters.withinDays;
-      const conds: SQL[] = [
+      const conds: SQL[] = [visible(ctx),
         eq(recruitmentCandidatesV2.isDeleted, false),
         sql`LOWER(COALESCE(${recruitmentCandidatesV2.status}, '')) NOT IN ('rejected', 'transferred')`,
         missingNotExists,
@@ -492,7 +500,7 @@ function makePendingReport(
       if(reportId==="rec-medical-pending") conds.push(ctx.recruitmentB5Statuses?.length
         ? sql`${recruitmentCandidatesV2.status}=ANY(${sql.param(ctx.recruitmentB5Statuses)}::text[])`
         : sql`false`);
-      if (filters.rank) conds.push(eq(recruitmentCandidatesV2.rankAppliedFor, filters.rank));
+      if (filters.rank) conds.push(sql`${ctx.recruitmentReads?.partA===true} AND ${recruitmentCandidatesV2.rankAppliedFor}=${filters.rank}`);
       const where = and(...conds);
 
       const totalRes = await db
@@ -502,18 +510,18 @@ function makePendingReport(
       const total = Number(totalRes[0]?.c ?? 0);
 
       const sortKey = ctx.sort?.key ?? "createdAt";
-      const order = (ctx.sort?.direction === "desc" ? desc : asc)(sortMap[sortKey] ?? sortMap.createdAt);
+      const order = (ctx.sort?.direction === "desc" ? desc : asc)(masked(ctx,sortMap[sortKey] ?? sortMap.createdAt));
 
       const daysOpenExpr = sql<number>`EXTRACT(DAY FROM NOW() - ${recruitmentCandidatesV2.createdAt})::int`;
 
       const rows = await db
-        .select({
+        .select(reportColumns(ctx,{
           fileNo: recruitmentCandidatesV2.fileNo,
           name: candNameExpr,
           rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
           createdAt: createdDate,
           daysOpen: daysOpenExpr,
-        })
+        }))
         .from(recruitmentCandidatesV2)
         .where(where)
         .orderBy(order, asc(recruitmentCandidatesV2.recCanUuid))
