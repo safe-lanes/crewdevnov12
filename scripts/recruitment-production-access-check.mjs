@@ -3,6 +3,7 @@ import pg from "pg";
 import { pathToFileURL } from "node:url";
 import { recruitmentTab, screeningParents, screeningChildren } from "../shared/recruitment-screening-access.mjs";
 import { remainingRecruitmentAccessReport } from "./lib/recruitment-remaining-access-report.mjs";
+import { recruitmentReadAccessReport } from "./recruitment-read-access-check.mjs";
 
 export class IncompleteAccessReport extends Error {}
 const quote = value => `"${value.replaceAll('"', '""')}"`;
@@ -149,8 +150,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     try {
       await client.connect();
       const report = await recruitmentAccessReport(client);
-      console.log(JSON.stringify(report, null, 2));
-      process.exitCode = report.reviewRequired ? 2 : 0;
+      const reads = await recruitmentReadAccessReport(client);
+      console.log(JSON.stringify({ ...report, reads }, null, 2));
+      process.exitCode = report.reviewRequired || reads.reviewRequired ? 2 : 0;
     } catch (error) {
       console.error(error instanceof IncompleteAccessReport ? error.message :
         `Incomplete report: database connection/query failed (code ${error.code ?? "unavailable"}). No writes were requested.`);

@@ -1,5 +1,27 @@
 # Recruitment Part C — next release
 
+## Recruitment read-boundary release prerequisite
+
+Production builds now require `VITE_PARENT_LOGIN_URL` in `vite.config.ts`
+even when the client bypass flag is set. A bypass flag is not a production
+login configuration.
+
+Before deploying the read boundary, the operator must run the database-only
+`node scripts/recruitment-read-access-check.mjs` for each production tenant,
+supplying only its database connection as `DATABASE_URL`, and review the result.
+The existing `recruitment-production-access-check.mjs` CLI also includes this
+read report alongside the earlier write checks. No production query was run here.
+Exit 0 means no read blocker, 2 means review/blocker, 1 means incomplete evidence.
+Intended direct-request losses without tab View and explicit Part A denials are
+listed, not silently cleared by development roles.
+
+Legacy identities are informational: count, candidate status, active/removed
+state and presence of a recorded decision are reported without name matching.
+Their readers use their own roles. An active legacy row without a recorded
+decision is flagged separately for verified replacement; a verified UUID
+assignment lacking effective module/current-tab/C1 View is also a blocker.
+No grant, approver exemption, legacy label correction or data rewrite is implied.
+
 Current release boundary: `cf5b568491b2584ee48bfc528ec53629d69b85fb`.
 This assessment is separate from the current Recruitment release-readiness guide.
 
