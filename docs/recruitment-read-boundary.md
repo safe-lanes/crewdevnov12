@@ -1,5 +1,9 @@
 # Recruitment read boundary
 
+**Status: implementation committed; NOT COMPLETE.** The post-review full run
+is blocked by the Company Forms combined-grid browser journey described at the
+end of this report. Earlier passing runs do not override that failure.
+
 ## Preflight — 27 November 2026
 
 Starting commit: `f7aba6b4bdd9efb1886b10d2a8e10d07b4d83227`.
@@ -127,25 +131,29 @@ measurements against PostgreSQL, not SQL-only timings or a WAN load test.
 
 | Data / actor / operation | Before | After | After rows |
 |---|---:|---:|---:|
-| Development, existing Office actor, list | 64.14 / 148.45 / 154.91 | 99.04 / 174.81 / 481.36 | 9 |
-| Development, existing Office actor, search | 58.11 / 81.82 / 90.84 | 13.08 / 15.71 / 153.80 | 0 |
-| 10,000 synthetic, all tabs, list | 382.57 / 514.33 / 533.36 | 625.70 / 666.43 / 669.98 | 10,000 |
-| 10,000 synthetic, all tabs, search | 374.05 / 467.71 / 498.58 | 18.87 / 23.11 / 33.11 | 11 |
-| 10,000 synthetic, In Progress only, list | 366.12 / 462.66 / 500.50 | 155.08 / 176.65 / 217.45 | 2,500 |
-| 10,000 synthetic, In Progress only, search | 354.44 / 445.66 / 447.32 | 14.43 / 17.85 / 18.66 | 2 |
-| 10,000 synthetic, Part A denied, list | 357.66 / 420.40 / 457.26 | 67.13 / 92.48 / 93.10 | 10,000 routing envelopes |
-| 10,000 synthetic, Part A denied, search | 349.76 / 412.65 / 426.88 | 10.96 / 13.27 / 16.02 | 0 |
+| Development, existing Office actor, list | 64.14 / 148.45 / 154.91 | 53.32 / 62.22 / 480.13 | 9 |
+| Development, existing Office actor, search | 58.11 / 81.82 / 90.84 | 12.10 / 14.56 / 19.03 | 0 |
+| 10,000 synthetic, all tabs, list | 382.57 / 514.33 / 533.36 | 703.96 / 724.24 / 765.22 | 10,000 |
+| 10,000 synthetic, all tabs, search | 374.05 / 467.71 / 498.58 | 24.03 / 42.38 / 46.14 | 11 |
+| 10,000 synthetic, In Progress only, list | 366.12 / 462.66 / 500.50 | 234.13 / 252.40 / 267.56 | 2,500 |
+| 10,000 synthetic, In Progress only, search | 354.44 / 445.66 / 447.32 | 15.58 / 20.64 / 39.04 | 2 |
+| 10,000 synthetic, Part A denied, list | 357.66 / 420.40 / 457.26 | 70.30 / 83.91 / 93.44 | 10,000 routing envelopes |
+| 10,000 synthetic, Part A denied, search | 349.76 / 412.65 / 426.88 | 11.27 / 15.80 / 16.25 | 0 |
 
 Every measured request finished below one second. The unrestricted full
-10,000-row list is **slower**, not faster, after enforcement: about 243 ms more
+10,000-row list is **slower**, not faster, after enforcement: about 321 ms more
 at the warm median, including SQL projection and response construction. It
-remains below 670 ms in this sample; pagination would be a separate future
+remains below 766 ms in this sample; pagination would be a separate future
 improvement, not a reason to remove authorization. Restricted lists and server
 search improve substantially. Before-search returned the whole list (9 or
 10,000 rows) because the old endpoint ignored the query parameter.
 
 The after benchmark removed its synthetic candidates, roles and users from the
 isolated database and recorded teardown under ignored generated artifacts.
+These after figures were repeated after the C3 review correction, recreating
+the same isolated fixture identities, 10,000 rows, status distribution and three
+actors with fresh integer user IDs. The original before baseline is unchanged;
+the earlier after sample is retained as `after-pre-c3-review.json`.
 
 A separate read-only HTTP/logger check on the development dataset returned
 9 rows, 1 row and 0 rows through the same list/search endpoint. Each request
@@ -283,9 +291,9 @@ Production was not queried. Development dummy grants are not production
 clearance: an operator must run and review the production read-access report
 on every tenant before release.
 
-### Accepted final full run
+### Pre-review full run — superseded
 
-Command: normal `npm test`, unchanged `fileParallelism: false`, at product/test
+Command: normal `npm test`, unchanged `fileParallelism: false`, at then-product/test
 HEAD `8a9868fe3f8d0584d21bb18ff6190321512475d9`.
 Started 27 November 2026 at 11:40:04 UTC; duration 761.16 seconds.
 
@@ -346,7 +354,100 @@ node scripts/compare-signoff-typescript.mjs f7aba6b4bdd9efb1886b10d2a8e10d07b4d8
 
 Its actual output, the final documentation HEAD, and the subsequent backend
 process start time are supplied in the closing message after those checks
-have happened. This final documentation commit changes only
+have happened. That documentation commit changed only
 `docs/recruitment-read-boundary.md` — accepted full-run results, fingerprints,
-timings and complete per-commit file descriptions. No product or test source
-changes follow the accepted full run.
+timings and complete per-commit file descriptions. The review subsequently
+identified the independent C3-date and visa-label issues below. This earlier
+gate pass is retained as historical evidence, not final acceptance.
+
+## Final review correction — `8be16939f9ac64cfe2da9cfa0f3028e423fc6d82`
+
+The candidate collection enrichment had incorrectly treated any visible tab
+as permission to include C3's recruitment date. Reusing it for the individual
+endpoint also introduced that field there. Part A View is not C3 View. The
+correction resolves C3 visibility once in the existing role scope and applies
+it independently to both the SQL lateral join and projected date; a denied
+date is null. It does not change the C3 policy, decision routes or grants.
+
+The fresh export mapper also preserved the country UUID as its display value.
+It now uses the freshly returned country name and reapplies the existing
+presentation-label resolver after merging the fresh bundle.
+
+Changed files:
+
+- `server/v2/recruitment/remainingReadAccess.ts` — independent C3 scope and
+  recruitment-date SQL join/projection.
+- `client/src/modules/recruitment/lib/partAExport.ts` — uses the fresh visa
+  country label rather than its UUID.
+- `client/src/modules/recruitment/RecruitmentApplicationForm_v2.tsx` — applies
+  the existing country presentation resolver to freshly merged visa data.
+- `tests/integration/recruitment-read-boundary.test.ts` — adds collection and
+  individual-response C3-denial regression coverage with a stored date and
+  Part A still allowed (33 route tests total).
+- `tests/unit/recruitment-part-a-export.test.ts` — asserts the fresh country
+  label and rejects its UUID as the displayed value.
+- `tests/integration/recruitment-section-browser.test.ts` — adds a country/visa
+  after profile hydration, parses the PDF, checks the label and absence of its
+  UUID, then verifies the denied export omits that country too.
+
+The 35 focused route/mapping cases and the real browser PDF/C1 journey passed
+after this correction. The benchmark was repeated before the final full run,
+with no competing test runner and isolated fixture teardown.
+
+## Post-review closing gate — BLOCKED
+
+Normal `npm test`, unchanged `fileParallelism: false`, at corrected product/test
+HEAD `8be16939f9ac64cfe2da9cfa0f3028e423fc6d82`.
+Started 27 November 2026 at 12:07:10 UTC; duration 801.92 seconds.
+
+**3,351 passed / 162 failed / 67 pending; 3,580 tests across 288 files.**
+The failure ceiling is still **161**, not 162. One failure is outside the
+approved named baseline. Company Forms discovered its expected 113 files,
+but only 827 of the 828 expected tests passed. No skips or unhandled errors
+excuse the failure, and no dedicated rerun or earlier full pass replaces it.
+
+Actual checker output:
+
+```text
+FAIL named test baseline: 3351 passed, 162 failed, 67 pending.
+- Unknown failing test: tests/integration/company-form-combined-grid-browser.test.ts :: keeps management roles independent, confirms grants and own-role removal, and retains frozen audit capture
+- Failure ceiling exceeded: 162 > 161
+FAIL Company Forms full-run manifest: 827/828 expected tests passed across 113 expected suite files.
+- Suite did not pass: tests/integration/company-form-combined-grid-browser.test.ts
+- Test failed: tests/integration/company-form-combined-grid-browser.test.ts :: keeps management roles independent, confirms grants and own-role removal, and retains frozen audit capture
+```
+
+Failure detail: `tests/integration/company-form-combined-grid-browser.test.ts:362`
+timed out on
+`page.getByText("Access Control", { exact: true }).first().click()`.
+The existing fixture had temporarily arranged its isolated recovery role,
+renamed it to Sail Admin, disabled other active roles/management grants,
+set category readiness false, and reloaded. The navigation target was not
+found within the existing 30-second timeout. The cause is **not established**:
+this report does not assert that it is merely timing, nor infer that the
+product fallback is correct. That test and its timeout are unchanged by this
+task; no retry has been used to obtain a green run.
+
+The task's **36 new cases passed within this same full run**:
+33 route cases, 2 mapping cases, and the new PDF/C1 browser journey. The entire
+Recruitment section browser file passed 26/26. In particular, the stored C3
+date is withheld with C3 denied and Part A allowed, and a fresh visa country's
+name, not its UUID, appears in the PDF.
+
+Post-review development fingerprints still match all 295 tables / 16,420 rows,
+with zero changed tables. Evidence is
+`generated-artifacts/recruitment-read-development-after-review-full.json`.
+The latest `recruitment-read-full.json`, named log and manifest log refer to
+this blocked run; pre-review files are retained separately.
+
+Closing #473 requires diagnosing this browser navigation failure, then
+resolving its cause within an explicitly approved scope and obtaining a normal
+full run meeting both gates. The current work does not change unrelated
+Company Forms/Admin product behavior, its browser test, the manifest, the
+known exception lists, retry settings, timeouts or suite serialization.
+
+This blocker-report commit changes only `docs/recruitment-read-boundary.md`:
+latest corrected-code performance, the review correction's six-file inventory,
+and the failed closing-gate evidence. Its HEAD and subsequent backend start,
+along with the actual post-commit compiler output, are supplied in the
+closing message. The task is not marked complete while these gates fail.
