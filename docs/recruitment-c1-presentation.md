@@ -1,5 +1,10 @@
 # C1 decision-focused presentation
 
+> Historical presentation-only delivery. The later
+> [simplified-decision delivery](recruitment-c1-decisions.md) supersedes its
+> control labels and independent review-status choice, and adds server-derived
+> status/comment validation. Verification below belongs to this earlier delivery.
+
 ## Scope
 
 This change reorganizes the Recruitment C1 screen, not its authority or storage.
