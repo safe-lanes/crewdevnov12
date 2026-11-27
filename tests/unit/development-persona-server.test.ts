@@ -11,14 +11,21 @@ const fixtures = vi.hoisted(() => ({
 }));
 vi.mock("../../server/v2/db", () => ({
   getDb: () => ({
-    select: () => ({
-      from: () => ({
-        where: async () => { fixtures.read(); return fixtures.rows.shift() ?? []; },
+    select: (fields?: Record<string, unknown>) => {
+      const query = {
+        from: () => query,
+        where: () => query,
+        limit: () => query,
         then: (resolve: (rows: unknown[]) => unknown) => {
-          fixtures.read(); return Promise.resolve(fixtures.rows.shift() ?? []).then(resolve);
+          fixtures.read();
+          const rows = fixtures.rows.shift() ?? [];
+          return Promise.resolve(fields?.roleId ? rows.map((r: any) => ({
+            roleId: r.ruid, roleName: r.assignedRole, roleType: r.roletype,
+          })) : rows).then(resolve);
         },
-      }),
-    }),
+      };
+      return query;
+    },
   }),
 }));
 vi.mock("../../server/v2/masters/repositories/mastersRepository", () => ({
@@ -32,7 +39,7 @@ const person = {
   firstname: "Verified", lastname: "Person", designation: "Crew Manager",
   role: "Crewing Manager", userType: "Office",
 };
-const role = { ruid: "verified-role-uuid", assignedRole: "Crewing Manager", isActive: true, isDeleted: false };
+const role = { ruid: "verified-role-uuid", assignedRole: "Crewing Manager", roletype: "Office", isActive: true, isDeleted: false };
 const signedKey = "synthetic-test-signing-key-not-a-real-credential";
 function unsigned(payload: object) {
   return `${Buffer.from('{"alg":"none"}').toString("base64url")}.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.devsig`;
@@ -57,7 +64,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("Development personas use only the existing bypass decision", () => {
   it("lists authoritative UUID, name, designation and active role without contact data", async () => {
-    fixtures.rows = [[person], [role]];
+    fixtures.rows = [[person], [], [person], [role]];
     const res = await request(await application()).get("/api/dev/personas");
     expect(res.status).toBe(200);
     expect(res.headers["cache-control"]).toBe("no-store");
@@ -70,20 +77,20 @@ describe("Development personas use only the existing bypass decision", () => {
   });
   it("does not offer missing UUIDs or inactive/deleted/unresolved roles as verified people", async () => {
     fixtures.rows = [[person, { ...person, userUuid: null }, { ...person, role: "Missing" }],
-      [{ ...role, isActive: false }]];
+      [], [person], [], [{ ...person, role: "Missing" }], []];
     const res = await request(await application()).get("/api/dev/personas");
     expect(res.body).toEqual([]);
   });
   it("lists only the selected Ship user's master-assigned vessels", async () => {
-    fixtures.rows = [[{ ...person, userType: "Ship", vesselIds: "7" }], [role], [
+    fixtures.rows = [[{ ...person, userType: "Ship", vesselIds: "7" }], [
       { id: 7, vesselUuid: "assigned-vessel", vessel: "Assigned vessel", imoNumber: "123" },
       { id: 8, vesselUuid: "other-vessel", vessel: "Other vessel", imoNumber: "456" },
-    ]];
+    ], [{ ...person, userType: "Ship" }], [role]];
     const res = await request(await application()).get("/api/dev/personas");
     expect(res.body[0].myVessels).toEqual([{ vesselId: "assigned-vessel", vessel: "Assigned vessel", imoNumber: "123" }]);
   });
   it("resolves every switched request from master data, ignoring spoofed role, UUID and designation", async () => {
-    fixtures.rows = [[person], [role]];
+    fixtures.rows = [[person], [person], [role]];
     const res = await request(await application()).get("/api/v2/protected-persona-probe")
       .set("Authorization", `Bearer ${unsigned({ devPersona: true, id: 91, role: "Sail Admin", roleId: "fake", userUuid: "fake", designation: "fake", userType: "Ship" })}`);
     expect(res.status).toBe(200);
@@ -93,7 +100,7 @@ describe("Development personas use only the existing bypass decision", () => {
     });
   });
   it("uses the selected vessel user's authoritative vessel scope", async () => {
-    fixtures.rows = [[{ ...person, userType: "Ship" }], [role]];
+    fixtures.rows = [[{ ...person, userType: "Ship" }], [{ ...person, userType: "Ship" }], [role]];
     const res = await request(await application()).get("/api/v2/protected-persona-probe")
       .set("Authorization", `Bearer ${unsigned({ devPersona: true, id: 91, vessels: ["forged-vessel"] })}`);
     expect(res.status).toBe(200);

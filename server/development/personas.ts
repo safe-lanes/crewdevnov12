@@ -1,36 +1,46 @@
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
 import { eq } from "drizzle-orm";
 import { getDb } from "../v2/db";
 import { masterUsers, masterVessels } from "../../shared/schema";
-import { admRoleMasterAc } from "../../shared/v2/admin/schema";
 import { isAnonymousDevelopmentBypassEnabled } from "../config/authentication.mjs";
+import { resolveRequestRole } from "../v2/auth/roleResolutionService";
+
+async function trustedPersonaRole(user: typeof masterUsers.$inferSelect, db: ReturnType<typeof getDb>) {
+  if (!user.userUuid || !["Office", "Ship"].includes(user.userType ?? "")) return null;
+  // The actor type comes from master data, never from the unsigned token.
+  // Use exactly the same active/unique role resolution as authenticated requests.
+  const resolution = await resolveRequestRole({
+    user: { id: user.id, userType: user.userType },
+  } as Request, db);
+  return resolution.ok ? resolution.role : null;
+}
 
 // No writes or new authentication mode: this directory is reachable only under
 // the very same opt-in decision as the existing anonymous development bypass.
 export async function listDevelopmentPersonas() {
   const db = getDb();
   const users = await db.select().from(masterUsers);
-  const roles = await db.select().from(admRoleMasterAc);
   const vessels = await db.select().from(masterVessels);
-  return users.flatMap((user: typeof masterUsers.$inferSelect) => {
-    const role = roles.find((row: typeof admRoleMasterAc.$inferSelect) =>
-      row.assignedRole === user.role && row.isActive && !row.isDeleted);
-    if (!role || !user.userUuid || !["Office", "Ship"].includes(user.userType ?? "")) return [];
+  const personas = [];
+  for (const user of users as Array<typeof masterUsers.$inferSelect>) {
+    const role = await trustedPersonaRole(user, db);
+    if (!role) continue;
     const vesselIds = new Set((user.vesselIds ?? "").split(",").map(id => Number(id.trim())));
     const myVessels = user.userType === "Ship" ? vessels
       .filter((vessel: typeof masterVessels.$inferSelect) => vesselIds.has(vessel.id) && vessel.vesselUuid)
       .map((vessel: typeof masterVessels.$inferSelect) => ({
         vesselId: vessel.vesselUuid!, vessel: vessel.vessel, imoNumber: vessel.imoNumber ?? "",
       })) : [];
-    return [{
+    personas.push({
       masterUserId: user.id, userUuid: user.userUuid,
       name: user.fullname || [user.firstname, user.lastname].filter(Boolean).join(" "),
       firstname: user.firstname || "", lastname: user.lastname || "",
-      designation: user.designation || "", role: role.assignedRole,
-      roleId: role.ruid, userType: user.userType!,
+      designation: user.designation || "", role: role.roleName,
+      roleId: role.roleId, userType: user.userType!,
       myVessels,
-    }];
-  }).sort((a: { role: string; name: string }, b: { role: string; name: string }) =>
+    });
+  }
+  return personas.sort((a: { role: string; name: string }, b: { role: string; name: string }) =>
     a.role.localeCompare(b.role) || a.name.localeCompare(b.name));
 }
 
@@ -51,12 +61,12 @@ export async function resolveDevelopmentPersona(id: unknown) {
   // localStorage name, role, designation and UUID are never server authority.
   const db = getDb();
   const [user] = await db.select().from(masterUsers).where(eq(masterUsers.id, Number(id)));
-  if (!user?.userUuid) return null;
-  const [role] = await db.select().from(admRoleMasterAc).where(eq(admRoleMasterAc.assignedRole, user.role ?? ""));
-  if (!role?.isActive || role.isDeleted || !["Office", "Ship"].includes(user.userType ?? "")) return null;
+  if (!user) return null;
+  const role = await trustedPersonaRole(user, db);
+  if (!role) return null;
   return {
     id: user.id, userUuid: user.userUuid, name: user.fullname || [user.firstname, user.lastname].filter(Boolean).join(" "),
     firstname: user.firstname, lastname: user.lastname, designation: user.designation,
-    role: role.assignedRole, roleId: role.ruid, userType: user.userType, domain: "", vessels: [],
+    role: role.roleName, roleId: role.roleId, userType: user.userType, domain: "", vessels: [],
   };
 }
