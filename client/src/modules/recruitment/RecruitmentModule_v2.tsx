@@ -602,7 +602,7 @@ export const RecruitmentModuleV2 = (): JSX.Element => {
       headerName: 'Full Name',
       colId: 'fullName',
       initialHide: false,
-      valueGetter: (params) => params.data?.partAView===false?"Part A restricted": 
+      valueGetter: (params) => params.data?.partAView===false?"Part A restricted":
         [
           params.data?.firstName,
           params.data?.middleName,

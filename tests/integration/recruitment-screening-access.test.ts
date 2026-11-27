@@ -62,9 +62,10 @@ beforeAll(async () => {
     try{
       const {b5VisibleStatuses}=await import("../../server/v2/recruitment/sectionReportAccess");
       const {recMedicalPendingReport}=await import("../../server/v2/reports/handlers/recruitment");
+      const {recruitmentReadScope}=await import("../../server/v2/recruitment/remainingReadAccess");
       const statuses=await b5VisibleStatuses(req);
       res.json({...await recMedicalPendingReport.run({rank:String(req.query.rank),withinDays:30},{
-        recruitmentB5Statuses:statuses,page:1,pageSize:1,sort:null,
+        recruitmentB5Statuses:statuses,recruitmentReads:await recruitmentReadScope(req),page:1,pageSize:1,sort:null,
       }),fixtureStatuses:statuses});
     }catch(error){next(error);}
   });

@@ -49,6 +49,7 @@ beforeAll(async()=>{
 });
 afterEach(async()=>{
   actorType="Office";
+  await pool.query("UPDATE recruitment_candidates_v2 SET status='Applied' WHERE rec_can_uuid=$1",[candidates[0]]);
   await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1",[role]);
   await pool.query("UPDATE adm_roleaccess_ac SET canview=true WHERE role_id=$1",[role]);
   await pool.query("UPDATE master_users SET user_type='Office' WHERE id=$1",[id]);
@@ -84,6 +85,30 @@ it("returns only the routing envelope with Part A denied, while keeping permitte
   expect((await get(`/candidates?search=${role}`)).body).toEqual([]);
   expect((await get(`/candidates/${candidates[0]}/screening/access`)).body.rights.every((r:any)=>r.view)).toBe(true);
   expect((await get(`/candidates/${candidates[0]}/approvals`)).status).toBe(200);
+});
+it("retains the module boundary even when every current-tab View grant is present",async()=>{
+  await pool.query(`UPDATE adm_roleaccess_ac a SET canview=false FROM adm_menumaster_ac m
+    WHERE a.menu_id=m.muid AND a.role_id=$1 AND m.name='Recruitment'`,[role]);
+  expect((await get("/candidates")).status).toBe(403);
+  expect((await get(`/candidates/${candidates[0]}/documents`)).status).toBe(403);
+});
+it("uses persisted status after a candidate changes tabs, never the caller's old status",async()=>{
+  await pool.query(`UPDATE adm_roleaccess_ac a SET canview=false FROM adm_menumaster_ac m
+    WHERE a.menu_id=m.muid AND a.role_id=$1 AND m.name='Recruited'`,[role]);
+  expect((await get(`/candidates/${candidates[0]}/documents`)).status).toBe(200);
+  await pool.query("UPDATE recruitment_candidates_v2 SET status='Recruited' WHERE rec_can_uuid=$1",[candidates[0]]);
+  expect((await get(`/candidates/${candidates[0]}/documents?status=Applied`)).status).toBe(404);
+  const listed=await get("/candidates");expect(listed.body.some((r:any)=>r.recCanUuid===candidates[0])).toBe(false);
+});
+it("refuses missing child/file owners and files belonging to a deleted candidate",async()=>{
+  expect((await get(`/documents/${randomUUID()}/attachments`)).status).toBe(404);
+  expect((await get(`/documents/attachments/${randomUUID()}/raw`)).status).toBe(404);
+  const child=children.documents;
+  await pool.query("UPDATE recruitment_candidates_v2 SET is_deleted=true WHERE rec_can_uuid=$1",[candidates[0]]);
+  try{
+    expect((await get(`/documents/${child.parent}/attachments`)).status).toBe(404);
+    expect((await get(`/documents/attachments/${child.file}/raw`)).status).toBe(404);
+  }finally{await pool.query("UPDATE recruitment_candidates_v2 SET is_deleted=false WHERE rec_can_uuid=$1",[candidates[0]]);}
 });
 for(const path of ["vessel-types","personal-details","address","family-info","children","next-of-kin",
   ...families.map(f=>f[0]),"compliance-screening","part-a/export"])it(`enforces Part A View for ${path}`,async()=>{

@@ -208,6 +208,13 @@ async function open(candidate: string,expectedSections=8,prepareOnly=false,sessi
   return { context, page, writes };
 }
 it("exports fresh particulars, omits revoked Part A despite cached content, and keeps B/C readable",async()=>{
+  const encode=(value:unknown)=>Buffer.from(JSON.stringify(value)).toString("base64url");
+  const token=`${encode({alg:"none"})}.${encode({id:userId,userType:"Office"})}.fixture`;
+  const assigned=await fetch(`${process.env.TEST_API_URL}/api/v2/recruitment/candidates/${candidates[0]}/approvals`,{
+    method:"POST",headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json"},
+    body:JSON.stringify({approverUuid:actor}),
+  });
+  expect(assigned.status).toBe(201);
   const candidate=candidates[0],{context,page}=await open(candidate);
   const exportText=async(label:string)=>{
     await dismissNotifications(page);
@@ -227,7 +234,7 @@ it("exports fresh particulars, omits revoked Part A despite cached content, and 
     expect(denied).not.toContain("FreshPartASecret");
     expect(denied).not.toContain("Seafarers' Particulars");expect(denied).toContain("B1");
     await drain();navigating.add(context);
-    try{await page.reload();}finally{navigating.delete(context);}
+    try{await page.reload();await drain();}finally{navigating.delete(context);}
     await browserExpect(page.getByText("You do not have permission to view Part A — Seafarer’s Particulars.")).toBeVisible();
     await browserExpect(page.getByRole("heading",{name:"Recruitment Application - Candidate — Part A restricted",exact:true})).toBeVisible();
     await page.screenshot({path:`${out}/part-a-denied.jpg`,quality:85});
@@ -235,10 +242,20 @@ it("exports fresh particulars, omits revoked Part A despite cached content, and 
     await browserExpect(page.getByTestId("button-b1-submit")).toBeVisible();
     await page.getByTestId("button-step-C").click();
     await browserExpect(page.locator("#c1-approvals-heading")).toBeVisible();
+    const own=page.locator('section[aria-labelledby="c1-approvals-heading"]').getByRole("row").filter({hasText:"TEST ONLY Section Author"});
+    await own.getByRole("button",{name:"Yes",exact:true}).click();
+    await own.getByLabel("Review status").selectOption("Review Completed");
+    await own.getByLabel("Comment",{exact:true}).fill("TEST ONLY Part A denied decision");
+    await own.getByRole("button",{name:"Save my decision"}).click();
+    await browserExpect(own.getByText("Decided",{exact:true})).toBeVisible();
+    await own.getByRole("button",{name:"Decision history",exact:true}).click();
+    await browserExpect(page.getByText("TEST ONLY Part A denied decision",{exact:true}).last()).toBeVisible();
+    await page.screenshot({path:`${out}/part-a-denied-c1-decision.jpg`,quality:85});
   }finally{
     await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1 AND resource_key='recruitment.part_a'",[role]);
     await pool.query("UPDATE recruitment_candidates_v2 SET first_name='TEST ONLY' WHERE rec_can_uuid=$1",[candidate]);
     await closeContext(context);
+    await cleanupC1(candidate);
   }
 });
 it.each(["TEST ONLY historical text", "same verified UUID"])("replaces a pending legacy C1 assignment (%s) through the isolated test backend UI", async (kind) => {
