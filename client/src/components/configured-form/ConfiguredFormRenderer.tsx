@@ -787,7 +787,7 @@ function ConfiguredPoint({
         <td className={tableClasses.cell} data-testid={`preview-point-label-${questionId}`}>
           <SAILFormField label={displayCode || "Point code not configured"}>
             <span
-              className="ml-2 text-[#4f5863] text-[13px] font-normal"
+              className="ml-2 text-[#4f5863] text-[13px] font-normal whitespace-pre-wrap break-words"
               data-testid={!hasText ? `missing-point-text-${questionId}` : undefined}
             >
               {hasText ? question.question_text : MISSING_POINT_TEXT}
@@ -840,7 +840,7 @@ function ConfiguredMatrixPoint({
       <tr className={tableClasses.row} data-testid={`preview-matrix-point-${questionId}`}>
         <td className={`${tableClasses.cell} min-w-[220px]`}>
           <span className="mr-2 text-gray-600 text-xs font-normal">{displayCode || "Point code not configured"}</span>
-          <span className="text-[#4f5863] text-[13px] font-normal">{question.question_text.trim() || MISSING_POINT_TEXT}</span>
+          <span className="text-[#4f5863] text-[13px] font-normal whitespace-pre-wrap break-words">{question.question_text.trim() || MISSING_POINT_TEXT}</span>
           {question.is_mandatory && <span className="ml-1 font-bold" style={{ color: sailDesignSystem.colors.accent }} aria-label="Mandatory">*</span>}
         </td>
         {options.map((option, index) => {
