@@ -1,8 +1,12 @@
 # Recruitment read boundary
 
-**Status: implementation committed; NOT COMPLETE.** The post-review full run
-is blocked by the Company Forms combined-grid browser journey described at the
-end of this report. Earlier passing runs do not override that failure.
+**Latest verification:** the approved closing repairs and latest full-run
+results are recorded in
+[recruitment-read-repairs.md](recruitment-read-repairs.md). That full run passes
+the named baseline and all 828 Company Forms manifest tests. Earlier blocked
+runs below are historical evidence, not the latest gate result. The actual
+final-HEAD compiler check and post-commit backend attestation are supplied
+in the completion response.
 
 ## Preflight — 27 November 2026
 
@@ -451,3 +455,35 @@ latest corrected-code performance, the review correction's six-file inventory,
 and the failed closing-gate evidence. Its HEAD and subsequent backend start,
 along with the actual post-commit compiler output, are supplied in the
 closing message. The task is not marked complete while these gates fail.
+
+## Approved repairs after the blocked run
+
+The user approved three separately committed repairs:
+
+1. `3536779deb511fae4648bdd83ee1bba04d648ea9` — the developer switcher
+   delegates role authority to the existing trusted resolver, rather than
+   maintaining either of its own name-based lookups.
+2. `f11989ba63b321c8e1d275b7261529584ff9ccee` — build the isolated browser
+   frontend before any test starts and serve that fixed output without Vite
+   optimization or HMR.
+3. `ad0620dbee4a2e882fd0acfde83ad4bd94352550` — replace the per-candidate
+   full crew scan with one set-based join. The repeated 10,000-candidate
+   median is **340.83 ms**, versus **382.57 ms** before #473. No pagination,
+   index or migration was added.
+
+The [repair report](recruitment-read-repairs.md) lists every changed file,
+the new query plan, all four growth measurements and the limits of attributing
+earlier readiness races to Vite.
+
+Latest normal full run at the third repair commit:
+**3,355 passed / 161 failed / 67 pending**, 289 files.
+
+```text
+PASS named test baseline: 161 known failures, 67 known pending, 0 unknown failures, 0 unknown pending, 0 unhandled errors.
+PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 failed, 0 skipped, 0 unhandled errors.
+```
+
+Both combined-grid browser cases passed within that full run. Its names were
+not added to the known-failure list. No earlier/focused run overrides this
+result. The final documentation-only commit records this evidence, followed
+by the actual final-HEAD TypeScript check and a post-commit backend restart.
