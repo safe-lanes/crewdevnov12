@@ -147,6 +147,15 @@ search improve substantially. Before-search returned the whole list (9 or
 The after benchmark removed its synthetic candidates, roles and users from the
 isolated database and recorded teardown under ignored generated artifacts.
 
+A separate read-only HTTP/logger check on the development dataset returned
+9 rows, 1 row and 0 rows through the same list/search endpoint. Each request
+performed **7 SQL queries**, exactly **1** of which was the candidate collection
+statement; none was a write. The implementation resolves role scope once,
+then executes one projected collection SELECT, with no per-candidate permission
+call. The 10,000-row measurements above exercise that same constant-query
+path. Query-count evidence is
+`generated-artifacts/recruitment-read-query-counts.json`.
+
 ## Reviewable commits and changed files
 
 ### Step 1 — `f32121ea48f9f0a91b35b411a1e723c01d58c5d6`
@@ -219,8 +228,125 @@ isolated database and recorded teardown under ignored generated artifacts.
 - `docs/recruitment-read-boundary.md` — clarifies the separate Interview
   boundary and document-count handling.
 
+### Mapping and evidence — `cde5b514631fd8ad517597135259aee823c5626c`
+
+- `client/src/modules/recruitment/lib/partAExport.ts` — retains the stored visa
+  type in the fresh export mapping.
+- `tests/unit/recruitment-part-a-export.test.ts` — asserts that mapping.
+- `docs/recruitment-read-boundary.md` — measured timings and per-commit file
+  descriptions.
+
+### Final verification coverage — `8a9868fe3f8d0584d21bb18ff6190321512475d9`
+
+- `tests/integration/recruitment-screening-access.test.ts` — gives its direct
+  B5 report-handler fixture the real persisted-role read scope, matching the
+  production report entrypoint instead of bypassing the new contract.
+- `tests/integration/recruitment-read-boundary.test.ts` — adds module-denial,
+  persisted status-change and missing/deleted-owner cases (32 tests total).
+- `tests/integration/recruitment-section-browser.test.ts` — additionally
+  records the assigned user's own C1 decision and reads its history while
+  Part A is denied; drains routed reads before ending navigation handling.
+- `client/src/modules/recruitment/RecruitmentModule_v2.tsx` — removes one
+  trailing space; no additional behavior change.
+
 ## Closing verification
 
 Final full-run results are recorded below only after the normal suite has
 finished against the final product/test changes. A focused run is not a full
 run or a substitute for the Company Forms manifest gate.
+
+The superseded exploratory full run returned **3,347 passed / 162 failed /
+67 pending** and Company Forms **828/828**. Its extra failure was
+`tests/integration/recruitment-screening-access.test.ts :: filters B5-derived report rows and totals before pagination using section and current-tab View`:
+the fixture called the handler directly without its new read-scope context,
+so the fail-closed handler returned zero rows rather than two. The fixture now
+calls the actual scope resolver. That run also overlapped final corrections,
+so it is not used as the closing gate. The final run starts at the final
+product/test commit above; subsequent changes are verification documentation.
+
+The focused server/grid/mapping checks passed **99/99**. The isolated browser
+journey passed as well: it fetched a stored name changed after hydration,
+omitted it from a subsequent PDF after Part A denial, displayed the denied
+Part A state, retained B/C access, and recorded/read the assigned actor's own
+C1 decision/history. Parsed PDF evidence and screenshots are under
+`generated-artifacts/recruitment-section-browser/`.
+
+The main-preview screenshot checks only the application shell: that fresh
+browser has no selected signed-in identity and its protected API calls return
+403. The authenticated interaction evidence is from the isolated test backend,
+not a claim that those journeys were verified on the main preview. No
+development fixture, grant, identity guard or trigger was changed to obtain it.
+
+No migrations, write permissions, role definitions, C1 decision/history policy,
+Part B/C authorization or immutable approval-engine files were changed.
+Production was not queried. Development dummy grants are not production
+clearance: an operator must run and review the production read-access report
+on every tenant before release.
+
+### Accepted final full run
+
+Command: normal `npm test`, unchanged `fileParallelism: false`, at product/test
+HEAD `8a9868fe3f8d0584d21bb18ff6190321512475d9`.
+Started 27 November 2026 at 11:40:04 UTC; duration 761.16 seconds.
+
+**3,351 passed / 161 failed / 67 pending; 3,579 tests across 288 files.**
+`npm test` exits 1 because the accepted known failures still exist. This is
+not described as a zero-failure suite. The same full-run JSON was passed to
+both named gate scripts; no dedicated Company Forms run substitutes for it.
+
+Actual checker output:
+
+```text
+PASS named test baseline: 161 known failures, 67 known pending, 0 unknown failures, 0 unknown pending, 0 unhandled errors.
+PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 failed, 0 skipped, 0 unhandled errors.
+```
+
+The 35 newly added cases (32 route cases, 2 mapping cases and 1 browser journey)
+all passed within that full run. Relevant file results from its JSON:
+
+| File under `tests/` | Passed | Failed | Skipped |
+|---|---:|---:|---:|
+| `integration/recruitment-read-boundary.test.ts` | 32 | 0 | 0 |
+| `unit/recruitment-part-a-export.test.ts` | 2 | 0 | 0 |
+| `integration/recruitment-section-browser.test.ts` | 26 | 0 | 0 |
+| `integration/recruitment-section-grid-browser.test.ts` | 1 | 0 | 0 |
+| `unit/recruitment-section-grid.test.tsx` | 14 | 0 | 0 |
+| `integration/recruitment-screening-access.test.ts` | 51 | 0 | 0 |
+
+Evidence: `generated-artifacts/recruitment-read-full.json`,
+`recruitment-read-full.log`, `recruitment-read-named.log` and
+`recruitment-read-manifest.log` in the same directory.
+No baseline, ceiling, exception list or Company Forms manifest was widened.
+
+### Development-data verification
+
+**Development-data writes: zero.** Before and post-full-run read-only
+repeatable-read fingerprints match for all **295 public tables / 16,420 rows**,
+including the migration ledger, grants, users, candidates and approval rows.
+There are zero changed table fingerprints and no added migrations.
+Benchmark/query-count development connections enforce PostgreSQL read-only
+mode. Main-preview work made no mutation requests. All fixture creation,
+temporary trigger handling and cleanup were confined to the independently
+identity-verified isolated test database, including cleanup after an early
+focused browser invocation was interrupted by its shell limit.
+
+Before/post-full evidence:
+`generated-artifacts/recruitment-read-development-before.json` and
+`generated-artifacts/recruitment-read-development-after-full.json`.
+
+### Post-documentation checks and final identifiers
+
+The last pre-close actual compiler comparison measured **212 baseline / 212
+current / zero introduced diagnostics**. The final-HEAD compiler comparison
+is run after committing this document:
+
+```sh
+node scripts/compare-signoff-typescript.mjs f7aba6b4bdd9efb1886b10d2a8e10d07b4d83227
+```
+
+Its actual output, the final documentation HEAD, and the subsequent backend
+process start time are supplied in the closing message after those checks
+have happened. This final documentation commit changes only
+`docs/recruitment-read-boundary.md` — accepted full-run results, fingerprints,
+timings and complete per-commit file descriptions. No product or test source
+changes follow the accepted full run.
