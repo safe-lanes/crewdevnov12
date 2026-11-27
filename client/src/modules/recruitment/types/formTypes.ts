@@ -1,5 +1,6 @@
 import type { SubmissionStampFields } from "../components/SubmissionLine";
 export interface CandidateCore {
+  partAView?: boolean;
   id?: number;
   recCanUuid: string;
   fileNo: string;

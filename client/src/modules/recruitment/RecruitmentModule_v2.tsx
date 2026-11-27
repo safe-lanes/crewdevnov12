@@ -236,7 +236,7 @@ export const RecruitmentModuleV2 = (): JSX.Element => {
     }
   }, [isManningAgentUser, userManningAgent]);
 
-  const { data: allCandidates = [], isLoading, error, refetch } = useV2Candidates();
+  const { data: allCandidates = [], isLoading, error, refetch } = useV2Candidates(filters.searchName);
 
   // Deep-link entry: dashboard's Crew Recruitment drill-down popup links to
   // /recruitment?candidate=<recCanUuid>. Open the matching candidate's form
@@ -602,7 +602,7 @@ export const RecruitmentModuleV2 = (): JSX.Element => {
       headerName: 'Full Name',
       colId: 'fullName',
       initialHide: false,
-      valueGetter: (params) =>
+      valueGetter: (params) => params.data?.partAView===false?"Part A restricted": 
         [
           params.data?.firstName,
           params.data?.middleName,

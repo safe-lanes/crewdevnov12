@@ -207,6 +207,40 @@ async function open(candidate: string,expectedSections=8,prepareOnly=false,sessi
   await browserExpect(page.getByTestId("button-b1-submit")).toBeVisible();
   return { context, page, writes };
 }
+it("exports fresh particulars, omits revoked Part A despite cached content, and keeps B/C readable",async()=>{
+  const candidate=candidates[0],{context,page}=await open(candidate);
+  const exportText=async(label:string)=>{
+    await dismissNotifications(page);
+    const [download]=await Promise.all([page.waitForEvent("download"),page.getByTestId("button-export").click()]);
+    const path=`${out}/part-a-${label}.pdf`;
+    await download.saveAs(path);
+    return execFileSync("pdftotext",[path,"-"],{encoding:"utf8"});
+  };
+  try{
+    // Change storage after hydration: the PDF must fetch fresh data, not reuse
+    // the old browser-held candidate/profile.
+    await pool.query("UPDATE recruitment_candidates_v2 SET first_name='TEST ONLY FreshPartASecret' WHERE rec_can_uuid=$1",[candidate]);
+    expect(await exportText("allowed")).toContain("FreshPartASecret");
+    await pool.query(`INSERT INTO adm_recruitment_section_overrides(role_id,resource_key,action,decision,updated_by_uuid)
+      VALUES($1,'recruitment.part_a','view','deny',$2)`,[role,actor]);
+    const denied=await exportText("denied");
+    expect(denied).not.toContain("FreshPartASecret");
+    expect(denied).not.toContain("Seafarers' Particulars");expect(denied).toContain("B1");
+    await drain();navigating.add(context);
+    try{await page.reload();}finally{navigating.delete(context);}
+    await browserExpect(page.getByText("You do not have permission to view Part A — Seafarer’s Particulars.")).toBeVisible();
+    await browserExpect(page.getByRole("heading",{name:"Recruitment Application - Candidate — Part A restricted",exact:true})).toBeVisible();
+    await page.screenshot({path:`${out}/part-a-denied.jpg`,quality:85});
+    await page.getByTestId("button-step-B").click();
+    await browserExpect(page.getByTestId("button-b1-submit")).toBeVisible();
+    await page.getByTestId("button-step-C").click();
+    await browserExpect(page.locator("#c1-approvals-heading")).toBeVisible();
+  }finally{
+    await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1 AND resource_key='recruitment.part_a'",[role]);
+    await pool.query("UPDATE recruitment_candidates_v2 SET first_name='TEST ONLY' WHERE rec_can_uuid=$1",[candidate]);
+    await closeContext(context);
+  }
+});
 it.each(["TEST ONLY historical text", "same verified UUID"])("replaces a pending legacy C1 assignment (%s) through the isolated test backend UI", async (kind) => {
   // This test-only historical seed never touches the development database.
   // Restore the insert guard in the same transaction, before the browser starts.

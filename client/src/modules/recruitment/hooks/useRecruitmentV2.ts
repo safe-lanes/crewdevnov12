@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getCrewUserId } from "@/lib/crewUser";
+import {usePermissions} from "@/contexts/PermissionsContext";
 import type {
   CandidateCore,
   CandidateVesselType,
@@ -126,21 +127,27 @@ async function deleteApi<T>(endpoint: string): Promise<T> {
   }
 }
 
-export function useV2Candidates() {
+export function useV2Candidates(search="") {
+  const permissions=usePermissions();
+  const scope=JSON.stringify([permissions.userId,permissions.roleId,permissions.permissions]);
   return useQuery<V2CandidateListItem[]>({
-    queryKey: ["v2", "candidates"],
-    queryFn: () => fetchApi("/candidates"),
-    staleTime: QUERY_STALE_TIME,
+    queryKey: ["v2", "candidates","list",scope,search],
+    queryFn: () => fetchApi(`/candidates${search?`?search=${encodeURIComponent(search)}`:""}`),
+    staleTime: 0,
+    refetchOnWindowFocus:"always",
     gcTime: QUERY_GC_TIME,
   });
 }
 
 export function useV2Candidate(recCanUuid: string | null) {
+  const permissions=usePermissions();
+  const scope=JSON.stringify([permissions.userId,permissions.roleId,permissions.permissions]);
   return useQuery<CandidateCore>({
-    queryKey: ["v2", "candidates", recCanUuid],
+    queryKey: ["v2", "candidates", recCanUuid,scope],
     queryFn: () => fetchApi(`/candidates/${recCanUuid}`),
     enabled: !!recCanUuid,
-    staleTime: QUERY_STALE_TIME,
+    staleTime: 0,
+    refetchOnWindowFocus:"always",
     gcTime: QUERY_GC_TIME,
   });
 }

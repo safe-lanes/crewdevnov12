@@ -709,7 +709,7 @@ class PDFBuilder {
   }
 }
 
-export async function generateRecruitmentPDF(formData: FormData, candidateName: string, visibleSections: number[]): Promise<void> {
+export async function generateRecruitmentPDF(formData: FormData, candidateName: string, visibleSections: number[],includePartA=true): Promise<void> {
   const pdfDoc = await PDFDocument.create();
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
@@ -720,7 +720,7 @@ export async function generateRecruitmentPDF(formData: FormData, candidateName: 
   builder.drawText('RECRUITMENT APPLICATION FORM', MARGIN, 14, 'bold', PRIMARY_COLOR);
   builder.moveDown(LINE_HEIGHT * 2);
 
-  await drawPartA(builder, formData);
+  if(includePartA)await drawPartA(builder, formData);
   drawPartB(builder, formData, visibleSections);
   drawPartC(builder, formData);
 

@@ -13,6 +13,7 @@ import { screeningFormPatch,type ScreeningAggregate } from "./lib/screeningSecti
 import { screeningValidation } from './lib/screeningSections';
 import { screeningQuestionText } from '../../../../shared/recruitment-screening-questions';
 import { StandardFormPopup } from '@/components/ui/form-popup';
+import {apiRequest} from "@/lib/queryClient";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RuleAwareDateInput } from './RuleAwareDateInput';
@@ -41,6 +42,7 @@ import { useCompanyRanks } from '@/hooks/useCompanyRanks';
 import { usePermissions } from '@/contexts/PermissionsContext';
 import { useNationalitiesV2, useVesselTypesV2, useCountriesV2, useLanguagesV2, useUsersV2, useVesselsV2, useFleetGroupsV2, useManningAgentsV2, useTrainingCategoryOptionsV2, withLegacyCategory, useTrainingStatusOptionsV2, withLegacyStatus } from '@/hooks/v2/useMasterDataV2';
 import { generateRecruitmentPDF } from '@/lib/generateRecruitmentPDF';
+import {clearPartA,partAExportPatch} from "./lib/partAExport";
 import { PART_C_SECTIONS, type SectionAction } from '@shared/recruitment-section-permissions';
 import { formatDate } from '@/utils/format';
 import { applyDialingCode, getDialingCode, normalizeMobileInput, validateMobileNumber } from './countryDialingCodes';
@@ -596,10 +598,14 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
       return response.json();
     },
   });
-  const { data: candidateData, isLoading: candidateLoading } = useV2Candidate(recCanUuid);
+  const { data: candidateData, isLoading: candidateLoading,error:candidateReadError } = useV2Candidate(recCanUuid);
   const [formData, setFormData] = useState<LocalFormData>(getInitialFormData);
   const screeningAccess=useScreeningAccess(recCanUuid,candidateData?.status??candidate?.status);
   const partAAccess=usePartAAccess(recCanUuid,candidateData?.status??candidate?.status);
+  const partAReadId=partAAccess.data?.view===true?recCanUuid:null;
+  useEffect(()=>{
+    if(recCanUuid&&partAAccess.data?.view!==true)setFormData(previous=>clearPartA(previous,getInitialFormData()));
+  },[recCanUuid,partAAccess.data?.view]);
   const partCAccess=usePartCAccess(recCanUuid,candidateData?.status??candidate?.status);
   const c1Rights=partCAccess.data?.rights[0];
   const c2Rights=partCAccess.data?.rights[1];
@@ -782,20 +788,26 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
   const [isTravelDocDialogOpen, setIsTravelDocDialogOpen] = useState(false);
   const [isVisaDialogOpen, setIsVisaDialogOpen] = useState(false);
   const [isVesselSearchDialogOpen, setIsVesselSearchDialogOpen] = useState(false);
+  useEffect(()=>{
+    if(!recCanUuid||partAAccess.data?.view===true)return;
+    setIsLicenseDialogOpen(false);setIsTrainingDialogOpen(false);
+    setIsTravelDocDialogOpen(false);setIsVisaDialogOpen(false);setIsVesselSearchDialogOpen(false);
+    setAttachmentDialog(previous=>/^b[1-8]$/.test(previous.type??"")?previous:{...previous,open:false});
+  },[recCanUuid,partAAccess.data?.view]);
 
-  const { data: personalDetails, isLoading: personalDetailsLoading } = useV2PersonalDetails(recCanUuid);
-  const { data: addressData, isLoading: addressLoading } = useV2Address(recCanUuid);
-  const { data: familyInfo, isLoading: familyInfoLoading } = useV2FamilyInfo(recCanUuid);
-  const { data: childrenData, isLoading: childrenLoading } = useV2Children(recCanUuid);
-  const { data: nextOfKinData, isLoading: nextOfKinLoading } = useV2NextOfKin(recCanUuid);
-  const { data: vesselTypesData, isLoading: vesselTypesLoading } = useV2VesselTypes(recCanUuid);
-  const { data: documentsData } = useV2Documents(recCanUuid);
-  const { data: visasData } = useV2Visas(recCanUuid);
-  const { data: educationData } = useV2Education(recCanUuid);
-  const { data: licensesData } = useV2Licenses(recCanUuid);
-  const { data: trainingData } = useV2TrainingCourses(recCanUuid);
-  const { data: seaServiceData } = useV2SeaService(recCanUuid);
-  const { data: additionalInfoData } = useV2AdditionalInfo(recCanUuid);
+  const { data: personalDetails, isLoading: personalDetailsLoading } = useV2PersonalDetails(partAReadId);
+  const { data: addressData, isLoading: addressLoading } = useV2Address(partAReadId);
+  const { data: familyInfo, isLoading: familyInfoLoading } = useV2FamilyInfo(partAReadId);
+  const { data: childrenData, isLoading: childrenLoading } = useV2Children(partAReadId);
+  const { data: nextOfKinData, isLoading: nextOfKinLoading } = useV2NextOfKin(partAReadId);
+  const { data: vesselTypesData, isLoading: vesselTypesLoading } = useV2VesselTypes(partAReadId);
+  const { data: documentsData } = useV2Documents(partAReadId);
+  const { data: visasData } = useV2Visas(partAReadId);
+  const { data: educationData } = useV2Education(partAReadId);
+  const { data: licensesData } = useV2Licenses(partAReadId);
+  const { data: trainingData } = useV2TrainingCourses(partAReadId);
+  const { data: seaServiceData } = useV2SeaService(partAReadId);
+  const { data: additionalInfoData } = useV2AdditionalInfo(partAReadId);
 
   const { data: screeningB1Data } = useV2ScreeningB1(canViewSection(1)?recCanUuid:null);
   const { data: screeningB2Data } = useV2ScreeningB2(canViewSection(2)?recCanUuid:null);
@@ -1171,7 +1183,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
   }, []);
 
   useEffect(() => {
-    if (candidateData) {
+    if (candidateData&&partAAccess.data?.view===true) {
       setFormData(prev => ({
         ...prev,
         firstName: candidateData.firstName || '',
@@ -1187,7 +1199,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
         uploadedPhoto: candidateData.uploadedPhoto || '',
       }));
     }
-  }, [candidateData]);
+  }, [candidateData,partAAccess.data?.view]);
 
   useEffect(() => {
     if (personalDetails) {
@@ -2899,11 +2911,18 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
   // Handle export to PDF (matching legacy functionality)
   const handleExport = async () => {
     try {
-      const candidateName = `${formData.firstName || 'Unknown'} ${formData.familyName || 'Candidate'}`;
       if(!recCanUuid)throw Error("Save the candidate before exporting.");
+      const read=async(path:string)=>{
+        const response=await apiRequest("GET",`/api/v2/recruitment/candidates/${encodeURIComponent(recCanUuid)}/${path}`);
+        if(!response.ok)throw Error("Your access changed. Reload before exporting.");
+        return response.json();
+      };
+      const current=await read("part-a/access");
       const fresh=await screeningCandidateRequest<{sections:Record<string,ScreeningAggregate>}>(recCanUuid,"export");
       const empty=getInitialFormData();
-      let exportData:any={...displayFormData};
+      let exportData:any=clearPartA({...displayFormData},empty);
+      if(current.view)exportData={...exportData,...partAExportPatch(await read("part-a/export"))};
+      const candidateName=current.view?`${exportData.firstName||"Unknown"} ${exportData.familyName||"Candidate"}`:"Candidate";
       const partCRights=partCAccess.data?.rights;
       if(!partCRights?.[0].view)exportData.c1Approvers=empty.c1Approvers;
       if(!partCRights?.[1].view){exportData.c2VesselTypes=[];exportData.c2FleetGroups=[];}
@@ -2915,7 +2934,11 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
         if(/^b[1-8]/.test(key)||key==="selectedApproversForSubmission")exportData[key]=empty[key];
       for(const [section,aggregate] of Object.entries(fresh.sections))
         exportData={...exportData,...screeningFormPatch(Number(section),aggregate,exportData)};
-      await generateRecruitmentPDF(exportData, candidateName,Object.keys(fresh.sections).map(Number));
+      // Re-check immediately before rendering so a revoked tab/Part A grant
+      // cannot turn a cached profile into a new PDF.
+      const finalAccess=await read("part-a/access");
+      if(finalAccess.view!==current.view)throw Error("Your access changed. Reload before exporting.");
+      await generateRecruitmentPDF(exportData, candidateName,Object.keys(fresh.sections).map(Number),current.view===true);
       toast({
         title: "Export Successful",
         description: `Recruitment form exported as PDF for ${candidateName}`,
@@ -8344,7 +8367,10 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
       title=""
       className="max-w-none 2xl:max-w-[95vw]"
     >
-      <div className="flex flex-col h-full overflow-hidden">
+      {recCanUuid&&candidateReadError?<div role="alert" className="p-4">
+        This Recruitment record is unavailable or you do not have permission to view it.
+        <Button onClick={onClose}>Back</Button>
+      </div>:<div className="flex flex-col h-full overflow-hidden">
         <div className="sticky top-0 bg-white border-b p-2 sm:p-3 lg:p-4 flex items-center justify-between z-10">
           <div className="flex items-center gap-1 sm:gap-2 lg:gap-4 min-w-0">
             <Button variant="ghost" size="icon" onClick={onClose} data-testid="button-back">
@@ -8352,12 +8378,12 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
             </Button>
             <h1 className="text-sm sm:text-lg lg:text-xl font-bold truncate">
               <span className="hidden sm:inline">Recruitment Application - </span>
-              {candidate
-                ? [candidate.firstName, candidate.middleName, candidate.familyName]
+              {candidate&&(!recCanUuid||partAAccess.data?.view===true)
+                ? [candidateData?.firstName??candidate.firstName, candidateData?.middleName??candidate.middleName, candidateData?.familyName??candidate.familyName]
                     .map((part) => (part ?? '').trim())
                     .filter(Boolean)
                     .join(' ')
-                : 'New Candidate'}
+                : recCanUuid?'Candidate — Part A restricted':'New Candidate'}
             </h1>
           </div>
           <div className="flex gap-1 sm:gap-2">
@@ -8490,7 +8516,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
             {renderContent()}
           </div>
         </div>
-      </div>
+      </div>}
       
       <LicenseSelectionDialog
         open={isLicenseDialogOpen}

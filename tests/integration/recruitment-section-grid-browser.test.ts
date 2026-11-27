@@ -66,7 +66,7 @@ beforeAll(async()=>{
   if(!await page.getByTestId("recruitment-section-permissions").isVisible())
     await page.getByTestId(`toggle-menu-${menu}`).click();
   await browserExpect(page.getByRole("checkbox",{name:"B3 — Security Checks view",exact:true})).toBeEnabled();
-  await browserExpect(page.getByRole("checkbox",{name:"Part A — Seafarer’s Particulars view",exact:true})).toBeDisabled();
+  await browserExpect(page.getByRole("checkbox",{name:"Part A — Seafarer’s Particulars view",exact:true})).toBeEnabled();
 });
 afterAll(async()=>{
   await drain();closing=true;await context?.close();await drain();await browser?.close();
