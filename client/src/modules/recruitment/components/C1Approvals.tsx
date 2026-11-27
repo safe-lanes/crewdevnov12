@@ -31,7 +31,7 @@ type NominationPreview = {
   retainedDecisions: Approval[];
   legacyRows: Approval[];
 };
-type Decision = { approvalResult: string; status: string; comments: string };
+type Decision = { approvalResult: string; comments: string };
 type Props = {
   candidate: string; rights: SectionRights; actorUuid: string | null; onChanged?: () => void;
   canUseNoAssigneeFallback?: boolean;
@@ -42,7 +42,7 @@ type Props = {
 const base = (candidate: string) => `/api/v2/recruitment/candidates/${encodeURIComponent(candidate)}/approvals`;
 const approvalKey = (candidate: string, scope: string) => ["recruitment-c1-approvals", candidate, scope];
 const usersKey = (candidate: string, scope: string) => ["recruitment-c1-eligible-users", candidate, scope];
-const blankDecision = (): Decision => ({ approvalResult: "", status: "", comments: "" });
+const blankDecision = (): Decision => ({ approvalResult: "", comments: "" });
 
 async function requestJson<T>(method: string, url: string, body?: unknown): Promise<T> {
   try {
@@ -198,7 +198,7 @@ export function C1Approvals({
   });
   const saveFallbackDecision = useMutation({
     mutationFn: (decision: Decision) => requestJson<Approval>("POST", `${base(candidate)}/no-assignee-decision`, {
-      approvalResult: decision.approvalResult || null, status: decision.status || null, comments: decision.comments || null,
+      approvalResult: decision.approvalResult || null, comments: decision.comments || null,
     }),
     onSuccess: async () => {
       setFallbackDraft(blankDecision());
@@ -292,7 +292,7 @@ export function C1Approvals({
               const decided = Boolean(row.decisionSequence || row.status === "Review Completed" || row.approvalResult);
               const hasDecision = Boolean(row.status === "Review Completed" || row.approvalResult);
               const ownDecision = !legacy && Boolean(actorUuid && row.approverUuid === actorUuid);
-              const draft = decisionDrafts[id] || { approvalResult: row.approvalResult || "", status: row.status || "", comments: row.comments || "" };
+              const draft = decisionDrafts[id] || { approvalResult: row.approvalResult || "", comments: row.comments || "" };
               const pendingAdminEdit = !legacy && !decided;
               const setDraft = (change: Partial<Decision>) => setDecisionDrafts(current => ({ ...current, [id]: { ...draft, ...change } }));
               const record = row.approvalResult || row.status || row.comments;
@@ -415,12 +415,11 @@ export function C1Approvals({
               <option value="">Not selected</option><option>Yes</option><option>Yes, Conditional</option><option>No</option>
             </select>
           </label>
-          <label className="space-y-1 text-sm font-medium">Review status
-            <select value={fallbackDraft.status} onChange={event => setFallbackDraft(current => ({ ...current, status: event.target.value }))}
-              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <option value="">Not selected</option><option>Review Pending</option><option>Review Completed</option>
-            </select>
-          </label>
+          <div className="space-y-1 text-sm font-medium">
+            <p>Review status</p>
+            <p className="py-2 text-sm font-normal">{fallbackDraft.approvalResult ? "Review Completed" : "Review Pending"}</p>
+            <p className="text-xs font-normal text-muted-foreground">Recorded automatically from the decision.</p>
+          </div>
         </div>
         <label className="block space-y-1 text-sm font-medium">Comments
           <textarea value={fallbackDraft.comments} maxLength={500} rows={3}
@@ -431,7 +430,7 @@ export function C1Approvals({
         {saveFallbackDecision.isError && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter><Button type="button" variant="outline" onClick={() => setFallbackOpen(false)}>Cancel</Button>
           <Button type="button" disabled={saveFallbackDecision.isPending
-            || !(fallbackDraft.approvalResult || fallbackDraft.status || fallbackDraft.comments.trim())}
+            || !(fallbackDraft.approvalResult || fallbackDraft.comments.trim())}
             onClick={() => saveFallbackDecision.mutate(fallbackDraft)}>
             {saveFallbackDecision.isPending ? "Saving…" : "Save administrator decision"}
           </Button></DialogFooter>

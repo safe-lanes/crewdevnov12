@@ -109,6 +109,10 @@ it("keeps empty-state administrator fallback behind a link, not an inline form",
   fireEvent.click(screen.getByRole("button",{name:"Record a decision without an approver"}));
   expect(await screen.findByRole("dialog")).toBeTruthy();
   expect(screen.getByLabelText("Approval result")).toBeTruthy();
+  expect(screen.queryByLabelText("Review status")).toBeNull();
+  expect(screen.getByText("Review Pending",{exact:true})).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Approval result"),{target:{value:"Yes"}});
+  expect(screen.getByText("Review Completed",{exact:true})).toBeTruthy();
 });
 it("does not show the fallback link to a non-admin on empty C1",async()=>{
   rows=[];show();
