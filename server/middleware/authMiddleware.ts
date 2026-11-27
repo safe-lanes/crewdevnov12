@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import { tenantConnectionManager } from "../utils/tenantConnectionManager";
 import { isExempt } from "./exemptPaths";
 import { MastersRepository } from "../v2/masters/repositories/mastersRepository";
+import { resolveDevelopmentPersona } from "../development/personas";
 
 const mastersRepo = new MastersRepository();
 
@@ -137,6 +138,16 @@ export function authMiddleware(
     return;
   }
 
+  const suppliedToken = extractToken(req);
+  const suppliedClaims = suppliedToken ? jwt.decode(suppliedToken) : null;
+  if (!AUTH_BYPASS && (
+    (suppliedClaims && typeof suppliedClaims === "object" && suppliedClaims.devPersona === true) ||
+    (req.tokenData && "devPersona" in req.tokenData && req.tokenData.devPersona === true)
+  )) {
+    res.status(401).json({ error: "invalid_token", message: "Development identities are not accepted in this configuration" });
+    return;
+  }
+
   if (!JWT_SECRET) {
     if (AUTH_BYPASS) {
       // Dev-only impersonation: with AUTH_BYPASS active there is no secret to
@@ -148,6 +159,18 @@ export function authMiddleware(
       if (bypassToken) {
         const decoded = jwt.decode(bypassToken);
         if (decoded && typeof decoded === "object") {
+          if (decoded.devPersona === true) {
+            resolveDevelopmentPersona(decoded.id).then(identity => {
+              if (!identity) {
+                res.status(401).json({ error: "invalid_token", message: "Selected master user or active role no longer exists" });
+                return;
+              }
+              req.user = identity;
+              req.tokenData = identity;
+              withVesselScope(req, next)();
+            }).catch(next);
+            return;
+          }
           req.user = decoded as JwtPayload;
           req.tokenData = decoded as JwtPayload;
         }

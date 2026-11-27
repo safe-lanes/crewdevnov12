@@ -7,16 +7,9 @@ import {
   getActiveDevPersona,
   getDevPersonaMasterUserId,
   getLastVesselId,
+  type DevPersonaUser,
   type DevVessel,
 } from "@/lib/devPersona";
-
-interface RoleRecord {
-  ruid: string;
-  assignedRole: string;
-  roletype: string;
-  isActive: boolean;
-  isDeleted: boolean;
-}
 
 interface VesselRecord {
   vesselUuid: string;
@@ -51,30 +44,44 @@ const PERSONAS: Array<{
 
 export default function DevPersonaSwitcher() {
   const [isOpen, setIsOpen] = useState(false);
-  const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
   const active = getActiveDevPersona();
-  const activeKey = active?.personaKey ?? "sail-admin";
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (ref.current && !ref.current.contains(event.target as Node)) {
         setIsOpen(false);
-        setExpandedKey(null);
       }
     };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsOpen(false);
+    };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
-  const { data: roles } = useQuery<RoleRecord[]>({
-    queryKey: ["/api/v2/admin/access-control/roles"],
+  const {
+    data: users,
+    isLoading: usersLoading,
+    isError: usersError,
+    refetch: refetchUsers,
+  } = useQuery<DevPersonaUser[]>({
+    queryKey: ["/api/dev/personas"],
     enabled: DEV_BYPASS && isOpen,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
   });
 
-  const { data: vessels } = useQuery<VesselRecord[]>({
+  const {
+    data: vessels,
+    isLoading: vesselsLoading,
+    isError: vesselsError,
+    refetch: refetchVessels,
+  } = useQuery<VesselRecord[]>({
     queryKey: ["/api/v2/vessel/list"],
     enabled: DEV_BYPASS && isOpen,
     staleTime: 5 * 60 * 1000,
@@ -82,22 +89,49 @@ export default function DevPersonaSwitcher() {
 
   if (!DEV_BYPASS) return null;
 
-  const findRole = (roleName: string): RoleRecord | undefined =>
-    roles?.find(
-      (r) => r.assignedRole === roleName && r.isActive && !r.isDeleted,
-    );
+  const userList = users ?? [];
+  const findUser = (masterUserId: number | undefined, roleName?: string) =>
+    masterUserId
+      ? userList.find(
+          (user) =>
+            user.masterUserId === masterUserId &&
+            (!roleName || user.role === roleName),
+        )
+      : undefined;
 
   const selectPersona = (persona: (typeof PERSONAS)[number], vessel?: DevVessel) => {
-    const role = findRole(persona.roleName);
     const masterUserId = getDevPersonaMasterUserId(persona.key);
-    if (!role || !masterUserId) return;
+    const user = findUser(masterUserId, persona.roleName);
+    if (!user) return;
     applyDevPersona({
       personaKey: persona.key,
-      masterUserId,
-      role: role.assignedRole,
-      roleId: role.ruid,
-      userType: persona.ship ? "Ship" : "Office",
+      masterUserId: user.masterUserId,
+      userUuid: user.userUuid,
+      name: user.name,
+      firstname: user.firstname,
+      lastname: user.lastname,
+      designation: user.designation,
+      role: user.role,
+      roleId: user.roleId,
+      userType: user.userType,
+      myVessels: user.myVessels,
       vessel,
+    });
+  };
+
+  const selectUser = (user: DevPersonaUser) => {
+    applyDevPersona({
+      personaKey: `user-${user.masterUserId}`,
+      masterUserId: user.masterUserId,
+      userUuid: user.userUuid,
+      name: user.name,
+      firstname: user.firstname,
+      lastname: user.lastname,
+      designation: user.designation,
+      role: user.role,
+      roleId: user.roleId,
+      userType: user.userType,
+      myVessels: user.myVessels,
     });
   };
 
@@ -109,15 +143,19 @@ export default function DevPersonaSwitcher() {
     : [];
 
   const triggerLabel = active
-    ? `${active.role}${active.vessel ? ` · ${active.vessel.vessel}` : ""}`
+    ? `${active.name || active.role}${active.vessel ? ` · ${active.vessel.vessel}` : ""}`
     : "Sail Admin";
   const officePersonas = PERSONAS.filter((persona) => persona.group === "office");
   const directPersonas = PERSONAS.filter((persona) => !persona.group);
-  const officeExpanded = expandedKey === "office";
-  const officeDisabled = officePersonas.every((persona) => {
-    const roleMissing = roles && !findRole(persona.roleName);
-    return !!roleMissing || !getDevPersonaMasterUserId(persona.key);
-  });
+  const roleGroups = Object.entries(
+    userList.reduce<Record<string, DevPersonaUser[]>>((groups, user) => {
+      (groups[user.role] ??= []).push(user);
+      return groups;
+    }, {}),
+  ).sort(([a], [b]) => a.localeCompare(b));
+  const isSelected = (masterUserId: number) => active?.masterUserId === masterUserId;
+  const personaUser = (persona: (typeof PERSONAS)[number]) =>
+    findUser(getDevPersonaMasterUserId(persona.key), persona.roleName);
 
   return (
     <div className="relative flex items-center" ref={ref}>
@@ -126,6 +164,9 @@ export default function DevPersonaSwitcher() {
         onClick={() => setIsOpen(!isOpen)}
         data-testid="button-dev-persona"
         aria-label="Dev persona switcher"
+        aria-expanded={isOpen}
+        aria-haspopup="true"
+        aria-controls="dev-persona-menu"
         title={`Logged in as: ${triggerLabel} (dev)`}
       >
         <UserCog size={22} />
@@ -139,149 +180,192 @@ export default function DevPersonaSwitcher() {
 
       {isOpen && (
         <div
-          className="absolute right-0 top-[44px] w-[260px] bg-white rounded-md shadow-lg border border-gray-200 z-[200] py-1"
+          id="dev-persona-menu"
+          className="absolute right-0 top-[44px] z-[200] w-[min(340px,calc(100vw-1.5rem))] overflow-hidden rounded-md border border-amber-200 bg-amber-50 text-gray-800 shadow-lg"
           data-testid="dropdown-dev-persona"
+          role="region"
+          aria-label="Development persona choices"
         >
-          <div className="px-3 py-2 text-[11px] font-semibold text-amber-700 border-b border-gray-100 uppercase tracking-wide">
-            Dev persona (bypass mode)
+          <div className="border-b border-amber-200 bg-amber-100/80 px-3 py-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
+              Dev persona · bypass mode
+            </div>
+            <p className="mt-1 text-[11px] leading-snug text-amber-900">
+              Development only — actions are recorded as the selected user.
+            </p>
           </div>
-          {directPersonas.map((persona) => {
-            const isActivePersona = activeKey === persona.key;
-            const roleMissing = persona.key !== "sail-admin" && roles && !findRole(persona.roleName);
-            const userFixtureMissing = !getDevPersonaMasterUserId(persona.key);
-            const personaDisabled = !!roleMissing || userFixtureMissing;
-            return (
-              <button
-                key={persona.key}
-                className="flex items-center gap-2 w-full px-3 py-2 text-sm text-gray-800 hover:bg-gray-100 disabled:opacity-50"
-                onClick={() => selectPersona(persona)}
-                disabled={personaDisabled}
-                data-testid={`button-persona-${persona.key}`}
-              >
-                {isActivePersona ? <Check size={14} className="text-green-600" /> : <span className="w-[14px]" />}
-                <span className="flex flex-col items-start">
-                  {persona.label}
-                  {roleMissing && (
-                    <span className="text-[10px] text-red-600" data-testid={`warning-role-missing-${persona.key}`}>
-                      role not found in this tenant
-                    </span>
-                  )}
-                  {userFixtureMissing && (
-                    <span className="text-[10px] text-red-600">
-                      no master user fixture
-                    </span>
-                  )}
+          <div className="max-h-[min(70vh,560px)] overflow-y-auto py-1">
+            <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-amber-800">
+              Role shortcuts
+            </div>
+            {directPersonas.map((persona) => {
+              const user = personaUser(persona);
+              const fixtureMissing = !getDevPersonaMasterUserId(persona.key);
+              const roleMismatch = !fixtureMissing && !usersLoading && !usersError && !user;
+              const loading = usersLoading;
+              return (
+                <button
+                  key={persona.key}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
+                  onClick={() => selectPersona(persona)}
+                  disabled={!user || loading}
+                  aria-pressed={!!user && isSelected(user.masterUserId)}
+                  data-testid={`button-persona-${persona.key}`}
+                >
+                  {user && isSelected(user.masterUserId) ? <Check size={14} className="text-amber-700" /> : <span className="w-[14px]" />}
+                  <span className="flex min-w-0 flex-col items-start">
+                    <span>{persona.label}</span>
+                    {loading && <span className="text-[10px] text-gray-500">Loading matching master user…</span>}
+                    {fixtureMissing && <span className="text-[10px] text-red-700">No master user configured</span>}
+                    {roleMismatch && <span className="text-[10px] text-red-700">Matching role user not found</span>}
+                  </span>
+                </button>
+              );
+            })}
+
+            <details className="group border-t border-amber-200">
+              <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-sm font-medium hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600 [&::-webkit-details-marker]:hidden">
+                <span className="flex items-center gap-2">
+                  {officePersonas.some((persona) => {
+                    const user = personaUser(persona);
+                    return !!user && isSelected(user.masterUserId);
+                  }) ? <Check size={14} className="text-amber-700" /> : <span className="w-[14px]" />}
+                  Office quick choices
                 </span>
-              </button>
-            );
-          })}
-          <div>
-            <button
-              className="flex items-center justify-between w-full px-3 py-2 text-sm text-gray-800 hover:bg-gray-100 disabled:opacity-50"
-              onClick={() => setExpandedKey(officeExpanded ? null : "office")}
-              disabled={officeDisabled}
-              data-testid="button-persona-office"
-            >
-              <span className="flex items-center gap-2">
-                {officePersonas.some((persona) => activeKey === persona.key) ? <Check size={14} className="text-green-600" /> : <span className="w-[14px]" />}
-                <span>Office</span>
-              </span>
-              <ChevronRight size={14} className={`transition-transform ${officeExpanded ? "rotate-90" : ""}`} />
-            </button>
-            {officeExpanded && (
-              <div className="border-l-2 border-amber-200 ml-4" data-testid="list-office-personas">
+                <ChevronRight size={14} className="transition-transform group-open:rotate-90" />
+              </summary>
+              <div className="border-l-2 border-amber-300 ml-4">
                 {officePersonas.map((persona) => {
-                  const isActivePersona = activeKey === persona.key;
-                  const roleMissing = roles && !findRole(persona.roleName);
-                  const userFixtureMissing = !getDevPersonaMasterUserId(persona.key);
-                  const personaDisabled = !!roleMissing || userFixtureMissing;
+                  const user = personaUser(persona);
                   return (
                     <button
                       key={persona.key}
-                      className="flex items-center gap-2 w-full px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+                      className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600 disabled:opacity-50"
                       onClick={() => selectPersona(persona)}
-                      disabled={personaDisabled}
+                      disabled={!user || usersLoading}
+                      aria-pressed={!!user && isSelected(user.masterUserId)}
                       data-testid={`button-persona-${persona.key}`}
                     >
-                      {isActivePersona ? <Check size={12} className="text-green-600" /> : <span className="w-[12px]" />}
-                      {persona.label}
-                      {roleMissing && (
-                        <span className="text-[10px] text-red-600" data-testid={`warning-role-missing-${persona.key}`}>
-                          role not found
-                        </span>
-                      )}
-                      {userFixtureMissing && <span className="text-[10px] text-red-600">no fixture</span>}
+                      {user && isSelected(user.masterUserId) ? <Check size={12} className="text-amber-700" /> : <span className="w-3" />}
+                      <span>{persona.label}</span>
+                      {!usersLoading && !user && <span className="text-[10px] text-red-700">matching master user unavailable</span>}
                     </button>
                   );
                 })}
               </div>
-            )}
-          </div>
-          {PERSONAS.filter((persona) => persona.group === "vessel").map((persona) => {
-            const isActivePersona = activeKey === persona.key;
-            const roleMissing = roles && !findRole(persona.roleName);
-            const userFixtureMissing = !getDevPersonaMasterUserId(persona.key);
-            const personaDisabled = !!roleMissing || userFixtureMissing;
-            const isExpanded = expandedKey === persona.key;
-            return (
-              <div key={persona.key}>
-                <button
-                  className="flex items-center justify-between w-full px-3 py-2 text-sm text-gray-800 hover:bg-gray-100 disabled:opacity-50"
-                  onClick={() => setExpandedKey(isExpanded ? null : persona.key)}
-                  disabled={personaDisabled}
-                  data-testid={`button-persona-${persona.key}`}
-                >
-                  <span className="flex items-center gap-2">
-                    {isActivePersona ? <Check size={14} className="text-green-600" /> : <span className="w-[14px]" />}
-                    <span className="flex flex-col items-start">
-                      {persona.label}
-                      {roleMissing && (
-                        <span className="text-[10px] text-red-600" data-testid={`warning-role-missing-${persona.key}`}>
-                          role not found in this tenant
-                        </span>
-                      )}
-                      {userFixtureMissing && (
-                        <span className="text-[10px] text-red-600">
-                          no master user fixture
-                        </span>
-                      )}
-                    </span>
-                    {isActivePersona && active?.vessel && (
-                      <span className="text-xs text-gray-500">({active.vessel.vessel})</span>
+            </details>
+
+            <details className="group border-t border-amber-200">
+              <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-sm font-medium hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600 [&::-webkit-details-marker]:hidden">
+                <span>Vessel quick choices</span>
+                <ChevronRight size={14} className="transition-transform group-open:rotate-90" />
+              </summary>
+              {PERSONAS.filter((persona) => persona.group === "vessel").map((persona) => {
+                const user = personaUser(persona);
+                return (
+                  <details key={persona.key} className="group/role border-t border-amber-100">
+                    <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-2 text-xs hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600 [&::-webkit-details-marker]:hidden">
+                      <span className="flex items-center gap-2">
+                        {user && isSelected(user.masterUserId) ? <Check size={12} className="text-amber-700" /> : <span className="w-3" />}
+                        {persona.label}
+                        {!usersLoading && !user && <span className="text-[10px] text-red-700">user unavailable</span>}
+                      </span>
+                      <ChevronRight size={12} className="transition-transform group-open/role:rotate-90" />
+                    </summary>
+                    {user && (
+                      <div className="border-l-2 border-amber-300 ml-6" data-testid={`list-vessels-${persona.key}`}>
+                        {vesselsLoading && <div className="px-3 py-2 text-xs text-gray-500">Loading vessel scopes…</div>}
+                        {vesselsError && (
+                          <div className="px-3 py-2 text-xs text-red-700">
+                            Vessel scopes could not be loaded.
+                            <button className="ml-1 underline" onClick={() => void refetchVessels()}>Retry</button>
+                          </div>
+                        )}
+                        {!vesselsLoading && !vesselsError && sortedVessels.length === 0 && (
+                          <div className="px-3 py-2 text-xs text-gray-500">No vessel scopes available.</div>
+                        )}
+                        {sortedVessels.map((v) => {
+                          const selected = isSelected(user.masterUserId) && active?.vessel?.vesselId === v.vesselUuid;
+                          return (
+                            <button
+                              key={v.vesselUuid}
+                              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600"
+                              onClick={() =>
+                                selectPersona(persona, {
+                                  vessel: v.vessel,
+                                  vesselId: v.vesselUuid,
+                                  imoNumber: v.imoNumber || "",
+                                })
+                              }
+                              aria-pressed={selected}
+                              data-testid={`button-vessel-${v.vesselUuid}`}
+                            >
+                              {selected ? <Check size={12} className="text-amber-700" /> : <span className="w-3" />}
+                              {v.vessel}
+                            </button>
+                          );
+                        })}
+                      </div>
                     )}
-                  </span>
-                  <ChevronRight size={14} className={`transition-transform ${isExpanded ? "rotate-90" : ""}`} />
-                </button>
-                {isExpanded && (
-                  <div className="max-h-[220px] overflow-y-auto border-l-2 border-amber-200 ml-4" data-testid={`list-vessels-${persona.key}`}>
-                    {sortedVessels.length === 0 && (
-                      <div className="px-3 py-2 text-xs text-gray-400">Loading vessels…</div>
-                    )}
-                    {sortedVessels.map((v) => {
-                      const isActiveVessel = isActivePersona && active?.vessel?.vesselId === v.vesselUuid;
-                      return (
-                        <button
-                          key={v.vesselUuid}
-                          className="flex items-center gap-2 w-full px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-100"
-                          onClick={() =>
-                            selectPersona(persona, {
-                              vessel: v.vessel,
-                              vesselId: v.vesselUuid,
-                              imoNumber: v.imoNumber || "",
-                            })
-                          }
-                          data-testid={`button-vessel-${v.vesselUuid}`}
-                        >
-                          {isActiveVessel ? <Check size={12} className="text-green-600" /> : <span className="w-[12px]" />}
-                          {v.vessel}
-                        </button>
-                      );
-                    })}
+                  </details>
+                );
+              })}
+            </details>
+
+            <details className="group border-t border-amber-200" open>
+              <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-sm font-medium hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600 [&::-webkit-details-marker]:hidden">
+                <span>All master users</span>
+                <ChevronRight size={14} className="transition-transform group-open:rotate-90" />
+              </summary>
+              <div className="border-t border-amber-100">
+                {usersLoading && (
+                  <div className="space-y-2 px-3 py-3" aria-live="polite">
+                    <div className="h-2 w-2/3 animate-pulse rounded bg-amber-200" />
+                    <div className="h-2 w-4/5 animate-pulse rounded bg-amber-100" />
+                    <div className="h-2 w-1/2 animate-pulse rounded bg-amber-100" />
+                    <span className="sr-only">Loading master users…</span>
                   </div>
                 )}
+                {usersError && (
+                  <div className="px-3 py-3 text-xs text-red-700" role="alert">
+                    Master users could not be loaded.
+                    <button className="ml-1 font-medium underline" onClick={() => void refetchUsers()}>Retry</button>
+                  </div>
+                )}
+                {!usersLoading && !usersError && userList.length === 0 && (
+                  <div className="px-3 py-3 text-xs text-gray-600">No master users available.</div>
+                )}
+                {!usersLoading && !usersError && roleGroups.map(([role, roleUsers]) => (
+                  <details key={role} className="group/actual border-t border-amber-100">
+                    <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-2 text-xs font-medium text-gray-700 hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600 [&::-webkit-details-marker]:hidden">
+                      <span>{role} <span className="font-normal text-gray-500">({roleUsers.length})</span></span>
+                      <ChevronRight size={12} className="transition-transform group-open/actual:rotate-90" />
+                    </summary>
+                    <div className="border-l-2 border-amber-300 ml-5">
+                      {roleUsers.map((user) => {
+                        const selected = isSelected(user.masterUserId);
+                        return (
+                          <button
+                            key={user.masterUserId}
+                            className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600"
+                            onClick={() => selectUser(user)}
+                            aria-pressed={selected}
+                            data-testid={`button-master-user-${user.masterUserId}`}
+                          >
+                            {selected ? <Check size={12} className="mt-0.5 shrink-0 text-amber-700" /> : <span className="mt-0.5 w-3 shrink-0" />}
+                            <span className="min-w-0">
+                              <span className="block truncate text-xs font-medium text-gray-800">{user.name || `${user.firstname} ${user.lastname}`.trim()}</span>
+                              <span className="block truncate text-[10px] text-gray-500">{user.designation || "No designation"} · {user.userType}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </details>
+                ))}
               </div>
-            );
-          })}
+            </details>
+          </div>
         </div>
       )}
     </div>

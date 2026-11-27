@@ -12,7 +12,7 @@ import { screeningQuestionnaires } from "../../shared/recruitment-screening-ques
 
 const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
 const role = randomUUID(), actor = randomUUID(), secondActor = randomUUID(), viewerActor = randomUUID();
-const candidates = Array.from({ length: 9 }, () => randomUUID());
+const candidates = Array.from({ length: 10 }, () => randomUUID());
 const roleName = `TEST ONLY section browser ${role.slice(0, 8)}`;
 const out = "generated-artifacts/recruitment-section-browser";
 const inFlight = new Set<Promise<unknown>>();
@@ -143,6 +143,8 @@ async function open(candidate: string,expectedSections=8,prepareOnly=false,sessi
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const auth = `${encode({ alg: "none" })}.${encode({ id: sessionUserId, userType: "Office", domain: "test" })}.fixture`;
   await context.addInitScript(({ userId, role, roleName, auth }) => {
+    // An explicit person switch must survive the reload it deliberately causes.
+    if (localStorage.getItem("devPersona")) return;
     const profile = { personaKey: "crewing-executive", masterUserId: userId, userId: String(userId),
       roleId: role, role: roleName, userType: "Office", myVessels: [] };
     localStorage.setItem("userProfile", JSON.stringify(profile));
@@ -267,6 +269,45 @@ it.each(["TEST ONLY historical text", "same verified UUID"])("replaces a pending
     } catch(error) {await cleanup.query("ROLLBACK");throw error;}
     finally {cleanup.release();}
   }
+});
+
+it("switches to a specific master person and records their real UUID and frozen facts", async () => {
+  const selectedId = (await pool.query("SELECT id FROM master_users WHERE user_uuid=$1", [secondActor])).rows[0].id;
+  const candidate = candidates[9];
+  const { context, page } = await open(candidate, 8, true);
+  try {
+    await page.getByTestId("button-dev-persona").click();
+    const menu = page.getByTestId("dropdown-dev-persona");
+    await menu.locator("summary").filter({ hasText: roleName }).click();
+    await browserExpect(menu.getByTestId(`button-master-user-${userId}`)).toHaveAttribute("aria-pressed", "true");
+    await page.screenshot({ path: `${out}/developer-persona-users.jpg` });
+    await menu.getByTestId(`button-master-user-${selectedId}`).click();
+    await browserExpect(page.getByTestId("button-dev-persona")).toHaveAttribute("aria-expanded", "false");
+    await page.getByTestId("button-dev-persona").click();
+    await page.getByTestId("dropdown-dev-persona").locator("summary").filter({ hasText: roleName }).click();
+    await browserExpect(page.getByTestId(`button-master-user-${selectedId}`)).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
+    // User Name belongs to the header's account popup, not the persona menu.
+    await page.getByTestId("button-user-profile").click();
+    await browserExpect(page.getByTestId("text-user-name")).toHaveText("TEST ONLY Second Interviewer · Marine Superintendent");
+    await page.screenshot({ path: `${out}/developer-persona-header.jpg` });
+    await page.getByTestId("button-user-profile").click();
+    await page.getByTestId(`button-edit-${candidate}`).click();
+    await page.getByTestId("button-step-B").click();
+    await page.getByTestId("button-b1-age-comment").click();
+    await page.getByPlaceholder("Comment: Add your observations here...").fill("TEST ONLY explicitly selected person");
+    await page.locator("#b1-age-yes").click();
+    const saved = page.waitForResponse(response => response.url().endsWith(`/candidates/${candidate}/screening/b1/aggregate`)
+      && response.request().method() === "PUT");
+    await page.getByTestId("button-b1-submit").click();
+    const response = await saved;
+    expect(response.status(), await response.text()).toBe(200);
+    await browserExpect(page.getByTestId("submission-line").first()).toContainText("TEST ONLY Second Interviewer");
+    const snapshot = (await pool.query(`SELECT snapshot FROM recruitment_screening_submissions
+      WHERE candidate_uuid=$1 AND section_number=1 ORDER BY sequence DESC LIMIT 1`, [candidate])).rows[0].snapshot;
+    expect(snapshot.comments.find((comment: { commentText: string }) => comment.commentText === "TEST ONLY explicitly selected person"))
+      .toMatchObject({ authorUuid: secondActor, authorName: "TEST ONLY Second Interviewer", authorDesignation: "Marine Superintendent" });
+  } finally { await closeContext(context); }
 });
 it("shows compact C1 decisions to assignees and readers, with pending administration in the row menu", async () => {
   const candidate=candidates[8];

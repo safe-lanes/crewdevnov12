@@ -5,7 +5,7 @@
 //   2. localStorage `devAuthToken` (unsigned JWT sent by tenantFetch so the
 //      backend's AUTH_BYPASS jwt.decode path sees the same identity)
 
-export const DEV_BYPASS = import.meta.env.VITE_AUTH_BYPASS === "true";
+export const DEV_BYPASS = !import.meta.env.PROD && import.meta.env.VITE_AUTH_BYPASS === "true";
 
 const PERSONA_KEY = "devPersona";
 const TOKEN_KEY = "devAuthToken";
@@ -36,11 +36,30 @@ export interface DevPersonaState {
   roleId: string;
   userType: string;
   designation?: string;
+  userUuid?: string;
+  name?: string;
+  firstname?: string;
+  lastname?: string;
+  myVessels?: DevVessel[];
   vessel?: DevVessel;
 }
 
+export interface DevPersonaUser {
+  masterUserId: number;
+  userUuid: string;
+  name: string;
+  firstname: string;
+  lastname: string;
+  designation: string;
+  role: string;
+  roleId: string;
+  userType: string;
+  myVessels?: DevVessel[];
+}
+
 function base64Url(obj: Record<string, unknown>): string {
-  return btoa(JSON.stringify(obj))
+  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  return btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""))
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=+$/, "");
@@ -55,13 +74,14 @@ function buildDevToken(state: DevPersonaState): string {
 
   const header = { alg: "none", typ: "JWT" };
   const payload = {
+    devPersona: true,
     id: state.masterUserId,
     userType: state.userType,
     role: state.role,
     roleId: state.roleId,
     // MUST be plain string UUIDs — object entries are ignored by getActor
     // (fail-closed) and produce 403s for Ship users.
-    vessels: state.vessel ? [state.vessel.vesselId] : [],
+    vessels: state.myVessels?.map(vessel => vessel.vesselId) ?? (state.vessel ? [state.vessel.vesselId] : []),
   };
   return `${base64Url(header)}.${base64Url(payload)}.devsig`;
 }
@@ -130,9 +150,13 @@ export function applyDevPersona(state: DevPersonaState): void {
     role: state.role,
     roleId: state.roleId,
     userId: String(state.masterUserId),
+    userUuid: state.userUuid,
+    name: state.name,
+    firstname: state.firstname,
+    lastname: state.lastname,
     userType: state.userType,
     ...(state.designation ? { designation: state.designation } : {}),
-    myVessels: state.vessel ? [state.vessel] : [],
+    myVessels: state.myVessels ?? (state.vessel ? [state.vessel] : []),
   };
   localStorage.setItem("userProfile", JSON.stringify(profile));
   localStorage.setItem(TOKEN_KEY, buildDevToken(state));

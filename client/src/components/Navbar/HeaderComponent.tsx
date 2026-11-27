@@ -1,11 +1,15 @@
-import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
+import { useState, useCallback, useEffect, useRef, useMemo, lazy, Suspense } from 'react'
 import { Link, useLocation } from 'wouter'
 import { ModuleNavigator } from '../ModuleNavigator'
 import { useViewport, getLayoutConfig } from '@/hooks/useViewport';
 import { getDecryptedLocalStorageItem, getDecryptedSessionStorageItem, deepParseJson } from '@/lib/encryptionService';
 import { usePermissions } from '@/contexts/PermissionsContext';
 import NotificationBell from '../NotificationBell';
-import DevPersonaSwitcher from './DevPersonaSwitcher';
+import { DEV_BYPASS, getActiveDevPersona } from '@/lib/devPersona';
+import type { DevPersonaUser } from '@/lib/devPersona';
+import { useQuery } from '@tanstack/react-query';
+const DevPersonaSwitcher = !import.meta.env.PROD && import.meta.env.VITE_AUTH_BYPASS === "true"
+    ? lazy(() => import('./DevPersonaSwitcher')) : null;
 import { 
     LayoutGrid, 
     UserPlus,
@@ -227,16 +231,29 @@ export default function HeaderComponent({
 
     const [userName, setUserName] = useState('');
     const [domain, setDomain] = useState('');
+    const { data: developmentUsers } = useQuery<DevPersonaUser[]>({
+        queryKey: ['/api/dev/personas'],
+        enabled: DEV_BYPASS,
+        staleTime: 60 * 1000,
+    });
 
     useEffect(() => {
         const resolveUserName = (): string => {
+            const acting = getActiveDevPersona();
+            if (DEV_BYPASS) {
+                const master = developmentUsers?.find(user => user.masterUserId === acting?.masterUserId);
+                if (master) return [master.name, master.designation].filter(Boolean).join(' · ');
+                if (acting?.name) return [acting.name, acting.designation].filter(Boolean).join(' · ');
+                return acting ? 'Resolving selected development user…' : 'No development user selected';
+            }
             try {
                 const rawProfile = getDecryptedLocalStorageItem('userProfile', true);
                 const profile = deepParseJson(rawProfile);
                 if (profile && typeof profile === 'object') {
                     const first = profile.firstname || profile.firstName || '';
                     const last = profile.lastname || profile.lastName || '';
-                    if (first || last) return `${first} ${last}`.trim();
+                    const name = `${first} ${last}`.trim() || profile.fullname || profile.name || '';
+                    if (name) return [name, profile.designation].filter(Boolean).join(' · ');
                 }
                 const decrypted = getDecryptedSessionStorageItem('crewUserName', true);
                 if (decrypted) return extractStringValue(decrypted);
@@ -262,7 +279,7 @@ export default function HeaderComponent({
 
         setUserName(resolveUserName());
         setDomain(resolveDomain());
-    }, [isProfileOpen]);
+    }, [isProfileOpen, developmentUsers]);
 
     const initials = getInitials(userName);
 
@@ -404,7 +421,7 @@ export default function HeaderComponent({
 
                     {/* Notification Bell & User Profile Avatar */}
                     <div className="flex items-center gap-3 mr-2 sm:mr-4">
-                        {import.meta.env.VITE_AUTH_BYPASS === "true" && <DevPersonaSwitcher />}
+                        {DEV_BYPASS && DevPersonaSwitcher && <Suspense fallback={null}><DevPersonaSwitcher /></Suspense>}
                         <NotificationBell />
 
                         <div className="relative flex items-center" ref={profileRef}>

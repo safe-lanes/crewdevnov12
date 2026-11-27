@@ -274,6 +274,8 @@ Check the feature-specific documentation and checklist crosswalk below.
 
 ## 7. Post-deployment acceptance — sign in normally
 
+- [ ] Confirm the developer persona switcher icon does not appear, and that the header shows the signed-in user from the parent application.
+
 Use authorised test/acceptance records approved for the production tenant,
 not a real applicant's data for destructive experiments. Do not enable bypass,
 change grants or provision new production fixtures without the client's

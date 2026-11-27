@@ -1,4 +1,5 @@
 import type { Express } from "express";
+import { developmentPersonas } from "./development/personas";
 import { createServer, type Server } from "http";
 import recruitmentV2Routes from "./routes/v2/recruitment";
 import crewPoolV2Routes from "./v2/crew-pool/routes";
@@ -30,6 +31,7 @@ import { normalizeCrewMemberForTable, calculateCrewStatus } from "@shared/crew-m
 import { tenantConnectionManager, TenantNotFoundError, TenantInactiveError } from "./utils/tenantConnectionManager";
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  app.get("/api/dev/personas", developmentPersonas);
   app.post("/api/v2/tenant/init", async (req, res) => {
     try {
       const { domain } = req.body;

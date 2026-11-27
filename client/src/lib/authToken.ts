@@ -1,8 +1,8 @@
 import { getDecryptedSessionStorageItem, deepParseJson } from "./encryptionService";
-import { getDevPersonaToken } from "./devPersona";
+import { DEV_BYPASS, getDevPersonaToken } from "./devPersona";
 
 const PARENT_LOGIN_URL = import.meta.env.VITE_PARENT_LOGIN_URL || "";
-const AUTH_BYPASS = import.meta.env.VITE_AUTH_BYPASS === "true";
+const AUTH_BYPASS = DEV_BYPASS;
 
 let redirecting = false;
 
