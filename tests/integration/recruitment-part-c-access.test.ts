@@ -149,6 +149,7 @@ it("retains every recording, change and clearing with exact previous/new values"
   expect(history.body.map((h:any)=>h.previousDecision.approvalResult)).toEqual(["No","Yes",null]);
   expect(history.body[0].actorUuid).toBe(user);
   expect(history.body[1].newDecision.comments).toBe("changed");
+  expect(history.body.map((h:any)=>h.newDecision.status)).toEqual(["Review Pending","Review Completed","Review Completed"]);
 });
 it("freezes decision facts independently of later master-name changes",async()=>{
   const a=await assign();
@@ -157,6 +158,37 @@ it("freezes decision facts independently of later master-name changes",async()=>
   const r=await call("get",`/candidates/${candidate}/approvals/${a.id}/history`);
   expect(r.body[0].actorName).toBe("TEST ONLY Part C");
   expect(r.body[0].actorDesignation).toBe("Fixture reviewer");
+});
+it.each(["Yes","Yes, Conditional","No"])("derives completed review for %s on both decision route spellings",async(approvalResult)=>{
+  const a=await assign();
+  for(const suffix of ["","/decision"]){
+    const r=await call("patch",`/approvals/${a.id}${suffix}`,{
+      approvalResult,comments:approvalResult==="Yes"?null:"A recorded condition or reason",status:"Review Pending",
+    });
+    expect(r.status,JSON.stringify(r.body)).toBe(200);
+    expect(r.body.status).toBe("Review Completed");
+  }
+  const cleared=await call("patch",`/approvals/${a.id}/decision`,{
+    approvalResult:null,comments:null,status:"Review Completed",
+  });
+  expect(cleared.status).toBe(200);
+  expect(cleared.body.status).toBe("Review Pending");
+  const history=(await call("get",`/candidates/${candidate}/approvals/${a.id}/history`)).body;
+  expect(history.map((h:any)=>h.newDecision.status)).toEqual(["Review Pending","Review Completed","Review Completed"]);
+  expect(history[0].previousDecision.approvalResult).toBe(approvalResult);
+});
+it.each(["Yes, Conditional","No"])("refuses %s without a nonblank comment before changing a decision or its history",async(approvalResult)=>{
+  const a=await assign();
+  for(const comments of [undefined,"","  \n "]){
+    for(const suffix of ["","/decision"]){
+      const r=await call("patch",`/approvals/${a.id}${suffix}`,{approvalResult,comments});
+      expect(r.status).toBe(400);
+      expect(r.body.message).toBe(approvalResult==="No"?"Please state the reason.":"Please state the condition");
+    }
+  }
+  expect((await pool.query("SELECT approval_result,status,decision_sequence FROM cand_approvals WHERE id=$1",[a.id])).rows[0])
+    .toEqual({approval_result:null,status:null,decision_sequence:0});
+  expect((await call("get",`/candidates/${candidate}/approvals/${a.id}/history`)).body).toEqual([]);
 });
 it("refuses another person even with administration rights",async()=>{
   const a=await assign(other);
@@ -205,7 +237,7 @@ it("rolls back the decision if appending history fails",async()=>{
 });
 it("serializes concurrent own decisions into a complete previous/new chain",async()=>{
   const a=await assign();
-  const results=await Promise.all(["Yes","No"].map(approvalResult=>call("patch",`/approvals/${a.id}/decision`,{approvalResult})));
+  const results=await Promise.all(["Yes","No"].map(approvalResult=>call("patch",`/approvals/${a.id}/decision`,{approvalResult,comments:"Concurrent decision reason"})));
   expect(results.map(r=>r.status)).toEqual([200,200]);
   const history=(await call("get",`/candidates/${candidate}/approvals/${a.id}/history`)).body;
   expect(history).toHaveLength(2);expect(history[0].previousDecision).toEqual(history[1].newDecision);

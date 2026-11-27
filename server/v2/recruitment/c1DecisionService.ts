@@ -74,6 +74,11 @@ async function ownDecision(context:WriteContext,current:any,body:any){
   if("comments" in body&&body.comments!==null&&(typeof body.comments!=="string"||body.comments.length>500))fail("Decision comments must be at most 500 characters.");
   const next={...snapshot(current)};
   for(const key of decisionKeys)if(Object.hasOwn(body,key))next[key]=body[key]||null;
+  if(["Yes, Conditional","No"].includes(next.approvalResult??"")&&!next.comments?.trim())
+    fail(next.approvalResult==="Yes, Conditional"?"Please state the condition":"Please state the reason.");
+  // Review state is a consequence of a verified decision, never a second choice.
+  // Legacy rows have already been refused above and are not rewritten.
+  next.status=next.approvalResult?"Review Completed":"Review Pending";
   const at=new Date();
   next.approvalDate=at.toISOString().slice(0,10);
   const saved=await firstWriteRow(context.tx,sql`UPDATE cand_approvals SET approval_date=${next.approvalDate},

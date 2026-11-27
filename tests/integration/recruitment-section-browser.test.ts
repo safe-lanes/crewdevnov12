@@ -12,7 +12,7 @@ import { screeningQuestionnaires } from "../../shared/recruitment-screening-ques
 
 const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
 const role = randomUUID(), actor = randomUUID(), secondActor = randomUUID(), viewerActor = randomUUID();
-const candidates = Array.from({ length: 10 }, () => randomUUID());
+const candidates = Array.from({ length: 11 }, () => randomUUID());
 const roleName = `TEST ONLY section browser ${role.slice(0, 8)}`;
 const out = "generated-artifacts/recruitment-section-browser";
 const inFlight = new Set<Promise<unknown>>();
@@ -249,9 +249,9 @@ it("exports fresh particulars, omits revoked Part A despite cached content, and 
     await browserExpect(page.locator("#c1-approvals-heading")).toBeVisible();
     const own=page.locator('section[aria-labelledby="c1-approvals-heading"]').getByRole("row").filter({hasText:"TEST ONLY Section Author"});
     await own.getByRole("button",{name:"Yes",exact:true}).click();
-    await own.getByLabel("Review status").selectOption("Review Completed");
+    await browserExpect(own.getByLabel("Review status")).toHaveCount(0);
     await own.getByLabel("Comment",{exact:true}).fill("TEST ONLY Part A denied decision");
-    await own.getByRole("button",{name:"Save my decision"}).click();
+    await own.getByRole("button",{name:"Submit",exact:true}).click();
     await browserExpect(own.getByText("Decided",{exact:true})).toBeVisible();
     await own.getByRole("button",{name:"Decision history",exact:true}).click();
     await browserExpect(page.getByText("TEST ONLY Part A denied decision",{exact:true}).last()).toBeVisible();
@@ -303,7 +303,7 @@ it.each(["TEST ONLY historical text", "same verified UUID"])("replaces a pending
     expect(replacement.decision_sequence).toBe(0);
     await capture("c1-replacement-pending");
     await page.getByRole("button",{name:"Yes",exact:true}).click();
-    await page.getByRole("button",{name:"Save my decision"}).click();
+    await page.getByRole("button",{name:"Submit",exact:true}).click();
     await browserExpect(page.getByText("Decided",{exact:true})).toBeVisible();
     await browserExpect(page.getByText(legacyLabel,{exact:true})).toBeVisible();
     expect((await pool.query("SELECT approver_uuid FROM cand_approvals WHERE approval_uuid=$1",[legacyUuid])).rows[0].approver_uuid).toBe(legacyApprover);
@@ -367,6 +367,107 @@ it("switches to a specific master person and records their real UUID and frozen 
       .toMatchObject({ authorUuid: secondActor, authorName: "TEST ONLY Second Interviewer", authorDesignation: "Marine Superintendent" });
   } finally { await closeContext(context); }
 });
+it("submits all C1 decisions and confirms withdrawal as the developer-selected assigned approver without rewriting legacy rows", async () => {
+  const candidate=candidates[10],legacyUuid=randomUUID();
+  const selectedId=(await pool.query("SELECT id FROM master_users WHERE user_uuid=$1",[secondActor])).rows[0].id;
+  const encode=(value:unknown)=>Buffer.from(JSON.stringify(value)).toString("base64url");
+  const token=`${encode({alg:"none"})}.${encode({id:userId,userType:"Office"})}.fixture`;
+  const assignment=await fetch(`${process.env.TEST_API_URL}/api/v2/recruitment/candidates/${candidate}/approvals`,{
+    method:"POST",headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json"},
+    body:JSON.stringify({approverUuid:secondActor}),
+  });
+  expect(assignment.status).toBe(201);
+  const assigned=await assignment.json() as {id:number;approvalUuid:string};
+  // Historical data is created only by this identity-guarded isolated setup.
+  // Restore the insert guard before starting any browser request.
+  const seed=await pool.connect();
+  try{
+    await seed.query("BEGIN");
+    await seed.query("ALTER TABLE cand_approvals DISABLE TRIGGER recruitment_c1_identity_guard");
+    await seed.query("ALTER TABLE cand_approvals DISABLE TRIGGER recruitment_c1_initial_decision_guard");
+    await seed.query("ALTER TABLE cand_approvals DISABLE TRIGGER recruitment_c1_require_history");
+    await seed.query(`INSERT INTO cand_approvals(approval_uuid,rec_can_uuid,approver_uuid,approval_result,status,comments)
+      VALUES($1,$2,'TEST ONLY retained legacy reviewer','No','Review Pending','TEST ONLY original legacy reason')`,
+      [legacyUuid,candidate]);
+    await seed.query("SET CONSTRAINTS recruitment_c1_require_history IMMEDIATE");
+    await seed.query("ALTER TABLE cand_approvals ENABLE TRIGGER recruitment_c1_require_history");
+    await seed.query("ALTER TABLE cand_approvals ENABLE TRIGGER recruitment_c1_initial_decision_guard");
+    await seed.query("ALTER TABLE cand_approvals ENABLE TRIGGER recruitment_c1_identity_guard");
+    await seed.query("COMMIT");
+  }catch(error){await seed.query("ROLLBACK");throw error;}finally{seed.release();}
+  const legacyBefore=(await pool.query("SELECT * FROM cand_approvals WHERE approval_uuid=$1",[legacyUuid])).rows[0];
+  const {context,page}=await open(candidate,8,true);
+  try{
+    await page.getByTestId("button-dev-persona").click();
+    const menu=page.getByTestId("dropdown-dev-persona");
+    await menu.locator("summary").filter({hasText:roleName}).click();
+    await menu.getByTestId(`button-master-user-${selectedId}`).click();
+    await browserExpect(page.getByTestId("button-dev-persona")).toHaveAttribute("aria-expanded","false");
+    await page.getByTestId(`button-edit-${candidate}`).click();
+    await page.getByTestId("button-step-C").click();
+    const c1=page.locator('section[aria-labelledby="c1-approvals-heading"]');
+    const own=c1.getByRole("row").filter({hasText:"TEST ONLY Second Interviewer"});
+    const legacy=c1.getByRole("row").filter({hasText:"TEST ONLY retained legacy reviewer"});
+    await browserExpect(own.getByRole("button",{name:"Submit",exact:true})).toBeVisible();
+    await browserExpect(own.getByLabel("Review status")).toHaveCount(0);
+    await browserExpect(own.getByText("Awaiting decision",{exact:true})).toHaveCount(1);
+    await browserExpect(own.getByRole("cell").nth(1)).toContainText("Awaiting decision");
+    await browserExpect(own.getByRole("cell").nth(2).getByText("—",{exact:true})).toBeVisible();
+    await browserExpect(legacy.getByRole("cell").nth(3)).toHaveText("Review Pending");
+    await browserExpect(legacy.getByRole("button",{name:"Submit",exact:true})).toHaveCount(0);
+    await browserExpect(legacy.getByRole("button",{name:"Recorded before approvers were verified by sign-in"})).toBeVisible();
+    await page.screenshot({path:`${out}/c1-simple-pending-and-legacy.jpg`,quality:85});
+    let sequence=0;
+    for(const result of ["Yes","Yes, Conditional","No"]){
+      await own.getByRole("button",{name:result,exact:true}).click();
+      await own.getByLabel("Comment",{exact:true}).fill("");
+      if(result!=="Yes"){
+        const refused=page.waitForResponse(r=>r.url().endsWith(`/approvals/${assigned.id}/decision`)&&r.request().method()==="PATCH");
+        await own.getByRole("button",{name:"Submit",exact:true}).click();
+        expect((await refused).status()).toBe(400);
+        await browserExpect(c1.getByRole("alert")).toHaveText(result==="No"?"Please state the reason.":"Please state the condition");
+        expect((await pool.query("SELECT decision_sequence FROM cand_approvals WHERE id=$1",[assigned.id])).rows[0].decision_sequence).toBe(sequence);
+        await own.getByLabel("Comment",{exact:true}).fill(result==="No"?"TEST ONLY refusal reason":"TEST ONLY approval condition");
+      }
+      const accepted=page.waitForResponse(r=>r.url().endsWith(`/approvals/${assigned.id}/decision`)&&r.request().method()==="PATCH");
+      await own.getByRole("button",{name:"Submit",exact:true}).click();
+      expect((await accepted).status()).toBe(200);
+      sequence++;
+      await browserExpect(own.getByRole("cell").nth(2).locator("p.font-medium")).toHaveText(result);
+      await browserExpect(own.getByRole("cell").nth(3).getByText("Review Completed",{exact:true})).toBeVisible();
+      await browserExpect(c1.getByRole("alert")).toHaveCount(0);
+      expect((await pool.query("SELECT approval_result,status,decision_by_uuid,decision_sequence FROM cand_approvals WHERE id=$1",[assigned.id])).rows[0])
+        .toEqual({approval_result:result,status:"Review Completed",decision_by_uuid:secondActor,decision_sequence:sequence});
+      await page.screenshot({path:`${out}/c1-simple-submitted-${sequence}.jpg`,quality:85});
+    }
+    await own.getByRole("button",{name:"Withdraw decision",exact:true}).click();
+    const dialog=page.getByRole("alertdialog");
+    await browserExpect(dialog).toContainText("“No”");
+    await browserExpect(dialog).toContainText("TEST ONLY Second Interviewer");
+    await page.screenshot({path:`${out}/c1-simple-withdraw-confirmation.jpg`,quality:85});
+    await dialog.getByRole("button",{name:"Cancel",exact:true}).click();
+    expect((await pool.query("SELECT decision_sequence FROM cand_approvals WHERE id=$1",[assigned.id])).rows[0].decision_sequence).toBe(3);
+    await own.getByRole("button",{name:"Withdraw decision",exact:true}).click();
+    const withdrawn=page.waitForResponse(r=>r.url().endsWith(`/approvals/${assigned.id}/decision`)&&r.request().method()==="PATCH");
+    await dialog.getByRole("button",{name:"Withdraw decision",exact:true}).click();
+    expect((await withdrawn).status()).toBe(200);
+    await browserExpect(own.getByRole("cell").nth(3).getByText("Review Pending",{exact:true})).toBeVisible();
+    await browserExpect(own.getByText("Awaiting decision",{exact:true})).toHaveCount(1);
+    await browserExpect(own.getByRole("cell").nth(2).getByText("—",{exact:true})).toBeVisible();
+    await browserExpect(own.getByRole("button",{name:"Approver actions"})).toHaveCount(0);
+    await own.getByRole("button",{name:"Decision history",exact:true}).click();
+    await browserExpect(c1.getByText(/Recorded:.*Review Pending/)).toBeVisible();
+    const history=(await pool.query("SELECT * FROM recruitment_c1_decision_history WHERE approval_uuid=$1 ORDER BY sequence_number",[assigned.approvalUuid])).rows;
+    expect(history).toHaveLength(4);
+    expect(history.every(r=>r.actor_uuid===secondActor&&r.actor_name==="TEST ONLY Second Interviewer"&&r.actor_designation==="Marine Superintendent")).toBe(true);
+    expect(history.map(r=>r.new_decision.approvalResult)).toEqual(["Yes","Yes, Conditional","No",null]);
+    expect(history[3].previous_decision).toEqual(history[2].new_decision);
+    expect(history[3].new_decision.status).toBe("Review Pending");
+    expect((await pool.query("SELECT * FROM cand_approvals WHERE approval_uuid=$1",[legacyUuid])).rows[0]).toEqual(legacyBefore);
+    expect((await pool.query("SELECT count(*)::int AS n FROM recruitment_c1_decision_history WHERE approval_uuid=$1",[legacyUuid])).rows[0].n).toBe(0);
+    await page.screenshot({path:`${out}/c1-simple-withdrawn-history-and-legacy.jpg`,quality:85});
+  }finally{await closeContext(context);await cleanupC1(candidate);}
+});
 it("shows compact C1 decisions to assignees and readers, with pending administration in the row menu", async () => {
   const candidate=candidates[8];
   const encode=(value:unknown)=>Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -386,17 +487,20 @@ it("shows compact C1 decisions to assignees and readers, with pending administra
     await browserExpect(c1.getByText("2 approvers · 0 decided.")).toBeVisible();
     const own=c1.getByRole("row").filter({hasText:"TEST ONLY Section Author"});
     const other=c1.getByRole("row").filter({hasText:"TEST ONLY Second Interviewer"});
-    await browserExpect(own.getByRole("button",{name:"Save my decision"})).toBeVisible();
-    await browserExpect(other.getByRole("button",{name:"Save my decision"})).toHaveCount(0);
+    await browserExpect(own.getByRole("button",{name:"Submit",exact:true})).toBeVisible();
+    await browserExpect(other.getByRole("button",{name:"Submit",exact:true})).toHaveCount(0);
     const pending=other.getByRole("button",{name:/^Awaiting decision/});
+    await browserExpect(other.getByRole("cell").nth(1)).toContainText("Awaiting decision");
+    await browserExpect(other.getByRole("cell").nth(2)).toHaveText("—");
+    await browserExpect(other.getByText("Awaiting decision",{exact:true})).toHaveCount(1);
     await pending.click();
     await browserExpect(first.page.getByRole("tooltip")).toContainText("Only TEST ONLY Second Interviewer can record this decision.");
     await first.page.keyboard.press("Escape");
     await first.page.screenshot({path:`${out}/c1-assignee-before.jpg`,quality:85});
     await own.getByRole("button",{name:"Yes, Conditional",exact:true}).click();
-    await own.getByLabel("Review status").selectOption("Review Completed");
+    await browserExpect(own.getByLabel("Review status")).toHaveCount(0);
     await own.getByLabel("Comment",{exact:true}).fill("TEST ONLY decision comment");
-    await own.getByRole("button",{name:"Save my decision"}).click();
+    await own.getByRole("button",{name:"Submit",exact:true}).click();
     await browserExpect(c1.getByText("2 approvers · 1 decided.")).toBeVisible();
     await browserExpect(own.getByText("Decided",{exact:true})).toBeVisible();
     await browserExpect(own.getByRole("button",{name:"Approver actions"})).toHaveCount(0);
@@ -412,8 +516,8 @@ it("shows compact C1 decisions to assignees and readers, with pending administra
     const c1=reader.page.locator('section[aria-labelledby="c1-approvals-heading"]');
     const other=c1.getByRole("row").filter({hasText:"TEST ONLY Section Author"});
     await browserExpect(other.getByText("Yes, Conditional",{exact:true})).toBeVisible();
-    await browserExpect(other.getByRole("button",{name:"Save my decision"})).toHaveCount(0);
-    await browserExpect(c1.getByRole("button",{name:"Save my decision"})).toHaveCount(0);
+    await browserExpect(other.getByRole("button",{name:"Submit",exact:true})).toHaveCount(0);
+    await browserExpect(c1.getByRole("button",{name:"Submit",exact:true})).toHaveCount(0);
     await browserExpect(c1.getByRole("button",{name:/^Awaiting decision/})).toBeVisible();
     await reader.page.screenshot({path:`${out}/c1-reader-decided-and-own-pending.jpg`,quality:85});
     await other.getByRole("button",{name:"Decision history",exact:true}).click();

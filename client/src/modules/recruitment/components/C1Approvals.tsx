@@ -139,6 +139,7 @@ export function C1Approvals({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [replaceTarget, setReplaceTarget] = useState<Approval | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Approval | null>(null);
+  const [withdrawTarget, setWithdrawTarget] = useState<Approval | null>(null);
   const [reconcileOpen, setReconcileOpen] = useState(false);
   const [fallbackOpen, setFallbackOpen] = useState(false);
   const [reassignTarget, setReassignTarget] = useState<Approval | null>(null);
@@ -184,9 +185,11 @@ export function C1Approvals({
   const saveDecision = useMutation({
     mutationFn: ({ id, decision }: { id: Approval["id"]; decision: Decision }) =>
       requestJson<Approval>("PATCH", `/api/v2/recruitment/approvals/${encodeURIComponent(String(id))}/decision`, {
-        approvalResult: decision.approvalResult || null, status: decision.status || null, comments: decision.comments || null,
+        approvalResult: decision.approvalResult || null, comments: decision.comments || null,
       }),
     onSuccess: async (_row, variables) => {
+      setError("");
+      setWithdrawTarget(null);
       setDecisionDrafts(current => { const next = { ...current }; delete next[String(variables.id)]; return next; });
       await invalidate();
       await queryClient.invalidateQueries({ queryKey: ["recruitment-c1-approval-history", candidate, permissionScope, String(variables.id)] });
@@ -236,7 +239,7 @@ export function C1Approvals({
     <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void approvals.refetch()}><RotateCw className="mr-2 h-4 w-4" />Retry</Button>
   </div>;
   const rows = approvals.data || [];
-  const decidedCount = rows.filter(row => Boolean(row.decisionSequence || row.status === "Review Completed" || row.approvalResult)).length;
+  const decidedCount = rows.filter(row => Boolean(row.status === "Review Completed" || row.approvalResult)).length;
   const openCreate = (legacy?: Approval) => {
     setError(""); setUserUuid(""); setReplacementReason(""); setReplaceTarget(legacy || null); setDialogOpen(true);
   };
@@ -287,6 +290,7 @@ export function C1Approvals({
               const id = String(row.id);
               const legacy = !row.assignedAt;
               const decided = Boolean(row.decisionSequence || row.status === "Review Completed" || row.approvalResult);
+              const hasDecision = Boolean(row.status === "Review Completed" || row.approvalResult);
               const ownDecision = !legacy && Boolean(actorUuid && row.approverUuid === actorUuid);
               const draft = decisionDrafts[id] || { approvalResult: row.approvalResult || "", status: row.status || "", comments: row.comments || "" };
               const pendingAdminEdit = !legacy && !decided;
@@ -312,41 +316,39 @@ export function C1Approvals({
                     </Button>
                   </td>
                   <td className="whitespace-nowrap px-3 py-3">
-                    {decided
+                    {hasDecision
                       ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-900"><Check aria-hidden="true" className="h-3 w-3" />{record ? "Decided" : "Decision cleared"}</span>
-                      : <span className="inline-flex rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">Awaiting decision</span>}
+                      : <PendingDecision name={legacy ? legacyIdentity(row.approverUuid) : row.assignedName || "the assigned approver"} />}
                   </td>
                   <td className="min-w-[220px] px-3 py-2.5">
                     {ownDecision ? <div className="space-y-2">
+                      <p className="font-medium">{row.approvalResult || "—"}</p>
                       <div className="text-[11px] font-medium text-muted-foreground">Your decision</div>
                       <div className="flex flex-wrap gap-1" role="group" aria-label="Your decision">
                         {resultButton("Yes")}{resultButton("Yes, Conditional")}{resultButton("No")}
                       </div>
                       {decided && <p className="text-[11px] text-muted-foreground">Last recorded by {identity(row.decisionByName, row.decisionByDesignation)}</p>}
-                    </div> : decided
+                    </div> : hasDecision
                       ? <div className="space-y-1">
                         <p className="font-medium">{row.approvalResult || (row.comments ? "Decision recorded" : "Decision cleared")}</p>
                         {row.comments && <p className="max-w-[270px] whitespace-pre-wrap text-xs text-muted-foreground">{row.comments}</p>}
                         {(!legacy || row.decisionByName || row.decisionByDesignation) && <p className="text-[11px] text-muted-foreground">Recorded by {identity(row.decisionByName, row.decisionByDesignation)}</p>}
                       </div>
-                      : <PendingDecision name={legacy ? legacyIdentity(row.approverUuid) : row.assignedName || "the assigned approver"} />}
+                      : <span>—</span>}
                   </td>
                   <td className="min-w-[235px] px-3 py-2.5">
                     {ownDecision ? <div className="space-y-1.5">
-                      <label className="sr-only" htmlFor={`c1-review-${id}`}>Review status</label>
-                      <select id={`c1-review-${id}`} value={draft.status} onChange={event => setDraft({ status: event.target.value })}
-                        className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                        <option value="">Choose review status</option><option>Review Pending</option><option>Review Completed</option>
-                      </select>
+                      <p>{row.status || "—"}</p>
                       <label className="sr-only" htmlFor={`c1-comment-${id}`}>Comment</label>
                       <textarea id={`c1-comment-${id}`} value={draft.comments} maxLength={500} rows={1} placeholder="Add a comment"
+                        aria-required={["Yes, Conditional", "No"].includes(draft.approvalResult)}
                         onChange={event => setDraft({ comments: event.target.value })}
                         className="min-h-8 w-full rounded-md border border-input bg-background px-2 py-1.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Button type="button" size="sm" className="h-7 px-2 text-xs" disabled={saveDecision.isPending || !(draft.approvalResult || draft.status || draft.comments.trim())}
-                          onClick={() => saveDecision.mutate({ id: row.id, decision: draft })}>{saveDecision.isPending ? "Saving…" : "Save my decision"}</Button>
-                        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" aria-label="Clear decision" disabled={saveDecision.isPending}
-                          onClick={() => saveDecision.mutate({ id: row.id, decision: blankDecision() })}>Clear</Button>
+                        <Button type="button" size="sm" className="h-7 px-2 text-xs" disabled={saveDecision.isPending || !draft.approvalResult}
+                          onClick={() => saveDecision.mutate({ id: row.id, decision: draft })}>{saveDecision.isPending ? "Submitting…" : "Submit"}</Button>
+                        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={saveDecision.isPending}
+                          onClick={() => { setError(""); setWithdrawTarget(row); }}>Withdraw decision</Button>
                       </div>
                     </div> : row.status || (legacy ? "" : "—")}
                   </td>
@@ -458,6 +460,23 @@ export function C1Approvals({
           </Button></DialogFooter>
       </DialogContent>
     </Dialog>
+    <AlertDialog open={Boolean(withdrawTarget)} onOpenChange={open => { if (!open) setWithdrawTarget(null); }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Withdraw decision?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Withdraw {withdrawTarget?.approvalResult ? `the “${withdrawTarget.approvalResult}” decision` : "the recorded decision"} for {withdrawTarget ? identity(withdrawTarget.assignedName, withdrawTarget.assignedDesignation) : ""}?
+            {" "}The review will be recorded as Review Pending. The previous decision and comment remain in decision history.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction disabled={saveDecision.isPending} onClick={() => {
+            if (withdrawTarget) saveDecision.mutate({ id: withdrawTarget.id, decision: blankDecision() });
+          }}>Withdraw decision</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
     <AlertDialog open={Boolean(deleteTarget)} onOpenChange={open => { if (!open) setDeleteTarget(null); }}>
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Remove pending approver?</AlertDialogTitle>
         <AlertDialogDescription>This removes the pending assignment only. Recorded decisions cannot be removed or reassigned.</AlertDialogDescription></AlertDialogHeader>

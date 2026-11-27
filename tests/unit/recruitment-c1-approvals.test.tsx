@@ -31,16 +31,39 @@ it("does not fetch approval content without C1 View",async()=>{
 it("lets a verified assignee record a decision without administrative Edit",async()=>{
   show();await screen.findByText("Your decision");
   fireEvent.click(screen.getByRole("button",{name:"Yes",exact:true}));
-  fireEvent.click(screen.getByRole("button",{name:"Save my decision"}));
+  expect(screen.queryByLabelText("Review status")).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Submit",exact:true}));
   await waitFor(()=>expect(api).toHaveBeenCalledWith("PATCH","/api/v2/recruitment/approvals/1/decision",
-    {approvalResult:"Yes",status:null,comments:null}));
+    {approvalResult:"Yes",comments:null}));
 });
 it("does not offer another person's decision even to an administrator",async()=>{
   rows[0].approverUuid="another-user";
   show({rights:{view:true,create:true,edit:true,delete:true}});
   await screen.findByText("Frozen Reviewer · Crewing Manager");
   expect(screen.queryByText("Your decision")).toBeNull();
-  expect(screen.queryByRole("button",{name:"Save my decision"})).toBeNull();
+  expect(screen.queryByRole("button",{name:"Submit",exact:true})).toBeNull();
+});
+it("asks which recorded decision to withdraw and does nothing on cancellation",async()=>{
+  rows=[{...base(),approvalResult:"No",comments:"Earlier reason",status:"Review Completed",decisionSequence:1}];
+  show();await screen.findByText("Your decision");
+  fireEvent.click(screen.getByRole("button",{name:"Withdraw decision",exact:true}));
+  const dialog=await screen.findByRole("alertdialog");
+  expect(dialog.textContent).toContain("“No”");
+  expect(dialog.textContent).toContain("Frozen Reviewer");
+  fireEvent.click(within(dialog).getByRole("button",{name:"Cancel",exact:true}));
+  expect(api.mock.calls.every(args=>args[0]==="GET")).toBe(true);
+  fireEvent.click(screen.getByRole("button",{name:"Withdraw decision",exact:true}));
+  fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button",{name:"Withdraw decision",exact:true}));
+  await waitFor(()=>expect(api).toHaveBeenCalledWith("PATCH","/api/v2/recruitment/approvals/1/decision",
+    {approvalResult:null,comments:null}));
+});
+it("shows pending wording once in Status and a dash in the read-only Decision cell",async()=>{
+  show({actorUuid:"reader"});
+  await screen.findByRole("button",{name:/^Awaiting decision/});
+  const cells=within(screen.getAllByRole("row")[1]).getAllByRole("cell");
+  expect(cells[1].textContent).toContain("Awaiting decision");
+  expect(cells[2].textContent).toBe("—");
+  expect(screen.getAllByText("Awaiting decision",{exact:true})).toHaveLength(1);
 });
 it("uses the retained legacy text and a discreet accessible information icon",async()=>{
   rows=[{...base(),approverUuid:"Original legacy wording",assignedAt:null,assignedName:null,assignedDesignation:null}];
@@ -56,7 +79,7 @@ it("offers history to C1 View-only readers with frozen prior/new decisions",asyn
   show();await screen.findByRole("button",{name:"Decision history"});
   fireEvent.click(screen.getByRole("button",{name:"Decision history"}));
   await screen.findByText(/Historical actor/);expect(screen.getByText(/Previous wording/)).toBeTruthy();
-  expect(screen.getByText("Decision cleared")).toBeTruthy();
+  expect(screen.getByRole("button",{name:/^Awaiting decision/})).toBeTruthy();
   expect(screen.getByText("Decision cleared · Decision date 25-Nov-2026")).toBeTruthy();
 });
 it("does not infer a no-assignee fallback from legacy identities",async()=>{
@@ -77,7 +100,7 @@ it("shows others' pending and recorded decisions without decision controls",asyn
   expect(screen.getByText("Yes, Conditional")).toBeTruthy();
   expect(screen.getByText("Review Completed")).toBeTruthy();
   expect(screen.getByText("25-Nov-2026 04:03 UTC")).toBeTruthy();
-  expect(screen.queryByRole("button",{name:"Save my decision"})).toBeNull();
+  expect(screen.queryByRole("button",{name:"Submit",exact:true})).toBeNull();
 });
 it("keeps empty-state administrator fallback behind a link, not an inline form",async()=>{
   rows=[];show({canUseNoAssigneeFallback:true});
