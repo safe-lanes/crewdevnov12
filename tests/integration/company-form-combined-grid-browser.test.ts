@@ -95,7 +95,7 @@ it("saves all three groups through the screen, then proves a real third-writer f
   const pageErrors: string[] = [];
   page.on("pageerror", error => pageErrors.push(error.message));
   try {
-    await page.goto(`https://${process.env.REPLIT_DEV_DOMAIN}/admin`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${process.env.TEST_API_URL}/admin`, { waitUntil: "domcontentloaded" });
     await page.getByText("Access Control", { exact: true }).first().click({ timeout: 30000 });
     await page.getByTestId(`role-item-${role}`).click();
     const trigger = page.getByTestId("company-form-permissions-trigger");
@@ -274,9 +274,11 @@ it("keeps management roles independent, confirms grants and own-role removal, an
     await route.fulfill({ response });
   });
   const page = await context.newPage();
+  const navigations: string[] = [];
+  page.on("framenavigated", frame => { if(frame===page.mainFrame())navigations.push(frame.url()); });
   const screenshot = async (name: string) => page.screenshot({ path: `${dir}/${name}.jpg`, animations: "disabled" });
   try {
-    await page.goto(`https://${process.env.REPLIT_DEV_DOMAIN}/admin`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${process.env.TEST_API_URL}/admin`, { waitUntil: "domcontentloaded" });
     await page.getByText("Access Control", { exact: true }).first().click({ timeout: 30000 });
     await page.getByTestId(`role-item-${managementTarget}`).click();
     await browserExpect(page.getByTestId("company-form-permissions-trigger")).toBeVisible();
@@ -366,6 +368,8 @@ it("keeps management roles independent, confirms grants and own-role removal, an
       await screenshot("fallback-desktop");
       await page.setViewportSize({ width: 390, height: 844 });
       await screenshot("fallback-narrow");
+      // Only the explicit initial navigation and recovery reload are allowed.
+      expect(navigations).toHaveLength(2);
     } catch (error) {
       await connection.query("ROLLBACK");
       throw error;

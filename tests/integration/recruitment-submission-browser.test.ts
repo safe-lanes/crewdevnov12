@@ -64,7 +64,7 @@ it("shows the legacy explanation by keyboard and tap, then submits and displays 
   page.on("pageerror",error=>console.error("Submission browser error:",error.message));
   page.on("requestfailed",request=>console.error("Submission browser transport:",new URL(request.url()).pathname,request.failure()?.errorText));
   try{
-    await page.goto(`https://${process.env.REPLIT_DEV_DOMAIN}/recruitment/${candidate}`,{waitUntil:"domcontentloaded"});
+    await page.goto(`${process.env.TEST_API_URL}/recruitment/${candidate}`,{waitUntil:"domcontentloaded"});
     console.info("Submission browser: document loaded");
     await page.getByTestId("button-step-B").click();
     const info=page.getByTestId("legacy-submission-info").first();

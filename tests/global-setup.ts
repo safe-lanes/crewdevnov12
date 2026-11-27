@@ -2,9 +2,13 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import { prepareTestEnvironment } from "../scripts/test-database-guard.mjs";
+import { buildBrowserTestClient } from "./helpers/build-browser-client";
 
 export default async function setup() {
   const expected = await prepareTestEnvironment();
+  // Build finishes before the backend and before any test starts. The test
+  // backend serves only this immutable output, never dependency optimization.
+  await buildBrowserTestClient();
   fs.mkdirSync("test-logs", { recursive: true });
   const log = fs.openSync("test-logs/backend.log", "w");
   const instance = randomUUID();

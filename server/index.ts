@@ -3,6 +3,7 @@ import express, { type Request, Response, NextFunction } from "express";
 import rateLimit from "express-rate-limit";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
+import path from "node:path";
 import { apiNotFound } from "./middleware/apiNotFound";
 import { runMigrations } from "./migrationRunner";
 import { tenantConnectionManager } from "./utils/tenantConnectionManager";
@@ -119,7 +120,12 @@ app.use((req, res, next) => {
   // importantly only setup vite in development and after
   // setting up all the other routes so the catch-all route
   // doesn't interfere with the other routes
-  if (app.get("env") === "development") {
+  if (process.env.TEST_BACKEND === "true") {
+    // TEST_BACKEND is identity-guarded above and forbidden on the preview port.
+    // Browser tests use a completed build, so no optimizer/HMR reload can race
+    // their navigation. Production and main-preview serving remain unchanged.
+    serveStatic(app, path.resolve("generated-artifacts/browser-test-client"));
+  } else if (app.get("env") === "development") {
     await setupVite(app, server);
   } else {
     serveStatic(app);
