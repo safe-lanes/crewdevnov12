@@ -70,9 +70,13 @@ it("uses the developer user switcher for onboard recording and shows the same ve
       }
     }, { officeId,officeRole,officeName });
     const page = await context.newPage();
+    // Ship roles also appear in assigned-vessel quick choices. Select the
+    // intended actual-person group, not every summary containing the role.
+    const allUsers = () => page.getByTestId("dropdown-dev-persona").locator("details")
+      .filter({ has: page.getByText("All master users", { exact: true }) });
     await page.goto(`${api()}/vessel?vessel=${vessel}`, { waitUntil: "domcontentloaded" });
     await page.getByTestId("button-dev-persona").click();
-    await page.getByTestId("dropdown-dev-persona").locator("summary").filter({ hasText: shipName }).click();
+    await allUsers().locator("summary").filter({ hasText: shipName }).click();
     await page.getByTestId(`button-master-user-${shipId}`).click();
     await page.getByTestId("tab-onboard-medical").click();
     await browserExpect(page.getByTestId(`text-visit-origin-${officeVisit}`))
@@ -102,7 +106,7 @@ it("uses the developer user switcher for onboard recording and shows the same ve
     await browserExpect(page.getByTestId(`visit-attachments-${row.visit_uuid}`)
       .getByRole("button", { name: "test-doctor-report.pdf",exact: true })).toBeVisible();
     await page.getByTestId("button-dev-persona").click();
-    await page.getByTestId("dropdown-dev-persona").locator("summary").filter({ hasText: officeName }).click();
+    await allUsers().locator("summary").filter({ hasText: officeName }).click();
     await page.getByTestId(`button-master-user-${officeId}`).click();
     await page.goto(`${api()}/crew-pool?crew=${crew}&section=F2`, { waitUntil: "domcontentloaded" });
     await browserExpect(page.getByText("Recorded on board by TEST ONLY Onboard Recorder, Master", { exact: false })).toBeVisible();
@@ -111,7 +115,7 @@ it("uses the developer user switcher for onboard recording and shows the same ve
       .toEqual([{ visit_uuid: row.visit_uuid,recorded_by_uuid: shipUser }]);
     await page.getByTestId("button-close").click();
     await page.getByTestId("button-dev-persona").click();
-    await page.getByTestId("dropdown-dev-persona").locator("summary").filter({ hasText: shipName }).click();
+    await allUsers().locator("summary").filter({ hasText: shipName }).click();
     await page.getByTestId(`button-master-user-${shipId}`).click();
     await page.goto(`${api()}/vessel?vessel=${vessel}`, { waitUntil: "domcontentloaded" });
     await page.getByTestId("tab-onboard-medical").click();
