@@ -32,6 +32,11 @@ Read-only development assessment; production was not queried.
   Schema and menu registration effects will be enumerated separately from
   operational data changes.
 
+The new permission gates the new Vessel tab and its routes. **Existing Crew
+Database reads are unchanged**; this is not a new comprehensive medical-read
+boundary over old Crew Database endpoints. The read/link inventory below is
+report-only, and per-part Crew Database read design remains a later stage.
+
 ## Mandatory deployment sequence — each tenant
 
 Ship this feature in the **same release** as the Crew Database vessel-write
@@ -154,7 +159,7 @@ with the client rather than reopening Crew Database vessel writes.
 | Presentation follow-up | `d4e0449ef` | `tests/integration/onboard-medical-browser.test.ts` | Exercise Office read-only records, attachment upload and confirmed visit removal |
 | Presentation follow-up | `d4e0449ef` | `docs/vessel-onboard-medical.md` | Record changed files, data effects and verification scope |
 
-Verification follow-up files:
+Verification follow-up — commit `ee2a1e7b7`:
 
 - `scripts/onboard-medical-access-report.mjs` — flag incomplete recorder facts
   for users with recording grants; inspect legacy as well as structured
@@ -199,11 +204,44 @@ could not contaminate the closing run. No production query was run.
 
 ## Verification record
 
-Focused verification before the presentation follow-up passed 13/13 tests,
-including a real-screen developer-switcher create/edit → Office Part F
-journey. The final run must also exercise Office-origin labels, onboard
-attachment addition and confirmed removal; its final output is recorded
-below when complete. The preliminary interrupted full run is not gate evidence.
+Focused verification before the presentation follow-up passed 13/13 tests.
+After the fixture/selector repairs below, the complete real-screen journey
+passed in **14.269 seconds**: actual developer switcher → onboard create/edit
+and attachment upload → Office Part F sees the same visit and original
+recorder → return to ship and confirm visit removal.
+The preliminary interrupted full run is not gate evidence.
+
+### Final normal full run — application and verification commit `ee2a1e7b7`
+
+Command: **`npm test`**, unchanged configuration. Report:
+`generated-artifacts/onboard-medical-full-final.json`.
+
+**3,412 passed / 161 failed / 67 pending**, across 295 test files.
+All **12** new route/integration checks and the **one** new real-browser
+journey passed inside this full run. Both existing combined-grid browser
+tests also passed. No baseline/manifest changes were made.
+
+Exact closing-gate output:
+
+```text
+PASS named test baseline: 161 known failures, 67 known pending, 0 unknown failures, 0 unknown pending, 0 unhandled errors.
+PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 failed, 0 skipped, 0 unhandled errors.
+PASS TypeScript named baseline: 212 diagnostics, 0 unknown; limit 212.
+```
+
+The TypeScript measurement is the actual compiler run described below, not
+a count inferred from tests. Only this report changed after the final full
+run. The final documentation commit and the subsequent main-backend restart
+time are reported in the completion response.
+
+The four pure operator-report checks also passed: enabled role readiness,
+legacy responsibility detection without confusing subject-rank/course
+wording, incomplete recorder facts, and default-off grants. A real read-only
+development report confirmed 0 recorder gaps, 0 Standard Form responsibility
+flags, and **0 enabled vessel roles**, correctly requiring tenant enablement.
+
+The signed-in journey was verified against the isolated test backend,
+not by granting main-preview roles or entering development medical records.
 
 The first **completed normal `npm test`** reported **3,410 passed / 163
 failed / 67 pending**. The named gate correctly refused it, naming two
