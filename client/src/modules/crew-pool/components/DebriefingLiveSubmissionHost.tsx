@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ConfiguredFormRenderer, type ConfiguredFormAnswerValue, type ConfiguredFormPart, type ConfiguredFormSection, type ConfiguredSignatureType } from "@/components/configured-form/ConfiguredFormRenderer";
+import { type ConfiguredFormAnswerValue, type ConfiguredFormPart, type ConfiguredFormSection, type ConfiguredSignatureType } from "@/components/configured-form/ConfiguredFormRenderer";
+import { CrewConfiguredFormRenderer as ConfiguredFormRenderer } from "./CrewConfiguredFormRenderer";
 import { apiRequest } from "@/lib/queryClient";
 import { usePermissions } from "@/contexts/PermissionsContext";
 import { useToast } from "@/hooks/use-toast";

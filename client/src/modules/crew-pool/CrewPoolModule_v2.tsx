@@ -128,7 +128,11 @@ export const CrewPoolModule_v2 = (): JSX.Element => {
         return [];
     }, [externalVesselsData]);
     
-    const { canView, canCreate, canEdit, canDelete, permissions, roleName, manningAgent: userManningAgent, isLoading: permissionsLoading } = usePermissions();
+    const { canView, canCreate: grantCreate, canEdit: grantEdit, canDelete: grantDelete, userType, permissions, roleName, manningAgent: userManningAgent, isLoading: permissionsLoading } = usePermissions();
+    const mayWrite = !permissionsLoading && !["ship", "vessel"].includes(String(userType).toLowerCase());
+    const canCreate = useCallback((resource: string) => mayWrite && grantCreate(resource), [mayWrite, grantCreate]);
+    const canEdit = useCallback((resource: string) => mayWrite && grantEdit(resource), [mayWrite, grantEdit]);
+    const canDelete = useCallback((resource: string) => mayWrite && grantDelete(resource), [mayWrite, grantDelete]);
     const isManningAgentUser = roleName === 'Manning Agent' && !!userManningAgent;
     const allowedPages = useMemo(() => {
         const all = ["crew-database", "terminated"];

@@ -4,6 +4,7 @@ import {getDb} from "../../db";
 import {sql} from "drizzle-orm";
 import {requirePartC} from "../../recruitment/partCAccess";
 import {RecruitmentWriteError} from "../../recruitment/remainingWriteAccess";
+import { CrewWriteError, requireCrewAction } from "../middleware/writeAccess";
 
 export const crewTransferController = {
   async transferFromRecruitment(req: Request, res: Response) {
@@ -18,13 +19,18 @@ export const crewTransferController = {
         WHERE rec_can_uuid=${recCanUuid} AND NOT coalesce(is_deleted,false)`)).rows[0];
       if(!candidate)throw new RecruitmentWriteError(403,"This candidate is unavailable.");
       await requirePartC(db,req,candidate,3,["view","edit"]);
+      await requireCrewAction(req, "Crew Database", "create");
 
       const result = await crewTransferService.transferFromRecruitment(
         recCanUuid,
-        { empNo, crewPool, availability, status, auditUserUuid }
+        { empNo, crewPool, availability, status, auditUserUuid },
+        async menus => {
+          for (const menu of menus) await requireCrewAction(req, menu, "create");
+        },
       );
       res.status(201).json({ success: true, data: result });
     } catch (error: any) {
+      if(error instanceof CrewWriteError)return res.status(error.status).json({success:false,error:error.message});
       if(error instanceof RecruitmentWriteError)return res.status(error.status).json({success:false,error:error.message});
       if (error.message?.includes("not found")) {
         return res.status(404).json({ success: false, error: error.message });

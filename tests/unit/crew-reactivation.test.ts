@@ -136,6 +136,11 @@ describe('crew reactivation merge integration', () => {
   });
 
   it('requires edit permission before starting a reactivation transaction', async () => {
+    mocks.resolveRole.mockResolvedValue({ ok: true, role: { ...role, roleType: 'Ship', masterUserType: 'Ship' } });
+    const vessel = await request(app()).post('/api/v2/crew-pool/crew/own-crew/reactivate').send({ isActive: true });
+    expect(vessel.status).toBe(403);
+    expect(db.transaction).not.toHaveBeenCalled();
+    mocks.resolveRole.mockResolvedValue({ ok: true, role });
     mocks.permissions.mockResolvedValue({ permissions: [{ menuName: 'Terminated', canview: true, canedit: false }] });
     const response = await request(app()).post('/api/v2/crew-pool/crew/own-crew/reactivate').send({ isActive: true });
     expect(response.status).toBe(403);

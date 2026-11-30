@@ -232,3 +232,23 @@ engine constraints.
 - The engine remains a byte-identical Technical-owned copy. Picked C1
   individuals are not engine approvers. Review the two future designs in the
   separate assessment before authorizing any engine integration.
+
+## Crew Database write hardening
+
+- Before release, run `scripts/crew-database-production-access-check.mjs` with
+  each tenant's database connection, or inspect the Crew Database section of
+  the extended Recruitment production access report. It is read-only. Review
+  intended Edit-only Add/Delete losses and every vessel write closed; stop for
+  gains, ambiguous configuration or unexpected legitimate-right losses. Never
+  grant or reclassify roles automatically to clear the report.
+- Historical actor pointers may be missing or browser-supplied. Review those
+  gaps; they do not prove that the listed person performed a write, or that
+  an unattributed route was unused. Production was not queried by this task.
+- Vessel users cannot write through **any** Crew Database route, including
+  doctor visits and medical attachments. If on-board doctor-visit entry is
+  needed, ship the separate Vessel-page tab and its own authorised route in
+  the same release. This task does not supply that replacement.
+- Stage 1 leaves reads and Part H unchanged. Do not describe it as clinical
+  confidentiality enforcement. Stage 2 is an outline only; its two proposed
+  Medical rows initially inherit CP Medical, and each client must review
+  clinical-details access before that later transition is released.

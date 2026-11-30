@@ -77,6 +77,7 @@ import type { TravelDocumentTemplate } from '@/utils/data/travelDocumentTemplate
 import type { VisaCountryTemplate } from '@/utils/data/visaCountryTemplates';
 import { TimelineCard } from './components/TimelineCard';
 import { FileAttachmentDialog, type FileAttachment } from '@/components/FileAttachmentDialog';
+import { crewControlRights } from './crewControlRights';
 import { generateCrewInfoPDF, type CrewInfoFormData } from '@/lib/generateCrewInfoPDF';
 import BriefingLiveSubmissionHost from './components/BriefingLiveSubmissionHost';
 import DebriefingLiveSubmissionHost, { debriefingCreationErrorMessage, isPersistedDebriefingUuid, openOrCreateDebriefing } from './components/DebriefingLiveSubmissionHost';
@@ -980,6 +981,8 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   const {
     canView,
     canEdit,
+    canCreate,
+    canDelete,
     permissions,
     roleName,
     userId,
@@ -1077,28 +1080,45 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     return canView(menuName);
   }, [permissions, canView, userType]);
 
-  const canEditSection = useCallback((sectionId: string): boolean => {
-    const menuName = sectionMenuMap[sectionId];
-    if (!menuName) return true;
-    if (permissions.length === 0) return true;
-    return canEdit(menuName);
-  }, [permissions, canEdit]);
+  const vesselActor = ['ship', 'vessel'].includes(userType?.trim().toLowerCase() || '');
+  const sectionWriteRight = (sectionId: string, action: 'create' | 'edit' | 'delete') => {
+    if (permissionsLoading || vesselActor) return false;
+    const menuName = sectionMenuMap[sectionId] || 'Crew Database';
+    return ({ create: canCreate, edit: canEdit, delete: canDelete })[action](menuName);
+  };
+  const canEditSection = (sectionId: string) => sectionWriteRight(sectionId, 'edit');
+  const canCreateSection = (sectionId: string) => sectionWriteRight(sectionId, 'create');
+  const canDeleteSection = (sectionId: string) => sectionWriteRight(sectionId, 'delete');
+  // Presentation only: retain the old attachment/read cell for vessel users.
+  // The tree guard and attachment dialog independently cap every write action.
+  const canManageSection = (sectionId: string) =>
+    !sectionMenuMap[sectionId]
+    || canEdit(sectionMenuMap[sectionId]!)
+    || canCreateSection(sectionId) || canDeleteSection(sectionId);
+  const sectionControls = (sectionId: string, node: React.ReactNode, records: any[] = []) =>
+    crewControlRights(node, {
+      create: canCreateSection(sectionId), edit: canEditSection(sectionId), delete: canDeleteSection(sectionId),
+    }, new Map(records.map(row => [String(row.id), Boolean(
+      row.docUuid || row.visaUuid || row.eduUuid || row.licUuid || row.trainUuid ||
+      row.seaUuid || row.medUuid || row.visitUuid || row.briefingUuid || row.debriefingUuid || row.childUuid,
+    )])), !getEffectiveCrewUuid() ? canCreateSection(sectionId) : canEditSection(sectionId));
 
   const terminatedPermission = permissions.find(permission =>
     permission.menuName?.trim().toLowerCase() === 'terminated'
   );
   const canReactivate = !permissionsLoading
+    && !vesselActor
     && terminatedPermission?.canview === true
     && terminatedPermission?.canedit === true;
 
-  const canEditCrewDatabase = permissions.length === 0 || canEdit('Crew Database');
+  const canEditCrewDatabase = !permissionsLoading && !vesselActor && canEdit('Crew Database');
 
   const canReadD3Defaults =
     !permissionsLoading && canViewSection('D');
 
   const canSaveD3Defaults =
     canReadD3Defaults &&
-    canEditSection('D') &&
+    canCreateSection('D') &&
     !isCrewTerminated;
 
   const d3MastersQuery = useCompanyTrainingsV2({
@@ -2631,6 +2651,14 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   // Add licenses from database selection
   // cocsToArchive: Array of license IDs (template IDs) to archive when upgrading COCs
   const addLicensesFromDatabase = (selectedTemplates: LicenseTemplate[], cocsToArchive?: string[]) => {
+    if (!canCreateSection('D') || (cocsToArchive?.length && (!canEditSection('D') || !canDeleteSection('D')))) {
+      toast({
+        title: "Licence upgrade not permitted",
+        description: "Adding requires Create. Replacing an existing licence also requires Edit and Delete on Training & Certificates.",
+        variant: "destructive",
+      });
+      return;
+    }
     setFormData(prev => {
       let existingLicenses = prev.licenses.filter(l => l.certificateDocument.trim() !== '');
       
@@ -3584,7 +3612,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 alt="Uploaded photo" 
                 className="w-full h-full object-cover"
               />
-              {canEditCrewDatabase && (
+              {canDeleteSection('B') && (
               <Button
                 type="button"
                 variant="destructive"
@@ -3597,7 +3625,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               </Button>
               )}
             </div>
-          ) : canEditCrewDatabase ? (
+          ) : canCreateSection('B') ? (
             <label htmlFor="sidebar-photo-upload" className="cursor-pointer block">
               <div className="w-full aspect-[4/5] max-w-[120px] mx-auto bg-gray-100 rounded-lg flex items-center justify-center border-2 border-dashed border-gray-300 hover:border-blue-400 hover:bg-blue-50 transition-colors">
                 <div className="text-center">
@@ -5179,7 +5207,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       <div className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-base font-medium" style={{ color: '#16569e' }}>C1 Travel and Identification Docs</h3>
-          {canEditSection('C') && (
+          {canCreateSection('C') && (
           <div className="flex gap-2">
             <Button
               variant="outline"
@@ -5213,7 +5241,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               <TableHead className="text-[#4f5863] text-[13px] font-medium p-3">Issued</TableHead>
               <TableHead className="text-[#4f5863] text-[13px] font-medium p-3">Expiry</TableHead>
               <TableHead className="text-[#4f5863] text-[13px] font-medium p-3">Issuing Authority</TableHead>
-              <TableHead className="text-[#4f5863] text-[13px] font-medium p-3 w-24">{canEditSection('C') ? 'Actions' : 'Attachments'}</TableHead>
+              <TableHead className="text-[#4f5863] text-[13px] font-medium p-3 w-24">{canManageSection('C') ? 'Actions' : 'Attachments'}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -5283,7 +5311,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                         </span>
                       )}
                     </Button>
-                    {canEditSection('C') && <Button
+                    {canDeleteSection('C') && <Button
                       variant="ghost" 
                       size="icon" 
                       className="h-6 w-6 text-gray-400 hover:text-red-600"
@@ -5307,7 +5335,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       <div className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-base font-medium" style={{ color: '#16569e' }}>C2 Visas</h3>
-          {canEditSection('C') && (
+          {canCreateSection('C') && (
           <div className="flex gap-2">
             <Button
               variant="outline"
@@ -5341,7 +5369,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               <TableHead className="text-[#4f5863] text-[13px] font-medium p-3">Issued</TableHead>
               <TableHead className="text-[#4f5863] text-[13px] font-medium p-3">Expiry</TableHead>
               <TableHead className="text-[#4f5863] text-[13px] font-medium p-3">Visa Type <span className="text-red-500">*</span></TableHead>
-              {canEditSection('C') && <TableHead className="text-[#4f5863] text-[13px] font-medium p-3 w-24">Actions</TableHead>}
+              {canManageSection('C') && <TableHead className="text-[#4f5863] text-[13px] font-medium p-3 w-24">Actions</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -5396,7 +5424,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   />
                   {visaRequiredErrors[visa.id]?.visaType && <p className="text-xs text-red-500 mt-1">{visaRequiredErrors[visa.id].visaType}</p>}
                 </TableCell>
-                {canEditSection('C') && (
+                {canManageSection('C') && (
                 <TableCell className="p-3">
                   <div className="flex gap-1">
                     <Button 
@@ -5438,7 +5466,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       <div className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-base font-medium" style={{ color: '#16569e' }}>D1 Education</h3>
-          {canEditSection('D') && (
+          {canCreateSection('D') && (
           <Button
             variant="outline"
             size="sm"
@@ -5459,7 +5487,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               <TableHead className="text-[#4f5863] text-[13px] font-medium p-3">Subjects/Field</TableHead>
               <TableHead className="text-[#4f5863] text-[13px] font-medium p-3">School/College/University</TableHead>
               <TableHead className="text-[#4f5863] text-[13px] font-medium p-3">Date of Completion</TableHead>
-              {canEditSection('D') && <TableHead className="text-[#4f5863] text-[13px] font-medium p-3 w-24">Actions</TableHead>}
+              {canManageSection('D') && <TableHead className="text-[#4f5863] text-[13px] font-medium p-3 w-24">Actions</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -5495,7 +5523,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                     className="text-[#4f5863] text-[13px] border border-[#EAEBEF] shadow-none p-0 h-auto"
                   />
                 </TableCell>
-                {canEditSection('D') && (
+                {canManageSection('D') && (
                 <TableCell className="p-3">
                   <div className="flex gap-1">
                     <Button 
@@ -5537,7 +5565,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       <div className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-base font-medium" style={{ color: '#16569e' }}>D2 License & DCE</h3>
-          {canEditSection('D') && (
+          {canCreateSection('D') && (
           <div className="flex gap-2">
             <Button
               variant="outline"
@@ -5573,7 +5601,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               <TableHead className="text-[#4f5863] text-[13px] font-medium p-3">Issuing Authority</TableHead>
               <TableHead className="text-[#4f5863] text-[13px] font-medium p-3">Issued</TableHead>
               <TableHead className="text-[#4f5863] text-[13px] font-medium p-3">Expiry</TableHead>
-              {canEditSection('D') && <TableHead className="text-[#4f5863] text-[13px] font-medium p-3 w-24">Actions</TableHead>}
+              {canManageSection('D') && <TableHead className="text-[#4f5863] text-[13px] font-medium p-3 w-24">Actions</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -5675,7 +5703,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   />
                   {licDateErrors[license.id]?.expiry && <p className="text-xs text-red-500 mt-1">{licDateErrors[license.id].expiry}</p>}
                 </TableCell>
-                {canEditSection('D') && (
+                {canManageSection('D') && (
                 <TableCell className="p-3">
                   <div className="flex gap-1">
                     <Button 
@@ -5747,7 +5775,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       <div id="crew-training-courses" className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-base font-medium" style={{ color: '#16569e' }}>D3 Training Course</h3>
-          {canEditSection('D') && (
+          {canCreateSection('D') && (
           <div className="flex gap-2">
             <Button
               variant="outline"
@@ -5819,7 +5847,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 <div className="flex items-center">Issued<TrainingSortIndicator column="issued" /></div>
               </TableHead>
               <TableHead className="text-[#4f5863] text-[13px] font-medium p-3">Expiry</TableHead>
-              {canEditSection('D') && <TableHead className="text-[#4f5863] text-[13px] font-medium p-3 w-24">Actions</TableHead>}
+              {canManageSection('D') && <TableHead className="text-[#4f5863] text-[13px] font-medium p-3 w-24">Actions</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -5918,7 +5946,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   />
                   {trainDateErrors[course.id]?.expiry && <p className="text-xs text-red-500 mt-1">{trainDateErrors[course.id].expiry}</p>}
                 </TableCell>
-                {canEditSection('D') && (
+                {canManageSection('D') && (
                 <TableCell className="p-3">
                   <div className="flex gap-1">
                     <Button 
@@ -5972,7 +6000,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       <div className="mb-6">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-base font-medium" style={{ color: '#16569e' }}>E1. Details of Sea Service (Company)</h3>
-          {canEditSection('E') && (
+          {canCreateSection('E') && (
           <Button
             type="button"
             variant="outline"
@@ -6017,7 +6045,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Period(M)</th>
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Experience</th>
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Reason of Sign Off</th>
-                  {canEditSection('E') && <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left w-24">Actions</th>}
+                  {canManageSection('E') && <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left w-24">Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -6310,7 +6338,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                       <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4" data-testid={`text-sign-off-reason-${service.id}`}>
                         {(service as any).signOffReason || <span className="text-gray-400">—</span>}
                       </td>
-                      {canEditSection('E') && (
+                      {canManageSection('E') && (
                       <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
                         <div className="flex gap-1">
                           <Button 
@@ -6358,7 +6386,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       <div className="mb-6">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-base font-medium" style={{ color: '#16569e' }}>E2. Details of Sea Service (External)</h3>
-          {canEditSection('E') && (
+          {canCreateSection('E') && (
           <div className="flex gap-2">
             <Button
               type="button"
@@ -6418,7 +6446,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">To <span className="text-red-500">*</span></th>
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Period(M)</th>
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Experience</th>
-                  {canEditSection('E') && <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left w-24">Actions</th>}
+                  {canManageSection('E') && <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left w-24">Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -6615,7 +6643,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                           <span className="text-gray-400 text-[11px]">—</span>
                         )}
                       </td>
-                      {canEditSection('E') && (
+                      {canManageSection('E') && (
                       <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
                         <div className="flex gap-1">
                           <Button 
@@ -6661,7 +6689,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       <div className="mb-6">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-base font-medium" style={{ color: '#16569e' }}>F1. Pre Joining Medicals</h3>
-          {canEditSection('F') && (
+          {canCreateSection('F') && (
           <Button
             type="button"
             variant="outline"
@@ -6688,7 +6716,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Any Medication Prescribed</th>
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Fitness for Sea Service</th>
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Expiry</th>
-                  {canEditSection('F') && <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left w-24">Actions</th>}
+                  {canManageSection('F') && <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left w-24">Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -6798,7 +6826,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                           className={`border border-[#EAEBEF] bg-transparent p-0 focus-visible:ring-0 ${getExpiryColorClass(medical.expiry)} text-[13px] font-normal h-6`}
                         />
                       </td>
-                      {canEditSection('F') && (
+                      {canManageSection('F') && (
                       <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
                         <div className="flex gap-1">
                           <Button 
@@ -6844,7 +6872,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       <div className="mb-6">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-base font-medium" style={{ color: '#16569e' }}>F2. Doctor Visits</h3>
-          {canEditSection('F') && (
+          {canCreateSection('F') && (
           <Button
             type="button"
             variant="outline"
@@ -6869,7 +6897,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Date</th>
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Complaint / Illness / Injury</th>
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Doctor Comments</th>
-                  {canEditSection('F') && <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left w-24">Actions</th>}
+                  {canManageSection('F') && <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left w-24">Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -6921,7 +6949,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                           placeholder="Enter doctor comments"
                         />
                       </td>
-                      {canEditSection('F') && (
+                      {canManageSection('F') && (
                       <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
                         <div className="flex gap-1">
                           <Button 
@@ -6967,7 +6995,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       <div className="mb-6">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-base font-medium" style={{ color: '#16569e' }}>G1. Briefing</h3>
-          {canEditSection('G') && (
+          {canCreateSection('G') && (
             <Button
               type="button"
               variant="outline"
@@ -6990,7 +7018,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Vessel</th>
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Joining Rank</th>
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Date Sign on</th>
-                  {canEditSection('G') && <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left w-24">Actions</th>}
+                  {canManageSection('G') && <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left w-24">Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -7081,7 +7109,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                           data-testid={`input-briefing-date-${briefing.id}`}
                         />
                       </td>
-                      {canEditSection('G') && (
+                      {canManageSection('G') && (
                         <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
                           <div className="flex gap-1">
                             <BriefingSubmissionAction crewUuid={crewMember?.crewUuid || crewMember?.id || ''} briefing={briefing} onOpen={setBriefingSubmissionUuid} />
@@ -7129,7 +7157,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       <div className="mb-6">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-base font-medium" style={{ color: '#16569e' }}>G2. De briefing</h3>
-          {canEditSection('G') && (
+          {canCreateSection('G') && (
             <Button
               type="button"
               variant="outline"
@@ -7154,7 +7182,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Date Sign on</th>
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Date Signed off</th>
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Reason for Sign off</th>
-                  {canEditSection('G') && <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left w-24">Actions</th>}
+                  {canManageSection('G') && <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left w-24">Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -7270,7 +7298,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                           </SelectContent>
                         </Select>
                       </td>
-                      {canEditSection('G') && (
+                      {canManageSection('G') && (
                         <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
                           <div className="flex gap-1">
                             <DebriefingSubmissionAction crewUuid={crewMember?.crewUuid || crewMember?.id || ''} debriefing={debriefing} onOpen={setDebriefingSubmissionUuid} />
@@ -7594,6 +7622,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
           const nonBatchOps: (() => Promise<any>)[] = [];
           nonBatchOps.push(async () => {
+            if (!canEditSection('B')) {
+              if (uploadedPhoto !== (v2FullProfile?.uploadedPhoto || null))
+                await crewPoolApiV2.updateCrew(crewIdentifier, { uploadedPhoto: uploadedPhoto || null });
+              return;
+            }
             const v2Crew = withAuditUser(mapLegacyCrewToV2(dataWithPhoto));
             delete v2Crew.nextAvailability;
             delete v2Crew.isActive;
@@ -7615,6 +7648,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             crewPool: formData.crewPool,
           };
           nonBatchOps.push(async () => {
+            if (!canEditSection('B') && !canCreateSection('B')) return;
             const v2Personal = withAuditUser(mapLegacyPersonalDetailsToV2(personalDetailsData));
             await crewPoolApiV2.savePersonalDetails(crewIdentifier, v2Personal);
           });
@@ -7628,6 +7662,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             email: formData.email,
           };
           nonBatchOps.push(async () => {
+            if (!canEditSection('B') && !canCreateSection('B')) return;
             const v2Address = withAuditUser(mapLegacyAddressToV2(addressData));
             await crewPoolApiV2.saveAddress(crewIdentifier, v2Address);
           });
@@ -7642,6 +7677,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             spouseDateOfBirth: formData.spouseDateOfBirth,
           };
           nonBatchOps.push(async () => {
+            if (!canEditSection('B') && !canCreateSection('B')) return;
             const v2Family = withAuditUser(mapLegacyFamilyInfoToV2(familyInfoData));
             await crewPoolApiV2.saveFamilyInfo(crewIdentifier, v2Family);
           });
@@ -7656,7 +7692,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           });
 
           const miscOps: (() => Promise<any>)[] = [];
-          if (deletedChildUuids.length > 0) {
+          if (canDeleteSection('B') && deletedChildUuids.length > 0) {
             for (const childUuid of deletedChildUuids) {
               miscOps.push(async () => {
                 try { await crewPoolApiV2.deleteChild(crewIdentifier, childUuid); } catch (e) { /* ignore */ }
@@ -7676,7 +7712,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               !(c.firstName ?? '').trim() && !(c.middleName ?? '').trim() &&
               !(c.familyName ?? '').trim() && !(c.dateOfBirth ?? '').trim() && !(c.gender ?? '').trim())
             .map((c: any) => c.childUuid as string);
-          for (const childUuid of blankSavedChildUuids) {
+          for (const childUuid of canDeleteSection('B') ? blankSavedChildUuids : []) {
             miscOps.push(async () => {
               try { await crewPoolApiV2.deleteChild(crewIdentifier, childUuid); } catch (e) { /* ignore */ }
             });
@@ -7697,8 +7733,10 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               };
               miscOps.push(async () => {
                 if (child.childUuid) {
+                  if (!canEditSection('B')) return;
                   await crewPoolApiV2.updateChild(crewIdentifier, child.childUuid, childData);
                 } else {
+                  if (!canCreateSection('B')) return;
                   const created = await crewPoolApiV2.createChild(crewIdentifier, childData);
                   if (created?.childUuid) {
                     setFormData(prev => ({
@@ -7723,11 +7761,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             address: formData.nokAddress,
           };
           miscOps.push(async () => {
+            if (!canEditSection('B') && !canCreateSection('B')) return;
             await crewPoolApiV2.saveNextOfKin(crewIdentifier, nokData);
           });
 
           if (formData.vesselType && Array.isArray(formData.vesselType)) {
             miscOps.push(async () => {
+              if (!canEditSection('B') && !canCreateSection('B') && !canDeleteSection('B')) return;
               await crewPoolApiV2.saveVesselTypesApplied(crewIdentifier, formData.vesselType);
             });
           }
@@ -7785,8 +7825,10 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 const v2Data = withAuditUser(mapLegacyDocumentToV2(docData));
                 let savedDoc: any;
                 if (doc.docUuid) {
-                  savedDoc = await crewPoolApiV2.updateDocument(crewIdentifier, doc.docUuid, v2Data);
+                  savedDoc = canEditSection('C')
+                    ? await crewPoolApiV2.updateDocument(crewIdentifier, doc.docUuid, v2Data) : doc;
                 } else {
+                  if (!canCreateSection('C')) return;
                   savedDoc = await crewPoolApiV2.createDocument(crewIdentifier, v2Data);
                 }
                 const savedDocUuid = savedDoc?.docUuid || savedDoc?.doc_uuid || doc.docUuid;
@@ -7827,8 +7869,10 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 const v2Data = withAuditUser(mapLegacyVisaToV2(visaData));
                 let savedVisa: any;
                 if (visa.visaUuid) {
-                  savedVisa = await crewPoolApiV2.updateVisa(crewIdentifier, visa.visaUuid, v2Data);
+                  savedVisa = canEditSection('C')
+                    ? await crewPoolApiV2.updateVisa(crewIdentifier, visa.visaUuid, v2Data) : visa;
                 } else {
+                  if (!canCreateSection('C')) return;
                   savedVisa = await crewPoolApiV2.createVisa(crewIdentifier, v2Data);
                 }
                 const savedVisaUuid = savedVisa?.visaUuid || savedVisa?.visa_uuid || visa.visaUuid;
@@ -7882,9 +7926,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 let savedEdu: any;
                 let entityUuid: string;
                 if (edu.eduUuid) {
-                  savedEdu = await crewPoolApiV2.updateEducation(crewIdentifier, edu.eduUuid, v2Data);
+                  savedEdu = canEditSection('D')
+                    ? await crewPoolApiV2.updateEducation(crewIdentifier, edu.eduUuid, v2Data) : edu;
                   entityUuid = edu.eduUuid;
                 } else {
+                  if (!canCreateSection('D')) return;
                   savedEdu = await crewPoolApiV2.createEducation(crewIdentifier, v2Data);
                   entityUuid = savedEdu?.eduUuid || savedEdu?.edu_uuid;
                 }
@@ -7949,9 +7995,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 let savedLic: any;
                 let entityUuid: string;
                 if (lic.licUuid) {
-                  savedLic = await crewPoolApiV2.updateLicense(crewIdentifier, lic.licUuid, v2Data);
+                  savedLic = canEditSection('D')
+                    ? await crewPoolApiV2.updateLicense(crewIdentifier, lic.licUuid, v2Data) : lic;
                   entityUuid = lic.licUuid;
                 } else {
+                  if (!canCreateSection('D')) return;
                   savedLic = await crewPoolApiV2.createLicense(crewIdentifier, v2Data);
                   entityUuid = savedLic?.licUuid || savedLic?.lic_uuid;
                 }
@@ -8022,9 +8070,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 let savedTrain: any;
                 let entityUuid: string;
                 if (train.trainUuid) {
-                  savedTrain = await crewPoolApiV2.updateTrainingCourse(crewIdentifier, train.trainUuid, v2Data);
+                  savedTrain = canEditSection('D')
+                    ? await crewPoolApiV2.updateTrainingCourse(crewIdentifier, train.trainUuid, v2Data) : train;
                   entityUuid = train.trainUuid;
                 } else {
+                  if (!canCreateSection('D')) return;
                   savedTrain = await crewPoolApiV2.createTrainingCourse(crewIdentifier, v2Data);
                   entityUuid = savedTrain?.trainUuid || savedTrain?.train_uuid;
                 }
@@ -8103,9 +8153,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 let savedSea: any;
                 let entityUuid: string;
                 if (sea.seaUuid) {
-                  savedSea = await crewPoolApiV2.updateSeaService(crewIdentifier, sea.seaUuid, v2Data);
+                  savedSea = canEditSection('E')
+                    ? await crewPoolApiV2.updateSeaService(crewIdentifier, sea.seaUuid, v2Data) : sea;
                   entityUuid = sea.seaUuid;
                 } else {
+                  if (!canCreateSection('E')) return;
                   savedSea = await crewPoolApiV2.createSeaService(crewIdentifier, v2Data);
                   entityUuid = savedSea?.seaUuid || savedSea?.sea_uuid;
                 }
@@ -8175,9 +8227,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 let savedSea: any;
                 let entityUuid: string;
                 if (sea.seaUuid) {
-                  savedSea = await crewPoolApiV2.updateSeaService(crewIdentifier, sea.seaUuid, v2Data);
+                  savedSea = canEditSection('E')
+                    ? await crewPoolApiV2.updateSeaService(crewIdentifier, sea.seaUuid, v2Data) : sea;
                   entityUuid = sea.seaUuid;
                 } else {
+                  if (!canCreateSection('E')) return;
                   savedSea = await crewPoolApiV2.createSeaService(crewIdentifier, v2Data);
                   entityUuid = savedSea?.seaUuid || savedSea?.sea_uuid;
                 }
@@ -8247,9 +8301,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 let savedMed: any;
                 let entityUuid: string;
                 if (med.medUuid) {
-                  savedMed = await crewPoolApiV2.updateMedical(crewIdentifier, med.medUuid, v2Data);
+                  savedMed = canEditSection('F')
+                    ? await crewPoolApiV2.updateMedical(crewIdentifier, med.medUuid, v2Data) : med;
                   entityUuid = med.medUuid;
                 } else {
+                  if (!canCreateSection('F')) return;
                   savedMed = await crewPoolApiV2.createMedical(crewIdentifier, v2Data);
                   entityUuid = savedMed?.medUuid || savedMed?.med_uuid;
                 }
@@ -8319,9 +8375,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 let savedVisit: any;
                 let entityUuid: string;
                 if (visit.visitUuid) {
-                  savedVisit = await crewPoolApiV2.updateDoctorVisit(crewIdentifier, visit.visitUuid, v2Data);
+                  savedVisit = canEditSection('F')
+                    ? await crewPoolApiV2.updateDoctorVisit(crewIdentifier, visit.visitUuid, v2Data) : visit;
                   entityUuid = visit.visitUuid;
                 } else {
+                  if (!canCreateSection('F')) return;
                   savedVisit = await crewPoolApiV2.createDoctorVisit(crewIdentifier, v2Data);
                   entityUuid = savedVisit?.visitUuid || savedVisit?.visit_uuid;
                 }
@@ -8385,9 +8443,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 let savedBriefing: any;
                 let entityUuid: string;
                 if (briefing.briefingUuid) {
-                  savedBriefing = await crewPoolApiV2.updateBriefing(crewIdentifier, briefing.briefingUuid, v2Data);
+                  savedBriefing = canEditSection('G')
+                    ? await crewPoolApiV2.updateBriefing(crewIdentifier, briefing.briefingUuid, v2Data) : briefing;
                   entityUuid = briefing.briefingUuid;
                 } else {
+                  if (!canCreateSection('G')) return;
                   savedBriefing = await crewPoolApiV2.createBriefing(crewIdentifier, v2Data);
                   entityUuid = savedBriefing?.briefingUuid || savedBriefing?.briefing_uuid;
                 }
@@ -8453,9 +8513,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 let savedDebriefing: any;
                 let entityUuid: string;
                 if (debriefing.debriefingUuid) {
-                  savedDebriefing = await crewPoolApiV2.updateDebriefing(crewIdentifier, debriefing.debriefingUuid, v2Data);
+                  savedDebriefing = canEditSection('G')
+                    ? await crewPoolApiV2.updateDebriefing(crewIdentifier, debriefing.debriefingUuid, v2Data) : debriefing;
                   entityUuid = debriefing.debriefingUuid;
                 } else {
+                  if (!canCreateSection('G')) return;
                   savedDebriefing = await crewPoolApiV2.createDebriefing(crewIdentifier, v2Data);
                   entityUuid = savedDebriefing?.debriefingUuid || savedDebriefing?.debriefing_uuid;
                 }
@@ -9988,6 +10050,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               onMouseDown={(e) => e.stopPropagation()}
               onClick={handleSaveDraft}
               disabled={
+                vesselActor ||
                 isSaving ||
                 isCrewTerminated ||
                 isD3Blocked() ||
@@ -10005,6 +10068,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               onMouseDown={(e) => e.stopPropagation()}
               onClick={handleSaveDraft}
               disabled={
+                vesselActor ||
                 isSaving ||
                 isCrewTerminated ||
                 isD3Blocked() ||
@@ -10197,14 +10261,14 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 <div className="space-y-6">
                   <div className="space-y-6">
                     <div>
-                      {renderA11GeneralParticulars()}
+                      {sectionControls('B', renderA11GeneralParticulars())}
                     </div>
                     <div>
-                      {renderA12AddressContact()}
+                      {sectionControls('B', renderA12AddressContact())}
                     </div>
                   </div>
                   <div>
-                    {renderA13FamilyNOK()}
+                    {sectionControls('B', renderA13FamilyNOK(), formData.children)}
                   </div>
                 </div>
               </CardContent>
@@ -10220,8 +10284,8 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   <div className="w-full h-0.5 mt-2" style={{ backgroundColor: '#16569e' }}></div>
                 </div>
                 <div className="space-y-6">
-                  {renderA21TravelDocs()}
-                  {renderA22Visas()}
+                  {sectionControls('C', renderA21TravelDocs(), formData.documents)}
+                  {sectionControls('C', renderA22Visas(), formData.visas)}
                 </div>
               </CardContent>
             </Card>
@@ -10237,9 +10301,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   <div className="w-full h-0.5 mt-2" style={{ backgroundColor: '#16569e' }}></div>
                 </div>
                 <div className="space-y-6">
-                  {renderA31Education()}
-                  {renderA32LicenseDCE()}
-                  {renderA33TrainingCourse()}
+                  {sectionControls('D', renderA31Education(), formData.education)}
+                  {sectionControls('D', renderA32LicenseDCE(), formData.licenses)}
+                  {sectionControls('D', renderA33TrainingCourse(), formData.trainingCourses)}
                 </div>
               </CardContent>
             </Card>
@@ -10255,8 +10319,8 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   <div className="w-full h-0.5 mt-2" style={{ backgroundColor: '#16569e' }}></div>
                 </div>
                 <div className="space-y-6">
-                  {renderE1CurrentCompanySeaService()}
-                  {renderE2ExternalSeaService()}
+                  {sectionControls('E', renderE1CurrentCompanySeaService(), formData.currentCompanySeaService)}
+                  {sectionControls('E', renderE2ExternalSeaService(), formData.externalSeaService)}
                 </div>
               </CardContent>
             </Card>
@@ -10272,8 +10336,8 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   <div className="w-full h-0.5 mt-2" style={{ backgroundColor: '#16569e' }}></div>
                 </div>
                 <div className="space-y-6">
-                  {renderF1PreJoiningMedicals()}
-                  {renderF2DoctorVisits()}
+                  {sectionControls('F', renderF1PreJoiningMedicals(), formData.preJoiningMedicals)}
+                  {sectionControls('F', renderF2DoctorVisits(), formData.doctorVisits)}
                 </div>
               </CardContent>
             </Card>
@@ -10289,8 +10353,8 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   <div className="w-full h-0.5 mt-2" style={{ backgroundColor: '#16569e' }}></div>
                 </div>
                 <div className="space-y-6">
-                  {renderG1Briefing()}
-                  {renderG2DeBriefing()}
+                  {sectionControls('G', renderG1Briefing(), formData.briefings)}
+                  {sectionControls('G', renderG2DeBriefing(), formData.debriefings)}
                   <CrewCompanyFormsHistory
                     crewUuid={crewUuid || undefined}
                     assignments={crewAssignmentsData}
@@ -10666,8 +10730,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         onOpenChange={(open) => setAttachmentDialog(prev => ({ ...prev, open }))}
         attachments={getAttachmentsForItem()}
         onAttachmentsChange={updateAttachments}
-        title={attachmentDialog.section === 'document' && !canEditSection('C') ? 'View Attachments' : 'Manage Attachments'}
-        readOnly={attachmentDialog.section === 'document' && !canEditSection('C')}
+        title="Attachments"
+        canAdd={canCreateSection(({ document:'C', visa:'C', education:'D', license:'D', training:'D',
+          seaService:'E', currentSeaService:'E', externalSeaService:'E', preJoiningMedical:'F',
+          doctorVisit:'F', briefing:'G', debriefing:'G' })[attachmentDialog.section])}
+        canDelete={canDeleteSection(({ document:'C', visa:'C', education:'D', license:'D', training:'D',
+          seaService:'E', currentSeaService:'E', externalSeaService:'E', preJoiningMedical:'F',
+          doctorVisit:'F', briefing:'G', debriefing:'G' })[attachmentDialog.section])}
         itemName={attachmentDialog.itemName}
       />
     </div>

@@ -2,8 +2,10 @@ import { Router } from "express";
 import { standardSignatureAccess } from "../shared/standardSignatureAccess";
 import { z } from "zod";
 import { briefingController } from "./controller";
+import { crewFormWriteAccess } from "../crew-pool/middleware/formWriteAccess";
 
 const router = Router();
+router.use(crewFormWriteAccess("briefing"));
 router.use(standardSignatureAccess("briefings"));
 const uuid = z.string().uuid();
 const create = z.object({ briefingUuid: uuid }).strict();

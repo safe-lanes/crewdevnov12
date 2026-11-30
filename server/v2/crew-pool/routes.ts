@@ -3,6 +3,7 @@ import { crewAttachmentAccess } from "../shared/attachmentAccess";
 import { redactAttachmentJson } from "../shared/attachmentJsonAccess";
 import { crewAggregateAttachmentAccess } from "../shared/attachmentAggregateAccess";
 import { requireCrewBulkAccess } from "./middleware/bulkAccess";
+import { crewWriteAccess } from "./middleware/writeAccess";
 import {
   crewMembersController,
   crewAssignmentsController,
@@ -27,6 +28,7 @@ import { crewReactivationController } from './controllers/crewReactivationContro
 import { crewNameMatchRouter } from './controllers/crewNameMatchController';
 
 const router = Router();
+router.use(crewWriteAccess);
 router.use(crewAttachmentAccess);
 router.use(redactAttachmentJson);
 router.use(crewAggregateAttachmentAccess);

@@ -15,6 +15,10 @@ import {
 } from "../services/crewImportService";
 import { importAttachmentsZip } from "../services/crewAttachmentImportService";
 import { readableImportCrew } from "../middleware/bulkAccess";
+import { CrewWriteError, requireCrewAction } from "../middleware/writeAccess";
+import { crewWriteFamilies } from "../../../../shared/crew-write-policy.mjs";
+import { getTableName, sql } from "drizzle-orm";
+import { getDb } from "../../db";
 
 export const crewImportController = {
   /**
@@ -105,7 +109,14 @@ export const crewImportController = {
         });
       }
 
-      const result = await executeImport(buffer);
+      const result = await executeImport(buffer, async counts => {
+        for (const [key, count] of Object.entries(counts)) {
+          if (!count) continue;
+          const family = key === "seaService" ? "sea-service" : key === "doctorVisits" ? "doctor-visits" : key;
+          const config = (crewWriteFamilies as Record<string, {menu:string}>)[family];
+          await requireCrewAction(req, config?.menu ?? "Crew Database", "create");
+        }
+      });
 
       if (!result.success) {
         // Generate downloadable error report
@@ -124,6 +135,7 @@ export const crewImportController = {
 
       res.json(result);
     } catch (error: any) {
+      if (error instanceof CrewWriteError) return res.status(error.status).json({ error: error.message });
       console.error("Error executing import:", error);
       res.status(500).json({
         error: "Import failed",
@@ -155,9 +167,28 @@ export const crewImportController = {
 
       const previewOnly = req.query.preview === "1" || req.query.preview === "true";
       const replaceExisting = req.query.replaceExisting === "1" || req.query.replaceExisting === "true";
-      const result = await importAttachmentsZip(buffer, { previewOnly, replaceExisting, canAccessCrew: readableImportCrew(req) });
+      const crews = new Set<string>();
+      const authorizeRecord = async (crewUuid: string, table: any, replacing: boolean) => {
+        const config = Object.values(crewWriteFamilies).find(f => f.table === getTableName(table));
+        if (!config) throw new CrewWriteError(403, "Unclassified attachment family.");
+        await requireCrewAction(req, config.menu, "create");
+        if (replacing) {
+          await requireCrewAction(req, config.menu, "edit");
+          await requireCrewAction(req, config.menu, "delete");
+        }
+        crews.add(crewUuid);
+      };
+      if (!previewOnly) {
+        await importAttachmentsZip(buffer, { previewOnly: true, replaceExisting,
+          canAccessCrew: readableImportCrew(req), authorizeRecord });
+        for (const crewUuid of [...crews].sort())
+          await getDb().execute(sql`SELECT crew_uuid FROM crew_members_v2 WHERE crew_uuid=${crewUuid} FOR UPDATE`);
+      }
+      const result = await importAttachmentsZip(buffer, { previewOnly, replaceExisting,
+        canAccessCrew: readableImportCrew(req), authorizeRecord: previewOnly ? undefined : authorizeRecord });
       res.json(result);
     } catch (error: any) {
+      if (error instanceof CrewWriteError) return res.status(error.status).json({ error: error.message });
       console.error("Error importing attachments:", error);
       res.status(500).json({
         error: "Attachment import failed",

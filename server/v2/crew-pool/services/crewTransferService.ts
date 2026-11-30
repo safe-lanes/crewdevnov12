@@ -138,7 +138,8 @@ async function generateCourseId(): Promise<string> {
 export const crewTransferService = {
   async transferFromRecruitment(
     recCanUuid: string,
-    options: TransferOptions = {}
+    options: TransferOptions = {},
+    authorizeCopiedMenus?: (menus: string[]) => Promise<void>,
   ): Promise<TransferResult> {
     const db = getDb();
 
@@ -225,6 +226,13 @@ export const crewTransferService = {
       seaServiceRepository.findByCandidateUuid(recCanUuid),
     ]);
 
+    // Check every family actually copied, before the first write. Empty
+    // families must not demand unrelated permissions.
+    await authorizeCopiedMenus?.([
+      ...(candDocs.length || candVisasData.length ? ["CP Travel ID Documents"] : []),
+      ...(candEdu.length || candLic.length || candTrain.length ? ["CP Training Certificates"] : []),
+      ...(candSea.length ? ["CP Sea Service"] : []),
+    ]);
     return await db.transaction(async (tx: typeof db) => {
       await tx.insert(crewMembersV2).values({
         crewUuid,

@@ -8,6 +8,7 @@ import { crewMembersV2, crewReactivations } from '../../../../shared/v2/crew-poo
 import { accessControlService } from '../../admin/services/accessControlService';
 import { resolveRequestRole } from '../../auth/roleResolutionService';
 import { crewMembersService } from '../services/crewMembersService';
+import { vesselClassified } from '../../../../shared/crew-write-policy.mjs';
 
 class ReactivationError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -22,6 +23,9 @@ async function requireAccess(req: Request, edit: boolean) {
     throw new ReactivationError(403, 'Unable to resolve permissions for this user.');
   }
   const { role } = resolution;
+  if (edit && vesselClassified(role.roleType, role.masterUserType)) {
+    throw new ReactivationError(403, 'Crew Database writes are not available to vessel users.');
+  }
   const { permissions } = await accessControlService.getMyPermissions(role.roleId, role.roleName, role.roleType);
   const permission = permissions.find(p => p.menuName?.trim().toLowerCase() === 'terminated');
   if (!permission?.canview || (edit && !permission.canedit)) {

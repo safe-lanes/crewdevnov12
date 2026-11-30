@@ -94,6 +94,7 @@ type ExistingAttachment = {
 
 type AttachmentImportOptions = {
   canAccessCrew: (crewUuid: string) => Promise<boolean>;
+  authorizeRecord?: (crewUuid: string, table: EntityConfig["recordTable"], replacing: boolean) => Promise<void>;
   previewOnly?: boolean;
   replaceExisting?: boolean;
 };
@@ -270,6 +271,10 @@ export async function importAttachmentsZip(
     // ---- Duplicate check: matching files are replacement candidates ----
     const dupKey = `${record.parentUuid}::${normalizeKey(fileName)}`;
     const existing = existingAttachments.get(dupKey);
+    // An unconfirmed duplicate is skipped, not replaced: it needs no write
+    // action and must not make an otherwise permitted add require Delete.
+    if (options.authorizeRecord && (!existing || replaceExisting))
+      await options.authorizeRecord(crew.crewUuid, record.config.recordTable, !!existing);
     if (processedUploadKeys.has(dupKey)) {
       skipped.push({ path: rawPath, reason: `A matching file already appeared earlier in this ZIP for Attachment Ref "${refRaw}".`, category: "Duplicate" });
       duplicates++;

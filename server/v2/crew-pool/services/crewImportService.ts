@@ -1051,7 +1051,10 @@ async function batchInsert(tx: any, table: any, rows: any[]): Promise<number> {
   return inserted;
 }
 
-export async function executeImport(buffer: Buffer): Promise<ImportResult> {
+export async function executeImport(
+  buffer: Buffer,
+  authorize?: (counts: ImportCounts) => Promise<void>,
+): Promise<ImportResult> {
   const prepared = await prepareImport(buffer, true);
 
   if (prepared.errors.length > 0 || !prepared.resolved) {
@@ -1066,6 +1069,8 @@ export async function executeImport(buffer: Buffer): Promise<ImportResult> {
   }
 
   const r = prepared.resolved;
+  // Complete action authorization before the first insert in any family.
+  if (authorize) await authorize(prepared.summary);
   const db = getDb();
 
   // Adjust expected.seaService so the post-import count verification accounts

@@ -159,6 +159,8 @@ export interface ConfiguredFormLiveProps {
   onSubmitSection?: (sectionId: string, comment: string) => void | Promise<void>;
    onSignatureChange?: (sectionId: string, type: ConfiguredSignatureType, pngDataUrl: string, signerName?: string, signerRank?: string, signatureMethod?: string, seafarerPresent?: boolean) => void | Promise<void>;
   onDeleteSignature?: (sectionId: string, type: ConfiguredSignatureType) => void | Promise<void>;
+  /** Optional host-only cap. Omitted by Company Forms and authoring/preview. */
+  crewActionRights?: { create: boolean; edit: boolean; delete: boolean };
   isLocked?: boolean;
   onSubmit?: () => void | Promise<void>;
 }
@@ -384,7 +386,7 @@ function SignatureBlock({
       {type === "seafarer" && <span className="whitespace-nowrap text-muted-foreground">Signed in the presence of {state.witnessedByName || "the witnessing officer"}{state.witnessedByRank ? ` · ${state.witnessedByRank}` : ""}</span>}
       <span className="ml-1 whitespace-nowrap font-semibold" style={{ color: sailDesignSystem.colors.headerText }}>Date:</span>
       <span className="whitespace-nowrap" data-testid={legacy ? `preview-signature-date-${sectionId}` : undefined}>{formatSignatureDate(state.signedAt)}</span>
-      {!readOnly && (!companyForm || state.canRemove === true) && live?.onDeleteSignature && <Button type="button" variant="outline" size="sm" disabled={signatureActionPending} onClick={async () => {
+      {!readOnly && live?.crewActionRights?.delete !== false && (!companyForm || state.canRemove === true) && live?.onDeleteSignature && <Button type="button" variant="outline" size="sm" disabled={signatureActionPending} onClick={async () => {
         setSignatureActionPending(true);
         setSignatureActionError(null);
         try {
@@ -985,9 +987,10 @@ function ConfiguredSection({
     || officerSignatureRequired || seafarerSignatureRequired || vesselSignatureRequired
     || section.responsible_mode !== "not_applicable";
   const state = live?.sectionStates?.[sectionId];
-  const readOnly = !!live?.isLocked || state?.status === "submitted" || state?.status === "not_applicable"
+  const baseReadOnly = !!live?.isLocked || state?.status === "submitted" || state?.status === "not_applicable"
     || live?.sectionOwnership?.[sectionId]?.canEdit === false
     || (companyForm && section.can_edit === false);
+  const readOnly = baseReadOnly || live?.crewActionRights?.edit === false;
   const [sectionComment, setSectionComment] = useState(state?.sectionComment || "");
   const [sectionDialog, setSectionDialog] = useState<{
     kind: "validation" | "submit";
@@ -1058,13 +1061,13 @@ function ConfiguredSection({
           {mode === "preview" ? <div className="space-y-4 rounded-md border border-dashed px-4 py-4" style={{ borderColor: sailDesignSystem.colors.headerText }} data-testid={section.signature_required ? `preview-signature-${sectionId}` : `preview-signature-officer-${sectionId}`}>
             <p className="text-sm font-semibold">{companyForm ? "Company Representative" : "Officer signature"}</p><p className="text-xs">Signature placeholder — live signing is not available in Preview.</p>
             <SAILFormField label="Date"><p className="min-h-10 rounded-md border bg-muted/40 px-3 py-2 text-sm" data-testid={section.signature_required ? `preview-signature-date-${sectionId}` : undefined}>Auto-filled when signed</p></SAILFormField>
-          </div> : <SignatureBlock sectionId={sectionId} type="officer" readOnly={readOnly && !(companyForm && section.can_sign?.officer === true && !state?.signatures?.officer)} live={live} legacy={!!section.signature_required} companyForm={companyForm} canSign={!companyForm || section.can_sign?.officer === true} state={state?.signatures?.officer || (state?.signatureAttUuid ? { signatureAttUuid: state.signatureAttUuid, signatureName: state.signatureName, signedAt: state.signedAt, signatureUrl: state.signatureUrl } : undefined)} />}
+          </div> : <SignatureBlock sectionId={sectionId} type="officer" readOnly={baseReadOnly && !(companyForm && section.can_sign?.officer === true && !state?.signatures?.officer)} live={live} legacy={!!section.signature_required} companyForm={companyForm} canSign={companyForm ? section.can_sign?.officer === true : live?.crewActionRights?.create !== false} state={state?.signatures?.officer || (state?.signatureAttUuid ? { signatureAttUuid: state.signatureAttUuid, signatureName: state.signatureName, signedAt: state.signedAt, signatureUrl: state.signatureUrl } : undefined)} />}
         </div>
       )}
       {seafarerSignatureRequired && (
         mode === "preview"
           ? <div className="space-y-4 rounded-md border border-dashed px-4 py-4" style={{ borderColor: sailDesignSystem.colors.headerText }} data-testid={`preview-signature-seafarer-${sectionId}`}><p className="text-sm font-semibold">Seafarer signature</p><p className="text-xs">Signature placeholder — live signing is not available in Preview.</p><SAILFormField label="Date"><p className="min-h-10 rounded-md border bg-muted/40 px-3 py-2 text-sm">Auto-filled when signed</p></SAILFormField></div>
-          : <SignatureBlock sectionId={sectionId} type="seafarer" readOnly={readOnly && !(companyForm && section.can_sign?.seafarer === true && !state?.signatures?.seafarer)} live={live} companyForm={companyForm} canSign={!companyForm || section.can_sign?.seafarer === true} state={state?.signatures?.seafarer} />
+          : <SignatureBlock sectionId={sectionId} type="seafarer" readOnly={baseReadOnly && !(companyForm && section.can_sign?.seafarer === true && !state?.signatures?.seafarer)} live={live} companyForm={companyForm} canSign={companyForm ? section.can_sign?.seafarer === true : live?.crewActionRights?.create !== false} state={state?.signatures?.seafarer} />
       )}
       {(hasFooterContent || !requiresSubmission) && <SectionResponsibility section={section} roles={roles} departments={departments} sectionId={sectionId} />}
       {vesselSignatureRequired && (mode === "preview"
