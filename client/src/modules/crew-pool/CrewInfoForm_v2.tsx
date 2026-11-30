@@ -435,6 +435,10 @@ interface DoctorVisit {
   date: string;
   complaint: string; // Complaint / Illness / Injury
   doctorComments: string;
+  recordingOrigin?: string | null;
+  recordedByName?: string | null;
+  recordedByDesignation?: string | null;
+  recordedAt?: string | null;
   attachments?: FileAttachment[];
 }
 
@@ -6909,7 +6913,8 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   </tr>
                 ) : (
                   formData.doctorVisits.map((visit) => (
-                    <tr key={visit.id} className="border-t">
+                    <React.Fragment key={visit.id}>
+                    <tr className="border-t">
                       <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
                         <Input
                           value={visit.vessel}
@@ -6979,6 +6984,19 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                       </td>
                       )}
                     </tr>
+                    <tr className="border-t-0 bg-[#f8fafb]">
+                      <td colSpan={canManageSection('F') ? 6 : 5} className="px-4 pb-2 pt-0">
+                        <span
+                          className="text-[11px] text-[#687780]"
+                          data-testid={`doctor-visit-origin-${visit.id}`}
+                        >
+                          {visit.recordingOrigin?.trim().toLowerCase() === 'onboard' && visit.recordedByName
+                            ? `Recorded on board by ${visit.recordedByName}${visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ''}${visit.recordedAt ? ` · ${new Date(visit.recordedAt).toLocaleString()}` : ''}`
+                            : 'Legacy record · origin unverified'}
+                        </span>
+                      </td>
+                    </tr>
+                    </React.Fragment>
                   ))
                 )}
               </tbody>

@@ -795,6 +795,12 @@ export interface LegacyDoctorVisit {
   diagnosis: string;
   treatment: string;
   followUpDate: string;
+  recordingOrigin?: string | null;
+  recordedByName?: string | null;
+  recordedByDesignation?: string | null;
+  recordedAt?: string | null;
+  recordedAssignmentUuid?: string | null;
+  recordedVesselUuid?: string | null;
   attachments?: LegacyAttachment[];
   sortOrder?: number;
 }
@@ -813,6 +819,12 @@ export function mapV2DoctorVisitToLegacy(v2: any): LegacyDoctorVisit {
     diagnosis: v2?.diagnosis || '',
     treatment: v2?.treatment || '',
     followUpDate: v2?.followUpDate || '',
+    recordingOrigin: v2?.recordingOrigin ?? null,
+    recordedByName: v2?.recordedByName ?? null,
+    recordedByDesignation: v2?.recordedByDesignation ?? null,
+    recordedAt: v2?.recordedAt ?? null,
+    recordedAssignmentUuid: v2?.recordedAssignmentUuid ?? null,
+    recordedVesselUuid: v2?.recordedVesselUuid ?? null,
     sortOrder: v2?.sortOrder,
     attachments: (v2?.attachments || []).map((att: any) => ({
       id: att.attUuid || att.id || '',

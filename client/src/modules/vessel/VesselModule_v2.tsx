@@ -73,6 +73,7 @@ import { OnBoardStatusEditDialog_v2 } from './components/OnBoardStatusEditDialog
 import { ReliefStatusEditDialog_v2 } from './components/ReliefStatusEditDialog_v2';
 import { GroupSignOnDialog_v2 } from './components/GroupSignOnDialog_v2';
 import { VesselTrainingMatrix } from './components/VesselTrainingMatrix';
+import { OnboardMedical } from './components/OnboardMedical';
 
 const hasValidGmdss = (licenses: LicenseRecord[]): boolean => {
     if (!licenses || licenses.length === 0) return false;
@@ -669,6 +670,10 @@ export function VesselModule_v2(): JSX.Element {
     const [companyFormsTarget, setCompanyFormsTarget] = useState<{ assignmentUuid: string; crewName: string; readOnly: boolean } | null>(null);
     const [selectedVesselPage, setSelectedVesselPage] = useState("vessel-database");
     const { canView, canCreate, canEdit, canDelete, permissions, userType, myVessels } = usePermissions();
+    const onboardMedicalPermission = permissions.find(p => p.menuName.trim().toLowerCase() === 'onboard medical');
+    const showOnboardMedical = ['ship', 'vessel'].includes(userType?.trim().toLowerCase() || '')
+        && !!onboardMedicalPermission?.canview
+        && canView('Onboard Medical');
     const allowedPages = useMemo(() => {
         const all = ["vessel-database"];
         if (permissions.length === 0) return all;
@@ -1463,7 +1468,8 @@ export function VesselModule_v2(): JSX.Element {
                                 { id: "crew-list", label: "Crew List" },
                                 { id: "training-matrix", label: "Training Matrix" },
                                 { id: "officer-matrix", label: "Officer Matrix" },
-                                { id: "planning", label: "Planning" }
+                                { id: "planning", label: "Planning" },
+                                ...(showOnboardMedical ? [{ id: "onboard-medical", label: "Onboard Medical" }] : [])
                             ].map((tab) => (
                                 <button
                                     key={tab.id}
@@ -2362,6 +2368,9 @@ export function VesselModule_v2(): JSX.Element {
                                     </ScrollArea>
                                 </div>
                             </div>
+                        </TabsContent>
+                        <TabsContent value="onboard-medical" className="mt-0">
+                            {showOnboardMedical && <OnboardMedical vesselUuid={selectedVessel?.vesselId || null} />}
                         </TabsContent>
                     </Tabs>
                 </div>
