@@ -1,6 +1,7 @@
 import { eq, and, inArray, sql, asc } from "drizzle-orm";
 import { getDb } from "../../db";
 import { certificateUpdateFields } from "../utils/certificateOwnership";
+import { withoutVisitProvenance } from "../utils/visitProvenance";
 import {
   crewPreJoiningMedicals,
   crewMedicalAttachments,
@@ -326,12 +327,12 @@ export class CrewMedicalRepository {
     data: Partial<InsertCrewDoctorVisit>,
     db = getDb()
   ): Promise<CrewDoctorVisit | undefined> {
-    let fields = data;
+    let fields = withoutVisitProvenance(data);
     if (Object.prototype.hasOwnProperty.call(data, "crewUuid")) {
       const [original] = await db.select({ crewUuid: crewDoctorVisits.crewUuid })
         .from(crewDoctorVisits).where(eq(crewDoctorVisits.visitUuid, visitUuid));
       if (!original) return undefined;
-      fields = certificateUpdateFields(data, original.crewUuid, "crewUuid", "Doctor visit");
+      fields = certificateUpdateFields(fields, original.crewUuid, "crewUuid", "Doctor visit");
     }
     const results = await db
       .update(crewDoctorVisits)

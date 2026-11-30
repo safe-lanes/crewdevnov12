@@ -16,6 +16,9 @@ import {
 } from "../../shared/serveAttachmentHelper.js";
 import { resolveCrewFolderByEntity } from "../../shared/attachmentScope.js";
 import { crewPreJoiningMedicals, crewDoctorVisits } from "@shared/v2/crew-pool/schema";
+import { getDb } from "../../db";
+import { sql } from "drizzle-orm";
+import { resolveRequestRole } from "../../auth/roleResolutionService";
 
 function normalizeForServe(att: {
   fileName?: string | null;
@@ -230,9 +233,16 @@ export const crewMedicalController = {
         .omit({ visitUuid: true, crewUuid: true })
         .parse(req.body);
       const auditUserUuid = req.body?.auditUserUuid ?? null;
+      const identity = await resolveRequestRole(req);
+      if (!identity.ok) return res.status(403).json({ error: "Verified recorder identity is required." });
+      const actor = (await getDb().execute(sql`SELECT user_uuid,fullname,designation FROM master_users
+        WHERE id=${identity.role.masterUserId}`)).rows[0] as any;
+      if (!actor?.user_uuid) return res.status(403).json({ error: "Verified recorder UUID is required." });
       const visit = await crewMedicalService.createVisit(
         crewUuid,
-        { ...validatedData, auditUserUuid }
+        { ...validatedData, auditUserUuid },
+        { recordedByUuid: actor.user_uuid, recordedByName: actor.fullname,
+          recordedByDesignation: actor.designation },
       );
       res.status(201).json(visit);
     } catch (error: any) {

@@ -1,3 +1,4 @@
+import { withoutVisitProvenance } from "../utils/visitProvenance";
 import { eq } from "drizzle-orm";
 import { v4 as uuidv4 } from "uuid";
 import { getDb } from "../../db";
@@ -196,11 +197,14 @@ export const crewMedicalService = {
 
   async createVisit(
     crewUuid: string,
-    data: Omit<InsertCrewDoctorVisit, "visitUuid" | "crewUuid"> & { auditUserUuid?: string | null }
+    data: Omit<InsertCrewDoctorVisit, "visitUuid" | "crewUuid"> & { auditUserUuid?: string | null },
+    recorder: Partial<Pick<InsertCrewDoctorVisit, "recordedByUuid" | "recordedByName" |
+      "recordedByDesignation">> = {},
   ): Promise<CrewDoctorVisit> {
     await crewMembersService.getByUuid(crewUuid);
-    const dataWithAudit = applyAuditUser(data, true);
-    return crewMedicalRepository.createVisit({ ...dataWithAudit, crewUuid });
+    const dataWithAudit = applyAuditUser(withoutVisitProvenance(data), true);
+    return crewMedicalRepository.createVisit({ ...dataWithAudit, crewUuid,
+      recordingOrigin: "office", ...recorder, recordedAt: new Date() });
   },
 
   async updateVisit(
@@ -370,7 +374,9 @@ export const crewMedicalService = {
           const [created] = await tx
             .insert(crewPreJoiningMedicals)
             .values(applyAuditUser({
-              ...item.data,
+              ...withoutVisitProvenance(item.data),
+              recordingOrigin: "office",
+              recordedAt: now,
               medUuid,
               crewUuid,
               createdAt: now,

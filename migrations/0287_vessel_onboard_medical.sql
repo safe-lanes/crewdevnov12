@@ -22,7 +22,7 @@ BEGIN
   END IF;
   INSERT INTO adm_menumaster_ac(muid,name,display_name,route,parent_menu,is_active,sort_order)
     VALUES('a4790000-0000-4000-8000-000000000001','Onboard Medical','Onboard Medical',
-      '/vessel',parent_uuid,true,50)
+      '/vessel/onboard-medical',parent_uuid,true,50)
     ON CONFLICT (muid) DO NOTHING;
 END $$;
 -- No adm_roleaccess_ac INSERT: default OFF for every role.

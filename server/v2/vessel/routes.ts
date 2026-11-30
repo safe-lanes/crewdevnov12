@@ -16,8 +16,10 @@ import { requirePermission } from "../../middleware/requirePermission";
 import { checkTrainingSuggestions } from "../training-needs/complianceSuggestionController";
 import { getRelieverTrainingCompliance } from "./controllers/trainingComplianceController";
 import { getTrainingChecklistHistory } from "./controllers/trainingChecklistHistoryController";
+import { onboardMedical } from "./onboardMedical";
 
 const router = Router();
+router.use("/:vesselUuid/onboard-medical", onboardMedical);
 router.use(planningAttachmentAccess);
 router.use(redactAttachmentJson);
 router.get("/planning/:planUuid/checklist-history", getTrainingChecklistHistory);
