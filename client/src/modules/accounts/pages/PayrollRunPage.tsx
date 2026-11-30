@@ -678,7 +678,7 @@ export default function PayrollRunPage() {
     <div className="p-4 space-y-4" data-testid="payroll-run-page">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-[#0f172a]">Payroll Run</h1>
+          <h1 className="text-2xl font-bold text-black">Payroll Run</h1>
           <p className="text-sm text-muted-foreground">
             Monthly wage workspace — review, calculate, submit and approve
           </p>

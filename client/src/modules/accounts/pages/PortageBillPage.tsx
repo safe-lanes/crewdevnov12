@@ -229,7 +229,7 @@ export default function PortageBillPage() {
     <div className="p-4 space-y-4 relative" data-testid="portage-bill-page">
       <div className="flex flex-wrap items-end justify-between gap-3 print:hidden">
         <div>
-          <h1 className="text-xl font-semibold text-[#0f172a]">Portage Bill</h1>
+          <h1 className="text-2xl font-bold text-black">Portage Bill</h1>
           <p className="text-sm text-muted-foreground">
             Monthly wage statement per vessel
           </p>

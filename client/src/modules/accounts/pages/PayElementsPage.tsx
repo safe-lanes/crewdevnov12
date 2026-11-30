@@ -525,7 +525,7 @@ export default function PayElementsPage() {
       {dialog}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-lg font-semibold text-[#16569e]">
+          <h1 className="text-2xl font-bold text-black">
             Pay Elements Library
           </h1>
           <p className="text-sm text-muted-foreground">

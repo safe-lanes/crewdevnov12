@@ -364,7 +364,7 @@ export default function CbaReferencePage() {
       {dialog}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-lg font-semibold text-[#16569e]">CBA Reference</h1>
+          <h1 className="text-2xl font-bold text-black">CBA Reference</h1>
           <p className="text-sm text-muted-foreground">
             Collective bargaining agreement minimum rates used to floor-check
             wage scales.

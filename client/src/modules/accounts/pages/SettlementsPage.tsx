@@ -495,7 +495,7 @@ export default function SettlementsPage() {
       <div className="p-4 space-y-4" data-testid="settlements-page">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-lg font-semibold">Final Settlements</h1>
+            <h1 className="text-2xl font-bold text-black">Final Settlements</h1>
             <p className="text-sm text-muted-foreground">
               Final wage settlements for signed-off crew engagements.
             </p>

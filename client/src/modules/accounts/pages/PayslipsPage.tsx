@@ -554,7 +554,7 @@ export default function PayslipsPage() {
     <div className="p-4 space-y-4" data-testid="payslips-page">
       <div className="flex flex-wrap items-end justify-between gap-3 print:hidden">
         <div>
-          <h1 className="text-xl font-semibold text-[#0f172a]">Payslips</h1>
+          <h1 className="text-2xl font-bold text-black">Payslips</h1>
           <p className="text-sm text-muted-foreground">
             Monthly wage account per seafarer (MLC A2.2)
           </p>
