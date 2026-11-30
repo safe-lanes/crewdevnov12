@@ -26,10 +26,11 @@ Passing later does not prove a cause or a repair.
 | --- | --- | --- |
 | 27-Nov-2026 | `tests/integration/recruitment-section-browser.test.ts` — `B7 identified-by remains a UUID through section Submit and independent Save C3; history retains the original actor name and designation` | Original full run timed out on the C3 Waitlist radio after B7 persisted its UUID. Both controlled comparisons passed. Original browser state was not retained; cause unproven. See `generated-artifacts/b7-c3-investigation/report.md`. |
 | 27-Nov-2026 | `tests/integration/crew-internal-browser.test.ts` — `uses the real Part H screens for create, edit, view, history, action transitions and removal` | Pre-C1 comparison reached a crew form headed Unknown Crew rather than the expected Internal Records text, at line 150 in that revision. No proven cause. Fresh per-test contexts added 30-Nov-2026 remove shared storage, but are not claimed to explain this historical failure. |
-| Before 17-Nov-2026; exact original run dates not established | `tests/integration/api/company-form-rule-editor.test.ts` — `Company Form rule editor read-only authoring APIs tests the promoted draft action through the screen and keyboard without saving` | Earlier runs 2 and 3 failed loading external browser assets. Errors are retained below; the precise transient transport cause was not proven. |
+| 17-Nov-2026, runs starting 07:33:17 and 07:43:02 UTC | `tests/integration/api/company-form-rule-editor.test.ts` — `Company Form rule editor read-only authoring APIs tests the promoted draft action through the screen and keyboard without saving` | Earlier runs 2 and 3 failed loading external browser assets. Errors are retained below; the precise transient transport cause was not proven. |
+| 17-Nov-2026, run starting 07:33:17 UTC | `tests/unit/native-dialog-inventory.test.ts` — `client native-dialog removal guard contains no native confirm, alert or prompt calls anywhere in the client` | Non-browser historical intermittent failure: lifecycle HTTP request ended with socket hang up; exact transport cause unproven. |
 
-The native-dialog inventory test below is also an unresolved historical
-intermittent failure, but is not a browser test. The combined-grid recovery
+Dates above come from the retained full-run JSON `startTime` values; those
+timestamps identify the runs, not exact assertion failure times. The combined-grid recovery
 case's dependency-optimization reload was diagnosed separately
 (`docs/recruitment-read-repairs.md`); that proven cause is not reclassified
 as unexplained here. Older readiness incidents without a retained exact test

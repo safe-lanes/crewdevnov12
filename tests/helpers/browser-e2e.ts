@@ -6,7 +6,7 @@ import { BrowserEvidence } from "./browser-evidence";
 export const test = base.extend<{ failureEvidence: void }>({
   failureEvidence: [async ({ context }, use, info) => {
     const evidence = new BrowserEvidence();
-    await evidence.observe(context);
+    await evidence.observe(context, true);
     try { await use(); }
     finally {
       const directory = await evidence.finish(info.status !== info.expectedStatus, info.file, info.titlePath.join(" > "));

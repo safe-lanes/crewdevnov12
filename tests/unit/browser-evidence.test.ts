@@ -61,8 +61,9 @@ it("discards passing evidence and a new context cannot inherit switcher, session
       sessionStorage.setItem("marker", "old"); document.cookie = "selection=old";
     });
     // Existing explicit success screenshot paths must not create files.
-    const successPath = `generated-artifacts/browser-evidence-success-${Date.now()}.png`;
-    await page.screenshot({ path: successPath });
+    const successPath = `generated-artifacts/browser-evidence-success-${Date.now()}.jpg`;
+    const jpeg = await page.screenshot({ path: successPath, quality: 60 });
+    expect([...jpeg.subarray(0, 2)]).toEqual([0xff, 0xd8]);
     await expect(fs.access(successPath)).rejects.toThrow();
     expect(await first.finish(false, "probe", "passing")).toBeUndefined();
     const second = new BrowserEvidence();

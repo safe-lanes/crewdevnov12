@@ -33,10 +33,11 @@ export class BrowserEvidence {
     snapshots: Array<{ html?: string; image?: Buffer; url?: string; error?: string; at: string }>;
     pending: Set<Promise<void>>; failureCaptured: boolean;
     instrumentation: { removeListener: (listener: object) => void }; listener: object;
+    runnerOwnsContext: boolean;
   }> = [];
   private run = `${new Date().toISOString().replace(/[:.]/g, "-")}-${randomUUID().slice(0, 8)}`;
 
-  async observe(context: BrowserContext) {
+  async observe(context: BrowserContext, runnerOwnsContext = false) {
     const record = {
       context, close: context.close.bind(context), closed: false,
       network: [] as unknown[], console: [] as unknown[], identities: [] as unknown[],
@@ -45,6 +46,7 @@ export class BrowserEvidence {
       pending: new Set<Promise<void>>(), failureCaptured: false,
       instrumentation: (context as any)._instrumentation,
       listener: {} as object,
+      runnerOwnsContext,
     };
     // Playwright's client instrumentation reports action/assertion failures
     // before the rejection reaches a test's finally block. This is deliberately
@@ -106,7 +108,13 @@ export class BrowserEvidence {
       // Older suites request success screenshots at fixed paths. Keep those
       // calls functional, but leave persistence to this failure-only collector.
       const screenshot = page.screenshot.bind(page);
-      page.screenshot = options => screenshot({ ...options, path: undefined });
+      if (!runnerOwnsContext) page.screenshot = options => screenshot({
+        ...options,
+        // Playwright otherwise infers JPEG from path. Preserve that inference
+        // when suppressing persistence, including its valid quality setting.
+        type: options?.type ?? (/\.jpe?g$/i.test(options?.path || "") ? "jpeg" : "png"),
+        path: undefined,
+      });
       page.on("console", message => record.console.push({
         at: new Date().toISOString(), type: message.type(), text: safe(message.text()),
       }));
@@ -120,7 +128,7 @@ export class BrowserEvidence {
         await close(options);
       };
     });
-    context.close = async () => {
+    if (!runnerOwnsContext) context.close = async () => {
       if (record.closed) return;
       await Promise.all([...record.pending]);
       for (const page of context.pages()) await this.snapshot(record, page);
@@ -153,7 +161,16 @@ export class BrowserEvidence {
   }
 
   async finish(failed: boolean, file: string, name: string) {
-    for (const record of this.records) if (!record.closed) await record.context.close();
+    for (const record of this.records) if (!record.closed) {
+      if (!record.runnerOwnsContext) await record.context.close();
+      else {
+        // The Playwright fixture owns teardown and its built-in failure
+        // attachments. Capture first; do not close its context prematurely.
+        await Promise.all([...record.pending]);
+        for (const page of record.context.pages()) await this.snapshot(record, page);
+        record.instrumentation.removeListener(record.listener);
+      }
+    }
     const legacyArtifacts = takeBrowserArtifacts();
     let directory: string | undefined;
     if (failed && this.records.length) {
@@ -176,7 +193,9 @@ export class BrowserEvidence {
         }, null, 2));
       }
       if (legacyArtifacts.length) await fs.writeFile(path.join(directory, "legacy-reports.json"),
-        safe(JSON.stringify(legacyArtifacts, null, 2)));
+        JSON.stringify(legacyArtifacts.map(artifact => ({
+          name: safe(artifact.name), content: safe(artifact.content),
+        })), null, 2));
       console.error(`BROWSER FAILURE EVIDENCE: ${directory}`);
     }
     this.records = [];

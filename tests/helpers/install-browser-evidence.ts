@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { beforeEach, expect, onTestFinished, vi } from "vitest";
+import { afterAll, beforeEach, expect, onTestFinished, vi } from "vitest";
 import { BrowserEvidence } from "./browser-evidence";
 
 // Installed by the normal Vitest setup, not a diagnostic config or file filter.
@@ -35,5 +35,11 @@ if (file && /from\s+["'](?:@playwright\/test|playwright)["']/.test(fs.readFileSy
       if (directory) (context.task.meta as { browserFailureEvidence?: string }).browserFailureEvidence = directory;
       evidence = new BrowserEvidence();
     });
+  });
+  afterAll(async (_context, suite) => {
+    // beforeAll failures do not execute beforeEach/onTestFinished. A leftover
+    // context must still produce evidence rather than disappear in teardown.
+    const directory = await evidence.finish(suite.result?.state === "fail", file, "suite setup or teardown");
+    if (directory) (suite.meta as { browserFailureEvidence?: string }).browserFailureEvidence = directory;
   });
 }
