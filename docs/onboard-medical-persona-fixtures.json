@@ -20,5 +20,7 @@
     { "uuid": "a4800000-0000-4000-8000-000000000014", "menu": "Onboard Medical", "actions": ["view", "create", "edit", "delete"] }
   ],
   "visitMarker": "TEST ONLY Onboard Medical persona acceptance 2026-11-30",
+  "visitUuid": "18b5f450-0c0f-4a8a-a4b2-9ba3ff16685d",
+  "visitRecordedAt": "2026-11-30T13:52:19.628Z",
   "removal": "Remove the registered acceptance visit and any attachments first, then only the four listed grants, this user and this role. Preserve the reused vessel, crew and assignment and all unrelated data."
 }
