@@ -90,6 +90,15 @@ it("does not store an arbitrary clicked vessel outside the supplied assignments"
   expect(localStorage.getItem("devPersona")).toBeNull();
   expect(reload).not.toHaveBeenCalled();
 });
+it("drops an old arbitrary quick-choice vessel label rather than displaying it as an assignment", async () => {
+  const module = await load();
+  localStorage.setItem("devPersona",JSON.stringify({ ...user,userType:"Ship",personaKey:"user-91",myVessels:[],
+    vessel:{vesselId:"not-assigned",vessel:"vessel 04",imoNumber:""} }));
+  expect(module.getActiveDevPersona()?.vessel).toBeUndefined();
+  expect(module.getActiveDevPersona()?.myVessels).toEqual([]);
+  const token = module.getDevPersonaToken()!;
+  expect(JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))).vessels).toEqual([]);
+});
 it("removes the real header's switcher import from a production bundle even if the flag is true", async () => {
   const result = await build({
     entryPoints: ["client/src/components/Navbar/HeaderComponent.tsx"], bundle: true,

@@ -110,7 +110,11 @@ function readStoredDevPersona(): DevPersonaState | null {
       return null;
     }
 
-    return { ...stored, masterUserId } as DevPersonaState;
+    // Discard the misleading vessel label saved by older fleet-wide quick
+    // choices. It was never an assignment and must not survive this repair.
+    const myVessels = stored.myVessels ?? [];
+    const vessel = myVessels.find(assigned => assigned.vesselId === stored.vessel?.vesselId);
+    return { ...stored, masterUserId, myVessels, vessel } as DevPersonaState;
   } catch {
     return null;
   }
