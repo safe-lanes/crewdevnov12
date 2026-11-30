@@ -5,6 +5,7 @@ import type {
   ColDef,
   GridApi,
   GridReadyEvent,
+  ModelUpdatedEvent,
   ProcessCellForExportParams,
 } from "ag-grid-community";
 import AgGridTable from "./AccountsGridTable";
@@ -482,7 +483,7 @@ export default function PayslipsPage() {
         field: "isDraft",
         width: 90,
         cellRenderer: (p: any) =>
-          p.value ? (
+          p.data?.noVisibleRows ? null : p.value ? (
             <span className="text-amber-600 font-medium">Draft</span>
           ) : (
             <span className="text-green-700 font-medium">Final</span>
@@ -527,22 +528,27 @@ export default function PayslipsPage() {
     [payslips],
   );
 
-  const pinnedBottom = useMemo(
-    () => [
+  // Rebuild the TOTAL row from the rows visible after column filters.
+  const onModelUpdated = (e: ModelUpdatedEvent) => {
+    const visible: typeof rows = [];
+    e.api.forEachNodeAfterFilter((node) => {
+      if (node.data) visible.push(node.data);
+    });
+    e.api.setGridOption("pinnedBottomRowData", [
       {
         crewName: "TOTAL",
         rankId: "",
         daysServed: null,
-        earnedGross: rows.reduce((s, r) => s + Number(r.earnedGross || 0), 0),
-        deductions: rows.reduce((s, r) => s + Number(r.deductions || 0), 0),
-        netOnBoard: rows.reduce((s, r) => s + Number(r.netOnBoard || 0), 0),
-        balanceCf: rows.reduce((s, r) => s + Number(r.balanceCf || 0), 0),
+        earnedGross: visible.reduce((s, r) => s + Number(r.earnedGross || 0), 0),
+        deductions: visible.reduce((s, r) => s + Number(r.deductions || 0), 0),
+        netOnBoard: visible.reduce((s, r) => s + Number(r.netOnBoard || 0), 0),
+        balanceCf: visible.reduce((s, r) => s + Number(r.balanceCf || 0), 0),
         isDraft: null,
         engagementUuid: null,
+        noVisibleRows: visible.length === 0,
       },
-    ],
-    [rows],
-  );
+    ]);
+  };
 
   return (
     <div className="p-4 space-y-4" data-testid="payslips-page">
@@ -630,7 +636,7 @@ export default function PayslipsPage() {
                 columnDefs={cols}
                 onGridReady={onGridReady}
                 height="480px"
-                gridOptions={{ pinnedBottomRowData: pinnedBottom }}
+                gridOptions={{ onModelUpdated }}
               />
             </div>
           )}
