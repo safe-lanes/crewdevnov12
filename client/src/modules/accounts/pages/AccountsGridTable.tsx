@@ -1,10 +1,22 @@
 import { useCallback, useMemo, useState } from "react";
-import type { GridApi, GridReadyEvent } from "ag-grid-community";
+import type { ColDef, GridApi, GridReadyEvent } from "ag-grid-community";
 import AgGridTable, {
   type AgGridTableProps,
 } from "@/components/AgGrid/AgGridTable";
 import AgGridTableActions from "@/components/AgGrid/AgGridTableActions";
 import { withDisplayValueFilters } from "../accountsGridFilters";
+
+/**
+ * Right-aligned (amount) columns keep right-aligned cells but use the standard
+ * header layout: name on the left, filter and menu icons on the right.
+ */
+function withStandardHeaderLayout(col: ColDef): ColDef {
+  const types = Array.isArray(col.type) ? col.type : String(col.type ?? "").split(",");
+  const rightAligned = types.some(
+    (t) => t.trim() === "rightAligned" || t.trim() === "numericColumn",
+  );
+  return rightAligned && col.headerClass === undefined ? { ...col, headerClass: [] } : col;
+}
 
 export default function AccountsGridTable({
   onGridReady,
@@ -13,7 +25,7 @@ export default function AccountsGridTable({
 }: AgGridTableProps) {
   const [gridApi, setGridApi] = useState<GridApi | null>(null);
   const filterColumnDefs = useMemo(
-    () => withDisplayValueFilters(columnDefs),
+    () => withDisplayValueFilters(columnDefs).map(withStandardHeaderLayout),
     [columnDefs],
   );
 
