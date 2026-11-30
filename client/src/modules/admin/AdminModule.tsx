@@ -129,6 +129,7 @@ import { EditSessionProvider, useEditSession } from "@/contexts/EditSessionConte
 import AccessControlPage from "./AccessControlPage";
 import { CompanyDocumentBranding } from "@/components/admin/CompanyDocumentBranding";
 import ApprovalWorkflowPage from "./ApprovalWorkflowPage";
+import KpiSettingsPage from "./KpiSettingsPage";
 import TrainingStatusPage from "./TrainingStatusPage";
 import TrainingCategoryPage from "./TrainingCategoryPage";
 import LicenseDceMasterPage from "./LicenseDceMasterPage";
@@ -598,11 +599,11 @@ const AdminModuleInner = (): JSX.Element => {
   const { ask, dialog } = useAppDialog();
   const [location, navigate] = useLocation();
   const { canView, canCreate, canEdit, canDelete, permissions, userType, accessControlManagement } = usePermissions();
-  const adminPageToMenu: Record<string, string> = { "forms": "Forms", "rank-admin": "Rank Admin", "masters": "Masters", "training-matrix": "Admin Training Matrix", "access-control": "Access Control", "approval-workflow": "Approval Workflow" };
+  const adminPageToMenu: Record<string, string> = { "forms": "Forms", "rank-admin": "Rank Admin", "masters": "Masters", "training-matrix": "Admin Training Matrix", "access-control": "Access Control", "approval-workflow": "Approval Workflow", "kpis": "KPIs" };
   const adminAllowedPages = useMemo(() => {
-    const all = ["forms", "rank-admin", "masters", "training-matrix", "access-control", "approval-workflow"];
+    const all = ["forms", "rank-admin", "masters", "training-matrix", "access-control", "approval-workflow", "kpis"];
     const standardPages = permissions.length === 0
-      ? (accessControlManagement ? [] : all.filter(page => page !== "access-control"))
+      ? (accessControlManagement ? [] : all.filter(page => page !== "access-control" && page !== "kpis"))
       : all.filter(page => page !== "access-control" && (accessControlManagement
         ? permissions.some(permission => permission.menuName.toLowerCase() === (adminPageToMenu[page] || page).toLowerCase() && permission.canview)
         : canView(adminPageToMenu[page] || page)));
@@ -3595,9 +3596,9 @@ const AdminModuleInner = (): JSX.Element => {
     setIsAddRankGroupOpen(true);
   };
 
-  const handleEditRankGroup = (rankGroupName: string, formId: number) => {
-    // Find the rank group by name and formId from fetched data
-    const rankGroup = allRankGroups.find(rg => rg.name === rankGroupName && rg.formId === formId);
+  const handleEditRankGroup = (rankGroupId: number | undefined) => {
+    // Find the exact rank group by its unique id (names can repeat)
+    const rankGroup = allRankGroups.find(rg => rg.id === rankGroupId);
     if (rankGroup) {
       setEditingRankGroupData(rankGroup);
       setSelectedFormForRankGroup(null); // Not adding to a specific form
@@ -3605,10 +3606,10 @@ const AdminModuleInner = (): JSX.Element => {
     }
   };
 
-  const handleArchiveRankGroup = (rankGroupName: string, formId: number) => {
-    const rankGroup = allRankGroups.find(rg => rg.name === rankGroupName && rg.formId === formId);
+  const handleArchiveRankGroup = (rankGroupId: number | undefined) => {
+    const rankGroup = allRankGroups.find(rg => rg.id === rankGroupId);
     if (rankGroup) {
-      setPendingArchiveRankGroup({ id: rankGroup.id, name: rankGroupName });
+      setPendingArchiveRankGroup({ id: rankGroup.id, name: rankGroup.name });
       setArchiveConfirmOpen(true);
     }
   };
@@ -3672,11 +3673,13 @@ const AdminModuleInner = (): JSX.Element => {
     }
   };
 
-  const getRankGroupRanks = (rankGroupName: string, formId?: number) => {
+  const getRankGroupRanks = (rankGroupName: string, formId?: number, rankGroupId?: number) => {
     // Try to find in fetched rank groups first
-    const rankGroup = allRankGroups.find(rg => 
-      rg.name === rankGroupName && (!formId || rg.formId === formId)
-    );
+    const rankGroup = rankGroupId != null
+      ? allRankGroups.find(rg => rg.id === rankGroupId)
+      : allRankGroups.find(rg => 
+          rg.name === rankGroupName && (!formId || rg.formId === formId)
+        );
 
     if (rankGroup) {
       try {
@@ -8582,14 +8585,14 @@ const AdminModuleInner = (): JSX.Element => {
                                       variant="ghost"
                                       size="sm"
                                       className="h-6 w-6 p-0"
-                                      onClick={() => handleEditRankGroup(form.rankGroup, form.originalFormId)}
+                                      onClick={() => handleEditRankGroup(form.rankGroupId)}
                                       data-testid={`button-view-rankgroup-${form.id}`}
                                     >
                                       <Eye className="h-4 w-4 text-gray-500" />
                                     </Button>
                                   </TooltipTrigger>
                                   <TooltipContent>
-                                    <p>View/Edit: {getRankGroupRanks(form.rankGroup, form.originalFormId)}</p>
+                                    <p>View/Edit: {getRankGroupRanks(form.rankGroup, form.originalFormId, form.rankGroupId)}</p>
                                   </TooltipContent>
                                 </Tooltip>
                               </TooltipProvider>
@@ -8620,7 +8623,7 @@ const AdminModuleInner = (): JSX.Element => {
                                       variant="ghost"
                                       size="sm"
                                       className="h-6 w-6 p-0"
-                                      onClick={() => handleArchiveRankGroup(form.rankGroup, form.originalFormId)}
+                                      onClick={() => handleArchiveRankGroup(form.rankGroupId)}
                                       data-testid={`button-archive-rankgroup-${form.id}`}
                                     >
                                       <Archive className="h-4 w-4 text-gray-500" />
@@ -8719,6 +8722,7 @@ const AdminModuleInner = (): JSX.Element => {
               </div>
             )}
             {selectedAdminPage === "approval-workflow" && renderApprovalWorkflowModule()}
+            {selectedAdminPage === "kpis" && <KpiSettingsPage />}
           </>
         )}
       </MainLayout>
@@ -9141,7 +9145,7 @@ const AddRankGroupDialog = ({
   createRankGroupMutation: any;
   updateRankGroupMutation: any;
   editingRankGroup: RankGroup | null;
-  forms: Form[];
+  forms: CompanyForm[];
 }) => {
   const isEditMode = !!editingRankGroup;
 
@@ -9208,7 +9212,25 @@ const AddRankGroupDialog = ({
   // Filter to only show ranks applicable to company, using company labels
   const companyApplicableRanks = availableRanks.filter(rank => rank.applicableToCompany);
 
+  // Duplicate-name check: Briefing, Debriefing and Interview forms only.
+  // Compares with active rank groups of the same form, ignoring case and
+  // leading/trailing spaces. The group being edited is excluded, and keeping
+  // its current name in Edit is never blocked (existing duplicates are left as-is).
+  const normalizedName = (form.watch("name") || "").trim().toLowerCase();
+  const formForNameCheck = forms.find(f => f.id === formId);
+  const isDuplicateName =
+    !!formForNameCheck &&
+    ["briefing", "debriefing", "interview"].includes(formForNameCheck.category) &&
+    normalizedName.length > 0 &&
+    !(isEditMode && normalizedName === (editingRankGroup?.name || "").trim().toLowerCase()) &&
+    (formForNameCheck.rankGroups || []).some(rg =>
+      rg.id !== editingRankGroup?.id &&
+      rg.archivedAt == null &&
+      (rg.name || "").trim().toLowerCase() === normalizedName
+    );
+
   const onSubmit = (data: { name: string; ranks: string[] }) => {
+    if (isDuplicateName) return;
     if (isEditMode && editingRankGroup) {
       // Update existing rank group
       updateRankGroupMutation.mutate({
@@ -9274,6 +9296,11 @@ const AddRankGroupDialog = ({
                     <Input placeholder="Enter rank group name" {...field} data-testid="input-rankgroup-name" />
                   </FormControl>
                   <FormMessage />
+                  {isDuplicateName && (
+                    <p className="text-sm font-medium text-destructive" data-testid="text-rankgroup-duplicate-name">
+                      A rank group with this name already exists in this form. Please enter a different name.
+                    </p>
+                  )}
                 </FormItem>
               )}
             />
@@ -9343,7 +9370,7 @@ const AddRankGroupDialog = ({
               </Button>
               <Button 
                 type="submit" 
-                disabled={isEditMode ? updateRankGroupMutation.isPending : createRankGroupMutation.isPending} 
+                disabled={(isEditMode ? updateRankGroupMutation.isPending : createRankGroupMutation.isPending) || isDuplicateName}
                 data-testid="button-save-rank-group"
               >
                 {isEditMode 

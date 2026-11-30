@@ -25,8 +25,18 @@ import { trainingComplianceSettingsController } from "./controllers/trainingComp
 import { formPartController } from "./controllers/formPartController";
 import { actionPermissionsController } from "./controllers/actionPermissionsController";
 import { applicabilityController } from "./controllers/applicabilityController";
+import { kpiTargetsController } from "./controllers/kpiTargetsController";
+import { readDashboardKpis } from "./services/dashboardKpis";
+import { kpiYear } from "./services/kpiTargets";
+import { accessControlHandler } from "./controllers/accessControlController";
 
 const router = Router();
+
+router.get("/dashboard-kpis/:year", requirePermission("Dashboard", "view"),
+  accessControlHandler(req => readDashboardKpis(kpiYear(req.params.year))));
+router.get("/kpis", requirePermission("KPIs", "view"), kpiTargetsController.catalogue);
+router.get("/kpis/:code/targets/:year", requirePermission("KPIs", "view"), kpiTargetsController.read);
+router.put("/kpis/:code/targets/:year", requirePermission("KPIs", "view"), kpiTargetsController.save);
 
 router.get("/forms", requirePermission("Forms", "view"), formsController.getAll);
 router.get("/forms/:id/rule-dimensions", requirePermission("Forms", "view"), formsController.getRuleDimensions);
@@ -191,6 +201,7 @@ router.get("/training-compliance/my-permission", trainingComplianceSettingsContr
 router.get("/training-compliance/settings", requireTrustedAccessControlAdmin(), trainingComplianceSettingsController.get);
 router.put("/training-compliance/settings", requireTrustedAccessControlAdmin(), trainingComplianceSettingsController.save);
 router.get("/access-control/roles/:ruid/training-compliance", requireTrustedAccessControlAdmin(), trainingComplianceSettingsController.grant);
+router.get("/access-control/roles/:ruid/kpi-targets", requireTrustedAccessControlAdmin(), kpiTargetsController.grant);
 router.put("/access-control/roles/:ruid/training-compliance", requireTrustedAccessControlAdmin(), trainingComplianceSettingsController.saveGrant);
 router.get("/access-control/state", requireTrustedAccessControlAdmin(), accessControlController.state);
 router.get("/access-control/audit", requireTrustedAccessControlAdmin(), accessControlController.audit);

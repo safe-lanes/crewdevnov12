@@ -247,7 +247,7 @@ function slugOptionValue(label: string): string {
   return value || "option";
 }
 
-function createOption(label = "New option", existing: OptionModel[] = []): OptionModel {
+function createOption(label = "", existing: OptionModel[] = []): OptionModel {
   const base = slugOptionValue(label);
   const used = new Set(existing.map((option) => option.option_value));
   let value = base;
@@ -1148,7 +1148,7 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
   const addOption = (partUuid: string, sectionIndex: number, questionIndex: number) => {
     updateQuestion(partUuid, sectionIndex, questionIndex, (question) => {
       const currentSet = optionSetFor(partUuid, question.option_set_uuid || trees[partUuid]?.[sectionIndex]?.default_option_set_uuid);
-      const nextOption = createOption("New option", question.options);
+      const nextOption = createOption("", question.options);
       if (currentSet && isNamedOptionSet(currentSet) && currentSet.option_set_uuid) {
         updateOptionSet(partUuid, currentSet.option_set_uuid, (set) => ({ ...set, options: [...set.options, nextOption] }));
         return { ...question, options: [...question.options, nextOption] };
@@ -1375,10 +1375,10 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
     updatePartOptionSets(partUuid, (sets) => [...sets, {
       clientKey: clientKey("option-set"),
       option_set_uuid: newUuid(),
-      option_set_name: "New option set",
+      option_set_name: "",
       low_end_label: null,
       high_end_label: null,
-      options: [createOption("Option 1")],
+      options: [createOption("")],
     }]);
   };
 
@@ -2421,6 +2421,7 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
                                        disabled={!canModify}
                                        onChange={(event) => updateOptionSet(selectedPart.formPartUuid, set.option_set_uuid || "", (current) => ({ ...current, option_set_name: event.target.value }))}
                                        className="h-8 max-w-sm font-medium"
+                                       placeholder="Option set name"
                                        aria-label="Option set name"
                                      />
                                      <Badge variant="outline" className="text-[10px]">{usage.length} point{usage.length === 1 ? "" : "s"} use this set</Badge>
@@ -2458,7 +2459,7 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
                                      ))}
                                    </div>
                                    {canModify && <div className="mt-3 flex flex-wrap gap-2">
-                                     <Button variant="outline" size="sm" onClick={() => updateOptionSet(selectedPart.formPartUuid, set.option_set_uuid || "", (current) => ({ ...current, options: [...current.options, createOption("New option", current.options)] }))}><Plus className="mr-1 h-3.5 w-3.5" /> Add option</Button>
+                                     <Button variant="outline" size="sm" onClick={() => updateOptionSet(selectedPart.formPartUuid, set.option_set_uuid || "", (current) => ({ ...current, options: [...current.options, createOption("", current.options)] }))}><Plus className="mr-1 h-3.5 w-3.5" /> Add option</Button>
                                      <Button variant="outline" size="sm" onClick={() => { setScaleDialog({ partUuid: selectedPart.formPartUuid, setUuid: set.option_set_uuid || "" }); setScaleError(""); }} data-testid={`button-generate-numeric-scale-${set.option_set_uuid}`}>Generate numeric scale</Button>
                                    </div>}
                                  </div>
@@ -2686,7 +2687,7 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
                                          {canModify && <Button variant="outline" size="sm" onClick={() => addOption(selectedPart.formPartUuid, sectionIndex, questionIndex)} data-testid={`button-add-option-${sectionIndex + 1}-${questionIndex + 1}`}><Plus className="h-3.5 w-3.5 mr-1" /> Add option</Button>}
                                        </div>
                                        {question.options.map((option, optionIndex) => (
-                                         <div className="flex items-center gap-2" key={option.clientKey}>
+                                         <div className="flex items-center gap-2" key={optionIndex}>
                                            <span className="w-5 text-center text-xs text-gray-400">{optionIndex + 1}</span>
                                            <Input
                                              value={option.option_label}
