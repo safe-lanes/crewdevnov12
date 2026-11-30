@@ -1,5 +1,5 @@
 // E2E tests for comprehensive module coverage
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/browser-e2e';
 
 // Use desktop viewport
 test.use({ viewport: { width: 1280, height: 720 } });

@@ -1,6 +1,7 @@
 // @vitest-environment node
 // Real checkbox -> existing combined-save API -> raw SQL, on the registered test DB only.
 import { beforeAll, afterAll, it, expect } from "vitest";
+import { writeBrowserArtifact } from "../helpers/browser-artifact";
 import { chromium, expect as browserExpect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -105,6 +106,6 @@ it("saves a keyboard untick as the same deny row and frozen audit entry, then ti
   expect(restored).toHaveLength(2);expect(restored[0]).toEqual(audit[0]);
   expect(restored[1]).toMatchObject({before_value:"deny",after_value:null,
     permission_display_label:"B3 — Security Checks — View — uses inherited permissions",actor_display_name:"Checkbox Verifier"});
-  await fs.writeFile(`${out}/stored-and-audit.json`,JSON.stringify({stored,audit,restored},null,2));
+  await writeBrowserArtifact(`${out}/stored-and-audit.json`,JSON.stringify({stored,audit,restored},null,2));
   expect(errors).toEqual([]);
 });

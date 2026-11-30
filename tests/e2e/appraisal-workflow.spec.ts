@@ -1,5 +1,5 @@
 // End-to-end tests for appraisal workflow
-import { test, expect, Locator } from '@playwright/test';
+import { test, expect, Locator } from '../helpers/browser-e2e';
 
 test.describe('Appraisal Workflow', () => {
   test.beforeEach(async ({ page }) => {

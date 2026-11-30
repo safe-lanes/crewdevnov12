@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { writeBrowserArtifact } from "../../helpers/browser-artifact";
 import { Pool } from "pg";
 import { randomUUID } from "node:crypto";
 import request from "supertest";
@@ -140,7 +141,7 @@ describe("Company Form rule editor read-only authoring APIs", () => {
       expect(writes).toEqual([]);
       expect(errors).toEqual([]);
       expect(await snapshot()).toEqual(before);
-      await fs.writeFile(`${directory}/report.json`, JSON.stringify({ isolatedTestDatabase: true,
+      await writeBrowserArtifact(`${directory}/report.json`, JSON.stringify({ isolatedTestDatabase: true,
         noPolicyOrOperationalWrites: true, keyboard: "Search → Tab → Test this draft → Enter",
         fixtureForm: formId, versionId: version.id }, null, 2));
       await context.close();
@@ -148,7 +149,7 @@ describe("Company Form rule editor read-only authoring APIs", () => {
       const page = browser.contexts()[0]?.pages()[0];
       if (page) {
         await page.screenshot({ path: `${directory}/failure.jpg`, animations: "disabled" });
-        await fs.writeFile(`${directory}/failure.json`, JSON.stringify({ failures, url: page.url(), text: await page.locator("body").innerText() }, null, 2));
+        await writeBrowserArtifact(`${directory}/failure.json`, JSON.stringify({ failures, url: page.url(), text: await page.locator("body").innerText() }, null, 2));
       }
       throw error;
     } finally { await browser.close(); }

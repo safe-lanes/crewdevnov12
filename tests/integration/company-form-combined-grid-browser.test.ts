@@ -1,6 +1,7 @@
 // @vitest-environment node
 // Real UI and backend save/rollback evidence, entirely in the registered test DB.
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { writeBrowserArtifact } from "../helpers/browser-artifact";
 import { chromium, expect as browserExpect, type Browser } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -169,7 +170,7 @@ it("saves all three groups through the screen, then proves a real third-writer f
       expect(entry.before_value).not.toEqual(entry.after_value);
       expect(entry.recorded_at).toBeTruthy();
     }
-    await fs.writeFile(`${policyOut}/policy-audit.json`, JSON.stringify(policyAudit, null, 2));
+    await writeBrowserArtifact(`${policyOut}/policy-audit.json`, JSON.stringify(policyAudit, null, 2));
     await page.screenshot({ path: `${policyOut}/desktop-saved.jpg`, animations: "disabled" });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: `${policyOut}/narrow-saved-popup.jpg`, animations: "disabled" });
@@ -205,7 +206,7 @@ it("saves all three groups through the screen, then proves a real third-writer f
     const csv = await fs.readFile((await downloaded.path())!, "utf8");
     expect(csv).toContain("Override deployment block");
     expect(csv).not.toContain("Override training compliance");
-    await fs.writeFile(`${out}/audit.csv`, csv);
+    await writeBrowserArtifact(`${out}/audit.csv`, csv);
     await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
     await training.scrollIntoViewIfNeeded();
     await pool.query(`CREATE FUNCTION company_grid_browser_failure() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -235,7 +236,7 @@ it("saves all three groups through the screen, then proves a real third-writer f
       "/api/v2/admin/training-compliance/settings",
       `/api/v2/admin/access-control/roles/${role}/combined-permissions`]);
     expect(await row.count()).toBe(1);
-    await fs.writeFile(`${out}/report.json`, JSON.stringify({
+    await writeBrowserArtifact(`${out}/report.json`, JSON.stringify({
       database: "Registered isolated test database; no development API calls.",
       head: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
       saved: true, failureInjected: "PostgreSQL trigger rejects the deployment override writer after menu and Company Forms writes",
@@ -245,7 +246,7 @@ it("saves all three groups through the screen, then proves a real third-writer f
   } catch (error) {
     // Retain evidence for cold/proxied SPA startup failures, not just saves.
     await page.screenshot({ path: `${out}/browser-failure.jpg`, animations: "disabled" }).catch(() => {});
-    await fs.writeFile(`${out}/browser-failure.json`, JSON.stringify({
+    await writeBrowserArtifact(`${out}/browser-failure.json`, JSON.stringify({
       message: String(error), pageErrors, networkTimings,
       visibleText: await page.locator("body").innerText().catch(() => "Body unavailable"),
     }, null, 2));
@@ -334,7 +335,7 @@ it("keeps management roles independent, confirms grants and own-role removal, an
     expect(audit[0].actor).toMatchObject({ masterUserId: userId });
     expect(audit[0].permission_display_label).toBeTruthy();
     expect(audit[0].recorded_at).toBeTruthy();
-    await fs.writeFile(`${dir}/audit.json`, JSON.stringify(audit, null, 2));
+    await writeBrowserArtifact(`${dir}/audit.json`, JSON.stringify(audit, null, 2));
     await screenshot("saved-desktop");
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await page.getByTestId(`role-item-${role}`).click();
@@ -344,7 +345,7 @@ it("keeps management roles independent, confirms grants and own-role removal, an
     await browserExpect(page.getByRole("alertdialog")).toHaveCount(0);
     await browserExpect(page.getByTestId(`checkbox-${menu}-canview`)).toBeChecked();
     expect(writes).toEqual([`/api/v2/admin/access-control/roles/${managementTarget}/management`]);
-    await fs.writeFile(`${dir}/report.json`, JSON.stringify({ independentSelection: true, resetsToGridOnOpen: true,
+    await writeBrowserArtifact(`${dir}/report.json`, JSON.stringify({ independentSelection: true, resetsToGridOnOpen: true,
       dirtyGridPreserved: true, confirmationsPreserved: true, frozenAuditVerified: true, writes }, null, 2));
     // Arrange recovery ONLY in the registered isolated test database; restore
     // every affected grant, role flag and category-readiness value afterwards.

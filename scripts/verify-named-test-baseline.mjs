@@ -96,6 +96,8 @@ async function main() {
   const pairs = parseStableFailures(await fs.readFile(record.knownBaseline.failures.document, "utf8"));
   const report = JSON.parse(await fs.readFile(process.argv[2] ?? "test-results/results.json", "utf8"));
   const { errors, counts } = checkNamedTestBaseline(report, record, pairs);
+  for (const evidence of report.fullRun?.browserFailureEvidence ?? [])
+    console.error(`BROWSER FAILURE EVIDENCE: ${evidence.test}: ${evidence.directory}`);
   if (errors.length) {
     console.error(`FAIL named test baseline: ${counts.passed} passed, ${counts.failed} failed, ${counts.pending} pending.`);
     errors.forEach(e => console.error(`- ${e}`)); process.exitCode = 1;

@@ -1,5 +1,5 @@
 // End-to-end tests for crew management
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/browser-e2e';
 
 // Use desktop viewport for all tests to ensure filter visibility
 test.use({ viewport: { width: 1280, height: 720 } });

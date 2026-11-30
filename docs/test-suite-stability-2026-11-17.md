@@ -17,6 +17,25 @@ suite can never vary. The two historically intermittent tests below remain
 deferred; this task does not repair or suppress either.
 
 ## Five-run results
+### Later unresolved intermittent browser failures
+
+Updated 30-Nov-2026. These are observations, **not known-failure exemptions**.
+Passing later does not prove a cause or a repair.
+
+| First retained observation | File and full test name | Evidence and status |
+| --- | --- | --- |
+| 27-Nov-2026 | `tests/integration/recruitment-section-browser.test.ts` — `B7 identified-by remains a UUID through section Submit and independent Save C3; history retains the original actor name and designation` | Original full run timed out on the C3 Waitlist radio after B7 persisted its UUID. Both controlled comparisons passed. Original browser state was not retained; cause unproven. See `generated-artifacts/b7-c3-investigation/report.md`. |
+| 27-Nov-2026 | `tests/integration/crew-internal-browser.test.ts` — `uses the real Part H screens for create, edit, view, history, action transitions and removal` | Pre-C1 comparison reached a crew form headed Unknown Crew rather than the expected Internal Records text, at line 150 in that revision. No proven cause. Fresh per-test contexts added 30-Nov-2026 remove shared storage, but are not claimed to explain this historical failure. |
+| Before 17-Nov-2026; exact original run dates not established | `tests/integration/api/company-form-rule-editor.test.ts` — `Company Form rule editor read-only authoring APIs tests the promoted draft action through the screen and keyboard without saving` | Earlier runs 2 and 3 failed loading external browser assets. Errors are retained below; the precise transient transport cause was not proven. |
+
+The native-dialog inventory test below is also an unresolved historical
+intermittent failure, but is not a browser test. The combined-grid recovery
+case's dependency-optimization reload was diagnosed separately
+(`docs/recruitment-read-repairs.md`); that proven cause is not reclassified
+as unexplained here. Older readiness incidents without a retained exact test
+identity/date cannot responsibly be assigned invented names or dates.
+
+## Five-run results (original diagnosis)
 
 All times are UTC on 17-Nov-2026. Every run executed the entire existing
 `npm test` command without command-line overrides and exited with status 1

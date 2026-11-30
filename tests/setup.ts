@@ -6,6 +6,7 @@ import { installConnectionGuard } from '../scripts/test-database-guard.mjs';
 import { verifyTestBackend } from './helpers/test-backend';
 import pg from 'pg';
 import { finishTestDocumentPreparations } from './helpers/test-document-preparations';
+import './helpers/install-browser-evidence';
 
 installConnectionGuard();
 await verifyTestBackend();

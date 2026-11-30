@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/browser-e2e';
 
 test.use({ viewport: { width: 1280, height: 720 } });
 

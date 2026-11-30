@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeAll,afterAll,it,expect } from "vitest";
+import { beforeAll,afterAll,beforeEach,afterEach,it,expect } from "vitest";
 import { chromium,expect as browserExpect,type Browser,type BrowserContext,type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -43,8 +43,11 @@ beforeAll(async()=>{
   await pool.query(`INSERT INTO crew_members_v2(crew_uuid,emp_no,first_name,family_name,present_rank)
     VALUES($1,$2,'TEST ONLY','Internal Records','Master')`,[crew,`H-${crew.slice(0,8)}`]);
   browser=await chromium.launch({executablePath:execFileSync("which",["chromium"],{encoding:"utf8"}).trim(),args:["--no-sandbox","--disable-dev-shm-usage"]});
+});
+beforeEach(async()=>{
   context=await persona(userId,role,roleName,"Office");page=await context.newPage();
 });
+afterEach(async()=>{await context?.close();});
 afterAll(async()=>{
   await browser?.close();
   // Disposable test DB only. All requests have finished before these locks.

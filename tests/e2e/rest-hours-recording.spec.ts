@@ -1,5 +1,5 @@
 // End-to-end tests for rest hours recording
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/browser-e2e';
 
 test.describe('Rest Hours Recording', () => {
   test.beforeEach(async ({ page }) => {
