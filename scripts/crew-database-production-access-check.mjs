@@ -119,7 +119,9 @@ export async function crewDatabaseAccessReport(client) {
       reviewRequired: impact.intendedNarrowing.length > 0 || impact.gains.length > 0 ||
         missingMenus.length > 0 || missingTables.length > 0 || ambiguousGrants.length > 0 ||
         auditGaps.length > 0 || actorResolution.some(a => a.matches !== 1) || !onboardMedical.readyForOnboardRecording,
-      stopRequired: impact.gains.length > 0 || missingMenus.length > 0 || ambiguousGrants.length > 0,
+      stopRequired: impact.gains.length > 0 || missingMenus.length > 0 || ambiguousGrants.length > 0 ||
+        onboardMedical.responsibilityFlags.length > 0 || onboardMedical.legacyResponsibilityFlags.length > 0 ||
+        onboardMedical.recorderFactGaps.length > 0,
       releaseCoupling: "Every vessel Crew Database write, including doctor visits and attachments, closes. Ship with the separately approved Vessel doctor-visit route/tab.",
       caveats: [
         "Run per production tenant and review all flags before deployment; development uses dummy roles.",

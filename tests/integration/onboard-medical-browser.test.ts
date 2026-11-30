@@ -99,7 +99,8 @@ it("uses the developer user switcher for onboard recording and shows the same ve
     await page.locator('input[type="file"]').setInputFiles({
       name: "test-doctor-report.pdf",mimeType: "application/pdf",buffer: Buffer.from("%PDF-1.4\nTEST ONLY\n"),
     });
-    await browserExpect(page.getByText("test-doctor-report.pdf", { exact: true })).toBeVisible();
+    await browserExpect(page.getByTestId(`visit-attachments-${row.visit_uuid}`)
+      .getByRole("button", { name: "test-doctor-report.pdf",exact: true })).toBeVisible();
     await page.getByTestId("button-dev-persona").click();
     await page.getByTestId("dropdown-dev-persona").locator("summary").filter({ hasText: officeName }).click();
     await page.getByTestId(`button-master-user-${officeId}`).click();
@@ -108,6 +109,7 @@ it("uses the developer user switcher for onboard recording and shows the same ve
     expect((await pool.query(`SELECT visit_uuid,recorded_by_uuid FROM crew_doctor_visits
       WHERE crew_uuid=$1 AND recording_origin='onboard'`, [crew])).rows)
       .toEqual([{ visit_uuid: row.visit_uuid,recorded_by_uuid: shipUser }]);
+    await page.getByTestId("button-close").click();
     await page.getByTestId("button-dev-persona").click();
     await page.getByTestId("dropdown-dev-persona").locator("summary").filter({ hasText: shipName }).click();
     await page.getByTestId(`button-master-user-${shipId}`).click();

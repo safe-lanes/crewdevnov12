@@ -22,6 +22,12 @@ Read-only development assessment; production was not queried.
   denied, including for administrators. Existing Crew Database vessel writes
   remain closed. Own-vessel authority comes from the persisted master user,
   never browser vessel text or submitted scope.
+- All 7 Ship and 19 Office master users in development have user UUID, full
+  name and designation populated. The operator report separately flags missing
+  recorder facts in production for review before release: onboard creation
+  requires all three, and new Office recorder capture requires its real UUID.
+  Stop for unexpected legitimate recording loss rather than inventing actor
+  facts or falling back to the browser.
 - A development snapshot was taken before changes: 295 tables / 16,421 rows.
   Schema and menu registration effects will be enumerated separately from
   operational data changes.
@@ -142,6 +148,27 @@ with the client rather than reopening Crew Database vessel writes.
 | 6 | `780a11a2b` | `scripts/crew-database-production-access-check.mjs` | Include Onboard Medical in standalone and integrated operator reports |
 | 6 | `780a11a2b` | `docs/production-checklist.md` | Mandatory tenant role grants and designated-test-vessel check |
 | 6 | `780a11a2b` | `docs/vessel-onboard-medical.md` | Link inventory, rollback and client-facing release note |
+| Presentation follow-up | `d4e0449ef` | `client/src/modules/vessel/components/OnboardMedical.tsx` | Distinguish proven Office origin from unverified legacy origin |
+| Presentation follow-up | `d4e0449ef` | `client/src/modules/crew-pool/CrewInfoForm_v2.tsx` | Same Office/legacy distinction in Part F |
+| Presentation follow-up | `d4e0449ef` | `server/v2/vessel/onboardMedical.ts` | Make the current assignment-period upper date explicitly UTC |
+| Presentation follow-up | `d4e0449ef` | `tests/integration/onboard-medical-browser.test.ts` | Exercise Office read-only records, attachment upload and confirmed visit removal |
+| Presentation follow-up | `d4e0449ef` | `docs/vessel-onboard-medical.md` | Record changed files, data effects and verification scope |
+
+Verification follow-up files:
+
+- `scripts/onboard-medical-access-report.mjs` — flag incomplete recorder facts
+  for users with recording grants; inspect legacy as well as structured
+  Standard Form responsibility configuration.
+- `scripts/crew-database-production-access-check.mjs` — surface those
+  responsibilities/recorder gaps as stop-for-review conditions.
+- `tests/integration/onboard-medical-browser.test.ts` — scope the attachment
+  assertion to its visit and close the full-screen Office record before
+  switching back to the vessel user.
+- `tests/integration/api/profile-record-ownership.test.ts` — supply a real
+  synthetic Office master user and role to the controller fixture; keep
+  ownership checks and additionally assert server-captured recorder facts.
+- `docs/vessel-onboard-medical.md` — complete all 51 version entries and
+  record the failed-run evidence and final gate results.
 
 The final presentation follow-up changes the two medical displays and browser
 test: distinguish proven Office records from unverified legacy records, and
@@ -177,3 +204,105 @@ including a real-screen developer-switcher create/edit → Office Part F
 journey. The final run must also exercise Office-origin labels, onboard
 attachment addition and confirmed removal; its final output is recorded
 below when complete. The preliminary interrupted full run is not gate evidence.
+
+The first **completed normal `npm test`** reported **3,410 passed / 163
+failed / 67 pending**. The named gate correctly refused it, naming two
+additional failures; neither became an exception:
+
+1. The new Onboard Medical browser test matched the uploaded filename in
+   both the real attachment button and the success toast. Captured network
+   evidence showed POST attachment **201** and refreshed GET **200**.
+   The assertion now targets the visit's attachment button.
+2. `tests/integration/api/profile-record-ownership.test.ts :: 'Doctor visit'
+   ownership creation still sets the normal owner` called the controller
+   without an authenticated identity. The fixture now supplies an isolated
+   persisted Office user/role; server identity requirements are not bypassed.
+
+That completed full run's manifest output was:
+
+```text
+PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 failed, 0 skipped, 0 unhandled errors.
+```
+
+A subsequent focused check passed 66 tests but exposed the browser journey
+trying to click the header's developer switcher behind the full-screen
+Office crew record. Its DOM and request timeline showed Part F already
+loaded and the correct shared recorder stamp visible; no medical request
+was pending for the remaining wait. The test now closes the record first.
+No timeout or product change was made for either browser-test repair.
+Failure-only evidence is retained under
+`generated-artifacts/browser-failures/2026-11-30T12-32-35-184Z-deefc132/`
+and `generated-artifacts/browser-failures/2026-11-30T12-45-06-938Z-b9416330/`.
+
+An actual compiler comparison of final application sources at
+`d4e0449ef19f476888b9c8d03d0fbecc6a89b344` reported **212 diagnostics,
+0 introduced**. Later verification changes are outside the TypeScript
+project inputs (tests, operator scripts and this report); no application
+source changed afterwards. The ceiling remains **212**.
+
+## Standard Form version inventory
+
+Every version below was included in the read-only check, including drafts.
+**Result for each: no configured vessel-role section responsibility.**
+Briefing and Debriefing use structured section responsibility records.
+Appraisal/Promotion legacy configuration was also inspected; Appraisal's
+`primaryAppraiser` was empty in all eight versions. Promotion references to
+Master/Chief Officer/Chief Engineer describe the subject rank, course
+requirements or assessment wording, not an assigned responsible party.
+No form configuration was changed. Rating Appraisal has no stored version.
+The operator script emits the full version/section responsibility inventory
+again against each actual tenant; development is not production clearance.
+
+| Form | Version | State | Version UUID |
+|---|---|---|---|
+| Crew Appraisal | 01 | draft | `0560fdee-b13f-4685-8fc7-e766cacb7893` |
+| Crew Appraisal | 01 | released | `547e47c4-d499-45b6-84d4-7278e2e3435f` |
+| Crew Appraisal | 01 | released | `66b509f5-7737-4ac7-8ff9-72896f1b91be` |
+| Crew Appraisal | 01 | released | `bc2ddda7-c2ad-4a43-a18d-bfd12047c383` |
+| Crew Appraisal | 01 | released | `e54114f1-c7b1-4a7f-b564-174d2e37aacf` |
+| Crew Appraisal | 02 | released | `063e2175-3883-4e53-9718-1710ef2b2c97` |
+| Crew Appraisal | 02 | released | `423292ab-7147-4a28-a895-b5ee8dd86363` |
+| Crew Appraisal | 02 | released | `d0373db4-9f1a-43e0-b808-e900f4cc735a` |
+| Crew Briefing | 01 | draft | `2a339f64-6015-42c4-993a-db091704368a` |
+| Crew Briefing | 01 | draft | `3c8de738-a66f-4234-a6c4-e62c3658c3a6` |
+| Crew Briefing | 01 | released | `32ce7af2-3613-4e4c-9987-1931b8cb0e8a` |
+| Crew Briefing | 01 | released | `a02afedd-777b-4915-93c7-90a45d9257bb` |
+| Crew Briefing | 02 | released | `1fd7b390-defe-49d2-8d2d-fde6eca92584` |
+| Crew Debriefing | 01 | released | `a8b3ed3b-5659-4e43-bd8d-8ff524a4d312` |
+| Crew Debriefing | 02 | draft | `ba3cd485-c336-4433-8dd7-6b8afafd6ac3` |
+| Crew Interview | 01 | released | `07bc12fd-3c5d-4a70-9d8b-eba2456c2ea0` |
+| Crew Interview | 01 | released | `ee62e559-440d-4e43-962a-585aabadb345` |
+| Crew Interview | 02 | draft | `2ac96d1f-34e5-49b5-b788-e809678825c9` |
+| Crew Interview | 02 | draft | `66058259-35e5-4279-bb55-f4ee17775220` |
+| Crew Interview | 02 | draft | `8962381b-6805-4c2e-b05c-3b85d49ff9cf` |
+| Crew Interview | 02 | draft | `d1371784-58cd-4da9-889b-78705e31afcd` |
+| Promotion Review | 01 | released | `179239ce-9754-46ec-a624-178ae92a43ac` |
+| Promotion Review | 01 | released | `780fa555-a939-472d-964d-47387c403600` |
+| Promotion Review | 01 | released | `84f8c597-ccf2-4168-9474-1ecf7e36036f` |
+| Promotion Review | 01 | released | `a09741c5-b70b-458a-9a2a-dd5dc25415e9` |
+| Promotion Review | 01 | released | `b7a59dba-ce51-4140-8e69-31763c03fb73` |
+| Promotion Review | 01 | released | `c7b29be8-7bef-4597-ad65-7c415b12311a` |
+| Promotion Review | 01 | released | `d62de1ea-2a57-4e17-8dd3-b09c5207dc5e` |
+| Promotion Review | 01 | released | `e5dbd25a-f62c-4f17-b4ac-da5f4d431a9d` |
+| Promotion Review | 01 | released | `eb3092c6-d5bb-4b16-bfb9-f5ff32315367` |
+| Promotion Review | 02 | released | `0e37bdb0-57c9-43ed-b268-a143e3d0f44e` |
+| Promotion Review | 02 | released | `489370e6-81e4-4204-99cf-0000a9cebda2` |
+| Promotion Review | 02 | released | `ab93be16-f452-4115-9dd5-5421943231ad` |
+| Promotion Review | 02 | released | `af142548-85a4-4b38-bfb4-cf9fc40d59a5` |
+| Promotion Review | 02 | released | `ce5723f1-d8f5-4f2b-9fa1-a12e9d391a3d` |
+| Promotion Review | 03 | draft | `5745effc-f35e-4b80-95ae-079b3d3ae684` |
+| Promotion Review | 03 | released | `9eaf06a5-2c54-4836-b9ab-1549bf09cbf6` |
+| Promotion Review | 03 | released | `e7bf71ab-7dad-4013-9ae8-f0f91f308295` |
+| Promotion Review | 04 | released | `669409e6-ea4e-448d-9977-e65880cced6d` |
+| Promotion Review | 04 | released | `cf8b8725-31ee-4bc0-83c9-f1432f53db2d` |
+| Promotion Review | 05 | released | `219f6062-3c56-4c93-a95f-bcbee920bc85` |
+| Promotion Review | 05 | released | `e42ba772-eda3-4706-ac33-6f13e92e690a` |
+| Promotion Review | 06 | released | `3d1a49a7-a7b2-43b2-8afc-40f64f3c13e6` |
+| Promotion Review | 06 | released | `c7a08887-4f44-4079-ad5b-71f90205ce7b` |
+| Promotion Review | 07 | released | `3e1dff48-421d-48e9-aaea-607a3501a52d` |
+| Promotion Review | 07 | released | `e91bd3a5-67be-46ff-a448-204f1df34e6b` |
+| Promotion Review | 08 | released | `349e9ba4-61c3-4294-aa67-34bdee4022d4` |
+| Promotion Review | 08 | released | `a84b9960-1bd4-4502-9767-e6c01959dd35` |
+| Promotion Review | 09 | released | `aea84765-034c-4b6f-8a45-7f4e10e75962` |
+| Promotion Review | 09 | released | `bc0b2ed2-29bb-4879-9d36-227392df4b43` |
+| Promotion Review | 10 | released | `8b3cac4f-0504-45e6-b177-ed8356ac149c` |
