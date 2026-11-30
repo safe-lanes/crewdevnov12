@@ -36,7 +36,7 @@ if (file && /from\s+["'](?:@playwright\/test|playwright)["']/.test(fs.readFileSy
       evidence = new BrowserEvidence();
     });
   });
-  afterAll(async (_context, suite) => {
+  afterAll(async ({}, suite) => {
     // beforeAll failures do not execute beforeEach/onTestFinished. A leftover
     // context must still produce evidence rather than disappear in teardown.
     const directory = await evidence.finish(suite.result?.state === "fail", file, "suite setup or teardown");

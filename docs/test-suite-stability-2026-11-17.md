@@ -36,6 +36,29 @@ case's dependency-optimization reload was diagnosed separately
 as unexplained here. Older readiness incidents without a retained exact test
 identity/date cannot responsibly be assigned invented names or dates.
 
+### Collector self-checks under a nonstandard configuration — 30-Nov-2026
+
+The new browser-backed infrastructure checks also had variable results under an
+ignored, minimal standalone configuration using Vitest's default **5-second**
+test budget:
+
+- `tests/unit/browser-evidence.test.ts` — `keeps failed-call screenshot, DOM, timings, console and selected identity, even after context closure`
+- `tests/unit/browser-evidence.test.ts` — `discards passing evidence and a new context cannot inherit switcher, session or cookie storage`
+
+Both timed out in two standalone invocations; an intervening debug invocation
+passed. The first normal full run passed both in 569 ms and 684 ms; the corrected
+second normal run's completed self-checks passed in 611 ms and 700 ms. The normal
+configuration's existing 30-second budget was not changed. These are different
+harness configurations, not interchangeable gate measurements. The precise
+cause of the standalone wall-clock variation was not established; do not call
+it a proven cold-start defect or hide it in the baseline.
+
+Retained logs: `generated-artifacts/browser-evidence-unit.log`,
+`browser-evidence-debug.log`, `browser-evidence-unit-fixed.log`,
+`browser-evidence-full.log`, and `browser-evidence-closing-full.log` in the
+same directory. No timeout, retry or serialization setting was changed to make
+these checks pass.
+
 ## Five-run results (original diagnosis)
 
 All times are UTC on 17-Nov-2026. Every run executed the entire existing
