@@ -482,6 +482,7 @@ export default function PayslipsPage() {
         headerName: "Status",
         field: "isDraft",
         width: 90,
+        filterValueGetter: (p) => (p.data?.isDraft ? "Draft" : "Final"),
         cellRenderer: (p: any) =>
           p.data?.noVisibleRows ? null : p.value ? (
             <span className="text-amber-600 font-medium">Draft</span>
@@ -494,6 +495,7 @@ export default function PayslipsPage() {
         field: "engagementUuid",
         width: 130,
         sortable: false,
+        filter: false,
         cellRenderer: (p: any) => p.node.rowPinned === "bottom" ? null : (
           <Button
             size="sm"

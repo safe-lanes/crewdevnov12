@@ -450,6 +450,7 @@ export default function PayElementsPage() {
         headerName: "Status",
         field: "status",
         width: 110,
+        filterValueGetter: (p) => labelOf(PAY_ELEMENT_STATUSES, p.data?.status),
         cellClass: "accounts-status-badge-cell",
         cellRenderer: (p: any) => (
           <Badge

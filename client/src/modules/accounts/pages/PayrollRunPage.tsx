@@ -480,6 +480,10 @@ export default function PayrollRunPage() {
         headerName: "Engagement",
         width: 120,
         valueGetter: (p) => p.data.engagement?.status ?? "— not synced —",
+        filterValueGetter: (p) =>
+          p.data?.engagement
+            ? (p.data.engagement.status ?? "— not synced —")
+            : "not synced",
         cellRenderer: (p: any) =>
           p.data.engagement ? (
             p.value

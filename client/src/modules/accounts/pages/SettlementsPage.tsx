@@ -259,6 +259,8 @@ export default function SettlementsPage() {
         headerName: "Status",
         field: "status",
         width: 110,
+        filterValueGetter: (p) =>
+          p.data?.status ? (STATUS_LABEL[p.data.status] ?? p.data.status) : null,
         cellClass: "accounts-status-badge-cell",
         cellRenderer: (p: any) => (
           <Badge variant="outline" className={STATUS_CLASS[p.value] ?? ""}>
