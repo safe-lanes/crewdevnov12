@@ -1104,7 +1104,7 @@ function ConfiguredSection({
             This section is not applicable to {vesselTypeLabel}.
           </InlineMissing>
         ) : section.questions.length === 0 ? (
-          <InlineMissing testId={`preview-no-points-${sectionId}`}>No points configured.</InlineMissing>
+          null
         ) : section.effectiveLayout === "matrix" && section.questions.every((question) => question.response_type !== "content" && question.response_type !== "system_field") ? (
           <ConfiguredMatrixSection section={section} sectionId={sectionId} answers={answers} setAnswer={setAnswer} live={live} readOnly={readOnly} pointNumbers={pointNumbers} />
         ) : (
