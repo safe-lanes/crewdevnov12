@@ -215,6 +215,27 @@ export default function PayrollRunPage() {
     for (const r of reviewRows) m.set(r.crewUuid, r);
     return m;
   }, [reviewRows]);
+  // Task 805 (display only): names for crew no longer in the review list
+  // (assignment cancelled/changed). Crew with no name keep showing the ID.
+  const crewNames = useMemo<Record<string, string>>(
+    () => workspace?.crewNames ?? {},
+    [workspace],
+  );
+  const crewUuidByEngagement = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const t of crewTotals) if (t.engagementUuid) m.set(t.engagementUuid, t.crewUuid);
+    const persisted = latestRun?.warnings;
+    if (Array.isArray(persisted))
+      for (const w of persisted)
+        if (w && typeof w === "object" && w.engagementUuid && w.crewUuid)
+          m.set(w.engagementUuid, w.crewUuid);
+    return m;
+  }, [crewTotals, latestRun]);
+  const withCrewNames = (text: string): string =>
+    text.replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+      (id) => crewByUuid.get(id)?.crewName ?? crewNames[id] ?? id,
+    );
 
   // ---- overlapping-engagement guard (Step 1 banner) ----
   const [overlapOpen, setOverlapOpen] = useState(false);
@@ -544,7 +565,9 @@ export default function PayrollRunPage() {
         flex: 2,
         minWidth: 160,
         valueGetter: (p) =>
-          crewByUuid.get(p.data.crewUuid)?.crewName ?? p.data.crewUuid,
+          crewByUuid.get(p.data.crewUuid)?.crewName ??
+          crewNames[p.data.crewUuid] ??
+          p.data.crewUuid,
       },
       {
         headerName: "Rank",
@@ -643,7 +666,7 @@ export default function PayrollRunPage() {
         ),
       },
     ],
-    [crewByUuid, rankNameById],
+    [crewByUuid, crewNames, rankNameById],
   );
 
   const visibleApprovals = approvals.filter((a) => !a.isDeleted);
@@ -968,13 +991,21 @@ export default function PayrollRunPage() {
                   const crewRow = reviewRows.find(
                     (r) => r.engagement?.engagementUuid === engUuid,
                   );
+                  const engCrewUuid = crewUuidByEngagement.get(engUuid);
+                  const engCrewName = engCrewUuid ? crewNames[engCrewUuid] : undefined;
                   return (
                     <div
                       key={i}
                       className="text-amber-800"
                       data-testid={`text-warning-${i}`}
                     >
-                      {crewRow ? `${crewRow.crewName}: ${rest.join(": ")}` : w}
+                      {withCrewNames(
+                        crewRow
+                          ? `${crewRow.crewName}: ${rest.join(": ")}`
+                          : engCrewName
+                            ? `${engCrewName}: ${rest.join(": ")}`
+                            : w,
+                      )}
                     </div>
                   );
                 })}
@@ -1168,7 +1199,9 @@ export default function PayrollRunPage() {
           <DialogHeader>
             <DialogTitle>
               Wage Detail —{" "}
-              {crewByUuid.get(drillCrewUuid ?? "")?.crewName ?? drillCrewUuid}
+              {crewByUuid.get(drillCrewUuid ?? "")?.crewName ??
+                crewNames[drillCrewUuid ?? ""] ??
+                drillCrewUuid}
             </DialogTitle>
           </DialogHeader>
           {DRILL_GROUPS.map((group) => {
