@@ -1,5 +1,20 @@
 # C1 — simplified approver decisions
 
+## Later closing verification — 30-Nov-2026
+
+The normal `npm test` run now meets the closing test gates: **3,365 passed /
+161 known failures / 67 known pending**, no unknown identities or unhandled
+errors, and Company Forms **113 files / 828 expected tests passed**.
+The real assigned-approver Submit/Withdraw journey, B7/C3 and all three Part H
+browser cases passed within that full run. Failure-only evidence and per-test
+storage isolation are now installed without product changes.
+
+See `docs/browser-evidence-c1-closure.md` for the exact gate output, all failed
+infrastructure attempts and the changed-file inventory. Final-HEAD compiler,
+data-safety and post-commit backend attestations are in the closing response.
+The historical B7/C3 cause remains unproven; a passing run is not represented
+as a repair of that earlier timeout.
+
 ## Scope and behaviour
 
 This delivery changes presentation, server validation of comments, and the one
@@ -94,7 +109,7 @@ Screenshots from that journey are retained under ignored generated artifacts.
 The completed full-run checks and exact script output are recorded below;
 focused passes never override the full run.
 
-### Final full-run gate
+### Original full-run gate — blocked on 27-Nov-2026
 
 **NOT MET — the task remains open.**
 

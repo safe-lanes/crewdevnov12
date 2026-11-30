@@ -16,7 +16,7 @@ This establishes an observed stable set on this HEAD, not proof that the
 suite can never vary. The two historically intermittent tests below remain
 deferred; this task does not repair or suppress either.
 
-## Five-run results
+## Later browser-failure observations
 ### Later unresolved intermittent browser failures
 
 Updated 30-Nov-2026. These are observations, **not known-failure exemptions**.

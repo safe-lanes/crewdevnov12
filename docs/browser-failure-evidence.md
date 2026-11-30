@@ -45,8 +45,10 @@ All automated contexts are non-persistent. The Vitest adapter rejects a supplied
 `storageState` or persistent profile rather than importing a previous identity.
 Each context sets its own intended identity through its fixture setup.
 Context closure explicitly clears cookies and local/session storage and then
-destroys the context, including IndexedDB. The collector closes leftover
+destroys the context, including IndexedDB. The Vitest collector closes leftover
 contexts after each test, including failed tests, before discarding its records.
+Playwright's own fixture destroys its fresh context; its evidence fixture does
+not close that runner-owned context prematurely.
 Switcher selection survives deliberate reloads **within that test only**.
 
 Before this change, `crew-internal-browser.test.ts` created its main context
