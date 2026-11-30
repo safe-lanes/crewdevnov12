@@ -118,6 +118,45 @@ async function review(role = "reviewer") {
   return screen.findByRole("alertdialog");
 }
 describe("Access Control configure-once panels", () => {
+  it("greys the vessel-only medical row for Office without clearing its existing grant", async () => {
+    const medical = { id: 2,muid: "onboard-medical",name: "Onboard Medical",displayName: null,parentMenu: null };
+    mocks.menus.push(medical);
+    const grant = { id: 1,rauid: "existing-medical",roleId: "reviewer",menuId: medical.muid,
+      canview: true,cancreate: true,canedit: true,candelete: true };
+    (mocks.permissions as unknown[]).push(grant);
+    try {
+      await boot();
+      for (const action of ["canview","cancreate","canedit","candelete"]) {
+        expect(screen.getByTestId(`checkbox-onboard-medical-${action}`)).toBeDisabled();
+        expect(screen.getByTestId(`checkbox-onboard-medical-${action}`)).toBeChecked();
+      }
+      expect(screen.getByTestId("checkbox-select-all-onboard-medical")).toBeDisabled();
+      const wrapper = screen.getByLabelText("Onboard Medical. Applies to vessel roles only. Office users manage doctor visits in the Crew Database.");
+      expect(wrapper).toHaveAttribute("tabindex", "0");
+      expect(document.getElementById(wrapper.getAttribute("aria-describedby")!))
+        .toHaveTextContent("Applies to vessel roles only. Office users manage doctor visits in the Crew Database.");
+      fireEvent.click(screen.getByTestId("checkbox-crew-canview"));
+      fireEvent.click(screen.getByTestId("button-save-access-control"));
+      await waitFor(() => expect(mocks.saveMenu).toHaveBeenCalled());
+      expect(JSON.stringify(mocks.saveMenu.mock.calls)).toContain("onboard-medical");
+      expect(screen.getByTestId("checkbox-onboard-medical-canview")).toBeChecked();
+    } finally {
+      mocks.menus.pop();
+      mocks.permissions.pop();
+    }
+  });
+  it("leaves the medical controls available to a Ship-classified role", async () => {
+    mocks.roles[0].roletype = "Ship";
+    mocks.menus.push({ id: 2,muid: "onboard-medical",name: "Onboard Medical",displayName: null,parentMenu: null });
+    try {
+      await boot();
+      expect(screen.getByTestId("checkbox-onboard-medical-canview")).toBeEnabled();
+      expect(screen.getByTestId("checkbox-select-all-onboard-medical")).toBeEnabled();
+    } finally {
+      mocks.roles[0].roletype = "Office";
+      mocks.menus.pop();
+    }
+  });
   it("opens on the grid role, keeps popup selection independent, and preserves dirty grid edits", async () => {
     await boot();
     fireEvent.click(screen.getByTestId("checkbox-crew-canview"));

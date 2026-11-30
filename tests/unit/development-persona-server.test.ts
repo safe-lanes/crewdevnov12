@@ -82,12 +82,14 @@ describe("Development personas use only the existing bypass decision", () => {
     expect(res.body).toEqual([]);
   });
   it("lists only the selected Ship user's master-assigned vessels", async () => {
+    fixtures.vessels.mockResolvedValueOnce(["assigned-vessel"]);
     fixtures.rows = [[{ ...person, userType: "Ship", vesselIds: "7" }], [
       { id: 7, vesselUuid: "assigned-vessel", vessel: "Assigned vessel", imoNumber: "123" },
       { id: 8, vesselUuid: "other-vessel", vessel: "Other vessel", imoNumber: "456" },
     ], [{ ...person, userType: "Ship" }], [role]];
     const res = await request(await application()).get("/api/dev/personas");
     expect(res.body[0].myVessels).toEqual([{ vesselId: "assigned-vessel", vessel: "Assigned vessel", imoNumber: "123" }]);
+    expect(fixtures.vessels).toHaveBeenCalledWith(91);
   });
   it("resolves every switched request from master data, ignoring spoofed role, UUID and designation", async () => {
     fixtures.rows = [[person], [person], [role]];

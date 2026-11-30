@@ -432,6 +432,11 @@ export default function AccessControlPage() {
   const renderMenuRow = (item: MenuTreeItem, depth: number = 0) => {
     const hasChildren = item.children.length > 0;
     const isExpanded = expandedMenus?.has(item.muid) ?? false;
+    const selectedRoleType = selectedRole?.roletype.trim().toLowerCase();
+    const isOnboardMedical = item.name.trim().toLowerCase() === "onboard medical" ||
+      item.displayName?.trim().toLowerCase() === "onboard medical";
+    const isOfficeOnlyMedical = isOnboardMedical &&
+      selectedRoleType !== "ship" && selectedRoleType !== "vessel";
     const isLockMenu = LOCK_ACTION_MENUS.has(item.name.toLowerCase());
     const isCpFormMenu = CP_FORM_SECTION_MENUS.has(item.name.toLowerCase());
     const isViewOnlyMenu = VIEW_ONLY_SECTION_MENUS.has(item.name.toLowerCase());
@@ -452,11 +457,19 @@ export default function AccessControlPage() {
     const someSelected = isTerminatedMenu ? !allSelected && (perms.canview || perms.canedit) : !allSelected && (perms.canview || (!isViewOnlyMenu && (perms.cancreate || (!isLockMenu && (perms.canedit || (!isCpFormMenu && perms.candelete))))));
 
     return (
-      <div key={item.muid}>
+      <div
+        key={item.muid}
+        className={isOfficeOnlyMedical ? "group/medical-row relative" : undefined}
+        tabIndex={isOfficeOnlyMedical ? 0 : undefined}
+        aria-label={isOfficeOnlyMedical ? "Onboard Medical. Applies to vessel roles only. Office users manage doctor visits in the Crew Database." : undefined}
+        aria-describedby={isOfficeOnlyMedical ? `medical-row-tooltip-${item.muid}` : undefined}
+      >
         <div
           className={`grid grid-cols-[minmax(0,1fr)_repeat(5,minmax(32px,80px))] items-center border-b border-gray-200 ${
+            isOfficeOnlyMedical ? "bg-gray-100 opacity-60 cursor-not-allowed" : (
             depth > 0 ? "bg-gray-50/50" : "bg-white"
-          } hover:bg-blue-50/30 transition-colors`}
+            )
+          } ${isOfficeOnlyMedical ? "" : "hover:bg-blue-50/30"} transition-colors`}
           style={{ paddingLeft: depth > 0 ? `min(${depth * 24 + 16}px, 12vw)` : "8px" }}
           data-testid={`permission-row-${item.muid}`}
         >
@@ -484,7 +497,7 @@ export default function AccessControlPage() {
           <div className="flex items-center justify-center py-2.5">
             <Checkbox
               checked={allSelected ? true : someSelected ? "indeterminate" : false}
-              disabled={grantControlsDisabled}
+              disabled={grantControlsDisabled || isOfficeOnlyMedical}
               onCheckedChange={() =>
                 handleSelectAll(item.muid, !allSelected, isLockMenu, isCpFormMenu, isViewOnlyMenu, isTerminatedMenu)
               }
@@ -501,7 +514,7 @@ export default function AccessControlPage() {
               >
                 <Checkbox
                   checked={isDisabledKey ? false : perms[key]}
-                  disabled={isDisabledKey || grantControlsDisabled}
+                  disabled={isDisabledKey || grantControlsDisabled || isOfficeOnlyMedical}
                   onCheckedChange={isDisabledKey ? undefined : (checked) =>
                     handlePermissionChange(item.muid, key, !!checked)
                   }
@@ -512,6 +525,15 @@ export default function AccessControlPage() {
             );
           })}
         </div>
+        {isOfficeOnlyMedical && (
+          <span
+            id={`medical-row-tooltip-${item.muid}`}
+            role="tooltip"
+            className="pointer-events-none absolute right-2 top-0 z-20 hidden max-w-[min(22rem,90vw)] rounded bg-gray-900 px-2 py-1 text-[11px] leading-snug text-white shadow-md group-hover/medical-row:block group-focus/medical-row:block"
+          >
+            Applies to vessel roles only. Office users manage doctor visits in the Crew Database.
+          </span>
+        )}
         {hasChildren && isExpanded && (
           <div>
             {item.children.map((child) => renderMenuRow(child, depth + 1))}

@@ -4,6 +4,7 @@ import { getDb } from "../v2/db";
 import { masterUsers, masterVessels } from "../../shared/schema";
 import { isAnonymousDevelopmentBypassEnabled } from "../config/authentication.mjs";
 import { resolveRequestRole } from "../v2/auth/roleResolutionService";
+import { MastersRepository } from "../v2/masters/repositories/mastersRepository";
 
 async function trustedPersonaRole(user: typeof masterUsers.$inferSelect, db: ReturnType<typeof getDb>) {
   if (!user.userUuid || !["Office", "Ship"].includes(user.userType ?? "")) return null;
@@ -25,9 +26,12 @@ export async function listDevelopmentPersonas() {
   for (const user of users as Array<typeof masterUsers.$inferSelect>) {
     const role = await trustedPersonaRole(user, db);
     if (!role) continue;
-    const vesselIds = new Set((user.vesselIds ?? "").split(",").map(id => Number(id.trim())));
+    // Exactly the production middleware's persisted master-user vessel lookup.
+    // The picker must not invent a scope from a vessel clicked in the browser.
+    const vesselUuids = new Set<string>(user.userType === "Ship"
+      ? await new MastersRepository().findVesselUuidsByUserId(user.id) : []);
     const myVessels = user.userType === "Ship" ? vessels
-      .filter((vessel: typeof masterVessels.$inferSelect) => vesselIds.has(vessel.id) && vessel.vesselUuid)
+      .filter((vessel: typeof masterVessels.$inferSelect) => vessel.vesselUuid && vesselUuids.has(vessel.vesselUuid))
       .map((vessel: typeof masterVessels.$inferSelect) => ({
         vesselId: vessel.vesselUuid!, vessel: vessel.vessel, imoNumber: vessel.imoNumber ?? "",
       })) : [];

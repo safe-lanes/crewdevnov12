@@ -11,12 +11,6 @@ import {
   type DevVessel,
 } from "@/lib/devPersona";
 
-interface VesselRecord {
-  vesselUuid: string;
-  vessel: string;
-  imoNumber: string | null;
-}
-
 type PersonaGroup = "office" | "vessel";
 
 // Persona definitions. `roleName` must match `assignedRole` in the
@@ -76,17 +70,6 @@ export default function DevPersonaSwitcher() {
     staleTime: 60 * 1000,
   });
 
-  const {
-    data: vessels,
-    isLoading: vesselsLoading,
-    isError: vesselsError,
-    refetch: refetchVessels,
-  } = useQuery<VesselRecord[]>({
-    queryKey: ["/api/v2/vessel/list"],
-    enabled: DEV_BYPASS && isOpen,
-    staleTime: 5 * 60 * 1000,
-  });
-
   if (!DEV_BYPASS) return null;
 
   const userList = users ?? [];
@@ -103,6 +86,8 @@ export default function DevPersonaSwitcher() {
     const masterUserId = getDevPersonaMasterUserId(persona.key);
     const user = findUser(masterUserId, persona.roleName);
     if (!user) return;
+    const assignedVessels = user.myVessels ?? [];
+    if (vessel && !assignedVessels.some((assigned) => assigned.vesselId === vessel.vesselId)) return;
     applyDevPersona({
       personaKey: persona.key,
       masterUserId: user.masterUserId,
@@ -114,7 +99,7 @@ export default function DevPersonaSwitcher() {
       role: user.role,
       roleId: user.roleId,
       userType: user.userType,
-      myVessels: user.myVessels,
+      myVessels: assignedVessels,
       vessel,
     });
   };
@@ -134,13 +119,30 @@ export default function DevPersonaSwitcher() {
       myVessels: user.myVessels,
     });
   };
+  const selectUserWithVessel = (user: DevPersonaUser, vessel: DevVessel) => {
+    if (!(user.myVessels ?? []).some((assigned) => assigned.vesselId === vessel.vesselId)) return;
+    applyDevPersona({
+      personaKey: `user-${user.masterUserId}`,
+      masterUserId: user.masterUserId,
+      userUuid: user.userUuid,
+      name: user.name,
+      firstname: user.firstname,
+      lastname: user.lastname,
+      designation: user.designation,
+      role: user.role,
+      roleId: user.roleId,
+      userType: user.userType,
+      myVessels: user.myVessels ?? [],
+      vessel,
+    });
+  };
 
   const lastVesselId = getLastVesselId();
-  const sortedVessels = vessels
-    ? [...vessels].sort((a, b) =>
-        a.vesselUuid === lastVesselId ? -1 : b.vesselUuid === lastVesselId ? 1 : 0,
-      )
-    : [];
+  const sortedVessels = (user: DevPersonaUser) =>
+    [...(user.myVessels ?? [])].sort((a, b) =>
+      a.vesselId === lastVesselId ? -1 : b.vesselId === lastVesselId ? 1 : 0,
+    );
+  const isShipUser = (user: DevPersonaUser) => user.userType.trim().toLowerCase() === "ship";
 
   const triggerLabel = active
     ? `${active.name || active.role}${active.vessel ? ` · ${active.vessel.vessel}` : ""}`
@@ -262,9 +264,11 @@ export default function DevPersonaSwitcher() {
               </summary>
               {PERSONAS.filter((persona) => persona.group === "vessel").map((persona) => {
                 const user = personaUser(persona);
+                const assignedVessels = user ? sortedVessels(user) : [];
+                const unassigned = !!user && assignedVessels.length === 0;
                 return (
                   <details key={persona.key} className="group/role border-t border-amber-100">
-                    <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-2 text-xs hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600 [&::-webkit-details-marker]:hidden">
+                    <summary title={unassigned ? "No vessel assigned to this user." : undefined} className="flex cursor-pointer list-none items-center justify-between px-4 py-2 text-xs hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600 [&::-webkit-details-marker]:hidden">
                       <span className="flex items-center gap-2">
                         {user && isSelected(user.masterUserId) ? <Check size={12} className="text-amber-700" /> : <span className="w-3" />}
                         {persona.label}
@@ -274,31 +278,25 @@ export default function DevPersonaSwitcher() {
                     </summary>
                     {user && (
                       <div className="border-l-2 border-amber-300 ml-6" data-testid={`list-vessels-${persona.key}`}>
-                        {vesselsLoading && <div className="px-3 py-2 text-xs text-gray-500">Loading vessel scopes…</div>}
-                        {vesselsError && (
-                          <div className="px-3 py-2 text-xs text-red-700">
-                            Vessel scopes could not be loaded.
-                            <button className="ml-1 underline" onClick={() => void refetchVessels()}>Retry</button>
-                          </div>
+                        {unassigned && (
+                          <button
+                            type="button"
+                            disabled
+                            title="No vessel assigned to this user."
+                            className="w-full cursor-not-allowed px-3 py-2 text-left text-xs text-gray-500"
+                          >
+                            No vessel assigned to this user
+                          </button>
                         )}
-                        {!vesselsLoading && !vesselsError && sortedVessels.length === 0 && (
-                          <div className="px-3 py-2 text-xs text-gray-500">No vessel scopes available.</div>
-                        )}
-                        {sortedVessels.map((v) => {
-                          const selected = isSelected(user.masterUserId) && active?.vessel?.vesselId === v.vesselUuid;
+                        {assignedVessels.map((v) => {
+                          const selected = isSelected(user.masterUserId) && active?.vessel?.vesselId === v.vesselId;
                           return (
                             <button
-                              key={v.vesselUuid}
+                              key={v.vesselId}
                               className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600"
-                              onClick={() =>
-                                selectPersona(persona, {
-                                  vessel: v.vessel,
-                                  vesselId: v.vesselUuid,
-                                  imoNumber: v.imoNumber || "",
-                                })
-                              }
+                              onClick={() => selectPersona(persona, v)}
                               aria-pressed={selected}
-                              data-testid={`button-vessel-${v.vesselUuid}`}
+                              data-testid={`button-vessel-${v.vesselId}`}
                             >
                               {selected ? <Check size={12} className="text-amber-700" /> : <span className="w-3" />}
                               {v.vessel}
@@ -307,6 +305,49 @@ export default function DevPersonaSwitcher() {
                         })}
                       </div>
                     )}
+                  </details>
+                );
+              })}
+              {userList.filter(isShipUser).map((user) => {
+                const assignedVessels = sortedVessels(user);
+                const userLabel = user.name || `${user.firstname} ${user.lastname}`.trim() || user.role;
+                const unassigned = assignedVessels.length === 0;
+                return (
+                  <details key={`ship-user-${user.masterUserId}`} className="group/ship-user border-t border-amber-100">
+                    <summary title={unassigned ? "No vessel assigned to this user." : undefined} className="flex cursor-pointer list-none items-center justify-between px-4 py-2 text-xs hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600 [&::-webkit-details-marker]:hidden">
+                      <span className="min-w-0 truncate">
+                        {userLabel}
+                        <span className="ml-1 text-[10px] text-gray-500">· {user.role}</span>
+                      </span>
+                      <ChevronRight size={12} className="shrink-0 transition-transform group-open/ship-user:rotate-90" />
+                    </summary>
+                    <div className="border-l-2 border-amber-300 ml-6" data-testid={`list-vessels-user-${user.masterUserId}`}>
+                      {unassigned ? (
+                        <button
+                          type="button"
+                          disabled
+                          title="No vessel assigned to this user."
+                          className="w-full cursor-not-allowed px-3 py-2 text-left text-xs text-gray-500"
+                          data-testid={`button-unassigned-ship-user-${user.masterUserId}`}
+                        >
+                          No vessel assigned to this user
+                        </button>
+                      ) : assignedVessels.map((vessel) => {
+                        const selected = isSelected(user.masterUserId) && active?.vessel?.vesselId === vessel.vesselId;
+                        return (
+                          <button
+                            key={vessel.vesselId}
+                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600"
+                            onClick={() => selectUserWithVessel(user, vessel)}
+                            aria-pressed={selected}
+                            data-testid={`button-vessel-${user.masterUserId}-${vessel.vesselId}`}
+                          >
+                            {selected ? <Check size={12} className="text-amber-700" /> : <span className="w-3" />}
+                            {vessel.vessel}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </details>
                 );
               })}
@@ -347,8 +388,10 @@ export default function DevPersonaSwitcher() {
                         return (
                           <button
                             key={user.masterUserId}
-                            className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600"
+                            className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
                             onClick={() => selectUser(user)}
+                            disabled={isShipUser(user) && (user.myVessels?.length ?? 0) === 0}
+                            title={isShipUser(user) && (user.myVessels?.length ?? 0) === 0 ? "No vessel assigned to this user." : undefined}
                             aria-pressed={selected}
                             data-testid={`button-master-user-${user.masterUserId}`}
                           >

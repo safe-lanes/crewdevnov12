@@ -81,7 +81,7 @@ function buildDevToken(state: DevPersonaState): string {
     roleId: state.roleId,
     // MUST be plain string UUIDs — object entries are ignored by getActor
     // (fail-closed) and produce 403s for Ship users.
-    vessels: state.myVessels?.map(vessel => vessel.vesselId) ?? (state.vessel ? [state.vessel.vesselId] : []),
+    vessels: state.myVessels?.map(vessel => vessel.vesselId) ?? [],
   };
   return `${base64Url(header)}.${base64Url(payload)}.devsig`;
 }
@@ -146,23 +146,27 @@ export function getLastVesselId(): string | null {
 
 export function applyDevPersona(state: DevPersonaState): void {
   if (!DEV_BYPASS) return;
+  if (!Number.isInteger(state.masterUserId) || state.masterUserId <= 0) return;
+  const assignedVessels = state.myVessels ?? [];
+  if (state.vessel && !assignedVessels.some((vessel) => vessel.vesselId === state.vessel?.vesselId)) return;
+  const safeState: DevPersonaState = { ...state, myVessels: assignedVessels };
   const profile = {
-    role: state.role,
-    roleId: state.roleId,
-    userId: String(state.masterUserId),
-    userUuid: state.userUuid,
-    name: state.name,
-    firstname: state.firstname,
-    lastname: state.lastname,
-    userType: state.userType,
-    ...(state.designation ? { designation: state.designation } : {}),
-    myVessels: state.myVessels ?? (state.vessel ? [state.vessel] : []),
+    role: safeState.role,
+    roleId: safeState.roleId,
+    userId: String(safeState.masterUserId),
+    userUuid: safeState.userUuid,
+    name: safeState.name,
+    firstname: safeState.firstname,
+    lastname: safeState.lastname,
+    userType: safeState.userType,
+    ...(safeState.designation ? { designation: safeState.designation } : {}),
+    myVessels: assignedVessels,
   };
   localStorage.setItem("userProfile", JSON.stringify(profile));
-  localStorage.setItem(TOKEN_KEY, buildDevToken(state));
-  localStorage.setItem(PERSONA_KEY, JSON.stringify(state));
-  if (state.vessel) {
-    localStorage.setItem(LAST_VESSEL_KEY, state.vessel.vesselId);
+  localStorage.setItem(TOKEN_KEY, buildDevToken(safeState));
+  localStorage.setItem(PERSONA_KEY, JSON.stringify(safeState));
+  if (safeState.vessel) {
+    localStorage.setItem(LAST_VESSEL_KEY, safeState.vessel.vesselId);
   }
   window.location.reload();
 }

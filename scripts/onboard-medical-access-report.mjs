@@ -15,6 +15,15 @@ export async function onboardMedicalAccessReport(client) {
     GROUP BY r.ruid,r.assigned_role ORDER BY r.assigned_role`);
   const enabled = roles.filter(r => r.grant_rows === 1 && (r.view || r.create || r.edit || r.delete));
   const ready = roles.filter(r => r.grant_rows === 1 && r.view && r.create);
+  const { rows: officeRoleGrants } = await client.query(`SELECT r.ruid,r.assigned_role,r.roletype,
+    g.rauid,g.canview,g.cancreate,g.canedit,g.candelete
+    FROM adm_rolemaster_ac r JOIN adm_roleaccess_ac g ON g.role_id=r.ruid
+    JOIN adm_menumaster_ac m ON m.muid=g.menu_id
+    WHERE m.name='Onboard Medical' AND m.is_active AND NOT coalesce(m.is_deleted,false)
+      AND r.is_active AND NOT coalesce(r.is_deleted,false) AND NOT coalesce(g.is_deleted,false)
+      AND coalesce(lower(btrim(r.roletype)),'') NOT IN ('ship','vessel')
+      AND (g.canview OR g.cancreate OR g.canedit OR g.candelete)
+    ORDER BY r.assigned_role,g.rauid`);
   const { rows: recorderFactGaps } = await client.query(`SELECT r.assigned_role,r.roletype,
     count(*)::int AS affected_users,
     count(*) FILTER (WHERE nullif(btrim(u.user_uuid),'') IS NULL)::int AS missing_uuid,
@@ -80,11 +89,12 @@ export async function onboardMedicalAccessReport(client) {
   if (!enabled.length) flags.push("NO VESSEL ROLE HAS ANY ONBOARD MEDICAL GRANT.");
   if (!ready.length) flags.push("NO VESSEL ROLE CAN RECORD A VISIT: client administrator must grant View and Create.");
   if (roles.some(r => r.grant_rows > 1)) flags.push("Duplicate grants: authority is ambiguous and refused.");
+  if (officeRoleGrants.length) flags.push("OFFICE ROLES HOLD ONBOARD MEDICAL GRANTS: vessel-only resource; these grants do not authorise office use. Review in the parent application; this report changes nothing.");
   if (responsibilityFlags.length || legacyResponsibilityFlags.length)
     flags.push("STOP: Standard Form vessel responsibility requires the client's workflow decision.");
   if (recorderFactGaps.length) flags.push("STOP FOR REVIEW: incomplete master-user recorder facts; assess legitimate recording access before release, never invent or submit actor facts from the browser.");
   return { tenant,readOnly: true,resourceCount: resources.length,vesselRoles: roles,
-    rolesWithAnyGrant: enabled.length,rolesAbleToRecord: ready.length,flags,
+    rolesWithAnyGrant: enabled.length,rolesAbleToRecord: ready.length,officeRoleGrants,flags,
     readyForOnboardRecording: resources.length === 1 && ready.length > 0 &&
       !roles.some(r => r.grant_rows > 1) && !responsibilityFlags.length &&
       !legacyResponsibilityFlags.length && !recorderFactGaps.length,

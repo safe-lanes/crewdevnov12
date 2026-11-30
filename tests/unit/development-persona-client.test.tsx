@@ -60,6 +60,36 @@ it("cannot render the switcher in production even with the client bypass flag tr
   render(<QueryClientProvider client={client}><Switcher /></QueryClientProvider>);
   expect(screen.queryByRole("button", { name: "Dev persona switcher" })).not.toBeInTheDocument();
 });
+it("offers only a real Ship user's stored vessels and disables unassigned users", async () => {
+  const module = await load();
+  const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+  const assigned = { vesselId: "stored-vessel", vessel: "TEST ONLY stored vessel", imoNumber: "" };
+  const ship = { ...user,masterUserId: 93,userType: "Ship",role: "TEST ONLY Vessel Role",myVessels: [assigned] };
+  const unassigned = { ...ship,masterUserId: 8,role: "Vessel User",myVessels: [] };
+  const { default: Switcher } = await import("@/components/Navbar/DevPersonaSwitcher");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(["/api/dev/personas"], [ship,unassigned]);
+  // The former bug offered this fleet-wide result to an unassigned user.
+  client.setQueryData(["/api/v2/vessel/list"], [{ vesselUuid: "unassigned-vessel",vessel: "Other vessel" }]);
+  render(<QueryClientProvider client={client}><Switcher /></QueryClientProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "Dev persona switcher" }));
+  expect(screen.queryByText("Other vessel")).not.toBeInTheDocument();
+  expect(screen.getByTestId("button-master-user-8")).toBeDisabled();
+  expect(screen.getByTestId("button-master-user-8")).toHaveAttribute("title", "No vessel assigned to this user.");
+  fireEvent.click(screen.getByTestId("button-vessel-93-stored-vessel"));
+  expect(module.getActiveDevPersona()).toMatchObject({ masterUserId: 93,vessel: assigned,myVessels: [assigned] });
+  expect(JSON.parse(localStorage.getItem("userProfile")!).myVessels).toEqual([assigned]);
+  expect(reload).toHaveBeenCalledOnce();
+});
+it("does not store an arbitrary clicked vessel outside the supplied assignments", async () => {
+  const module = await load();
+  const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+  module.applyDevPersona({ ...user,userType: "Ship",personaKey: "user-91",myVessels: [],
+    vessel: { vesselId: "forged",vessel: "Other vessel",imoNumber: "" } });
+  expect(localStorage.getItem("userProfile")).toBeNull();
+  expect(localStorage.getItem("devPersona")).toBeNull();
+  expect(reload).not.toHaveBeenCalled();
+});
 it("removes the real header's switcher import from a production bundle even if the flag is true", async () => {
   const result = await build({
     entryPoints: ["client/src/components/Navbar/HeaderComponent.tsx"], bundle: true,

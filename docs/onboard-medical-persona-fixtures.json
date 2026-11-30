@@ -1,0 +1,24 @@
+{
+  "purpose": "Retained main-preview acceptance fixtures, authorised 2026-11-30. Never automated test seeds.",
+  "database": "heliumdb",
+  "databaseOid": 16384,
+  "vesselUuid": "a4120000-0000-4000-8000-000000000001",
+  "vesselName": "TEST ONLY PDF layout review",
+  "crewUuid": "a4120000-0000-4000-8000-000000000004",
+  "crewEmployeeNumber": "PDF-LAYOUT-412",
+  "assignmentUuid": "a4120000-0000-4000-8000-000000000005",
+  "roleUuid": "a4800000-0000-4000-8000-000000000002",
+  "roleName": "TEST ONLY Onboard Medical Vessel",
+  "userId": 480001,
+  "userUuid": "a4800000-0000-4000-8000-000000000003",
+  "userName": "TEST ONLY Vessel Admin",
+  "designation": "TEST ONLY Master",
+  "grants": [
+    { "uuid": "a4800000-0000-4000-8000-000000000011", "menu": "Vessel", "actions": ["view"] },
+    { "uuid": "a4800000-0000-4000-8000-000000000012", "menu": "Vessel Database", "actions": ["view"] },
+    { "uuid": "a4800000-0000-4000-8000-000000000013", "menu": "Planning", "actions": ["view"] },
+    { "uuid": "a4800000-0000-4000-8000-000000000014", "menu": "Onboard Medical", "actions": ["view", "create", "edit", "delete"] }
+  ],
+  "visitMarker": "TEST ONLY Onboard Medical persona acceptance 2026-11-30",
+  "removal": "Remove the registered acceptance visit and any attachments first, then only the four listed grants, this user and this role. Preserve the reused vessel, crew and assignment and all unrelated data."
+}
