@@ -6992,7 +6992,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                         >
                           {visit.recordingOrigin?.trim().toLowerCase() === 'onboard' && visit.recordedByName
                             ? `Recorded on board by ${visit.recordedByName}${visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ''}${visit.recordedAt ? ` · ${new Date(visit.recordedAt).toLocaleString()}` : ''}`
-                            : 'Legacy record · origin unverified'}
+                            : visit.recordingOrigin === 'office'
+                              ? `Recorded in office${visit.recordedByName ? ` by ${visit.recordedByName}${visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ''}` : ' · recorder unverified'}${visit.recordedAt ? ` · ${new Date(visit.recordedAt).toLocaleString()}` : ''}`
+                              : 'Legacy record · origin unverified'}
                         </span>
                       </td>
                     </tr>

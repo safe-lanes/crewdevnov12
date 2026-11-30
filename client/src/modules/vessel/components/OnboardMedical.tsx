@@ -227,7 +227,9 @@ export function OnboardMedical({ vesselUuid }: { vesselUuid: string | null | und
                               <div className="mt-2" data-testid={`text-visit-origin-${visit.visitUuid}`}>
                                 {recordedOnboard && visit.recordedByName
                                   ? <span className="inline-flex rounded-full bg-[#e7f1ec] px-2.5 py-1 text-xs font-medium text-[#315f51]">Recorded on board by {visit.recordedByName}{visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ""}</span>
-                                  : <span className="inline-flex rounded-full bg-[#f1f0eb] px-2.5 py-1 text-xs font-medium text-[#726e5b]">Legacy record · origin unverified</span>}
+                                  : visit.recordingOrigin === "office"
+                                    ? <span className="inline-flex rounded-full bg-[#edf1f5] px-2.5 py-1 text-xs font-medium text-[#53677b]">Recorded in office{visit.recordedByName ? ` by ${visit.recordedByName}${visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ""}` : " · recorder unverified"} · read-only on board</span>
+                                    : <span className="inline-flex rounded-full bg-[#f1f0eb] px-2.5 py-1 text-xs font-medium text-[#726e5b]">Legacy record · origin unverified · read-only on board</span>}
                               </div>
                               {visit.recordedAt && <p className="mt-1 text-[11px] text-[#84928d]">Recorded {new Date(visit.recordedAt).toLocaleString()}</p>}
                             </div>

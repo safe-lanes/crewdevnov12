@@ -8,6 +8,7 @@ import pg from "pg";
 const pool = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL });
 const shipRole = randomUUID(),officeRole = randomUUID(),shipUser = randomUUID(),officeUser = randomUUID();
 const vessel = randomUUID(),crew = randomUUID(),assignment = randomUUID();
+const officeVisit = randomUUID();
 const shipName = `TEST ONLY Medical Master ${shipRole.slice(0, 8)}`;
 const officeName = `TEST ONLY Medical Office ${officeRole.slice(0, 8)}`;
 let shipId: number,officeId: number,browser: Browser;
@@ -33,6 +34,10 @@ beforeAll(async () => {
     VALUES($1,$2,'TEST ONLY','Onboard Patient')`, [crew,`OM-${crew.slice(0, 8)}`]);
   await pool.query(`INSERT INTO crew_assignments(assign_uuid,crew_uuid,vessel_uuid,is_current,assignment_type,sign_on_date)
     VALUES($1,$2,$3,true,'OnBoard','2026-01-01')`, [assignment,crew,vessel]);
+  await pool.query(`INSERT INTO crew_doctor_visits(visit_uuid,crew_uuid,visit_date,reason,recording_origin,
+    recorded_by_uuid,recorded_by_name,recorded_by_designation,recorded_at)
+    VALUES($1,$2,'2026-01-02','TEST ONLY Office visit','office',$3,
+      'TEST ONLY Office Reader','Medical Manager',now())`, [officeVisit,crew,officeUser]);
   browser = await chromium.launch({ executablePath: execFileSync("which", ["chromium"], { encoding: "utf8" }).trim(),
     args: ["--no-sandbox", "--disable-dev-shm-usage"] });
 });
@@ -70,6 +75,10 @@ it("uses the developer user switcher for onboard recording and shows the same ve
     await page.getByTestId("dropdown-dev-persona").locator("summary").filter({ hasText: shipName }).click();
     await page.getByTestId(`button-master-user-${shipId}`).click();
     await page.getByTestId("tab-onboard-medical").click();
+    await browserExpect(page.getByTestId(`text-visit-origin-${officeVisit}`))
+      .toContainText("Recorded in office by TEST ONLY Office Reader, Medical Manager");
+    await browserExpect(page.getByTestId(`button-onboard-edit-${officeVisit}`)).toHaveCount(0);
+    await browserExpect(page.getByTestId(`button-onboard-delete-${officeVisit}`)).toHaveCount(0);
     await page.getByTestId("button-onboard-add-visit").click();
     await page.getByTestId("select-onboard-crew-choice").selectOption(crew);
     await page.getByTestId("input-onboard-visit-date").fill("2026-02-01");
@@ -78,7 +87,8 @@ it("uses the developer user switcher for onboard recording and shows the same ve
     await page.getByTestId("button-onboard-save-visit").click();
     await browserExpect(page.getByText("TEST ONLY Browser medical visit", { exact: true })).toBeVisible();
     const row = (await pool.query(`SELECT visit_uuid,recording_origin,recorded_by_uuid,recorded_by_name,
-      recorded_by_designation FROM crew_doctor_visits WHERE crew_uuid=$1 AND NOT is_deleted`, [crew])).rows[0];
+      recorded_by_designation FROM crew_doctor_visits WHERE crew_uuid=$1 AND recording_origin='onboard'
+        AND NOT is_deleted`, [crew])).rows[0];
     expect(row).toMatchObject({ recording_origin: "onboard",recorded_by_uuid: shipUser,
       recorded_by_name: "TEST ONLY Onboard Recorder",recorded_by_designation: "Master" });
     await page.getByTestId(`button-onboard-edit-${row.visit_uuid}`).click();
@@ -95,7 +105,8 @@ it("uses the developer user switcher for onboard recording and shows the same ve
     await page.getByTestId(`button-master-user-${officeId}`).click();
     await page.goto(`${api()}/crew-pool?crew=${crew}&section=F2`, { waitUntil: "domcontentloaded" });
     await browserExpect(page.getByText("Recorded on board by TEST ONLY Onboard Recorder, Master", { exact: false })).toBeVisible();
-    expect((await pool.query("SELECT visit_uuid,recorded_by_uuid FROM crew_doctor_visits WHERE crew_uuid=$1", [crew])).rows)
+    expect((await pool.query(`SELECT visit_uuid,recorded_by_uuid FROM crew_doctor_visits
+      WHERE crew_uuid=$1 AND recording_origin='onboard'`, [crew])).rows)
       .toEqual([{ visit_uuid: row.visit_uuid,recorded_by_uuid: shipUser }]);
     await page.getByTestId("button-dev-persona").click();
     await page.getByTestId("dropdown-dev-persona").locator("summary").filter({ hasText: shipName }).click();

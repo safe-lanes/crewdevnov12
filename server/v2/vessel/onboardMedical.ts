@@ -37,10 +37,10 @@ const currentAssignment = (vesselUuid: string) => sql`a.vessel_uuid=${vesselUuid
   AND a.is_current=true AND a.assignment_type='OnBoard'
   AND NOT coalesce(a.is_deleted,false) AND coalesce(a.sign_off_date,'')=''
   AND a.sign_on_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-  AND a.sign_on_date <= to_char(CURRENT_DATE,'YYYY-MM-DD')
+  AND a.sign_on_date <= to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC','YYYY-MM-DD')
   AND NOT coalesce(c.is_deleted,false)`;
 const inPeriod = sql`v.visit_date >= a.sign_on_date
-  AND v.visit_date <= to_char(CURRENT_DATE,'YYYY-MM-DD')
+  AND v.visit_date <= to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC','YYYY-MM-DD')
   AND v.visit_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
   AND NOT coalesce(v.is_deleted,false)
   AND (v.recording_origin IS DISTINCT FROM 'onboard' OR

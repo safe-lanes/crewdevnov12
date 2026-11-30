@@ -116,3 +116,64 @@ or clinical data to simulate rollback. Preserve the new attribution columns
 and visits on rollback; removing them loses facts. Disable the new resource
 if necessary, and coordinate an alternative medical-recording procedure
 with the client rather than reopening Crew Database vessel writes.
+
+## Reviewable implementation steps
+
+| Step | Commit | Changed file | Purpose |
+|---|---|---|---|
+| 1 | `40a9f5094` | `docs/vessel-onboard-medical.md` | Read-only preflight, tenant enablement, release coupling and operator instructions |
+| 2 | `22e119ce8` | `migrations/0287_vessel_onboard_medical.sql` | Default-denied menu and seven nullable provenance fields |
+| 2 | `22e119ce8` | `shared/v2/crew-pool/schema.ts` | Map the existing visit table's new fields |
+| 3 | `72e0fd7d2` | `migrations/0287_vessel_onboard_medical.sql` | Correct the unique menu route before either ledger recorded it |
+| 3 | `72e0fd7d2` | `server/v2/vessel/onboardMedical.ts` | Narrow authorised ship route family, current assignment filtering, frozen actors, attachment ownership and safe bytes |
+| 3 | `72e0fd7d2` | `server/v2/vessel/routes.ts` | Mount the new route without changing existing Vessel operations |
+| 3 | `72e0fd7d2` | `server/v2/crew-pool/utils/visitProvenance.ts` | Strip immutable creation facts from incoming changes |
+| 3 | `72e0fd7d2` | `server/v2/crew-pool/controllers/crewMedicalController.ts` | Resolve new Office visit recorder from the authenticated master user |
+| 3 | `72e0fd7d2` | `server/v2/crew-pool/services/crewMedicalService.ts` | Mark new Office-origin records without trusting browser provenance |
+| 3 | `72e0fd7d2` | `server/v2/crew-pool/repositories/crewMedicalRepository.ts` | Preserve creation facts across existing Office updates |
+| 4 | `8fa1c7c09` | `client/src/modules/vessel/components/OnboardMedical.tsx` | Crew/visit editor, matching action controls, authenticated files and confirmation dialogs |
+| 4 | `8fa1c7c09` | `client/src/modules/vessel/VesselModule_v2.tsx` | Explicit-grant-only tab alongside existing Vessel tabs |
+| 4 | `8fa1c7c09` | `client/src/modules/crew-pool/CrewInfoForm_v2.tsx` | Display recorder provenance in Part F |
+| 4 | `8fa1c7c09` | `client/src/modules/crew-pool/mappers/v2ToLegacyMapper.ts` | Preserve provenance through the Office form's legacy view model |
+| 5 | `ee7a4049e` | `tests/integration/onboard-medical-access.test.ts` | Twelve isolated route, action, ownership, date, attachment and sign-off checks |
+| 5 | `ee7a4049e` | `tests/integration/onboard-medical-browser.test.ts` | Developer-switcher journey with actual persistence and Office visibility |
+| 6 | `780a11a2b` | `scripts/onboard-medical-access-report.mjs` | Read-only per-tenant grant readiness and full Standard Form version/section inventory |
+| 6 | `780a11a2b` | `scripts/onboard-medical-access-report.d.mts` | Type declaration for the report helper |
+| 6 | `780a11a2b` | `scripts/crew-database-production-access-check.mjs` | Include Onboard Medical in standalone and integrated operator reports |
+| 6 | `780a11a2b` | `docs/production-checklist.md` | Mandatory tenant role grants and designated-test-vessel check |
+| 6 | `780a11a2b` | `docs/vessel-onboard-medical.md` | Link inventory, rollback and client-facing release note |
+
+The final presentation follow-up changes the two medical displays and browser
+test: distinguish proven Office records from unverified legacy records, and
+exercise attachment addition and confirmed removal on the real screen.
+No baseline/manifest exceptions, retries, timeout increases or serialisation
+changes are introduced.
+
+## Development-data effects
+
+The approved migration was applied automatically by the main backend:
+
+- Seven nullable columns added to `crew_doctor_visits`.
+- One menu row inserted in `adm_menumaster_ac`.
+- One applied-migration row inserted in `schema_migrations`.
+- **No role grants and no clinical record or attachment writes.**
+
+The read-only before/after snapshots cover 295 tables: 16,421 → 16,423 rows.
+Only the menu, migration ledger and doctor-visit fingerprints changed.
+Projecting the original doctor-visit columns reproduces the exact original
+fingerprint for all 25 records; all seven new fields remain NULL in
+development. All other 292 table fingerprints are unchanged.
+
+All fixture writes occurred in the separately verified TEST database/private
+schemas. The preliminary full run was stopped to correct Office-origin
+presentation before final verification; the verified TEST database was
+recreated with its existing guarded reset script so interrupted fixtures
+could not contaminate the closing run. No production query was run.
+
+## Verification record
+
+Focused verification before the presentation follow-up passed 13/13 tests,
+including a real-screen developer-switcher create/edit → Office Part F
+journey. The final run must also exercise Office-origin labels, onboard
+attachment addition and confirmed removal; its final output is recorded
+below when complete. The preliminary interrupted full run is not gate evidence.
