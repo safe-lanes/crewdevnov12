@@ -449,6 +449,13 @@ export const crewDoctorVisits = pgTable("crew_doctor_visits", {
   diagnosis: text("diagnosis"),
   treatment: text("treatment"),
   followUpDate: text("follow_up_date"),
+  recordingOrigin: text("recording_origin"),
+  recordedByUuid: text("recorded_by_uuid"),
+  recordedByName: text("recorded_by_name"),
+  recordedByDesignation: text("recorded_by_designation"),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }),
+  recordedAssignmentUuid: text("recorded_assignment_uuid"),
+  recordedVesselUuid: text("recorded_vessel_uuid"),
   sortOrder: integer("sort_order").default(0),
   ...auditColumns,
 });
