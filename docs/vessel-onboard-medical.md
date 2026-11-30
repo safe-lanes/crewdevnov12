@@ -74,3 +74,45 @@ cannot be safely included in a date-bounded ship list.
 
 No Crew Database reads, existing Vessel links, Standard Form workflows,
 approval engine, Part H, or Stage 2 part rows are changed by this task.
+
+## Vessel crew-list links and disclosures — unchanged
+
+The actual current Ship rendering, rather than the earlier scope report, is
+the authority for this inventory:
+
+| Control | Current destination/behaviour |
+|---|---|
+| Crew-list eye icon | Hidden for Ship users (`!isShipUser`). For Office users it opens the shared Crew Database profile dialog. The Officer Matrix eye has the same Ship exclusion. No change here. |
+| Underlined “Doc. Expiring” count | HoverCard with document names, expiry dates and status, not a navigation link or file-download action. |
+| Medical-expiring date | Coloured summary date, not a clickable link. |
+| Appraisal Add / existing appraisal | Existing appraisal form or its existing view, subject to the existing rank/action checks; not the new medical route. |
+| Handover Add / View | Existing handover attachment dialog, subject to the existing rank/action checks. |
+| Company Forms action | Existing assignment-pinned Company Forms dialog and lifecycle; no new access is conferred here. |
+| Planning onboard / reliever names | Existing onboard/relief editing dialogs in Planning, not Crew Database medical entry. |
+| Group Sign On / export and archive controls | Existing Vessel operations; their existing category/right conditions are unchanged. |
+
+The earlier statement that the eye “opens Crew Database” describes its
+handler, not availability to Ship users: the current UI hides it. Do not
+claim that every underlined summary opens a crew record.
+
+## Migration and rollback
+
+`0287_vessel_onboard_medical.sql` adds seven nullable provenance/link fields to
+the existing doctor-visit table and one uniquely routed menu resource. It
+does not rewrite visits or insert any role grants. Its initial test startup
+found that menu routes are unique; both ledgers confirmed it had **not**
+applied before the route was corrected to `/vessel/onboard-medical`.
+
+Run the following **read-only query separately on each tenant database**:
+
+```sql
+SELECT filename, applied_at
+FROM schema_migrations
+ORDER BY filename;
+```
+
+The runner applies only ledger-missing migrations. Never delete ledger rows
+or clinical data to simulate rollback. Preserve the new attribution columns
+and visits on rollback; removing them loses facts. Disable the new resource
+if necessary, and coordinate an alternative medical-recording procedure
+with the client rather than reopening Crew Database vessel writes.

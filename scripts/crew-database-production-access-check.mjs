@@ -2,6 +2,7 @@
 import pg from "pg";
 import { pathToFileURL } from "node:url";
 import { crewWriteFamilies, crewWriteMenus, crewSingletons, vesselClassified } from "../shared/crew-write-policy.mjs";
+import { onboardMedicalAccessReport } from "./onboard-medical-access-report.mjs";
 
 const quote = name => {
   if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new Error("Invalid internal identifier");
@@ -112,11 +113,12 @@ export async function crewDatabaseAccessReport(client) {
       }
     }
     const impact = crewGrantImpact(roles, grants);
+    const onboardMedical = await onboardMedicalAccessReport(client);
     return { readOnly: true, roles, grants, actorResolution, ...impact, writerImpact, auditGaps,
-      missingMenus, missingTables, ambiguousGrants,
+      missingMenus, missingTables, ambiguousGrants, onboardMedical,
       reviewRequired: impact.intendedNarrowing.length > 0 || impact.gains.length > 0 ||
         missingMenus.length > 0 || missingTables.length > 0 || ambiguousGrants.length > 0 ||
-        auditGaps.length > 0 || actorResolution.some(a => a.matches !== 1),
+        auditGaps.length > 0 || actorResolution.some(a => a.matches !== 1) || !onboardMedical.readyForOnboardRecording,
       stopRequired: impact.gains.length > 0 || missingMenus.length > 0 || ambiguousGrants.length > 0,
       releaseCoupling: "Every vessel Crew Database write, including doctor visits and attachments, closes. Ship with the separately approved Vessel doctor-visit route/tab.",
       caveats: [

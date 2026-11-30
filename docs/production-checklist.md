@@ -252,3 +252,26 @@ engine constraints.
   confidentiality enforcement. Stage 2 is an outline only; its two proposed
   Medical rows initially inherit CP Medical, and each client must review
   clinical-details access before that later transition is released.
+
+## Vessel Onboard Medical — mandatory tenant enablement
+
+- Ship with the Crew Database vessel-write closure, following
+  `docs/vessel-onboard-medical.md`. The new resource is **off for every role**.
+  Confirm with each client which vessel roles record medical care (commonly
+  the Master and a designated medical officer); their administrator **must**
+  grant Vessel → Onboard Medical View and the appropriate Create/Edit/Delete
+  rights before, or immediately after, deployment. Until then no ship can
+  record doctor visits. Do not clear this flag by granting roles automatically.
+- Run the read-only production access report **per tenant** after deployment.
+  Review `crewDatabase.onboardMedical` in the integrated report, or
+  `onboardMedical` in the standalone Crew Database report. A tenant with no
+  granted vessel role, or no vessel role with both View and Create, must be
+  flagged and enabled under the client's procedures before handover.
+- Sign in through the parent as a granted vessel user; on a designated test
+  vessel/fixture **not real crew**, record a test visit for an onboard test
+  seafarer and confirm the same visit and frozen recorder appear in Office
+  Crew Database Part F. Confirm wrong-vessel refusal and no production
+  developer switcher.
+- Client-facing note: onboard doctor-visit recording moves from the crew
+  record to the new Vessel tab and must be enabled by the client's
+  administrator. Office entry remains in Part F.
