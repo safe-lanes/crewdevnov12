@@ -29,12 +29,13 @@ export class FullRunJsonReporter extends JsonReporter {
       unhandledErrors: errors.map((error) => ({
         name: typeof error?.name === "string" ? error.name : "Unhandled error",
       })),
-      browserFailureEvidence: [...modules].flatMap(module => [
+      browserFailureEvidence: [...new Map([...modules].flatMap(module => [
+        ...(module.meta().browserFailureEvidenceBundles ?? []),
         ...(module.meta().browserFailureEvidence
           ? [{ test: module.moduleId, directory: module.meta().browserFailureEvidence }] : []),
         ...[...module.children.allTests()].flatMap(test => test.meta().browserFailureEvidence
           ? [{ test: test.fullName, directory: test.meta().browserFailureEvidence }] : []),
-      ]),
+      ]).map(bundle => [bundle.directory, bundle])).values()],
     };
     await super.onTestRunEnd(modules);
   }

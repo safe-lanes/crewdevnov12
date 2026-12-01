@@ -29,13 +29,14 @@ export type EvidenceScope = { file: string; test: string; phase: string };
 type TransportFailure = {
   at: string; startedAt: string; method: string; url: string;
   origin: EvidenceScope; observedIn: EvidenceScope; error: string;
+  actingIdentity: unknown;
   socketClosedBy: "NOT PROVEN"; socketEvidence: string;
 };
 
 export class BrowserEvidence {
   constructor(private readonly scope: () => EvidenceScope = () => ({
     file: "browser", test: "unattributed browser operation", phase: "NOT PROVEN",
-  })) {}
+  }), private readonly onBundle?: (directory: string, origin: EvidenceScope) => void) {}
   private records: Array<{
     context: BrowserContext; close: () => Promise<void>; closed: boolean;
     network: unknown[]; console: unknown[]; identities: unknown[];
@@ -46,10 +47,12 @@ export class BrowserEvidence {
     runnerOwnsContext: boolean;
     transportFailures: TransportFailure[]; lifecycle: unknown[];
     directory?: string; capturingTransport: boolean;
+    writeQueue: Promise<void>;
   }> = [];
   private run = `${new Date().toISOString().replace(/[:.]/g, "-")}-${randomUUID().slice(0, 8)}`;
 
   async observe(context: BrowserContext, runnerOwnsContext = false) {
+    const requestOrigins = new WeakMap<Request, EvidenceScope>();
     const record = {
       context, close: context.close.bind(context), closed: false,
       network: [] as unknown[], console: [] as unknown[], identities: [] as unknown[],
@@ -61,6 +64,7 @@ export class BrowserEvidence {
       runnerOwnsContext,
       transportFailures: [] as TransportFailure[], lifecycle: [] as unknown[],
       directory: undefined as string | undefined, capturingTransport: false,
+      writeQueue: Promise.resolve(),
     };
     // Route.fetch uses this context's APIRequestContext._innerFetch too. Unlike
     // requestfailed, this observes the upstream rejection before a route handler
@@ -75,7 +79,8 @@ export class BrowserEvidence {
       throw new Error("Playwright transport instrumentation unavailable; update browser evidence adapter.");
     const fetch = requestContext._innerFetch.bind(requestContext);
     requestContext._innerFetch = async options => {
-      const startedAt = new Date().toISOString(), origin = { ...this.scope() };
+      const startedAt = new Date().toISOString();
+      const origin = options.request && requestOrigins.get(options.request) || { ...this.scope() };
       try { return await fetch(options); }
       catch (error) {
         const failure: TransportFailure = {
@@ -83,6 +88,7 @@ export class BrowserEvidence {
           method: options.method || options.request?.method() || "GET",
           url: url(options.url || options.request?.url() || "unavailable"),
           origin, observedIn: { ...this.scope() }, error: safe(String(error)),
+          actingIdentity: record.identities.at(-1) || "NOT PROVEN",
           socketClosedBy: "NOT PROVEN",
           socketEvidence: "Playwright reports the transport rejection, not which peer closed the socket. Lifecycle observations alone do not establish causation.",
         };
@@ -133,6 +139,7 @@ export class BrowserEvidence {
     const requests = new Map<Request, { at: string; method: string; url: string;
       status: number | null; durationMs: number | null; error?: string; started: number }>();
     context.on("request", request => {
+      requestOrigins.set(request, { ...this.scope() });
       const row = { at: new Date().toISOString(), method: request.method(), url: url(request.url()),
         status: null, durationMs: null, started: performance.now() };
       requests.set(request, row); record.network.push(row);
@@ -148,6 +155,25 @@ export class BrowserEvidence {
     context.on("requestfailed", request => {
       const row = requests.get(request);
       if (row) { row.durationMs = performance.now() - row.started; row.error = safe(request.failure()?.errorText || "failed"); }
+      const error = request.failure()?.errorText || "";
+      // Normal navigation/route.abort cancellation is not a transport defect.
+      // Native browser requests (without Route.fetch) still need evidence for
+      // actual connection/DNS failures. Classification never affects assertions.
+      if (/ECONNRESET|CONNECTION_(RESET|CLOSED|REFUSED)|EMPTY_RESPONSE|TIMED_OUT|NAME_NOT_RESOLVED/i.test(error)) {
+        const failure: TransportFailure = {
+          at: new Date().toISOString(), startedAt: row?.at || new Date().toISOString(),
+          method: request.method(), url: url(request.url()),
+          origin: requestOrigins.get(request) || { ...this.scope() },
+          observedIn: { ...this.scope() }, error: safe(error), socketClosedBy: "NOT PROVEN",
+          actingIdentity: record.identities.at(-1) || "NOT PROVEN",
+          socketEvidence: "Browser requestfailed does not identify which socket peer closed the connection.",
+        };
+        record.transportFailures.push(failure);
+        record.failureCaptured = true;
+        const pending = this.captureTransport(record, failure);
+        record.pending.add(pending);
+        void pending.finally(() => record.pending.delete(pending));
+      }
     });
     context.on("close", () => record.lifecycle.push({
       at: new Date().toISOString(), event: "context-closed", scope: this.scope(),
@@ -269,6 +295,12 @@ export class BrowserEvidence {
   }
 
   private async writeRecord(record: BrowserEvidence["records"][number], file: string, name: string, index: number) {
+    const write = record.writeQueue.then(() => this.writeRecordNow(record, file, name, index));
+    record.writeQueue = write.catch(() => {});
+    return write;
+  }
+
+  private async writeRecordNow(record: BrowserEvidence["records"][number], file: string, name: string, index: number) {
     const origin = record.transportFailures[0]?.origin;
     const slug = `${path.basename(origin?.file || file)}--${origin?.test || name}`
       .replace(/[^a-zA-Z0-9_-]+/g, "-").slice(0, 155);
@@ -291,6 +323,9 @@ export class BrowserEvidence {
       identities: record.identities, network: record.network, console: record.console,
       transportFailures: record.transportFailures, lifecycle: record.lifecycle,
     }, null, 2));
-    if (firstWrite) console.error(`BROWSER FAILURE EVIDENCE: ${record.directory}`);
+    if (firstWrite) {
+      console.error(`BROWSER FAILURE EVIDENCE: ${record.directory}`);
+      this.onBundle?.(record.directory, origin || this.scope());
+    }
   }
 }
