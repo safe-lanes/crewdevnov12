@@ -1,5 +1,14 @@
 # Second release candidate — operator release notes
 
+**Later-release naming note:** the Vessel clinical tab and Access Control row
+are now called **Doctor Visits**. The subsequent module/rename migrations and
+compact-layout changes are **outside** the frozen candidate below; this note
+does not add them to that release. When shipping those later changes, follow
+`docs/vessel-onboard-medical.md`, `docs/doctor-visits-compact-layout.md` and the
+mandatory **Vessel → Doctor Visits** tenant-grant step in
+`docs/production-checklist.md`. Confirm the client's medical-recording vessel
+roles and grant the row before or immediately after that deployment.
+
 ## Frozen scope
 
 **Second release candidate: `073dcd36ff7f3e8a6a78e83d5295966ffe99fef7`.**

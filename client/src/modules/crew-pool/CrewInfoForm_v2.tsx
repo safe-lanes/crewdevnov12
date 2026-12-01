@@ -7,7 +7,7 @@ import React, {
   useLayoutEffect,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Edit, Camera, Plus, Trash2, Paperclip, Save, ArrowLeft, ChevronDown, ChevronUp, Pencil, FileText, Database } from 'lucide-react';
+import { X, Edit, Camera, Plus, Trash2, Paperclip, Save, ArrowLeft, ChevronDown, ChevronUp, ChevronRight, Pencil, FileText, Database } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
@@ -956,6 +956,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     itemId: '',
     itemName: ''
   });
+  const [expandedDoctorVisits, setExpandedDoctorVisits] = useState<Set<string>>(() => new Set());
   
 
 
@@ -6908,128 +6909,78 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           )}
         </div>
         
-        <div className="border rounded-lg overflow-hidden">
+        <div className="border border-gray-200 rounded-md overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[700px]">
-              <thead className="bg-gray-100">
+            <table className="w-full min-w-[900px] border-collapse text-left">
+              <thead className="bg-gray-100 text-[10px] font-semibold uppercase tracking-[0.1em]">
                 <tr>
-                  <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Vessel</th>
-                  <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Port</th>
-                  <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Date</th>
-                  <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Complaint / Illness / Injury</th>
-                  <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Doctor Comments</th>
-                  <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Recorded by</th>
-                  {canManageSection('F') && <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left w-24">Actions</th>}
+                  <th className="px-2 py-2 text-left text-gray-600 sm:px-3">Vessel</th>
+                  <th className="px-2 py-2 text-left text-gray-600 sm:px-3">Port</th>
+                  <th className="px-2 py-2 text-left text-gray-600 sm:px-3">Date</th>
+                  <th className="px-2 py-2 text-left text-gray-600 sm:px-3">Complaint / Illness / Injury</th>
+                  <th className="px-2 py-2 text-left text-gray-600 sm:px-3">Doctor comments</th>
+                  <th className="px-2 py-2 text-left text-gray-600 sm:px-3">Recorded by</th>
+                  <th className="w-[92px] px-2 py-2 text-left text-gray-600 sm:px-3">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {formData.doctorVisits.length === 0 ? (
                   <tr>
-                    <td colSpan={canManageSection('F') ? 7 : 6} className="p-8 text-center text-gray-500">
+                    <td colSpan={7} className="p-8 text-center text-sm text-gray-500">
                       No doctor visits recorded yet. Click "ADD" to get started.
                     </td>
                   </tr>
                 ) : (
-                  formData.doctorVisits.map((visit) => (
-                    <React.Fragment key={visit.id}>
-                    <tr className="border-t">
-                      <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                        <Input
-                          value={visit.vessel}
-                          onChange={(e) => updateDoctorVisit(visit.id, 'vessel', e.target.value)}
-                          className="border border-[#EAEBEF] bg-transparent p-0 focus-visible:ring-0 text-[#4f5863] text-[13px] font-normal h-6"
-                          placeholder="Enter vessel"
-                        />
-                      </td>
-                      <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                        <Input
-                          value={visit.port}
-                          onChange={(e) => updateDoctorVisit(visit.id, 'port', e.target.value)}
-                          className="border border-[#EAEBEF] bg-transparent p-0 focus-visible:ring-0 text-[#4f5863] text-[13px] font-normal h-6"
-                          placeholder="Enter port"
-                        />
-                      </td>
-                      <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                        <FormattedDateInput
-                          value={visit.date}
-                          onChange={(e) => updateDoctorVisit(visit.id, 'date', e.target.value)}
-                          className="border border-[#EAEBEF] bg-transparent p-0 focus-visible:ring-0 text-[#4f5863] text-[13px] font-normal h-6"
-                        />
-                      </td>
-                      <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                        <Input
-                          value={visit.complaint}
-                          onChange={(e) => updateDoctorVisit(visit.id, 'complaint', e.target.value)}
-                          className="border border-[#EAEBEF] bg-transparent p-0 focus-visible:ring-0 text-[#4f5863] text-[13px] font-normal h-6"
-                          placeholder="Enter complaint/illness/injury"
-                        />
-                      </td>
-                      <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                        <Input
-                          value={visit.doctorComments}
-                          onChange={(e) => updateDoctorVisit(visit.id, 'doctorComments', e.target.value)}
-                          className="border border-[#EAEBEF] bg-transparent p-0 focus-visible:ring-0 text-[#4f5863] text-[13px] font-normal h-6"
-                          placeholder="Enter doctor comments"
-                        />
-                      </td>
-                      <td className="text-[#4f5863] text-[11px] font-normal py-2 px-2 sm:px-4">
-                        <span data-testid={`doctor-visit-origin-${visit.id}`}>
-                          {visit.recordingOrigin?.trim().toLowerCase() === 'onboard' && visit.recordedByName
-                            ? `Recorded on board by ${visit.recordedByName}${visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ''}`
-                            : visit.recordingOrigin?.trim().toLowerCase() === 'office'
-                              ? `Recorded in office${visit.recordedByName ? ` by ${visit.recordedByName}${visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ''}` : ' · recorder unverified'}`
-                              : visit.visitUuid
-                                ? 'Legacy record · origin unverified'
-                                : 'Not yet recorded'}
-                        </span>
-                        {visit.recordedAt && <span className="mt-1 block text-[10px] text-gray-500">{formatDoctorVisitTime(visit.recordedAt)}</span>}
-                      </td>
-                      {canManageSection('F') && (
-                      <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                        <div className="flex gap-1">
-                          <Button 
-                            variant="ghost" 
-                            size="icon" 
-                            className="h-6 w-6 text-gray-400 hover:text-blue-600 relative"
-                            onClick={() => handleAttachmentClick('doctorVisit', visit.id, visit.vessel || 'Doctor Visit')}
-                            data-testid={`button-attach-visit-${visit.id}`}
-                          >
-                            <Paperclip className="h-3 w-3" />
-                            {(visit.attachments?.length || 0) > 0 && (
-                              <span className="absolute -top-1 -right-1 bg-blue-500 text-white text-[9px] rounded-full h-3.5 w-3.5 flex items-center justify-center">
-                                {visit.attachments?.length}
-                              </span>
-                            )}
-                          </Button>
-                          <Button 
-                            variant="ghost" 
-                            size="icon" 
-                            className="h-6 w-6 text-gray-400 hover:text-red-600"
-                            onClick={() => removeDoctorVisit(visit.id)}
-                            data-testid={`button-delete-visit-${visit.id}`}
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </Button>
-                        </div>
-                      </td>
-                      )}
-                    </tr>
-                    <tr className="border-t-0 bg-[#f8fafb]">
-                      <td colSpan={canManageSection('F') ? 7 : 6} className="px-4 pb-2 pt-0">
-                        <details>
-                          <summary className="cursor-pointer text-[11px] font-medium text-[#16569e]">Additional clinical fields</summary>
-                          <div className="grid gap-3 py-3 sm:grid-cols-2 lg:grid-cols-3">
-                            <label className="text-[11px] text-gray-600">Doctor name<Input value={visit.doctorName || ''} onChange={(e) => updateDoctorVisit(visit.id, 'doctorName', e.target.value)} className="mt-1 h-8 text-xs" /></label>
-                            <label className="text-[11px] text-gray-600">Clinic / hospital<Input value={visit.clinicHospital || ''} onChange={(e) => updateDoctorVisit(visit.id, 'clinicHospital', e.target.value)} className="mt-1 h-8 text-xs" /></label>
-                            <label className="text-[11px] text-gray-600">Diagnosis<Input value={visit.diagnosis || ''} onChange={(e) => updateDoctorVisit(visit.id, 'diagnosis', e.target.value)} className="mt-1 h-8 text-xs" /></label>
-                            <label className="text-[11px] text-gray-600">Treatment<Input value={visit.treatment || ''} onChange={(e) => updateDoctorVisit(visit.id, 'treatment', e.target.value)} className="mt-1 h-8 text-xs" /></label>
-                            <label className="text-[11px] text-gray-600">Follow-up date<FormattedDateInput value={visit.followUpDate || ''} onChange={(e) => updateDoctorVisit(visit.id, 'followUpDate', e.target.value)} className="mt-1 h-8 text-xs" /></label>
+                  formData.doctorVisits.map((visit) => {
+                    const expanded = expandedDoctorVisits.has(visit.id);
+                    return <React.Fragment key={visit.id}>
+                      <tr className="border-t border-gray-200 align-middle">
+                        <td className="px-2 py-1.5 sm:px-3">
+                          <div className="flex items-center gap-1.5">
+                            <button type="button" className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-500 hover:bg-gray-100 hover:text-[#16569e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#52baf3]" aria-label={`${expanded ? 'Hide' : 'Show'} clinical details for ${visit.vessel || 'visit'}`} aria-expanded={expanded} aria-controls={`doctor-visit-details-${visit.id}`} data-testid={`button-doctor-visit-details-${visit.id}`} onClick={() => setExpandedDoctorVisits(current => { const next = new Set(current); expanded ? next.delete(visit.id) : next.add(visit.id); return next; })}>
+                              {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                            </button>
+                            <Input value={visit.vessel} onChange={(e) => updateDoctorVisit(visit.id, 'vessel', e.target.value)} className="h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] font-normal text-[#4f5863] focus-visible:ring-0" placeholder="Enter vessel" />
                           </div>
-                        </details>
-                      </td>
-                    </tr>
-                    </React.Fragment>
-                  ))
+                        </td>
+                        <td className="px-2 py-1.5 sm:px-3"><Input value={visit.port} onChange={(e) => updateDoctorVisit(visit.id, 'port', e.target.value)} className="h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] font-normal text-[#4f5863] focus-visible:ring-0" placeholder="Enter port" /></td>
+                        <td className="px-2 py-1.5 sm:px-3"><FormattedDateInput value={visit.date} onChange={(e) => updateDoctorVisit(visit.id, 'date', e.target.value)} className="h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] font-normal text-[#4f5863] focus-visible:ring-0" /></td>
+                        <td className="px-2 py-1.5 sm:px-3"><Input value={visit.complaint} onChange={(e) => updateDoctorVisit(visit.id, 'complaint', e.target.value)} className="h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] font-normal text-[#4f5863] focus-visible:ring-0" placeholder="Enter complaint/illness/injury" /></td>
+                        <td className="px-2 py-1.5 sm:px-3"><Input value={visit.doctorComments} onChange={(e) => updateDoctorVisit(visit.id, 'doctorComments', e.target.value)} className="h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] font-normal text-[#4f5863] focus-visible:ring-0" placeholder="Enter doctor comments" /></td>
+                        <td className="px-2 py-1.5 text-[11px] text-[#4f5863] sm:px-3">
+                          <span data-testid={`doctor-visit-origin-${visit.id}`}>
+                            {visit.recordingOrigin?.trim().toLowerCase() === 'onboard' && visit.recordedByName
+                              ? `Recorded on board by ${visit.recordedByName}${visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ''}`
+                              : visit.recordingOrigin?.trim().toLowerCase() === 'office'
+                                ? `Recorded in office${visit.recordedByName ? ` by ${visit.recordedByName}${visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ''}` : ' · recorder unverified'}`
+                                : visit.visitUuid ? 'Legacy record · origin unverified' : 'Not yet recorded'}
+                          </span>
+                          {visit.recordedAt && <span className="mt-1 block text-[10px] text-gray-500">{formatDoctorVisitTime(visit.recordedAt)}</span>}
+                        </td>
+                        <td className="whitespace-nowrap px-2 py-1 sm:px-3">
+                          <div className="flex items-center gap-0.5">
+                            {(canEditSection('F') || (!visit.visitUuid && canCreateSection('F'))) && <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-gray-500 hover:text-[#16569e]" aria-label={`Edit visit for ${visit.vessel || 'crew member'}`} title="Edit visit — focus first field" data-testid={`button-edit-visit-${visit.id}`} onClick={(event) => { const firstInput = event.currentTarget.closest('tr')?.querySelector<HTMLInputElement>('input'); firstInput?.focus(); firstInput?.select(); }}><Edit className="h-3.5 w-3.5" /></Button>}
+                            <Button type="button" variant="ghost" size="icon" className="relative h-7 w-7 text-gray-500 hover:text-[#16569e]" aria-label={`Attachments, ${visit.attachments?.length || 0} for doctor visit`} title={`Attachments (${visit.attachments?.length || 0})`} data-testid={`button-attach-visit-${visit.id}`} onClick={() => handleAttachmentClick('doctorVisit', visit.id, visit.vessel || 'Doctor Visit')}>
+                              <Paperclip className="h-3.5 w-3.5" />
+                              <span className="absolute -right-0.5 -top-0.5 min-w-[14px] rounded-full bg-[#e9f1f8] px-0.5 text-center text-[9px] leading-[14px] text-[#16569e]">{visit.attachments?.length || 0}</span>
+                            </Button>
+                            {canManageSection('F') && <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-[#9c5149] hover:text-[#813f38]" aria-label={`Delete visit for ${visit.vessel || 'crew member'}`} title="Delete visit" data-testid={`button-delete-visit-${visit.id}`} onClick={() => removeDoctorVisit(visit.id)}><Trash2 className="h-3.5 w-3.5" /></Button>}
+                          </div>
+                        </td>
+                      </tr>
+                      {expanded && <tr className="border-t border-gray-100 bg-[#f8fafb]" data-testid={`row-doctor-visit-details-${visit.id}`}>
+                        <td id={`doctor-visit-details-${visit.id}`} colSpan={7} className="px-4 py-2.5">
+                          <div className="grid gap-x-5 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+                            <label className="text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-600">Doctor name<Input value={visit.doctorName || ''} onChange={(e) => updateDoctorVisit(visit.id, 'doctorName', e.target.value)} className="mt-1 h-7 text-xs font-normal normal-case tracking-normal" /></label>
+                            <label className="text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-600">Clinic / hospital<Input value={visit.clinicHospital || ''} onChange={(e) => updateDoctorVisit(visit.id, 'clinicHospital', e.target.value)} className="mt-1 h-7 text-xs font-normal normal-case tracking-normal" /></label>
+                            <label className="text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-600">Diagnosis<Input value={visit.diagnosis || ''} onChange={(e) => updateDoctorVisit(visit.id, 'diagnosis', e.target.value)} className="mt-1 h-7 text-xs font-normal normal-case tracking-normal" /></label>
+                            <label className="text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-600">Treatment<Input value={visit.treatment || ''} onChange={(e) => updateDoctorVisit(visit.id, 'treatment', e.target.value)} className="mt-1 h-7 text-xs font-normal normal-case tracking-normal" /></label>
+                            <label className="text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-600">Follow-up date<FormattedDateInput value={visit.followUpDate || ''} onChange={(e) => updateDoctorVisit(visit.id, 'followUpDate', e.target.value)} className="mt-1 h-7 text-xs font-normal normal-case tracking-normal" /></label>
+                          </div>
+                        </td>
+                      </tr>}
+                    </React.Fragment>;
+                  })
                 )}
               </tbody>
             </table>

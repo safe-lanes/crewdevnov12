@@ -461,7 +461,7 @@ export default function AccessControlPage() {
         key={item.muid}
         className={isOfficeOnlyMedical ? "group/medical-row relative" : undefined}
         tabIndex={isOfficeOnlyMedical ? 0 : undefined}
-        aria-label={isOfficeOnlyMedical ? "Onboard Medical. Office roles may view records; mutations remain vessel-only." : undefined}
+        aria-label={isOfficeOnlyMedical ? "Doctor Visits. Office roles may view records; changes remain vessel-only." : undefined}
         aria-describedby={isOfficeOnlyMedical ? `medical-row-tooltip-${item.muid}` : undefined}
       >
         <div
@@ -535,7 +535,7 @@ export default function AccessControlPage() {
             role="tooltip"
             className="pointer-events-none absolute right-2 top-0 z-20 hidden max-w-[min(22rem,90vw)] rounded bg-gray-900 px-2 py-1 text-[11px] leading-snug text-white shadow-md group-hover/medical-row:block group-focus/medical-row:block"
           >
-            Office roles may view Onboard Medical. Create, Edit and Delete remain vessel-only.
+            Office roles may view Doctor Visits and open or download attachments. Create, Edit and Delete remain vessel-only.
           </span>
         )}
         {hasChildren && isExpanded && (

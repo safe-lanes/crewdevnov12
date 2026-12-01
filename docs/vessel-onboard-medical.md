@@ -1,7 +1,7 @@
-# Vessel Onboard Medical — implementation and release record
+# Vessel Doctor Visits — implementation and release record
 
 **Current policy update — 1 December 2026:** Office users with explicit Vessel
-View and Onboard Medical View can now read the tab. Only medical mutations
+View and Doctor Visits View can now read the tab. Only medical mutations
 remain vessel-only. Existing grants are preserved; new grants still default
 off. The historical initial-release description below predates that change.
 See [field parity and test pack](onboard-medical-field-parity.md) for the current
@@ -55,11 +55,11 @@ closure. Do not release the closure alone.
    remain off; deployment does not grant them automatically.
 3. Before deployment where the resource can already be registered, or
    **immediately after deployment**, the client's authorised administrator
-   must grant **Vessel → Onboard Medical** View and the appropriate
+   must grant **Vessel → Doctor Visits** View and the appropriate
    Create/Edit/Delete rights to those confirmed vessel roles. This is a
    required deployment step, not an optional later configuration.
 4. Run the read-only production access check separately for each tenant.
-   Review its Onboard Medical grant section; a tenant with no eligible vessel
+   Review its Doctor Visits grant section; a tenant with no eligible vessel
    role granted View and Create is not ready for onboard recording. Also
    review partial grants and Standard Form responsibility warnings.
 5. Sign in through the parent application as a vessel user holding the grant.
@@ -76,7 +76,7 @@ continue through Crew Database under their existing rights.
 ## Client-facing release note
 
 Onboard doctor-visit recording moves from the crew record to the new
-**Vessel → Onboard Medical** tab. Your client's administrator must enable it
+**Vessel → Doctor Visits** tab. Your client's administrator must enable it
 for the vessel roles authorised by your medical-care procedures. It is off
 by default for every role. Office users continue using Crew Database Part F;
 both screens use the same medical records, with no copying or synchronisation.
@@ -157,7 +157,7 @@ with the client rather than reopening Crew Database vessel writes.
 | 5 | `ee7a4049e` | `tests/integration/onboard-medical-browser.test.ts` | Developer-switcher journey with actual persistence and Office visibility |
 | 6 | `780a11a2b` | `scripts/onboard-medical-access-report.mjs` | Read-only per-tenant grant readiness and full Standard Form version/section inventory |
 | 6 | `780a11a2b` | `scripts/onboard-medical-access-report.d.mts` | Type declaration for the report helper |
-| 6 | `780a11a2b` | `scripts/crew-database-production-access-check.mjs` | Include Onboard Medical in standalone and integrated operator reports |
+| 6 | `780a11a2b` | `scripts/crew-database-production-access-check.mjs` | Include Doctor Visits in standalone and integrated operator reports |
 | 6 | `780a11a2b` | `docs/production-checklist.md` | Mandatory tenant role grants and designated-test-vessel check |
 | 6 | `780a11a2b` | `docs/vessel-onboard-medical.md` | Link inventory, rollback and client-facing release note |
 | Presentation follow-up | `d4e0449ef` | `client/src/modules/vessel/components/OnboardMedical.tsx` | Distinguish proven Office origin from unverified legacy origin |
@@ -254,7 +254,7 @@ The first **completed normal `npm test`** reported **3,410 passed / 163
 failed / 67 pending**. The named gate correctly refused it, naming two
 additional failures; neither became an exception:
 
-1. The new Onboard Medical browser test matched the uploaded filename in
+1. The new Doctor Visits browser test matched the uploaded filename in
    both the real attachment button and the success toast. Captured network
    evidence showed POST attachment **201** and refreshed GET **200**.
    The assertion now targets the visit's attachment button.

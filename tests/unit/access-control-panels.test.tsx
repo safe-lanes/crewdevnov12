@@ -119,7 +119,7 @@ async function review(role = "reviewer") {
 }
 describe("Access Control configure-once panels", () => {
   it("greys the vessel-only medical row for Office without clearing its existing grant", async () => {
-    const medical = { id: 2,muid: "onboard-medical",name: "Onboard Medical",displayName: null,parentMenu: null };
+    const medical = { id: 2,muid: "onboard-medical",name: "Onboard Medical",displayName: "Doctor Visits",parentMenu: null };
     mocks.menus.push(medical);
     const grant = { id: 1,rauid: "existing-medical",roleId: "reviewer",menuId: medical.muid,
       canview: true,cancreate: true,canedit: true,candelete: true };
@@ -132,7 +132,7 @@ describe("Access Control configure-once panels", () => {
       }
       expect(screen.getByTestId("checkbox-onboard-medical-canview")).toBeEnabled();
       expect(screen.getByTestId("checkbox-select-all-onboard-medical")).toBeEnabled();
-      const wrapper = screen.getByLabelText(/Onboard Medical\. Office roles/);
+      const wrapper = screen.getByLabelText(/Doctor Visits\. Office roles/);
       expect(wrapper).toHaveAttribute("tabindex", "0");
       expect(document.getElementById(wrapper.getAttribute("aria-describedby")!))
         .toHaveTextContent("Office roles");
@@ -153,7 +153,7 @@ describe("Access Control configure-once panels", () => {
   });
   it("leaves the medical controls available to a Ship-classified role", async () => {
     mocks.roles[0].roletype = "Ship";
-    mocks.menus.push({ id: 2,muid: "onboard-medical",name: "Onboard Medical",displayName: null,parentMenu: null });
+    mocks.menus.push({ id: 2,muid: "onboard-medical",name: "Onboard Medical",displayName: "Doctor Visits",parentMenu: null });
     try {
       await boot();
       expect(screen.getByTestId("checkbox-onboard-medical-canview")).toBeEnabled();

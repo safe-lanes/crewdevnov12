@@ -445,6 +445,31 @@ describe("Access Control real database authority, audit and parent synchronizati
     expect((await read("Original 100%_! Crew")).total).toBe(4);
     expect((await read("Renamed Crew")).total).toBe(4);
     expect((await read("Old details hint")).total).toBe(1);
+    // The clinical catalogue rename must change only presentation: retained
+    // grants/keys and old frozen labels survive, while new events capture it.
+    const medical = "a4790000-0000-4000-8000-000000000001";
+    await pool.query(`INSERT INTO adm_menumaster_ac(muid,name,display_name,route)
+      VALUES($1,'Onboard Medical','Onboard Medical','/vessel/onboard-medical')`, [medical]);
+    const medicalGrants = (enabled: boolean) => writeMenuGrants(req(1, { permissions: [{
+      menuId: medical, canview: enabled, cancreate: false, canedit: false, candelete: false,
+    }] }), "target");
+    await medicalGrants(true);
+    const medicalBefore = (await pool.query("SELECT * FROM adm_menumaster_ac WHERE muid=$1", [medical])).rows[0];
+    const grantsBefore = (await pool.query("SELECT * FROM adm_roleaccess_ac WHERE menu_id=$1 ORDER BY id", [medical])).rows;
+    const auditsBefore = await audit();
+    expect(auditsBefore.at(-1).menu_display_label).toBe("Onboard Medical");
+    const migration = await readFile("migrations/0288_doctor_visits_display_label.sql", "utf8");
+    await pool.query(migration);
+    await pool.query(migration); // Idempotent without touching a timestamp.
+    expect((await pool.query("SELECT * FROM adm_menumaster_ac WHERE muid=$1", [medical])).rows[0])
+      .toEqual({ ...medicalBefore, display_name: "Doctor Visits" });
+    expect((await pool.query("SELECT * FROM adm_roleaccess_ac WHERE menu_id=$1 ORDER BY id", [medical])).rows)
+      .toEqual(grantsBefore);
+    expect(await audit()).toEqual(auditsBefore);
+    await medicalGrants(false);
+    expect((await audit()).at(-1).menu_display_label).toBe("Doctor Visits");
+    expect((await read("Onboard Medical")).items.map(row => row.menu_display_label)).toEqual(Array(4).fill("Onboard Medical"));
+    expect((await read("Doctor Visits")).items.map(row => row.menu_display_label)).toEqual(["Doctor Visits"]);
   });
   it("freezes the affected role name across rename and deletion, with separate current/frozen export values", async () => {
     await saveActionDecisions(req(), "target", "company_forms", { view: true });

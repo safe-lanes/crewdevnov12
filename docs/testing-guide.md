@@ -11,7 +11,7 @@ layout review**, with **TEST ONLY PDF Layout Seafarer** currently on board.
 
 | Choose | What to test |
 |---|---|
-| **TEST ONLY Master** | Onboard Medical recording, changing a visit, attachments and removal on the assigned fixture vessel. |
+| **TEST ONLY Master** | Doctor Visits recording, changing a visit, attachments and removal on the assigned fixture vessel. |
 | **TEST ONLY Chief Officer** | Onboard recording and editing; removal is deliberately unavailable. |
 | **TEST ONLY Crewing Manager** | Vessel medical **read-only** view; shared visit in Crew Database Part F2; office medical Create/Edit/Delete. |
 | **TEST ONLY Crewing Executive** | Same read-only Vessel view; office medical Create/Edit, without Delete. |
@@ -22,13 +22,14 @@ layout review**, with **TEST ONLY PDF Layout Seafarer** currently on board.
 
 These seven new people use exclusive TEST ONLY roles with limited, deliberate
 grants, not copied real-role permissions. Other product areas are not a
-general-purpose acceptance pack. All Office profiles have Onboard Medical
+general-purpose acceptance pack. All Office profiles have Doctor Visits
 **View only**; creating, changing and removing in that tab remain vessel-only.
 Office medical writes take place in F2, subject to CP Medical rights.
 
-To compare the same record: choose TEST ONLY Master, open **Vessel → Onboard
-Medical**, record a visit for the fixture seafarer and expand **More visit
-details**. Then choose TEST ONLY Crewing Manager, open the same vessel to check
+To compare the same record: choose TEST ONLY Master, open **Vessel → Doctor
+Visits**, record a visit for the fixture seafarer and use its row chevron to
+expand the details. The paperclip shows the attachment count and opens attachments.
+Then choose TEST ONLY Crewing Manager, open the same vessel to check
 read-only viewing, and open that seafarer's **Crew Database → Part F → F2 Doctor
 Visits**. Expand the details: all clinical fields must match. A fresh unsaved F2
 row says **Not yet recorded**, never legacy.

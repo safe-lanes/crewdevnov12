@@ -85,16 +85,17 @@ export async function onboardMedicalAccessReport(client) {
     inspect(form.shared_config,"shared_config",form);
   }
   const flags = [];
-  if (resources.length !== 1) flags.push("Missing or ambiguous Onboard Medical resource; not deployed or needs repair.");
-  if (!enabled.length) flags.push("NO VESSEL ROLE HAS ANY ONBOARD MEDICAL GRANT.");
+  if (resources.length !== 1) flags.push("Missing or ambiguous Doctor Visits resource; not deployed or needs repair.");
+  if (!enabled.length) flags.push("NO VESSEL ROLE HAS ANY DOCTOR VISITS GRANT.");
   if (!ready.length) flags.push("NO VESSEL ROLE CAN RECORD A VISIT: client administrator must grant View and Create.");
   if (roles.some(r => r.grant_rows > 1)) flags.push("Duplicate grants: authority is ambiguous and refused.");
   if (officeRoleGrants.some(g => g.cancreate || g.canedit || g.candelete))
-    flags.push("OFFICE ROLES HOLD ONBOARD MEDICAL MUTATION GRANTS: only View is effective for Office; Create/Edit/Delete remain vessel-only. Review in the parent application; this report changes nothing.");
+    flags.push("OFFICE ROLES HOLD DOCTOR VISITS MUTATION GRANTS: only View is effective for Office; Create/Edit/Delete remain vessel-only. Review in the parent application; this report changes nothing.");
   if (responsibilityFlags.length || legacyResponsibilityFlags.length)
     flags.push("STOP: Standard Form vessel responsibility requires the client's workflow decision.");
   if (recorderFactGaps.length) flags.push("STOP FOR REVIEW: incomplete master-user recorder facts; assess legitimate recording access before release, never invent or submit actor facts from the browser.");
-  return { tenant,readOnly: true,resourceCount: resources.length,vesselRoles: roles,
+  return { tenant,readOnly: true,resourceLabel: "Vessel → Doctor Visits",
+    resourceKey: "Onboard Medical",resourceCount: resources.length,vesselRoles: roles,
     rolesWithAnyGrant: enabled.length,rolesAbleToRecord: ready.length,officeRoleGrants,flags,
     readyForOnboardRecording: resources.length === 1 && ready.length > 0 &&
       !roles.some(r => r.grant_rows > 1) && !responsibilityFlags.length &&

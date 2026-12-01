@@ -1468,7 +1468,7 @@ export function VesselModule_v2(): JSX.Element {
                                 { id: "training-matrix", label: "Training Matrix" },
                                 { id: "officer-matrix", label: "Officer Matrix" },
                                 { id: "planning", label: "Planning" },
-                                ...(showOnboardMedical ? [{ id: "onboard-medical", label: "Onboard Medical" }] : [])
+                                ...(showOnboardMedical ? [{ id: "onboard-medical", label: "Doctor Visits" }] : [])
                             ].map((tab) => (
                                 <button
                                     key={tab.id}

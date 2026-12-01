@@ -1,4 +1,8 @@
-# Onboard Medical — vessel personas and office permission display
+# Doctor Visits — vessel personas and office permission display
+
+The current display name is **Doctor Visits**. Stored fixture role names,
+clinical test markers, historical screenshots and the internal permission key
+below are retained exactly; they are not instructions to rename stored facts.
 
 ## Scope and diagnosis
 
@@ -29,7 +33,7 @@ cannot be saved by the switcher.
 ### Could earlier vessel-user switcher tests ever have worked?
 
 **Yes.** Tests with a real persisted Ship master user and stored vessel
-assignment could and did work. The Onboard Medical real-screen integration
+assignment could and did work. The Doctor Visits real-screen integration
 test explicitly inserts its isolated Ship user, decimal-CSV vessel assignment
 and current onboard crew assignment before using the real switcher.
 What could **not** work was using unassigned users 7/8 and expecting an
@@ -54,7 +58,7 @@ Neither the middleware nor production sign-in was changed.
 
 ## Office roles: presentation and operator report
 
-For a selected role not classified Ship/Vessel, the **Onboard Medical** grid
+For a selected role not classified Ship/Vessel, the **Doctor Visits** grid
 row is grey and all five checkboxes are disabled. Existing checked grants
 stay visible and are preserved when unrelated rights are saved. The row is
 keyboard-focusable and exposes:
@@ -97,7 +101,7 @@ New rows provisioned:
 | `adm_roleaccess_ac` | `a4800000-0000-4000-8000-000000000011` | New fixture role only: Vessel View |
 | `adm_roleaccess_ac` | `a4800000-0000-4000-8000-000000000012` | New fixture role only: Vessel Database View |
 | `adm_roleaccess_ac` | `a4800000-0000-4000-8000-000000000013` | New fixture role only: Planning View |
-| `adm_roleaccess_ac` | `a4800000-0000-4000-8000-000000000014` | New fixture role only: Onboard Medical View/Create/Edit/Delete |
+| `adm_roleaccess_ac` | `a4800000-0000-4000-8000-000000000014` | New fixture role only: Doctor Visits View/Create/Edit/Delete |
 
 Reused, **not inserted or modified**:
 
@@ -257,7 +261,7 @@ temporary grants for an existing role.
 
 Screenshots supplied with this report:
 
-- `generated-artifacts/medical-persona-onboard-main.png` — Onboard Medical
+- `generated-artifacts/medical-persona-onboard-main.png` — Doctor Visits (historical label in screenshot)
   beside Planning, with the newly recorded visit.
 - `generated-artifacts/medical-persona-office-part-f.png` — existing Office
   user, Part F2, showing the same complaint, date and captured recorder.

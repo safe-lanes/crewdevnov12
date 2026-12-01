@@ -253,13 +253,13 @@ engine constraints.
   Medical rows initially inherit CP Medical, and each client must review
   clinical-details access before that later transition is released.
 
-## Vessel Onboard Medical — mandatory tenant enablement
+## Vessel Doctor Visits — mandatory tenant enablement
 
 - Ship with the Crew Database vessel-write closure, following
   `docs/vessel-onboard-medical.md`. The new resource is **off for every role**.
   Confirm with each client which vessel roles record medical care (commonly
   the Master and a designated medical officer); their administrator **must**
-  grant Vessel → Onboard Medical View and the appropriate Create/Edit/Delete
+  grant Vessel → Doctor Visits View and the appropriate Create/Edit/Delete
   rights before, or immediately after, deployment. Until then no ship can
   record doctor visits. Do not clear this flag by granting roles automatically.
 - Run the read-only production access report **per tenant** after deployment.

@@ -1,5 +1,8 @@
 {
   "purpose": "Retained main-preview acceptance fixtures, authorised 2026-11-30. Never automated test seeds.",
+  "resourceDisplayName": "Doctor Visits",
+  "resourceKey": "Onboard Medical",
+  "renameNote": "Display label only. Existing roleName, clinical visitMarker, UUIDs, assignments and grants stay unchanged. Grant menu is the current display label; resourceKey resolves the stored permission name.",
   "database": "heliumdb",
   "databaseOid": 16384,
   "vesselUuid": "a4120000-0000-4000-8000-000000000001",
@@ -17,12 +20,20 @@
     { "uuid": "a4800000-0000-4000-8000-000000000011", "menu": "Vessel", "actions": ["view"] },
     { "uuid": "a4800000-0000-4000-8000-000000000012", "menu": "Vessel Database", "actions": ["view"] },
     { "uuid": "a4800000-0000-4000-8000-000000000013", "menu": "Planning", "actions": ["view"] },
-    { "uuid": "a4800000-0000-4000-8000-000000000014", "menu": "Onboard Medical", "actions": ["view", "create", "edit", "delete"] }
+    { "uuid": "a4800000-0000-4000-8000-000000000014", "menu": "Doctor Visits", "resourceKey": "Onboard Medical", "actions": ["view", "create", "edit", "delete"] }
   ],
   "visitMarker": "TEST ONLY Onboard Medical persona acceptance 2026-11-30",
   "visitUuid": "18b5f450-0c0f-4a8a-a4b2-9ba3ff16685d",
   "visitRecordedAt": "2026-11-30T13:52:19.628Z",
-  "standardPackNote": "Authorised fixture-only profiles for the requested roles; these are exclusive TEST ONLY roles, not renamed real roles or copies of unrestricted administrator authority. Office Onboard Medical is View only. No existing grants are changed.",
+  "compactLayoutEvidence": {
+    "visitUuid": "9209c812-8aff-41b2-9af0-b203eca05736",
+    "attachmentUuid": "69eb7198-c32d-4df3-92c1-e35a48754ec2",
+    "fileName": "TEST_ONLY_Doctor_Visits_compact_layout.pdf",
+    "createdByUserUuid": "a4810000-0000-4000-8000-000000000106",
+    "createdAt": "2026-12-01T11:27:00.785Z",
+    "purpose": "Registered TEST ONLY attachment for compact-layout main-preview evidence; remove with this visit's registered acceptance attachments, never unrelated clinical data."
+  },
+  "standardPackNote": "Authorised fixture-only profiles for the requested roles; these are exclusive TEST ONLY roles, not renamed real roles or copies of unrestricted administrator authority. Office Doctor Visits is View only. No existing grants are changed.",
   "parityVisit": {
     "marker": "TEST ONLY Medical field parity 2026-12-01",
     "visitUuid": "9209c812-8aff-41b2-9af0-b203eca05736",
@@ -46,7 +57,7 @@
         {"uuid":"a4810000-0000-4000-8000-000000001101","menu":"Vessel","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001102","menu":"Vessel Database","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001103","menu":"Planning","actions":["view"]},
-        {"uuid":"a4810000-0000-4000-8000-000000001104","menu":"Onboard Medical","actions":["view"]},
+        {"uuid":"a4810000-0000-4000-8000-000000001104","menu":"Doctor Visits","resourceKey":"Onboard Medical","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001105","menu":"Crew Pool","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001106","menu":"Crew Database","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001107","menu":"CP Medical","actions":["view","create","edit","delete"]}
@@ -59,7 +70,7 @@
         {"uuid":"a4810000-0000-4000-8000-000000001201","menu":"Vessel","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001202","menu":"Vessel Database","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001203","menu":"Planning","actions":["view"]},
-        {"uuid":"a4810000-0000-4000-8000-000000001204","menu":"Onboard Medical","actions":["view"]},
+        {"uuid":"a4810000-0000-4000-8000-000000001204","menu":"Doctor Visits","resourceKey":"Onboard Medical","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001205","menu":"Crew Pool","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001206","menu":"Crew Database","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001207","menu":"CP Medical","actions":["view","create","edit"]}
@@ -72,7 +83,7 @@
         {"uuid":"a4810000-0000-4000-8000-000000001301","menu":"Vessel","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001302","menu":"Vessel Database","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001303","menu":"Planning","actions":["view"]},
-        {"uuid":"a4810000-0000-4000-8000-000000001304","menu":"Onboard Medical","actions":["view"]},
+        {"uuid":"a4810000-0000-4000-8000-000000001304","menu":"Doctor Visits","resourceKey":"Onboard Medical","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001305","menu":"Crew Pool","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001306","menu":"Crew Database","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001307","menu":"CP Medical","actions":["view"]}
@@ -85,7 +96,7 @@
         {"uuid":"a4810000-0000-4000-8000-000000001401","menu":"Vessel","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001402","menu":"Vessel Database","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001403","menu":"Planning","actions":["view"]},
-        {"uuid":"a4810000-0000-4000-8000-000000001404","menu":"Onboard Medical","actions":["view"]},
+        {"uuid":"a4810000-0000-4000-8000-000000001404","menu":"Doctor Visits","resourceKey":"Onboard Medical","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001405","menu":"Crew Pool","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001406","menu":"Crew Database","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001407","menu":"CP Medical","actions":["view"]}
@@ -98,7 +109,7 @@
         {"uuid":"a4810000-0000-4000-8000-000000001501","menu":"Vessel","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001502","menu":"Vessel Database","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001503","menu":"Planning","actions":["view"]},
-        {"uuid":"a4810000-0000-4000-8000-000000001504","menu":"Onboard Medical","actions":["view"]},
+        {"uuid":"a4810000-0000-4000-8000-000000001504","menu":"Doctor Visits","resourceKey":"Onboard Medical","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001505","menu":"Crew Pool","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001506","menu":"Crew Database","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001507","menu":"CP Medical","actions":["view","create","edit","delete"]},
@@ -113,7 +124,7 @@
         {"uuid":"a4810000-0000-4000-8000-000000001601","menu":"Vessel","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001602","menu":"Vessel Database","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001603","menu":"Planning","actions":["view"]},
-        {"uuid":"a4810000-0000-4000-8000-000000001604","menu":"Onboard Medical","actions":["view","create","edit","delete"]}
+        {"uuid":"a4810000-0000-4000-8000-000000001604","menu":"Doctor Visits","resourceKey":"Onboard Medical","actions":["view","create","edit","delete"]}
       ]
     },
     {
@@ -123,7 +134,7 @@
         {"uuid":"a4810000-0000-4000-8000-000000001701","menu":"Vessel","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001702","menu":"Vessel Database","actions":["view"]},
         {"uuid":"a4810000-0000-4000-8000-000000001703","menu":"Planning","actions":["view"]},
-        {"uuid":"a4810000-0000-4000-8000-000000001704","menu":"Onboard Medical","actions":["view","create","edit"]}
+        {"uuid":"a4810000-0000-4000-8000-000000001704","menu":"Doctor Visits","resourceKey":"Onboard Medical","actions":["view","create","edit"]}
       ]
     }
   ],

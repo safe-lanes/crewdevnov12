@@ -102,11 +102,19 @@ it("uses the developer user switcher for onboard recording and shows the same ve
     await page.getByTestId("button-onboard-save-visit").click();
     await browserExpect(page.getByText("TEST ONLY Browser changed visit", { exact: true })).toBeVisible();
     await page.getByTestId(`button-onboard-attachment-${row.visit_uuid}`).click();
+    const attachmentDialog = page.getByTestId("dialog-onboard-attachments");
+    await browserExpect(attachmentDialog).toBeVisible();
+    await attachmentDialog.getByTestId(`button-onboard-upload-${row.visit_uuid}`).click();
     await page.locator('input[type="file"]').setInputFiles({
       name: "test-doctor-report.pdf",mimeType: "application/pdf",buffer: Buffer.from("%PDF-1.4\nTEST ONLY\n"),
     });
     await browserExpect(page.getByTestId(`visit-attachments-${row.visit_uuid}`)
       .getByRole("button", { name: "test-doctor-report.pdf",exact: true })).toBeVisible();
+    await attachmentDialog.getByRole("button", { name: "Close",exact: true }).click();
+    await browserExpect(page.getByTestId(`button-onboard-details-${row.visit_uuid}`)).toHaveAttribute("aria-expanded", "false");
+    await browserExpect(page.getByTestId(`row-onboard-details-${row.visit_uuid}`)).toHaveCount(0);
+    await page.getByTestId(`button-onboard-details-${row.visit_uuid}`).click();
+    await browserExpect(page.getByTestId(`row-onboard-details-${row.visit_uuid}`)).toContainText("TEST ONLY Doctor Parity");
     await page.getByTestId("button-dev-persona").click();
     await page.getByTestId(`button-master-user-${officeId}`).click();
     await page.goto(`${api()}/vessel?vessel=${vessel}`, { waitUntil: "domcontentloaded" });
@@ -117,7 +125,11 @@ it("uses the developer user switcher for onboard recording and shows the same ve
     await browserExpect(page.getByTestId(`button-onboard-delete-${row.visit_uuid}`)).toHaveCount(0);
     await page.goto(`${api()}/crew-pool?crew=${crew}&section=F2`, { waitUntil: "domcontentloaded" });
     await browserExpect(page.getByText("Recorded on board by TEST ONLY Onboard Recorder, Master", { exact: false })).toBeVisible();
-    await page.locator("details").filter({ has: page.locator('input[value="TEST ONLY Doctor Parity"]') }).locator("summary").click();
+    const visitToggle = page.locator("tr").filter({
+      has: page.locator('input[value="TEST ONLY Browser changed visit"]'),
+    }).locator('[data-testid^="button-doctor-visit-details-"]');
+    await browserExpect(visitToggle).toHaveAttribute("aria-expanded", "false");
+    await visitToggle.click();
     for (const value of ["TEST ONLY Doctor Parity","TEST ONLY Clinic Parity","TEST ONLY Diagnosis Parity","TEST ONLY Treatment Parity"])
       await browserExpect(page.locator(`input[value="${value}"]`)).toBeVisible();
     expect((await pool.query(`SELECT visit_uuid,recorded_by_uuid FROM crew_doctor_visits

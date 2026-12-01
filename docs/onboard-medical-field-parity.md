@@ -1,4 +1,9 @@
-# Onboard Medical field parity and test pack
+# Doctor Visits field parity and test pack
+
+The screen is now **Vessel → Doctor Visits**. See
+`docs/doctor-visits-compact-layout.md` for the subsequent compact-row change.
+Historical screenshots and internal permission keys may still use the former
+label; the stable permission key is intentionally unchanged.
 
 ## Scope
 
@@ -44,7 +49,7 @@ paths and audit UUIDs are not editable text fields.
 
 ## Presentation and permissions
 
-* Onboard Medical has one table, one header and expandable details, rather
+* Doctor Visits has one table, one header and expandable details, rather
   than visit cards. It retains the crew filter.
 * F2's table now includes Recorded by and expandable clinical fields. A new,
   unsaved row says **Not yet recorded**. Persisted legacy rows retain their
@@ -52,17 +57,17 @@ paths and audit UUIDs are not editable text fields.
 * Date-only values use `dd-MMM-yyyy`. Recorded timestamps include the displayed
   time zone. Date-only storage and frozen recorded instants are unchanged.
 * Office reads require a verified Office identity, explicit **Vessel View**
-  and explicit **Onboard Medical View**, and an existing vessel. Office vessel
+  and explicit **Doctor Visits View**, and an existing vessel. Office vessel
   selection currently covers active, non-deleted master vessels; no new
   assignment requirement is imposed on office staff. Ship reads still use
   genuine persisted vessel assignments. The same assignment-period, child
   ownership, visit and attachment read filters remain in place.
-* Office Create/Edit/Delete through Onboard Medical are refused even if stale
+* Office Create/Edit/Delete through Doctor Visits are refused even if stale
   mutation grants exist. The grid allows Office View while greying mutation
   controls. Its bulk checkbox changes only View and preserves existing
   disabled mutation-grant values.
 * No role receives production grants by default. Office roles that already
-  hold Onboard Medical View can now use it; the older Crewing Manager and
+  hold Doctor Visits View can now use it; the older Crewing Manager and
   Crewing Executive development grants are preserved, not removed.
   A read-only development operator-report run confirmed those two roles still
   hold all four stored grants: View now enables reading; their mutation

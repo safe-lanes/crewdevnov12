@@ -14,7 +14,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
-import { AlertTriangle, Paperclip, Plus, RefreshCw, Stethoscope, Trash2 } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, Paperclip, Plus, RefreshCw, Stethoscope, Trash2, Pencil } from "lucide-react";
 
 type OnboardCrew = {
   crewUuid: string; assignUuid: string; firstName: string; familyName: string; signOnDate: string;
@@ -48,6 +48,8 @@ export function OnboardMedical({ vesselUuid }: { vesselUuid: string | null | und
   const [pendingDelete, setPendingDelete] = useState<{ crewUuid: string; visit: OnboardVisit } | null>(null);
   const [pendingAttachmentDelete, setPendingAttachmentDelete] = useState<{ visit: OnboardVisit; attachment: VisitAttachment } | null>(null);
   const [uploadTarget, setUploadTarget] = useState<OnboardVisit | null>(null);
+  const [attachmentVisit, setAttachmentVisit] = useState<OnboardVisit | null>(null);
+  const [expandedVisits, setExpandedVisits] = useState<Set<string>>(() => new Set());
   const [attachmentBusy, setAttachmentBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const normalizedType = userType?.trim().toLowerCase();
@@ -69,6 +71,9 @@ export function OnboardMedical({ vesselUuid }: { vesselUuid: string | null | und
   });
   const crew = data?.crew || [];
   const visits = data?.visits || [];
+  const activeAttachmentVisit = attachmentVisit
+    ? visits.find(visit => visit.visitUuid === attachmentVisit.visitUuid) || attachmentVisit
+    : null;
   const selectedCrewRecord = crew.find(c => c.crewUuid === selectedCrew);
   const visibleVisits = visits.filter(v => !selectedCrew || v.crewUuid === selectedCrew);
   const refreshRelated = async (crewUuid?: string) => {
@@ -198,14 +203,14 @@ export function OnboardMedical({ vesselUuid }: { vesselUuid: string | null | und
     const get = (type: Intl.DateTimeFormatPartTypes) => parts.find(part => part.type === type)?.value || "";
     return `${get("day")}-${get("month")}-${get("year")} ${get("hour")}:${get("minute")} ${get("timeZoneName")}`;
   };
-  if (!mayView) return <div className="rounded-xl border border-[#d7e1e3] bg-[#f7faf9] p-8 text-center text-sm text-[#53666b]">Onboard Medical is not available for this account.</div>;
+  if (!mayView) return <div className="rounded-xl border border-[#d7e1e3] bg-[#f7faf9] p-8 text-center text-sm text-[#53666b]">Doctor Visits are not available for this account.</div>;
 
   return (
-    <section className="min-h-[420px] py-1" aria-label="Onboard Medical">
+    <section className="min-h-[420px] py-1" aria-label="Doctor Visits">
       <div className="mb-5 flex flex-col gap-4 border-b border-gray-200 pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-base font-medium text-[#16569e]">Onboard Medical</h2>
-          <p className="mt-1 max-w-xl text-sm text-gray-600">{trustedVesselUser ? "Medical visits recorded for crew serving aboard this vessel." : "Read-only medical visit record for this vessel."}</p>
+          <h2 className="text-base font-medium text-[#16569e]">Doctor Visits</h2>
+          <p className="mt-1 max-w-xl text-sm text-gray-600">{trustedVesselUser ? "Clinical visits recorded for crew serving aboard this vessel." : "Read-only doctor visit records for this vessel."}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="onboard-crew-select" className="sr-only">Choose crew member</label>
@@ -213,7 +218,7 @@ export function OnboardMedical({ vesselUuid }: { vesselUuid: string | null | und
             <option value="">All onboard crew</option>
             {crew.map(c => <option key={c.crewUuid} value={c.crewUuid}>{c.firstName} {c.familyName}</option>)}
           </select>
-          <Button type="button" variant="outline" className="h-10 border-gray-300 text-[#16569e]" onClick={() => void refetch()} disabled={isFetching} aria-label="Refresh medical records">
+          <Button type="button" variant="outline" className="h-10 border-gray-300 text-[#16569e]" onClick={() => void refetch()} disabled={isFetching} aria-label="Refresh doctor visit records">
             <RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} /> Refresh
           </Button>
           {mayCreate && (
@@ -224,8 +229,8 @@ export function OnboardMedical({ vesselUuid }: { vesselUuid: string | null | und
         </div>
       </div>
 
-      {isLoading ? <div className="space-y-3" aria-label="Loading medical records">{[0, 1, 2].map(i => <div key={i} className="h-28 animate-pulse rounded-lg bg-[#e9efec]" />)}</div> :
-        isError ? <div role="alert" className="flex items-center gap-3 rounded-lg border border-[#e8c9bc] bg-[#fff7f2] p-5 text-sm text-[#814b37]"><AlertTriangle className="h-5 w-5 shrink-0" /><div className="flex-1">{error instanceof Error ? error.message : "Medical records could not be loaded."}</div><Button variant="outline" onClick={() => void refetch()}>Try again</Button></div> :
+      {isLoading ? <div className="space-y-3" aria-label="Loading doctor visit records">{[0, 1, 2].map(i => <div key={i} className="h-28 animate-pulse rounded-lg bg-[#e9efec]" />)}</div> :
+        isError ? <div role="alert" className="flex items-center gap-3 rounded-lg border border-[#e8c9bc] bg-[#fff7f2] p-5 text-sm text-[#814b37]"><AlertTriangle className="h-5 w-5 shrink-0" /><div className="flex-1">{error instanceof Error ? error.message : "Doctor visit records could not be loaded."}</div><Button variant="outline" onClick={() => void refetch()}>Try again</Button></div> :
           <>
             {!crew.length ? <div className="rounded-lg border border-dashed border-[#c9d8d2] bg-white px-6 py-12 text-center"><Stethoscope className="mx-auto mb-3 h-8 w-8 text-[#829a93]" /><h3 className="font-medium text-[#29463f]">No current crew found</h3><p className="mt-1 text-sm text-[#687c76]">Only active onboard assignments appear here.</p></div> :
               <>
@@ -235,56 +240,52 @@ export function OnboardMedical({ vesselUuid }: { vesselUuid: string | null | und
                 </div>
                 {!visibleVisits.length ? <div className="rounded-lg border border-dashed border-gray-300 bg-white px-6 py-12 text-center text-sm text-gray-600">No visits are recorded for this crew selection.</div> :
                   <div className="overflow-x-auto rounded-md border border-gray-200 bg-white">
-                    <table className="w-full min-w-[980px] border-collapse text-left">
+                    <table className="w-full min-w-[900px] border-collapse text-left">
                       <thead className="bg-gray-100 text-[10px] font-semibold uppercase tracking-[0.1em] text-gray-600">
-                        <tr><th className="px-3 py-2.5">Crew member</th><th className="px-3 py-2.5">Port</th><th className="px-3 py-2.5">Date</th><th className="px-3 py-2.5">Complaint / Illness / Injury</th><th className="px-3 py-2.5">Doctor comments</th><th className="px-3 py-2.5">Recorded by</th><th className="px-3 py-2.5">Actions</th></tr>
+                        <tr><th className="px-2 py-2 sm:px-3">Crew member</th><th className="px-2 py-2 sm:px-3">Port</th><th className="px-2 py-2 sm:px-3">Date</th><th className="px-2 py-2 sm:px-3">Complaint / Illness / Injury</th><th className="px-2 py-2 sm:px-3">Doctor comments</th><th className="px-2 py-2 sm:px-3">Recorded by</th><th className="w-[92px] px-2 py-2 sm:px-3">Actions</th></tr>
                       </thead>
                       <tbody>
                         {visibleVisits.map(visit => {
                           const editable = visit.editableOrigin === true;
                           const name = crew.find(c => c.crewUuid === visit.crewUuid);
                           const recordedOnboard = visit.recordingOrigin?.trim().toLowerCase() === "onboard";
+                          const expanded = expandedVisits.has(visit.visitUuid);
                           const originText = recordedOnboard && visit.recordedByName
                             ? `Recorded on board by ${visit.recordedByName}${visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ""}`
                             : visit.recordingOrigin === "office"
                               ? `Recorded in office${visit.recordedByName ? ` by ${visit.recordedByName}${visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ""}` : " · recorder unverified"} · read-only on board`
                               : "Legacy record · origin unverified · read-only on board";
                           return <React.Fragment key={visit.visitUuid}>
-                            <tr className="border-t border-gray-200 align-top text-sm text-gray-700">
-                              <td className="px-3 py-3 font-medium">{name ? `${name.firstName} ${name.familyName}` : "Crew member unavailable"}</td>
-                              <td className="px-3 py-3">{visit.port || "—"}</td>
-                              <td className="whitespace-nowrap px-3 py-3">{displayDate(visit.visitDate)}</td>
-                              <td className="max-w-[240px] whitespace-pre-wrap px-3 py-3">{visit.reason || "—"}</td>
-                              <td className="max-w-[240px] whitespace-pre-wrap px-3 py-3">{visit.doctorComments || "—"}</td>
-                              <td className="px-3 py-3 text-xs"><span data-testid={`text-visit-origin-${visit.visitUuid}`}>{originText}</span>{visit.recordedAt && <span className="mt-1 block whitespace-nowrap text-gray-500">Recorded {displayRecordedAt(visit.recordedAt)}</span>}</td>
-                              <td className="whitespace-nowrap px-3 py-2">
-                                {editable && mayEdit && <Button type="button" variant="ghost" size="sm" onClick={() => openEdit(visit)} data-testid={`button-onboard-edit-${visit.visitUuid}`}>Edit</Button>}
-                                {editable && mayDelete && <Button type="button" variant="ghost" size="sm" className="text-[#9c5149] hover:text-[#813f38]" onClick={() => setPendingDelete({ crewUuid: visit.crewUuid, visit })} data-testid={`button-onboard-delete-${visit.visitUuid}`}><Trash2 className="mr-1 h-4 w-4" /> Remove</Button>}
+                            <tr className="border-t border-gray-200 align-middle text-[13px] text-gray-700">
+                              <td className="px-2 py-2 font-medium sm:px-3">
+                                <div className="flex items-center gap-1.5">
+                                  <button type="button" className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-500 hover:bg-gray-100 hover:text-[#16569e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#52baf3]" aria-label={`${expanded ? "Hide" : "Show"} clinical details for ${name ? `${name.firstName} ${name.familyName}` : "visit"}`} aria-expanded={expanded} aria-controls={`visit-details-${visit.visitUuid}`} data-testid={`button-onboard-details-${visit.visitUuid}`} onClick={() => setExpandedVisits(current => { const next = new Set(current); expanded ? next.delete(visit.visitUuid) : next.add(visit.visitUuid); return next; })}>
+                                    {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                                  </button>
+                                  <span>{name ? `${name.firstName} ${name.familyName}` : "Crew member unavailable"}</span>
+                                </div>
                               </td>
-                            </tr>
-                            <tr className="border-t border-gray-200 bg-gray-50">
-                              <td colSpan={7} className="px-3 py-2">
-                                <details>
-                                  <summary className="cursor-pointer text-xs font-medium text-[#16569e]">More visit details</summary>
-                                  <div className="grid gap-x-6 gap-y-3 px-1 py-3 sm:grid-cols-2 lg:grid-cols-4">
-                                    {[["Vessel", visit.vessel], ["Doctor", visit.doctorName], ["Clinic / hospital", visit.clinicHospital], ["Diagnosis", visit.diagnosis], ["Treatment", visit.treatment], ["Follow-up date", displayDate(visit.followUpDate)]].map(([label, value]) => <div key={label}><p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-gray-500">{label}</p><p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">{value || "—"}</p></div>)}
-                                  </div>
-                                </details>
-                              </td>
-                            </tr>
-                            <tr className="border-t border-gray-200 bg-white">
-                              <td colSpan={7} className="px-3 py-2">
-                                <div className="flex flex-wrap items-center gap-2" data-testid={`visit-attachments-${visit.visitUuid}`}>
-                                  <Paperclip className="h-4 w-4 text-gray-500" />
-                                  {visit.attachments?.length ? visit.attachments.map(a => <div key={a.attUuid} className="flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-xs">
-                                    <button type="button" className="max-w-[180px] truncate text-[#16569e] underline-offset-2 hover:underline" onClick={() => void downloadAttachment(visit, a)}>{a.fileName}</button>
-                                    <span className="text-gray-500">{typeof a.fileSize === "number" ? `${Math.round(a.fileSize / 1024)} KB` : a.fileSize}</span>
-                                    {editable && mayDelete && <button type="button" className="ml-1 text-[#9c5149] hover:text-[#813f38] disabled:opacity-50" disabled={attachmentBusy} onClick={() => setPendingAttachmentDelete({ visit, attachment: a })} aria-label={`Remove ${a.fileName}`}><Trash2 className="h-3.5 w-3.5" /></button>}
-                                  </div>) : <span className="text-xs text-gray-500">No attachments</span>}
-                                  {editable && mayCreate && <Button type="button" variant="outline" size="sm" className="ml-auto h-8 border-gray-300 text-[#16569e]" disabled={attachmentBusy} onClick={() => { setUploadTarget(visit); fileRef.current?.click(); }} data-testid={`button-onboard-attachment-${visit.visitUuid}`}><Plus className="mr-1 h-3.5 w-3.5" /> {attachmentBusy ? "Uploading…" : "Add attachment"}</Button>}
+                              <td className="px-2 py-2 sm:px-3">{visit.port || "—"}</td>
+                              <td className="whitespace-nowrap px-2 py-2 sm:px-3">{displayDate(visit.visitDate)}</td>
+                              <td className="max-w-[220px] whitespace-pre-wrap px-2 py-2 sm:px-3">{visit.reason || "—"}</td>
+                              <td className="max-w-[220px] whitespace-pre-wrap px-2 py-2 sm:px-3">{visit.doctorComments || "—"}</td>
+                              <td className="px-2 py-2 text-[11px] sm:px-3"><span data-testid={`text-visit-origin-${visit.visitUuid}`}>{originText}</span>{visit.recordedAt && <span className="mt-1 block whitespace-nowrap text-gray-500">Recorded {displayRecordedAt(visit.recordedAt)}</span>}</td>
+                              <td className="whitespace-nowrap px-2 py-1.5 sm:px-3">
+                                <div className="flex items-center gap-0.5">
+                                  {editable && mayEdit && <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-gray-500 hover:text-[#16569e]" onClick={() => openEdit(visit)} aria-label={`Edit visit for ${name ? `${name.firstName} ${name.familyName}` : "crew member"}`} title="Edit visit" data-testid={`button-onboard-edit-${visit.visitUuid}`}><Pencil className="h-3.5 w-3.5" /></Button>}
+                                  <Button type="button" variant="ghost" size="icon" className="relative h-7 w-7 text-gray-500 hover:text-[#16569e]" onClick={() => setAttachmentVisit(visit)} aria-label={`Attachments, ${visit.attachments?.length || 0} for visit`} title={`Attachments (${visit.attachments?.length || 0})`} data-testid={`button-onboard-attachment-${visit.visitUuid}`}>
+                                    <Paperclip className="h-3.5 w-3.5" />
+                                    <span className="absolute -right-0.5 -top-0.5 min-w-[14px] rounded-full bg-[#e9f1f8] px-0.5 text-center text-[9px] leading-[14px] text-[#16569e]">{visit.attachments?.length || 0}</span>
+                                  </Button>
+                                  {editable && mayDelete && <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-[#9c5149] hover:text-[#813f38]" onClick={() => setPendingDelete({ crewUuid: visit.crewUuid, visit })} aria-label={`Delete visit for ${name ? `${name.firstName} ${name.familyName}` : "crew member"}`} title="Delete visit" data-testid={`button-onboard-delete-${visit.visitUuid}`}><Trash2 className="h-3.5 w-3.5" /></Button>}
                                 </div>
                               </td>
                             </tr>
+                            {expanded && <tr className="border-t border-gray-100 bg-gray-50" data-testid={`row-onboard-details-${visit.visitUuid}`}><td id={`visit-details-${visit.visitUuid}`} colSpan={7} className="px-4 py-2.5">
+                              <div className="grid gap-x-5 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+                                {[["Vessel", visit.vessel], ["Doctor", visit.doctorName], ["Clinic / hospital", visit.clinicHospital], ["Diagnosis", visit.diagnosis], ["Treatment", visit.treatment], ["Follow-up date", displayDate(visit.followUpDate)]].map(([label, value]) => <div key={label}><p className="text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-500">{label}</p><p className="mt-0.5 whitespace-pre-wrap text-xs text-gray-700">{value || "—"}</p></div>)}
+                              </div>
+                            </td></tr>}
                           </React.Fragment>;
                         })}
                       </tbody>
@@ -314,9 +315,30 @@ export function OnboardMedical({ vesselUuid }: { vesselUuid: string | null | und
           <DialogFooter><Button type="button" variant="outline" onClick={() => setDialogOpen(false)} disabled={saveVisit.isPending}>Cancel</Button><Button type="button" className="bg-[#315f55] text-white hover:bg-[#274f46]" disabled={saveVisit.isPending || !selectedCrew || !draft.port.trim() || !draft.visitDate || !draft.reason.trim()} onClick={() => saveVisit.mutate()} data-testid="button-onboard-save-visit">{saveVisit.isPending ? "Saving…" : editing ? "Save changes" : "Save visit"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
+      <Dialog open={!!attachmentVisit} onOpenChange={open => { if (!open && !attachmentBusy) setAttachmentVisit(null); }}>
+        <DialogContent className="max-h-[82dvh] overflow-y-auto sm:max-w-lg" data-testid="dialog-onboard-attachments">
+          <DialogHeader>
+            <DialogTitle className="text-[#29463f]">Visit attachments</DialogTitle>
+          </DialogHeader>
+          {activeAttachmentVisit && <div className="space-y-3">
+            <p className="text-xs text-gray-600">Files for {displayDate(activeAttachmentVisit.visitDate)} · {activeAttachmentVisit.port || "Port not recorded"}</p>
+            {activeAttachmentVisit.attachments?.length ? <ul className="divide-y divide-gray-100 rounded-md border border-gray-200" data-testid={`visit-attachments-${activeAttachmentVisit.visitUuid}`}>
+              {activeAttachmentVisit.attachments.map(attachment => <li key={attachment.attUuid} className="flex items-center gap-2 px-3 py-2">
+                <Paperclip className="h-3.5 w-3.5 shrink-0 text-gray-500" />
+                <button type="button" className="min-w-0 flex-1 truncate text-left text-xs text-[#16569e] hover:underline" onClick={() => void downloadAttachment(activeAttachmentVisit, attachment)} title={`Download ${attachment.fileName}`}>{attachment.fileName}</button>
+                <span className="shrink-0 text-[10px] text-gray-500">{typeof attachment.fileSize === "number" ? `${Math.round(attachment.fileSize / 1024)} KB` : attachment.fileSize}</span>
+                {activeAttachmentVisit.editableOrigin && mayDelete && <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-[#9c5149]" disabled={attachmentBusy} aria-label={`Delete attachment ${attachment.fileName}`} title={`Delete ${attachment.fileName}`} onClick={() => setPendingAttachmentDelete({ visit: activeAttachmentVisit, attachment })}><Trash2 className="h-3.5 w-3.5" /></Button>}
+              </li>)}
+            </ul> : <div className="rounded-md border border-dashed border-gray-200 px-4 py-6 text-center text-xs text-gray-500" data-testid={`visit-attachments-${activeAttachmentVisit.visitUuid}`}>No attachments are recorded for this visit.</div>}
+            <div className="flex justify-end">
+              {activeAttachmentVisit.editableOrigin && mayCreate && <Button type="button" variant="outline" size="sm" className="h-8 border-gray-300 text-[#16569e]" disabled={attachmentBusy} onClick={() => { setUploadTarget(activeAttachmentVisit); fileRef.current?.click(); }} data-testid={`button-onboard-upload-${activeAttachmentVisit.visitUuid}`}><Plus className="mr-1 h-3.5 w-3.5" />{attachmentBusy ? "Uploading…" : "Add attachment"}</Button>}
+            </div>
+          </div>}
+        </DialogContent>
+      </Dialog>
       <AlertDialog open={!!pendingDelete} onOpenChange={open => { if (!open && !removeVisit.isPending) setPendingDelete(null); }}>
         <AlertDialogContent>
-          <AlertDialogHeader><AlertDialogTitle>Remove this visit?</AlertDialogTitle><AlertDialogDescription>This removes the onboard visit from the shared crew medical record. This action cannot be undone.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogHeader><AlertDialogTitle>Remove this visit?</AlertDialogTitle><AlertDialogDescription>This removes the doctor visit from the shared crew medical record. This action cannot be undone.</AlertDialogDescription></AlertDialogHeader>
           <AlertDialogFooter><AlertDialogCancel disabled={removeVisit.isPending}>Cancel</AlertDialogCancel><AlertDialogAction className="bg-[#9c5149] hover:bg-[#813f38]" onClick={e => { e.preventDefault(); removeVisit.mutate(); }} disabled={removeVisit.isPending} data-testid="button-onboard-confirm-delete">{removeVisit.isPending ? "Removing…" : "Remove visit"}</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

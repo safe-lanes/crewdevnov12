@@ -60,7 +60,7 @@ try {
     });
     for (const g of p.grants) {
       const menus = (await db.query(`SELECT muid FROM adm_menumaster_ac
-        WHERE name=$1 AND is_active AND NOT is_deleted`,[g.menu])).rows;
+        WHERE name=$1 AND is_active AND NOT is_deleted`,[g.resourceKey ?? g.menu])).rows;
       if (menus.length !== 1) throw Error(`Ambiguous/missing menu ${g.menu}`);
       const duplicates = (await db.query(`SELECT rauid FROM adm_roleaccess_ac
         WHERE role_id=$1 AND menu_id=$2 AND rauid<>$3`,[p.roleUuid,menus[0].muid,g.uuid])).rows;
