@@ -4,94 +4,113 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const mocks = vi.hoisted(() => ({
-  api: vi.fn(), toast: vi.fn(), ask: vi.fn(async () => true), invalidate: vi.fn(),
+  api: vi.fn(), toast: vi.fn(), ask: vi.fn(async () => true), invalidate: vi.fn(), hierarchies: [] as any[],
 }));
 vi.mock("@/lib/queryClient", () => ({ apiRequest: mocks.api, queryClient: { invalidateQueries: mocks.invalidate } }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock("@/hooks/use-app-dialog", () => ({ useAppDialog: () => ({ ask: mocks.ask, dialog: null }) }));
-// Native selects keep this a deterministic interaction test; Radix itself is
-// covered by the browser bundle, not reimplemented in this test.
+vi.mock("@/hooks/useCompanyRanks", () => ({
+  useCompanyRanks: () => ({ data: ["AB", "Bosun", "Pumpman", "Master"].map(label => ({ label })) }),
+}));
+vi.mock("@/components/ui/dialog", () => ({
+  Dialog: ({ children }: any) => <>{children}</>, DialogContent: ({ children }: any) => <div>{children}</div>,
+  DialogHeader: ({ children }: any) => <div>{children}</div>, DialogFooter: ({ children }: any) => <div>{children}</div>,
+  DialogTitle: ({ children }: any) => <h2>{children}</h2>, DialogDescription: ({ children }: any) => <p>{children}</p>,
+}));
 vi.mock("@/components/ui/select", () => ({
-  Select: ({ value, onValueChange, children, disabled }: any) => <select value={value} onChange={e => onValueChange(e.target.value)} disabled={disabled}><option value="">Choose</option>{children}</select>,
+  Select: ({ value, onValueChange, children, disabled }: any) => {
+    const trigger: any = React.Children.toArray(children).find((child: any) => child.props?.["aria-label"]);
+    return <select aria-label={trigger?.props?.["aria-label"] ?? "Add rank"} value={value}
+      onChange={e => onValueChange(e.target.value)} disabled={disabled}><option value="">Choose</option>{children}</select>;
+  },
   SelectContent: ({ children }: any) => <>{children}</>,
   SelectItem: ({ value, children }: any) => <option value={value}>{children}</option>,
-  SelectTrigger: () => null,
-  SelectValue: () => null,
+  SelectTrigger: () => null, SelectValue: () => null,
 }));
-import { PromotionDestinationAdmin } from "@/modules/promotions/PromotionDestinationAdmin";
+import { PromotionHierarchyDialog } from "@/components/dialogs/PromotionHierarchyDialog";
 
-const catalog = [
-  { crUuid: "source-uuid", rank: "4th Engineer", rankId: "R1" },
-  { crUuid: "primary-uuid", rank: "3rd Engineer", rankId: "R2" },
-  { crUuid: "secondary-uuid", rank: "Electrical Officer", rankId: "R3" },
-];
-const existing = {
-  sourceRankUuid: "source-uuid", sourceRank: "4th Engineer",
-  primaryRankUuid: "primary-uuid", primaryRank: "3rd Engineer",
-  secondaryRankUuid: "secondary-uuid", secondaryRank: "Electrical Officer",
-};
-
-describe("Promotion destination configuration interactions", () => {
-  let mappings: any[];
+const hierarchy = (extra = {}) => ({
+  id: 1, groupName: "Ratings", rankPath: ["AB", "Bosun", "Pumpman"],
+  rankPriorities: { AB: "primary", Bosun: "primary", Pumpman: "secondary" }, ...extra,
+});
+describe("Inline promotion hierarchy controls", () => {
   beforeEach(() => {
-    vi.clearAllMocks(); mappings = [];
+    vi.clearAllMocks(); mocks.hierarchies = [];
     mocks.ask.mockResolvedValue(true);
-    mocks.api.mockImplementation(async (method: string, url: string) => ({
-      ok: true, json: async () => method !== "GET" ? { success: true }
-        : url.endsWith("promotion-destination-ranks") ? catalog : mappings,
+    mocks.api.mockImplementation(async (method: string, _url: string, data: any) => ({
+      ok: true, json: async () => method === "GET" ? _url.endsWith("/promotion-destinations") ? [] : mocks.hierarchies : data,
     }));
   });
   afterEach(cleanup);
-  const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PromotionDestinationAdmin /></QueryClientProvider>);
-  it("saves generic engineering alternatives using UUIDs, not names", async () => {
-    mount();
-    const selects = await screen.findAllByRole("combobox");
-    fireEvent.change(selects[0], { target: { value: "source-uuid" } });
-    fireEvent.change(selects[1], { target: { value: "primary-uuid" } });
-    fireEvent.change(selects[2], { target: { value: "secondary-uuid" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save destinations" }));
-    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith("PUT",
-      "/api/v2/admin/promotion-destinations/source-uuid",
-      { primaryRankUuid: "primary-uuid", secondaryRankUuid: "secondary-uuid" }));
+  const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: {
+    retry: false, queryFn: async ({ queryKey }) => (await mocks.api("GET", queryKey[0])).json(),
+  } } })}><PromotionHierarchyDialog open onOpenChange={() => {}} apiBasePath="/api/v2/admin/promotion-hierarchies" /></QueryClientProvider>);
+  const add = (rank: string) => {
+    fireEvent.change(screen.getByLabelText("Add rank"), { target: { value: rank } });
+    fireEvent.click(screen.getByTestId("button-add-rank"));
+  };
+  it("has no separate destination section and defaults every new row to Primary", async () => {
+    mount(); await screen.findByText("No hierarchies configured yet.");
+    expect(screen.queryByText("Save destinations")).not.toBeInTheDocument();
+    add("AB"); add("Bosun"); add("Pumpman");
+    for (const rank of ["AB", "Bosun", "Pumpman"]) expect(screen.getByLabelText(`${rank} promotion priority`)).toHaveValue("primary");
   });
-  it("reopens saved primary and secondary choices for the source", async () => {
-    mappings = [existing]; mount();
-    const selects = await screen.findAllByRole("combobox");
-    fireEvent.change(selects[0], { target: { value: "source-uuid" } });
-    expect(selects[1]).toHaveValue("primary-uuid");
-    expect(selects[2]).toHaveValue("secondary-uuid");
+  it("creates hierarchy and priorities with one request, not separate destination writes", async () => {
+    mount(); await screen.findByText("No hierarchies configured yet.");
+    fireEvent.change(screen.getByTestId("input-hierarchy-group-name"), { target: { value: "Ratings" } });
+    add("AB"); add("Bosun"); add("Pumpman");
+    fireEvent.change(screen.getByLabelText("Pumpman promotion priority"), { target: { value: "secondary" } });
+    fireEvent.click(screen.getByTestId("button-save-hierarchy"));
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith("POST", "/api/v2/admin/promotion-hierarchies", {
+      groupName: "Ratings", rankPath: ["AB", "Bosun", "Pumpman"],
+      rankPriorities: { AB: "primary", Bosun: "primary", Pumpman: "secondary" },
+    }));
+    expect(mocks.api.mock.calls.filter(([method]) => method !== "GET")).toHaveLength(1);
   });
-  it("saves a single primary with a null secondary", async () => {
-    mount();
-    const selects = await screen.findAllByRole("combobox");
-    fireEvent.change(selects[0], { target: { value: "source-uuid" } });
-    fireEvent.change(selects[1], { target: { value: "primary-uuid" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save destinations" }));
-    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith("PUT", expect.any(String),
-      { primaryRankUuid: "primary-uuid", secondaryRankUuid: null }));
+  it("reopens saved priorities and retains them on a rank reorder", async () => {
+    mocks.hierarchies = [hierarchy()]; mount();
+    fireEvent.click(await screen.findByTestId("button-edit-hierarchy-1"));
+    expect(screen.getByLabelText("Pumpman promotion priority")).toHaveValue("secondary");
+    fireEvent.click(screen.getByTestId("button-move-down-0"));
+    expect(screen.getByLabelText("Pumpman promotion priority")).toHaveValue("secondary");
+    fireEvent.click(screen.getByTestId("button-save-hierarchy"));
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith("PATCH", "/api/v2/admin/promotion-hierarchies/1", expect.objectContaining({
+      rankPath: ["AB", "Pumpman", "Bosun"], rankPriorities: expect.objectContaining({ Pumpman: "secondary" }),
+    })));
   });
-  it("does not remove a mapping when confirmation is declined", async () => {
-    mappings = [existing]; mocks.ask.mockResolvedValue(false); mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Remove 4th Engineer mapping" }));
-    await waitFor(() => expect(mocks.ask).toHaveBeenCalledOnce());
-    expect(mocks.api.mock.calls.filter(([method]) => method === "DELETE")).toHaveLength(0);
+  it("clears a removed priority and defaults a re-added rank to Primary", async () => {
+    mocks.hierarchies = [hierarchy()]; mount();
+    fireEvent.click(await screen.findByTestId("button-edit-hierarchy-1"));
+    fireEvent.click(screen.getByTestId("button-remove-0"));
+    add("Pumpman");
+    expect(screen.getByLabelText("Pumpman promotion priority")).toHaveValue("primary");
   });
-  it("removes only the selected explicit mapping after confirmation", async () => {
-    mappings = [existing]; mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Remove 4th Engineer mapping" }));
-    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith("DELETE", "/api/v2/admin/promotion-destinations/source-uuid"));
+  it("loads legacy rows as Primary without fabricating a Secondary", async () => {
+    mocks.hierarchies = [hierarchy({ rankPriorities: undefined })]; mount();
+    fireEvent.click(await screen.findByTestId("button-edit-hierarchy-1"));
+    expect(screen.getByLabelText("Pumpman promotion priority")).toHaveValue("primary");
   });
-  it("does not show save success when the server rejects configuration", async () => {
-    mocks.api.mockImplementation(async (method: string, url: string) => {
-      if (method === "PUT") throw new Error("Configuration rejected");
-      return { ok: true, json: async () => url.endsWith("promotion-destination-ranks") ? catalog : [] };
+  it("blocks incompatible configurations from editing or deletion and displays the reason", async () => {
+    mocks.hierarchies = [hierarchy({ compatibilityError: "Existing destinations cannot be represented." })]; mount();
+    expect(await screen.findByText(/Existing destinations cannot be represented/)).toBeVisible();
+    expect(screen.getByTestId("button-edit-hierarchy-1")).toBeDisabled();
+    expect(screen.getByTestId("button-delete-hierarchy-1")).toBeDisabled();
+  });
+  it("keeps unsaved selections and shows failure rather than success", async () => {
+    mocks.hierarchies = [hierarchy()]; mocks.api.mockImplementation(async (method: string) => {
+      if (method === "PATCH") throw new Error("Configuration rejected");
+      return { json: async () => mocks.hierarchies };
     });
-    mount();
-    const selects = await screen.findAllByRole("combobox");
-    fireEvent.change(selects[0], { target: { value: "source-uuid" } });
-    fireEvent.change(selects[1], { target: { value: "primary-uuid" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save destinations" }));
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Could not save destinations" })));
-    expect(mocks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: "Destinations saved" }));
+    mount(); fireEvent.click(await screen.findByTestId("button-edit-hierarchy-1"));
+    fireEvent.click(screen.getByTestId("button-save-hierarchy"));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ description: "Configuration rejected" })));
+    expect(screen.getByLabelText("Pumpman promotion priority")).toHaveValue("secondary");
+    expect(mocks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: "Success" }));
+  });
+  it("does not delete when confirmation is declined", async () => {
+    mocks.hierarchies = [hierarchy()]; mocks.ask.mockResolvedValue(false); mount();
+    fireEvent.click(await screen.findByTestId("button-delete-hierarchy-1"));
+    await waitFor(() => expect(mocks.ask).toHaveBeenCalledOnce());
+    expect(mocks.api.mock.calls.some(([m]) => m === "DELETE")).toBe(false);
   });
 });

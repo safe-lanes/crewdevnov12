@@ -66,6 +66,9 @@ export function legacyPromotionSource(toRank: string, hierarchies: any[], branch
   if (branchTargets.has(promotionRankKey(toRank))) return null;
   const candidates = new Set<string>();
   for (const h of hierarchies) {
+    // Inline alternatives change the meaning of adjacency. Never use their
+    // current ordering to invent a historical review's missing source snapshot.
+    if (Object.values(h.rankPriorities ?? {}).includes("secondary")) continue;
     const path = parsed(h.rankPath, []);
     const index = path.findIndex((r: string) => promotionRankKey(r) === promotionRankKey(toRank));
     if (index > 0) candidates.add(path[index - 1]);

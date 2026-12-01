@@ -27,7 +27,7 @@ vi.mock("@/hooks/v2/useMasterDataV2", () => {
 vi.mock("@/components/ui/select", () => ({
   Select: ({ value, onValueChange, children, disabled }: any) => <select aria-label="Promotion destination" value={value} onChange={e => onValueChange(e.target.value)} disabled={disabled}>{children}</select>,
   SelectContent: ({ children }: any) => <>{children}</>,
-  SelectItem: ({ value }: any) => <option value={value}>{value}</option>,
+  SelectItem: ({ value, children }: any) => <option value={value}>{children}</option>,
   SelectTrigger: () => null, SelectValue: () => null,
 }));
 vi.mock("@/components/BaseSubmoduleForm", async () => {
@@ -110,6 +110,9 @@ describe("A1 promotion destination behavior", () => {
     mocks.review.criteriaComments = '{"a2":[{"text":"retained comment"}]}';
     mount();
     await waitFor(() => expect(screen.getByLabelText("Promotion destination")).toBeDisabled());
+    expect(screen.queryByText(/locked because|locked to protect|Save and reopen before changing/)).not.toBeInTheDocument();
+    const options = screen.getByLabelText("Promotion destination").querySelectorAll("option");
+    expect([...options].map(option => option.textContent)).toEqual(["Bosun", "Pumpman"]);
   });
   it("protects local unsaved edits from switching destinations", async () => {
     mount();

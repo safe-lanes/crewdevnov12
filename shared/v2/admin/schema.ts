@@ -130,6 +130,7 @@ export const admPromotionHierarchiesV2 = pgTable("adm_promotion_hierarchies_v2",
   phUuid: text("ph_uuid").notNull().unique(),
   groupName: text("group_name").notNull(),
   rankPath: text("rank_path").notNull(),
+  rankPriorities: jsonb("rank_priorities").$type<Record<string, "primary" | "secondary">>(),
   isActive: boolean("is_active").default(true),
   ...auditColumns,
 });

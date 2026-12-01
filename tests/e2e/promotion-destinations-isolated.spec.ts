@@ -19,6 +19,8 @@ test.beforeEach(async ({ page }) => {
 
 async function fixtureApi(page: Page, secondarySaved = false) {
   let mappings: any[] = [];
+  let hierarchies: any[] = [{ id: 1, groupName: "Ratings", rankPath: ["AB", "Bosun", "Pumpman"],
+    rankPriorities: { AB: "primary", Bosun: "primary", Pumpman: "primary" } }];
   let review: any = { id: 1, reviewUuid: "fixture-review", crewMemberId: "FIXTURE", sourceRank: "AB",
     sourceRankUuid: ids[0], targetRankUuid: ids[secondarySaved ? 2 : 1], promotionToRank: secondarySaved ? "Pumpman" : "Bosun", status: "draft" };
   const writes: Array<{ method: string; path: string; data: any }> = [];
@@ -33,10 +35,9 @@ async function fixtureApi(page: Page, secondarySaved = false) {
     if (method !== "GET") {
       const data = req.postDataJSON();
       writes.push({ method, path, data });
-      if (path.startsWith("/api/v2/admin/promotion-destinations/")) {
-        mappings = [{ sourceRankUuid: ids[0], sourceRank: "AB", primaryRankUuid: data.primaryRankUuid,
-          primaryRank: "Bosun", secondaryRankUuid: data.secondaryRankUuid, secondaryRank: data.secondaryRankUuid ? "Pumpman" : null }];
-        body = { success: true };
+      if (path === "/api/v2/admin/promotion-hierarchies/1") {
+        hierarchies = [{ ...hierarchies[0], ...data }];
+        body = hierarchies[0];
       } else if (path === "/api/v2/promotions/reviews/fixture-review") {
         if (data.expectedPromotionToRank !== review.promotionToRank) {
           return route.fulfill({ status: 400, contentType: "application/json",
@@ -49,7 +50,7 @@ async function fixtureApi(page: Page, secondarySaved = false) {
     else if (path.endsWith("/promotion-destination-ranks") || path.endsWith("/company-ranks")) body = catalog;
     else if (path.endsWith("/promotion-destinations")) body = mappings;
     else if (path.includes("/available-ranks")) body = available;
-    else if (path.endsWith("/promotion-hierarchies")) body = [{ id: 1, groupName: "Ratings", rankPath: ["AB", "Bosun", "Pumpman"] }];
+    else if (path.endsWith("/promotion-hierarchies")) body = hierarchies;
     else if (path.endsWith("/crew/enriched")) body = [crew];
     else if (path === "/api/v2/promotions/reviews") body = [review];
     else if (path.includes("/promotions/reviews/")) body = review;
@@ -71,25 +72,21 @@ test("admin configures and reopens generic alternatives without touching backend
   const fixture = await fixtureApi(page);
   await page.goto("/admin/rank-admin");
   await page.getByTestId("button-promotion-hierarchy").click();
-  const section = page.getByTestId("promotion-destination-admin");
-  await expect(section).toBeVisible();
-  const selects = section.getByRole("combobox");
-  await selects.nth(0).click();
-  await page.getByRole("option", { name: "AB", exact: true }).click();
-  await selects.nth(1).click();
-  await page.getByRole("option", { name: "Bosun", exact: true }).click();
-  await selects.nth(2).click();
-  await page.getByRole("option", { name: "Pumpman", exact: true }).click();
-  await section.getByRole("button", { name: "Save destinations" }).click();
+  await expect(page.getByText("Save destinations", { exact: true })).toHaveCount(0);
+  await page.getByTestId("button-edit-hierarchy-1").click();
+  await expect(page.getByRole("combobox", { name: "Pumpman promotion priority" })).toContainText("Primary");
+  await page.getByRole("combobox", { name: "Pumpman promotion priority" }).click();
+  await page.getByRole("option", { name: "Secondary", exact: true }).click();
+  await page.getByTestId("button-save-hierarchy").click();
   await expect.poll(() => fixture.writes.length).toBe(1);
-  expect(fixture.writes[0]).toMatchObject({ method: "PUT", data: { primaryRankUuid: ids[1], secondaryRankUuid: ids[2] } });
-  await page.screenshot({ path: "generated-artifacts/promotion-browser-tests/admin-destinations.png" });
+  expect(fixture.writes[0]).toMatchObject({ method: "PATCH", path: "/api/v2/admin/promotion-hierarchies/1",
+    data: { rankPath: ["AB", "Bosun", "Pumpman"], rankPriorities: { AB: "primary", Bosun: "primary", Pumpman: "secondary" } } });
   await page.reload();
   await page.getByTestId("button-promotion-hierarchy").click();
-  await section.getByRole("combobox").nth(0).click();
-  await page.getByRole("option", { name: "AB", exact: true }).click();
-  await expect(section.getByRole("combobox").nth(1)).toContainText("Bosun");
-  await expect(section.getByRole("combobox").nth(2)).toContainText("Pumpman");
+  await page.getByTestId("button-edit-hierarchy-1").click();
+  await expect(page.getByRole("combobox", { name: "Pumpman promotion priority" })).toContainText("Secondary");
+  await expect(page.getByRole("combobox", { name: "Bosun promotion priority" })).toContainText("Primary");
+  await page.screenshot({ path: "generated-artifacts/promotion-browser-tests/admin-inline-priorities.png" });
 });
 
 test("saved secondary review opens by UUID and remains selected on refresh", async ({ page }) => {
@@ -103,7 +100,7 @@ test("saved secondary review opens by UUID and remains selected on refresh", asy
   await expect(select).toContainText("Pumpman");
   await expect(select).toBeEnabled();
   await select.click();
-  await page.getByRole("option", { name: "Bosun (primary)", exact: true }).click();
+  await page.getByRole("option", { name: "Bosun", exact: true }).click();
   await page.getByTestId("button-save-draft").click();
   await expect.poll(() => fixture.writes.length).toBe(1);
   expect(fixture.writes[0]).toMatchObject({ method: "PATCH", path: "/api/v2/promotions/reviews/fixture-review",
@@ -123,7 +120,7 @@ test("a checklist left open in another tab cannot save after the review is retar
   await fixture.install(otherTab);
   await otherTab.goto("/promotions?review=fixture-review");
   await otherTab.getByTestId("select-promotion-destination").click();
-  await otherTab.getByRole("option", { name: "Pumpman (secondary)", exact: true }).click();
+  await otherTab.getByRole("option", { name: "Pumpman", exact: true }).click();
   await otherTab.getByTestId("button-save-draft").click();
   await expect.poll(() => fixture.currentReview().promotionToRank).toBe("Pumpman");
 

@@ -5,12 +5,22 @@ import { admCompanyRanksV2, admAvailableRanksV2, admPromotionDestinationsV2 } fr
 import { crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
 import { PromotionHierarchiesRepository } from "../../admin/repositories/promotionHierarchiesRepository";
 import { promotionRankKey } from "../../../../shared/promotion-destinations";
+import { hierarchyEdges, parseHierarchyPath, HierarchyConfigurationError } from "../../../../shared/promotion-hierarchy";
 
 export class DestinationError extends Error {}
 type Rank = { crUuid: string; rank: string; rankId: string };
 export type DestinationChoice = { rankUuid: string | null; rank: string; priority: "primary" | "secondary" };
 
 export class PromotionDestinationsService {
+  private async assertStandaloneSource(source: string, ranks: Rank[]) {
+    const rank = ranks.find(r => r.crUuid === source);
+    for (const h of await new PromotionHierarchiesRepository().findAll()) {
+      if (h.rankPriorities != null && rank && parseHierarchyPath(h.rankPath).some(r =>
+          promotionRankKey(r) === promotionRankKey(rank.rank))) {
+        throw new DestinationError("This rank is managed by Promotion Hierarchy Configuration. Update the hierarchy instead.");
+      }
+    }
+  }
   async catalog(db = getDb()): Promise<Rank[]> {
     const [ranks, available] = await Promise.all([
       db.select().from(admCompanyRanksV2).where(sql`COALESCE(${admCompanyRanksV2.isDeleted}, false) = false`),
@@ -59,6 +69,7 @@ export class PromotionDestinationsService {
       if ([source, primary, secondary].filter(Boolean).some(uuid => !ranks.some(r => r.crUuid === uuid))) {
         throw new DestinationError("All selected ranks must be valid, applicable company ranks.");
       }
+      await this.assertStandaloneSource(source, ranks);
       const rows = await this.rows(tx);
       const edges: [string, string][] = rows.filter((r: any) => r.sourceRankUuid !== source)
         .map((r: any) => [r.sourceRankUuid, r.targetRankUuid] as [string, string]);
@@ -69,11 +80,13 @@ export class PromotionDestinationsService {
         if (h.isActive === false) continue;
         let path: string[];
         try { path = typeof h.rankPath === "string" ? JSON.parse(h.rankPath) : h.rankPath; } catch { continue; }
-        for (let i = 0; i < path.length - 1; i++) {
-          const from = ranks.find(r => promotionRankKey(r.rank) === promotionRankKey(path[i]));
-          const to = ranks.find(r => promotionRankKey(r.rank) === promotionRankKey(path[i + 1]));
-          if (from && to && !overriddenSources.has(from.crUuid) && from.crUuid !== to.crUuid) {
-            edges.push([from.crUuid, to.crUuid]);
+        for (const edge of hierarchyEdges(path, h.rankPriorities ?? {})) {
+          const from = ranks.find(r => promotionRankKey(r.rank) === promotionRankKey(edge.source));
+          for (const choice of edge.choices) {
+            const to = ranks.find(r => promotionRankKey(r.rank) === promotionRankKey(choice.rank));
+            if (from && to && !overriddenSources.has(from.crUuid) && from.crUuid !== to.crUuid) {
+              edges.push([from.crUuid, to.crUuid]);
+            }
           }
         }
       }
@@ -105,6 +118,7 @@ export class PromotionDestinationsService {
     const db = getDb();
     await db.transaction(async (tx: any) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('promotion-destination-configuration'))`);
+      await this.assertStandaloneSource(source, await this.catalog(tx));
       await tx.update(admPromotionDestinationsV2).set({ isDeleted: true, updatedByUuid: actor, updatedAt: new Date() })
         .where(eq(admPromotionDestinationsV2.sourceRankUuid, source));
     });
@@ -143,6 +157,23 @@ export class PromotionDestinationsService {
       const unique = path.filter((r, i) => path.findIndex(v => promotionRankKey(v) === promotionRankKey(r)) === i);
       const index = unique.findIndex(r => promotionRankKey(r) === promotionRankKey(sourceRank));
       if (index < 0) continue;
+      if (h.rankPriorities != null) {
+        try {
+          const edge = hierarchyEdges(path, h.rankPriorities).find(e =>
+            promotionRankKey(e.source) === promotionRankKey(sourceRank));
+          return {
+            sourceRank, sourceRankUuid: source?.crUuid ?? null, explicit: false,
+            choices: (edge?.choices ?? []).map(choice => {
+              const target = ranks.find(r => promotionRankKey(r.rank) === promotionRankKey(choice.rank));
+              if (!target) throw new DestinationError("A configured promotion rank is unavailable. Correct the configuration before proceeding.");
+              return { rankUuid: target.crUuid, rank: target.rank, priority: choice.priority };
+            }),
+          };
+        } catch (error) {
+          if (error instanceof HierarchyConfigurationError) throw new DestinationError(error.message);
+          throw error;
+        }
+      }
       next = unique[index + 1] ?? null;
       break;
     }

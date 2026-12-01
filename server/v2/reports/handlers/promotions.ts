@@ -144,7 +144,7 @@ export const promoExecutedReport: ReportHandler<z.infer<typeof promoFilters>> = 
     );
     const hierarchies = needsFallback
       ? await db
-          .select({ rankPath: admPromotionHierarchiesV2.rankPath })
+          .select({ rankPath: admPromotionHierarchiesV2.rankPath, rankPriorities: admPromotionHierarchiesV2.rankPriorities })
           .from(admPromotionHierarchiesV2)
           .where(eq(admPromotionHierarchiesV2.isDeleted, false))
       : [];

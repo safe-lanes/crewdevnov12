@@ -1,5 +1,11 @@
 import { PromotionHierarchy } from '@shared/schema';
 import { getBaseRank } from '@shared/crew-mapping';
+import { hierarchyEdges, parseHierarchyPath, type RankPriorities } from '@shared/promotion-hierarchy';
+
+type ConfiguredHierarchy = PromotionHierarchy & {
+  rankPriorities?: RankPriorities | null;
+  compatibilityError?: string | null;
+};
 
 function getBasePromotionPath(rankPath: unknown): string[] {
   let parsedPath: string[] = [];
@@ -37,16 +43,27 @@ function getBasePromotionPath(rankPath: unknown): string[] {
  */
 export function findNextPromotionRank(
   currentRank: string,
-  hierarchies: PromotionHierarchy[]
+  hierarchies: ConfiguredHierarchy[]
 ): { nextRank: string | null; hasPath: boolean } {
   const currentBaseRank = getBaseRank(currentRank).trim().toLowerCase();
   for (const hierarchy of hierarchies) {
+    if (hierarchy.isActive === false) continue;
     const basePath = getBasePromotionPath(hierarchy.rankPath);
     const currentIndex = basePath.findIndex(
       (rank) => rank.trim().toLowerCase() === currentBaseRank,
     );
     if (currentIndex === -1) {
       continue;
+    }
+    if (hierarchy.compatibilityError) return { nextRank: null, hasPath: true };
+    if (hierarchy.rankPriorities != null) {
+      try {
+        const edge = hierarchyEdges(parseHierarchyPath(hierarchy.rankPath), hierarchy.rankPriorities)
+          .find(edge => getBaseRank(edge.source).trim().toLowerCase() === currentBaseRank);
+        return { nextRank: edge?.choices.find(choice => choice.priority === "primary")?.rank ?? null, hasPath: true };
+      } catch {
+        return { nextRank: null, hasPath: true };
+      }
     }
     return {
       nextRank:

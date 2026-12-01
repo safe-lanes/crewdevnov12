@@ -2028,22 +2028,18 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
                             </SelectTrigger>
                             <SelectContent>
                               {!destinationData.choices.some((choice) => choice.rank === targetRank) && targetRank && (
-                                <SelectItem value={targetRank}>{targetRank} · saved destination</SelectItem>
+                                <SelectItem value={targetRank}>{targetRank}</SelectItem>
                               )}
                               {destinationData.choices.map((choice) => (
                                 <SelectItem key={`${choice.priority}-${choice.rankUuid ?? choice.rank}`} value={choice.rank}>
-                                  {choice.rank} <span className="text-gray-500">({choice.priority})</span>
+                                  {choice.rank}
                                 </SelectItem>
                               ))}
                             </SelectContent>
                           </Select>
-                          {!destinationCanChange && (
-                            <p className="max-w-md text-xs text-gray-500" role={hasStaleDestination ? "alert" : undefined}>
-                              {hasStaleDestination ? 'The destination changed in another view. Close and reopen this review before saving.' : destinationData.reason || (savedReviewHasContent
-                                ? 'Saved review data is present. The destination is locked to protect its answers and evidence.'
-                                : hasLocalReviewEdits
-                                  ? 'Save and reopen before changing destination; unsaved review edits are protected.'
-                                  : 'The destination is locked after submission.')}
+                          {hasStaleDestination && (
+                            <p className="max-w-md text-xs text-red-700" role="alert">
+                              The destination changed in another view. Close and reopen this review before saving.
                             </p>
                           )}
                           {destinationError && (

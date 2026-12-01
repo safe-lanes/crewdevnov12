@@ -17,6 +17,17 @@
 5. Check both choices through draft save, refresh, UUID reopen, first submission, approval, and the existing prior-joining/onboard execution paths on isolated test fixtures.
 6. Confirm existing single-path reviews, history, training links, attachments, vessel positions, sea-service dates and Rest Hours remain correct. Selecting/saving must not change current crew rank.
 
+## Inline hierarchy controls
+- Include the additive `0273_inline_promotion_rank_priorities.sql` metadata column before serving the inline hierarchy backend; release frontend and backend together. The development column was added and the existing migration runner recorded the idempotent migration. No production changes were made.
+- The existing string rank path remains junior-to-senior. A Primary followed by an optional Secondary forms one destination group; both progress to the next higher group, not to each other. An entry-level Secondary, an orphan Secondary and multiple Secondaries in one group are rejected.
+- Each editor rank defaults to Primary unless it has a saved/inferred compatible Secondary. The one hierarchy save atomically writes metadata and changed UUID-based destination slots under the shared configuration lock.
+- All-primary legacy saves do not materialize unnecessary mappings. Changed slots are soft-retired, unchanged mapping UUIDs stay intact, and existing review/evidence records are never rewritten.
+- Existing explicit mappings are checked before edit/delete. Incompatible groups are visibly blocked; standalone sources outside a hierarchy are reported rather than silently hidden. Do not clear mappings to bypass this guard.
+- Direct destination writes cannot modify ranks already managed by inline hierarchy metadata. Use the hierarchy save action. Deleting a hierarchy retires its source mappings atomically; it does not modify old reviews or executed promotions.
+- A1 options contain rank names only. Routine lock explanations are removed, but disabled selection, expected-target checks and actionable errors remain.
+- Configuration create/edit/delete now enforce the corresponding Rank Admin permission and use the authenticated token actor, never a body-supplied audit identity.
+- Retain the additive column on rollback. Rolling back to a reader that ignores inline priorities would interpret alternatives as sequential ranks; review configuration compatibility first rather than reverting only the UI.
+
 ## Automated checks
 - `npx vitest run --config vitest.promotion-destinations.config.ts`
 - `npx tsc --noEmit --incremental false` compared with the pre-change baseline; do not treat existing repository-wide errors as new regressions.
@@ -25,6 +36,7 @@
 
 ## Recovery boundaries
 - Removing an explicit mapping restores legacy next-rank resolution for that source. Review saved choices and first-submission validity before removing it.
+- The preceding standalone-mapping recovery rule does not apply to inline-managed hierarchies: their stored row priorities remain authoritative when no explicit slot is necessary.
 - Existing review destinations and canonical source snapshots are not cleared when mapping configuration changes.
 - Do not drop the new table/columns to disable the feature; doing so would lose identity/history and break new readers.
 - Once a promotion executes, disabling the dropdown or reverting application code does not reverse crew rank, vessel placement, sea-service or Rest Hours. Do not blindly replay execution or manually delete the ledger.
