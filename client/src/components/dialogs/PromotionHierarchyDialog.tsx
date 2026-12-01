@@ -146,7 +146,9 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
     setGroupName(hierarchy.groupName);
     setSelectedRanks(hierarchy.rankPath);
     setRankPriorities(Object.fromEntries(
-      hierarchy.rankPath.map((rank) => [rank, hierarchy.rankPriorities?.[rank] ?? "primary"])
+      hierarchy.rankPath
+        .filter((rank) => hierarchy.rankPriorities?.[rank] === "primary" || hierarchy.rankPriorities?.[rank] === "secondary")
+        .map((rank) => [rank, hierarchy.rankPriorities![rank]])
     ));
   };
 
@@ -193,7 +195,11 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
     const data = {
       groupName,
       rankPath: selectedRanks,
-      rankPriorities: Object.fromEntries(selectedRanks.map((rank) => [rank, rankPriorities[rank] ?? "primary"])) as Record<string, "primary" | "secondary">,
+      rankPriorities: Object.fromEntries(
+        selectedRanks
+          .filter((rank) => rankPriorities[rank] === "primary" || rankPriorities[rank] === "secondary")
+          .map((rank) => [rank, rankPriorities[rank]])
+      ) as Record<string, "primary" | "secondary">,
     };
 
     if (editingId !== null) {
@@ -208,8 +214,19 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
       return;
     }
     setSelectedRanks([...selectedRanks, rankToAdd]);
-    setRankPriorities({ ...rankPriorities, [rankToAdd]: "primary" });
     setRankToAdd("");
+  };
+
+  const handlePriorityChange = (rank: string, value: string) => {
+    setRankPriorities((current) => {
+      const next = { ...current };
+      if (value === "__neutral__") {
+        delete next[rank];
+      } else if (value === "primary" || value === "secondary") {
+        next[rank] = value;
+      }
+      return next;
+    });
   };
 
   const handleRemoveRank = (rank: string) => {
@@ -346,14 +363,15 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
                         </div>
                         <div className="flex items-center gap-1">
                           <Select
-                            value={rankPriorities[rank] ?? "primary"}
-                            onValueChange={(value: "primary" | "secondary") => setRankPriorities((current) => ({ ...current, [rank]: value }))}
+                            value={rankPriorities[rank] ?? "__neutral__"}
+                            onValueChange={(value) => handlePriorityChange(rank, value)}
                             disabled={isLoading || !!editingCompatibilityError}
                           >
                             <SelectTrigger className="h-8 w-[132px]" aria-label={`${rank} promotion priority`}>
-                              <SelectValue />
+                              <SelectValue placeholder="Select" />
                             </SelectTrigger>
                             <SelectContent>
+                              <SelectItem value="__neutral__">Select</SelectItem>
                               <SelectItem value="primary">Primary</SelectItem>
                               <SelectItem value="secondary">Secondary</SelectItem>
                             </SelectContent>
@@ -487,17 +505,40 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
                       </div>
                     </div>
                     <div className="flex items-center gap-2 text-xs text-gray-600 flex-wrap">
-                      {[...hierarchy.rankPath].map((rank, index) => {
-                        const priority = hierarchy.rankPriorities?.[rank] ?? "primary";
-                        const hasSecondary = hierarchy.rankPath.some((item) => (hierarchy.rankPriorities?.[item] ?? "primary") === "secondary");
+                      {(() => {
+                        const groups: Array<{ primary: string; secondary?: string; canPair: boolean }> = [];
+                        hierarchy.rankPath.forEach((rank) => {
+                          const priority = hierarchy.rankPriorities?.[rank];
+                          const previousGroup = groups[groups.length - 1];
+                          if (priority === "secondary" && previousGroup?.canPair && !previousGroup.secondary) {
+                            previousGroup.secondary = rank;
+                          } else {
+                            groups.push({ primary: rank, canPair: priority !== "secondary" });
+                          }
+                        });
                         return (
-                          <span key={`${rank}-${index}`} className="inline-flex items-center gap-1">
-                            {rank}
-                            {hasSecondary && <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-gray-600">{priority}</span>}
-                            {!hasSecondary && index < hierarchy.rankPath.length - 1 && <span className="mx-1">→</span>}
-                          </span>
+                          <>
+                            {groups.map((group, index) => (
+                              <span key={`${group.primary}-${index}`} className="inline-flex items-center gap-1">
+                                {index > 0 && <span className="mx-1">→</span>}
+                                <span className="inline-flex items-center gap-1">
+                                  {group.primary}
+                                  {group.secondary && <span className="rounded bg-gray-100 px-1 py-0.5 text-[10px] normal-case tracking-normal text-gray-600">Primary</span>}
+                                </span>
+                                {group.secondary && (
+                                  <>
+                                    <span className="mx-0.5">/</span>
+                                    <span className="inline-flex items-center gap-1">
+                                      {group.secondary}
+                                      <span className="rounded bg-gray-100 px-1 py-0.5 text-[10px] normal-case tracking-normal text-gray-600">Secondary</span>
+                                    </span>
+                                  </>
+                                )}
+                              </span>
+                            ))}
+                          </>
                         );
-                      })}
+                      })()}
                     </div>
                   </div>
                 ))}

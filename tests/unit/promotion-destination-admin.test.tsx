@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const mocks = vi.hoisted(() => ({
@@ -49,11 +49,11 @@ describe("Inline promotion hierarchy controls", () => {
     fireEvent.change(screen.getByLabelText("Add rank"), { target: { value: rank } });
     fireEvent.click(screen.getByTestId("button-add-rank"));
   };
-  it("has no separate destination section and defaults every new row to Primary", async () => {
+  it("has no separate destination section and defaults every new row to Select", async () => {
     mount(); await screen.findByText("No hierarchies configured yet.");
     expect(screen.queryByText("Save destinations")).not.toBeInTheDocument();
     add("AB"); add("Bosun"); add("Pumpman");
-    for (const rank of ["AB", "Bosun", "Pumpman"]) expect(screen.getByLabelText(`${rank} promotion priority`)).toHaveValue("primary");
+    for (const rank of ["AB", "Bosun", "Pumpman"]) expect(screen.getByLabelText(`${rank} promotion priority`)).toHaveValue("__neutral__");
   });
   it("creates hierarchy and priorities with one request, not separate destination writes", async () => {
     mount(); await screen.findByText("No hierarchies configured yet.");
@@ -63,7 +63,7 @@ describe("Inline promotion hierarchy controls", () => {
     fireEvent.click(screen.getByTestId("button-save-hierarchy"));
     await waitFor(() => expect(mocks.api).toHaveBeenCalledWith("POST", "/api/v2/admin/promotion-hierarchies", {
       groupName: "Ratings", rankPath: ["AB", "Bosun", "Pumpman"],
-      rankPriorities: { AB: "primary", Bosun: "primary", Pumpman: "secondary" },
+      rankPriorities: { Pumpman: "secondary" },
     }));
     expect(mocks.api.mock.calls.filter(([method]) => method !== "GET")).toHaveLength(1);
   });
@@ -78,17 +78,33 @@ describe("Inline promotion hierarchy controls", () => {
       rankPath: ["AB", "Pumpman", "Bosun"], rankPriorities: expect.objectContaining({ Pumpman: "secondary" }),
     })));
   });
-  it("clears a removed priority and defaults a re-added rank to Primary", async () => {
+  it("clears a removed priority and defaults a re-added rank to Select", async () => {
     mocks.hierarchies = [hierarchy()]; mount();
     fireEvent.click(await screen.findByTestId("button-edit-hierarchy-1"));
     fireEvent.click(screen.getByTestId("button-remove-0"));
     add("Pumpman");
-    expect(screen.getByLabelText("Pumpman promotion priority")).toHaveValue("primary");
+    expect(screen.getByLabelText("Pumpman promotion priority")).toHaveValue("__neutral__");
   });
-  it("loads legacy rows as Primary without fabricating a Secondary", async () => {
+  it("loads legacy rows as Select without fabricating explicit priorities", async () => {
     mocks.hierarchies = [hierarchy({ rankPriorities: undefined })]; mount();
     fireEvent.click(await screen.findByTestId("button-edit-hierarchy-1"));
-    expect(screen.getByLabelText("Pumpman promotion priority")).toHaveValue("primary");
+    expect(screen.getByLabelText("Pumpman promotion priority")).toHaveValue("__neutral__");
+  });
+  it("resets a saved choice to Select without sending a placeholder to the API", async () => {
+    mocks.hierarchies = [hierarchy()]; mount();
+    fireEvent.click(await screen.findByTestId("button-edit-hierarchy-1"));
+    fireEvent.change(screen.getByLabelText("Pumpman promotion priority"), { target: { value: "__neutral__" } });
+    fireEvent.click(screen.getByTestId("button-save-hierarchy"));
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith("PATCH", "/api/v2/admin/promotion-hierarchies/1",
+      expect.objectContaining({ rankPriorities: { AB: "primary", Bosun: "primary" } })));
+  });
+  it("puts arrows between groups and a slash between alternatives with compact pair badges", async () => {
+    mocks.hierarchies = [hierarchy({ rankPath: ["AB", "Bosun", "Pumpman", "Master"] })]; mount();
+    const card = (await screen.findByText("Ratings")).closest(".border") as HTMLElement;
+    const text = card.textContent!.replace(/\s+/g, " ");
+    expect(text).toMatch(/AB\s*→\s*Bosun\s*Primary\s*\/\s*Pumpman\s*Secondary\s*→\s*Master/);
+    expect(within(card).getAllByText("→")).toHaveLength(2);
+    expect(within(card).getAllByText("Primary")).toHaveLength(1);
   });
   it("blocks incompatible configurations from editing or deletion and displays the reason", async () => {
     mocks.hierarchies = [hierarchy({ compatibilityError: "Existing destinations cannot be represented." })]; mount();

@@ -51,7 +51,8 @@ const choiceKey = (choices: HierarchyChoice[]) => choices
 
 /** Never discard a legacy explicit mapping just because the editor cannot express it. */
 export function inlineHierarchyState(path: string[], stored: RankPriorities | null | undefined, mappings: NamedMapping[]) {
-  const priorities: RankPriorities = Object.fromEntries(path.map(rank => [rank, stored?.[rank] ?? "primary"]));
+  // Missing choices are neutral sequential steps, not explicit Primary selections.
+  const priorities: RankPriorities = { ...(stored ?? {}) };
   const keys = new Set(path.map(promotionRankKey));
   const relevant = mappings.filter(m => keys.has(promotionRankKey(m.source)));
   if (stored == null) {
@@ -59,6 +60,10 @@ export function inlineHierarchyState(path: string[], stored: RankPriorities | nu
       const rank = path.find(r => promotionRankKey(r) === promotionRankKey(row.target));
       if (!rank) throw new HierarchyConfigurationError("An existing destination lies outside this hierarchy.");
       priorities[rank] = "secondary";
+      const primary = relevant.find(m => m.priority === "primary" &&
+        promotionRankKey(m.source) === promotionRankKey(row.source));
+      const primaryRank = primary && path.find(r => promotionRankKey(r) === promotionRankKey(primary.target));
+      if (primaryRank) priorities[primaryRank] = "primary";
     }
   }
   const edges = hierarchyEdges(path, stored == null ? priorities : stored);

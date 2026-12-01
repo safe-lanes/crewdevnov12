@@ -47,7 +47,13 @@ describe("Inline hierarchy interpretation", () => {
     expect(inlineHierarchyState(["AB", "Bosun", "Pumpman"], null, [
       { source: "AB", target: "Bosun", priority: "primary" },
       { source: "AB", target: "Pumpman", priority: "secondary" },
-    ])).toEqual({ AB: "primary", Bosun: "primary", Pumpman: "secondary" });
+    ])).toEqual({ Bosun: "primary", Pumpman: "secondary" });
+  });
+  it("retains neutral choices on reopen without changing sequential promotion edges", () => {
+    const path = ["AB", "Bosun", "Master"];
+    expect(inlineHierarchyState(path, {}, [])).toEqual({});
+    expect(inlineHierarchyState(path, null, [])).toEqual({});
+    expect(hierarchyEdges(path, {})).toEqual(hierarchyEdges(path, { AB: "primary", Bosun: "primary", Master: "primary" }));
   });
   it.each([
     [{ source: "AB", target: "Outside", priority: "secondary" }],

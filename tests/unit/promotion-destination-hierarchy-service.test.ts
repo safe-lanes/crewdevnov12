@@ -111,6 +111,13 @@ describe("Atomic inline hierarchy service", () => {
     expect(mocks.state.rows).toHaveLength(0);
     expect((await promotionDestinationsService.resolve("Bosun")).choices.map(c => c.rank)).toEqual(["Pumpman"]);
   });
+  it("saves and reopens neutral Select choices without changing the promotion path", async () => {
+    mocks.state.hierarchies = [existing()];
+    await service.updateById(1, { rankPriorities: {} });
+    expect((await service.getById(1)).rankPriorities).toEqual({});
+    expect(mocks.state.rows).toHaveLength(0);
+    expect((await promotionDestinationsService.resolve("Bosun")).choices.map(c => c.rank)).toEqual(["Pumpman"]);
+  });
   it("does not replace historical review source inference for an unchanged all-primary hierarchy", async () => {
     mocks.state.hierarchies = [existing()];
     const result = await service.updateById(1, { groupName: "Renamed" });
@@ -120,7 +127,7 @@ describe("Atomic inline hierarchy service", () => {
   it("hydrates compatible legacy mappings and preserves their UUIDs on save", async () => {
     mocks.state.hierarchies = [existing()];
     mocks.state.rows = [mapping("AB", "Bosun"), mapping("AB", "Pumpman", "secondary")];
-    expect((await service.getAll())[0].rankPriorities).toEqual(priorities);
+    expect((await service.getAll())[0].rankPriorities).toEqual({ Bosun: "primary", Pumpman: "secondary" });
     await service.updateById(1, { rankPath: JSON.stringify(path), rankPriorities: priorities });
     expect(mocks.state.rows.find(r => r.destinationUuid === "AB-primary")?.isDeleted).toBe(false);
     expect(mocks.state.rows.find(r => r.destinationUuid === "AB-secondary")?.isDeleted).toBe(false);

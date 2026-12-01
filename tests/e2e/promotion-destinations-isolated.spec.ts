@@ -83,10 +83,27 @@ test("admin configures and reopens generic alternatives without touching backend
     data: { rankPath: ["AB", "Bosun", "Pumpman"], rankPriorities: { AB: "primary", Bosun: "primary", Pumpman: "secondary" } } });
   await page.reload();
   await page.getByTestId("button-promotion-hierarchy").click();
+  const summary = page.getByText("Ratings", { exact: true }).locator("../../..");
+  await expect(summary).toContainText(/AB\s*→\s*Bosun\s*Primary\s*\/\s*Pumpman\s*Secondary/);
+  await page.screenshot({ path: "generated-artifacts/promotion-browser-tests/admin-grouped-summary.png" });
   await page.getByTestId("button-edit-hierarchy-1").click();
   await expect(page.getByRole("combobox", { name: "Pumpman promotion priority" })).toContainText("Secondary");
   await expect(page.getByRole("combobox", { name: "Bosun promotion priority" })).toContainText("Primary");
   await page.screenshot({ path: "generated-artifacts/promotion-browser-tests/admin-inline-priorities.png" });
+  for (const rank of ["AB", "Bosun", "Pumpman"]) {
+    await page.getByRole("combobox", { name: `${rank} promotion priority` }).click();
+    await page.getByRole("option", { name: "Select", exact: true }).click();
+  }
+  await page.getByTestId("button-save-hierarchy").click();
+  await expect.poll(() => fixture.writes.length).toBe(2);
+  expect(fixture.writes[1].data.rankPriorities).toEqual({});
+  await page.reload();
+  await page.getByTestId("button-promotion-hierarchy").click();
+  await expect(page.getByText("Ratings", { exact: true }).locator("../../..")).toContainText(/AB\s*→\s*Bosun\s*→\s*Pumpman/);
+  await page.getByTestId("button-edit-hierarchy-1").click();
+  for (const rank of ["AB", "Bosun", "Pumpman"]) {
+    await expect(page.getByRole("combobox", { name: `${rank} promotion priority` })).toContainText("Select");
+  }
 });
 
 test("saved secondary review opens by UUID and remains selected on refresh", async ({ page }) => {
