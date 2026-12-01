@@ -71,7 +71,8 @@ async function principal(req: Request, action: PermissionAction) {
     if (!scope?.includes(req.params.vesselUuid)) throw new MedicalError(403, "This vessel is outside your scope.");
   } else {
     const [vessel] = await getDb().select({ uuid: masterVessels.vesselUuid }).from(masterVessels)
-      .where(and(eq(masterVessels.vesselUuid, req.params.vesselUuid), eq(masterVessels.isDeleted, false)));
+      .where(and(eq(masterVessels.vesselUuid, req.params.vesselUuid),
+        eq(masterVessels.isActive, true), eq(masterVessels.isDeleted, false)));
     if (!vessel) throw new MedicalError(404, "Vessel not found.");
   }
   return role;

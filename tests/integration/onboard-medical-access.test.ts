@@ -80,6 +80,10 @@ it("requires Vessel View for Office medical reads and refuses mismatched classif
     VALUES('office-vessel','office-role','vessel-menu',true)`);
   expect((await request("", "GET", undefined, 2)).status).toBe(200);
   expect((await request("/crew/crew-a/visits/office-visit", "GET", undefined, 2)).status).toBe(200);
+  // Office may open only the same active, non-deleted vessels as the Vessel list.
+  await pool.query("UPDATE master_vessels SET is_active=false WHERE vessel_uuid='vessel-a'");
+  expect((await request("", "GET", undefined, 2)).status).toBe(404);
+  await pool.query("UPDATE master_vessels SET is_active=true WHERE vessel_uuid='vessel-a'");
   for (const [path, method] of [
     ["/crew/crew-a/visits", "POST"],
     ["/crew/crew-a/visits/office-visit", "PATCH"],
