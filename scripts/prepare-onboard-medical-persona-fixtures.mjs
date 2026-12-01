@@ -53,7 +53,7 @@ try {
   });
   for (const grant of f.grants) {
     const menus = (await db.query(`SELECT muid FROM adm_menumaster_ac
-      WHERE name=$1 AND is_active AND NOT is_deleted`, [grant.menu])).rows;
+      WHERE name=$1 AND is_active AND NOT is_deleted`, [grant.resourceKey ?? grant.menu])).rows;
     if (menus.length !== 1) throw Error(`Ambiguous fixture menu: ${grant.menu}`);
     const unexpected = (await db.query(`SELECT rauid FROM adm_roleaccess_ac
       WHERE role_id=$1 AND menu_id=$2 AND rauid<>$3`, [f.roleUuid,menus[0].muid,grant.uuid])).rows;
