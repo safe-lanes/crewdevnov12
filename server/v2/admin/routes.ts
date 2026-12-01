@@ -25,6 +25,7 @@ import { trainingComplianceSettingsController } from "./controllers/trainingComp
 import { formPartController } from "./controllers/formPartController";
 import { actionPermissionsController } from "./controllers/actionPermissionsController";
 import { applicabilityController } from "./controllers/applicabilityController";
+import { promotionDestinationsController } from "./controllers/promotionDestinationsController";
 
 const router = Router();
 
@@ -106,6 +107,10 @@ router.delete("/available-ranks/:id", availableRanksController.delete);
 router.delete("/available-ranks", availableRanksController.deleteAll);
 
 router.get("/promotion-hierarchies", promotionHierarchiesController.getAll);
+router.get("/promotion-destinations", promotionDestinationsController.list);
+router.get("/promotion-destination-ranks", promotionDestinationsController.catalog);
+router.put("/promotion-destinations/:sourceRankUuid", requirePermission("Rank Admin", "edit"), promotionDestinationsController.save);
+router.delete("/promotion-destinations/:sourceRankUuid", requirePermission("Rank Admin", "edit"), promotionDestinationsController.remove);
 router.get("/promotion-hierarchies/:id", promotionHierarchiesController.getById);
 router.post("/promotion-hierarchies", promotionHierarchiesController.create);
 router.patch("/promotion-hierarchies/:id", promotionHierarchiesController.update);

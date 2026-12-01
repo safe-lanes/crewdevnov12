@@ -24,6 +24,7 @@ import { useAppDialog } from "@/hooks/use-app-dialog";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useCompanyRanks } from "@/hooks/useCompanyRanks";
 import type { PromotionHierarchy as PromotionHierarchyDB } from "@shared/schema";
+import { PromotionDestinationAdmin } from "@/modules/promotions/PromotionDestinationAdmin";
 
 // Frontend type with parsed rankPath
 interface PromotionHierarchy extends Omit<PromotionHierarchyDB, 'rankPath'> {
@@ -222,6 +223,7 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
         </DialogHeader>
 
         <div className="flex-1 overflow-y-auto space-y-6 py-4">
+          <PromotionDestinationAdmin />
           {/* Form Section */}
           <div className="border rounded-lg p-4 space-y-4 bg-gray-50">
             <h3 className="font-semibold text-sm">

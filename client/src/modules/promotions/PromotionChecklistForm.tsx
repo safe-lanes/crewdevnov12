@@ -301,12 +301,19 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
         }
       });
       
-      await apiRequest('PATCH', `/api/v2/promotions/reviews/${reviewIdentifier}`, { checklistProgressData, auditUserUuid: getCrewUserId() });
+      await apiRequest('PATCH', `/api/v2/promotions/reviews/${reviewIdentifier}`, {
+        checklistProgressData,
+        expectedPromotionToRank: promotionData.promotionToRank,
+        auditUserUuid: getCrewUserId(),
+      });
       
       queryClient.invalidateQueries({ queryKey: ['/api/v2/promotions/reviews'] });
       queryClient.invalidateQueries({ 
         queryKey: [`/api/v2/promotions/reviews/crew/${promotionData.crewMemberId}/rank/${encodeURIComponent(promotionData.promotionToRank)}`] 
       });
+      if (promotionReviewUuid) {
+        queryClient.invalidateQueries({ queryKey: [`/api/v2/promotions/reviews/by-uuid/${promotionReviewUuid}`] });
+      }
       
       toast({
         title: 'Saved successfully',
@@ -314,11 +321,16 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
       });
       
       onClose();
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to save checklist progress:', error);
+      let message = error?.message || 'Could not confirm the checklist save. Reopen the review before retrying.';
+      try {
+        const body = JSON.parse(message.replace(/^\d+:\s*/, ''));
+        if (typeof body.error === 'string') message = body.error;
+      } catch { /* Preserve a readable network/local error rather than claiming a save succeeded. */ }
       toast({
         title: 'Save failed',
-        description: 'Failed to save checklist progress. Please try again.',
+        description: message,
         variant: 'destructive',
       });
     } finally {

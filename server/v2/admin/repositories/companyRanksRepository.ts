@@ -1,4 +1,4 @@
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import { admCompanyRanksV2 } from "../../../../shared/v2/admin/schema";
 import type { AdmCompanyRankV2, InsertAdmCompanyRankV2 } from "../../../../shared/v2/admin/types";
@@ -72,15 +72,18 @@ export class CompanyRanksRepository {
 
   async saveAll(ranks: InsertAdmCompanyRankV2[]): Promise<AdmCompanyRankV2[]> {
     const db = getDb();
-    await db.delete(admCompanyRanksV2);
-    const ranksWithUuids = ranks.map(rank => ({
-      ...rank,
-      crUuid: rank.crUuid || uuidv4(),
-    }));
-    const results = await db
-      .insert(admCompanyRanksV2)
-      .values(ranksWithUuids)
-      .returning();
-    return results;
+    return db.transaction(async (tx: any) => {
+      // Company editor payloads may omit crUuid. A normal catalog save must
+      // not regenerate identities referenced by promotion destinations.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('promotion-destination-configuration'))`);
+      const previous = await tx.select().from(admCompanyRanksV2);
+      const uuids = new Map<string, string>(previous.map((rank: any) => [rank.id, rank.crUuid]));
+      const ranksWithUuids = ranks.map(rank => ({
+        ...rank, crUuid: uuids.get(rank.id) || rank.crUuid || uuidv4(),
+      }));
+      await tx.delete(admCompanyRanksV2);
+      if (!ranksWithUuids.length) return [];
+      return tx.insert(admCompanyRanksV2).values(ranksWithUuids).returning();
+    });
   }
 }

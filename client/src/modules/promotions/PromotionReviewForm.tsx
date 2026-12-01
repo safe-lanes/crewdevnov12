@@ -16,13 +16,30 @@ import type { TrainingCourseTemplate } from '@/utils/data/trainingCourseTemplate
 import type { Form, RankGroup, CrewDashboardSummary, PromotionReview } from '@shared/schema';
 import type { PromotionA2Config } from '@shared/schema';
 import { getBaseRank } from '@shared/crew-mapping';
+import { hasPromotionEvidence } from '@shared/promotion-destinations';
 import { PromotionPositionSelectDialog } from '@/components/promotion-review-parts/PromotionPositionSelectDialog';
 
 type PromotionReviewResponse = PromotionReview & {
+  reviewUuid?: string | null;
   selectedApproversForSubmission?: string | null;
   b2VesselTypes?: string[];
   b2FleetGroups?: string[];
   selectedPosition?: string | null;
+  sourceRank?: string | null;
+  sourceRankUuid?: string | null;
+  targetRankUuid?: string | null;
+};
+
+type PromotionDestinationChoice = {
+  rankUuid: string | null;
+  rank: string;
+  priority: 'primary' | 'secondary';
+};
+type PromotionDestinationResponse = {
+  sourceRank: string;
+  choices: PromotionDestinationChoice[];
+  canChange: boolean;
+  reason: string | null;
 };
 import { useRankNormalization } from '@/hooks/useRankNormalization';
 import { useVesselTypesV2, useUsersV2, useFleetGroupsV2 } from '@/hooks/v2/useMasterDataV2';
@@ -36,6 +53,7 @@ import { calculateChecklistProgressFromJson } from '@/modules/promotions/checkli
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 import {
   CriteriaRow,
@@ -157,6 +175,10 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
 
   const crewMemberId = promotionData?.crewMemberId ?? '';
   const promotionToRank = promotionData?.promotionToRank ?? '';
+  const [selectedDestinationRank, setSelectedDestinationRank] = useState<string>(promotionToRank);
+  const [hasLocalReviewEdits, setHasLocalReviewEdits] = useState(false);
+  const [savedDestinationIdentity, setSavedDestinationIdentity] = useState<string | null>(null);
+  const defaultedNewDestination = useRef(false);
 
   const { data: crewMemberData } = useQuery<any>({
     queryKey: [`/api/v2/crew-pool/crew/by-emp-no/${crewMemberId}`],
@@ -241,11 +263,59 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
   );
   const [isSubmittingForApproval, setIsSubmittingForApproval] = useState(false);
 
+  const reviewUuidForLookup = promotionData?.reviewUuid ?? savedReviewUuid;
+  const reviewLookupUrl = reviewUuidForLookup
+    ? `/api/v2/promotions/reviews/by-uuid/${encodeURIComponent(reviewUuidForLookup)}`
+    : `/api/v2/promotions/reviews/crew/${crewMemberId}/rank/${encodeURIComponent(promotionToRank)}`;
   const { data: existingReviewData, isLoading: isLoadingReview } = useQuery<PromotionReviewResponse>({
-    queryKey: [`/api/v2/promotions/reviews/crew/${crewMemberId}/rank/${encodeURIComponent(promotionToRank)}`],
-    enabled: !!crewMemberId && !!promotionToRank,
+    queryKey: [reviewLookupUrl],
+    queryFn: async () => {
+      const response = await apiRequest('GET', reviewLookupUrl);
+      return response.json();
+    },
+    enabled: !!crewMemberId && (!!reviewUuidForLookup || !!promotionToRank),
     retry: false,
   });
+
+  const destinationReviewUuid = reviewUuidForLookup ?? existingReviewData?.reviewUuid ?? null;
+  const destinationQueryUrl = `/api/v2/promotions/destinations/crew/${encodeURIComponent(String(crewMemberId))}${destinationReviewUuid ? `?reviewUuid=${encodeURIComponent(destinationReviewUuid)}` : ''}`;
+  const { data: destinationData, isLoading: isLoadingDestinations, isError: destinationError, refetch: retryDestinations } = useQuery<PromotionDestinationResponse>({
+    queryKey: [destinationQueryUrl],
+    queryFn: async () => {
+      const response = await apiRequest('GET', destinationQueryUrl);
+      return response.json();
+    },
+    enabled: !!crewMemberId,
+    retry: false,
+  });
+
+  useEffect(() => {
+    if (existingReviewData?.promotionToRank) {
+      // A background refetch must not retarget locally entered answers.
+      // Advance the editor's saved identity only on its own acknowledged save.
+      if (savedDestinationIdentity === null) {
+        setSavedDestinationIdentity(existingReviewData.promotionToRank);
+        setSelectedDestinationRank(existingReviewData.promotionToRank);
+      }
+      return;
+    }
+    if (savedDestinationIdentity === null && !defaultedNewDestination.current && !promotionData?.reviewUuid && !promotionData?.promotionReviewId && destinationData?.choices?.length) {
+      const primary = destinationData.choices.find((choice) => choice.priority === 'primary');
+      if (primary) {
+        defaultedNewDestination.current = true;
+        setSelectedDestinationRank(primary.rank);
+      }
+    }
+  }, [existingReviewData?.promotionToRank, promotionData?.reviewUuid, promotionData?.promotionReviewId, destinationData, savedDestinationIdentity]);
+
+  const targetRank = selectedDestinationRank || promotionToRank;
+  const hasStaleDestination = !!savedDestinationIdentity && !!existingReviewData?.promotionToRank &&
+    savedDestinationIdentity !== existingReviewData.promotionToRank;
+  const savedReviewHasContent = hasPromotionEvidence(existingReviewData);
+  const destinationCanChange = !!destinationData?.canChange
+    && !savedReviewHasContent
+    && !hasLocalReviewEdits
+    && !hasStaleDestination;
 
   const effectiveReviewUuid = savedReviewUuid ?? existingReviewData?.reviewUuid ?? null;
 
@@ -265,14 +335,19 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
 
   const saveMutation = useMutation({
     mutationFn: async ({ data }: SaveMutationVariables) => {
+      if (hasStaleDestination) throw new Error("The promotion destination changed in another view. Close and reopen this review before saving.");
       const endpoint = effectiveReviewUuid
         ? `/api/v2/promotions/reviews/${effectiveReviewUuid}`
         : '/api/v2/promotions/reviews';
       const method = effectiveReviewUuid ? 'PATCH' : 'POST';
       const response = await apiRequest(method, endpoint, { ...data, auditUserUuid: getCrewUserId() });
-      return response;
+      return response.json();
     },
     onSuccess: (data: any, variables: SaveMutationVariables) => {
+      if (data?.promotionToRank) {
+        setSavedDestinationIdentity(data.promotionToRank);
+        setSelectedDestinationRank(data.promotionToRank);
+      }
       if (data?.reviewUuid) {
         setSavedReviewUuid(data.reviewUuid);
       }
@@ -301,8 +376,9 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
       }
       queryClient.invalidateQueries({ queryKey: ['/api/v2/promotions/reviews'] });
       queryClient.invalidateQueries({ 
-        queryKey: [`/api/v2/promotions/reviews/crew/${crewMemberId}/rank/${encodeURIComponent(promotionToRank)}`] 
+        queryKey: [reviewLookupUrl]
       });
+      queryClient.invalidateQueries({ queryKey: [destinationQueryUrl] });
     },
     onError: (error: any, variables: SaveMutationVariables) => {
       const isSubmit = variables.action === 'submit-b' || variables.action === 'submit-c';
@@ -331,17 +407,16 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
   }, []);
 
   const rankGroupLookupResult = useMemo<{ attempted: boolean; found: boolean; targetRank: string | null }>(() => {
-    if (!promotionData?.promotionToRank || !formsData || !rankGroupsData) {
+    if (!targetRank || !formsData || !rankGroupsData) {
       return { attempted: false, found: false, targetRank: null };
     }
     const promotionReviewForm = formsData.find(f => f.name === 'Promotion Review Form');
     if (!promotionReviewForm) {
-      return { attempted: true, found: false, targetRank: promotionData.promotionToRank };
+      return { attempted: true, found: false, targetRank };
     }
     const formRankGroups = rankGroupsData.filter(rg => 
       rg.formId === promotionReviewForm.id && !rg.archivedAt
     );
-    const targetRank = promotionData.promotionToRank;
     const normalizedTarget = normalizeRank(targetRank);
     const matchingRankGroup = formRankGroups.find(rg => {
       const groupRanks = parseRanksArray(rg.ranks);
@@ -355,24 +430,24 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
       found: !!matchingRankGroup,
       targetRank,
     };
-  }, [promotionData?.promotionToRank, formsData, rankGroupsData, normalizeRank, parseRanksArray]);
+  }, [targetRank, formsData, rankGroupsData, normalizeRank, parseRanksArray]);
 
   // Resolve the matching rank group for the target promotion rank.
   const matchingRankGroupForA2 = useMemo<{ formId: number; rankGroupId: number; configuration: string | null } | null>(() => {
-    if (!promotionData?.promotionToRank || !formsData || !rankGroupsData) return null;
+    if (!targetRank || !formsData || !rankGroupsData) return null;
     const promotionReviewForm = formsData.find(f => f.name === 'Promotion Review Form');
     if (!promotionReviewForm) return null;
     const formRankGroups = rankGroupsData.filter(rg =>
       rg.formId === promotionReviewForm.id && !rg.archivedAt
     );
-    const normalizedTarget = normalizeRank(promotionData.promotionToRank);
+    const normalizedTarget = normalizeRank(targetRank);
     const matching = formRankGroups.find(rg => {
       const groupRanks = parseRanksArray(rg.ranks);
       return groupRanks.some((rank: string) => normalizeRank(rank) === normalizedTarget);
     });
     if (!matching) return null;
     return { formId: promotionReviewForm.id, rankGroupId: matching.id, configuration: matching.configuration ?? null };
-  }, [promotionData?.promotionToRank, formsData, rankGroupsData, normalizeRank, parseRanksArray]);
+  }, [targetRank, formsData, rankGroupsData, normalizeRank, parseRanksArray]);
 
   // Fetch versions for the matched form so we can prefer the latest released
   // form-version over the legacy adm_rank_groups_v2.configuration column.
@@ -836,7 +911,7 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
   });
 
   const targetPositions = useMemo(() => {
-    const targetBaseRank = getBaseRank(promotionToRank)
+    const targetBaseRank = getBaseRank(targetRank)
       .trim()
       .toLowerCase();
     const positions = currentVesselRanks
@@ -849,7 +924,7 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
         );
       });
     return Array.from(new Set(positions));
-  }, [currentVesselRanks, promotionToRank]);
+  }, [currentVesselRanks, targetRank]);
 
   const isOnboardPromotion = promotionTiming === 'on-board';
   const requiresPositionSelection =
@@ -1064,13 +1139,9 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
   useEffect(() => {
     if (!isLoadingReview && !existingReviewData && !hasLoadedA4Ref.current) {
       hasLoadedA4Ref.current = true;
-      const user = getCurrentUserDisplay();
-      const defaultComments: Comment[] = [
-        { id: '1', user, text: 'Shows good aptitude for senior roles. Candidate has the right credentials and experience.' },
-        { id: '2', user, text: 'Pending completion of minimum rank experience and COC Master license.' },
-      ];
-      setComments(defaultComments);
-      nextCommentIdRef.current = 3;
+      // A new review must not acquire fabricated destination-specific evidence.
+      setComments([]);
+      nextCommentIdRef.current = 1;
     }
   }, [isLoadingReview, existingReviewData]);
 
@@ -1185,7 +1256,10 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
 
     return {
       crewMemberId: promotionData?.crewMemberId,
-      promotionToRank: promotionData?.promotionToRank,
+      promotionToRank: targetRank,
+      ...(savedDestinationIdentity || existingReviewData?.promotionToRank
+        ? { expectedPromotionToRank: savedDestinationIdentity || existingReviewData?.promotionToRank }
+        : {}),
       ...(sendStatusAsDraft ? { status: 'draft' } : {}),
       selectedVesselTypeForA2_3b: includeA ? (selectedVesselTypeForA2_3b || null) : undefined,
       criteriaVerifiedStatus: includeA ? JSON.stringify(criteriaVerifiedStatus) : undefined,
@@ -1210,7 +1284,7 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
       promotionDate: includeC ? promotionDate : undefined,
       partCNotes: includeC ? (formData.partCNotes || null) : undefined,
     };
-  }, [criteriaData, cesTests, criteriaComments, trainingComments, trainingNeeds, approvers, promotionConfirmed, vesselAssigned, promotionDate, promotionTiming, selectedPosition, isOnboardPromotion, selectedVesselTypeForA2_3b, promotionData, selectedApproversForSubmission, existingReviewData, vesselTypes, vesselClasses, effectiveReviewUuid]);
+  }, [criteriaData, cesTests, criteriaComments, trainingComments, trainingNeeds, approvers, promotionConfirmed, vesselAssigned, promotionDate, promotionTiming, selectedPosition, isOnboardPromotion, selectedVesselTypeForA2_3b, promotionData, selectedApproversForSubmission, existingReviewData, vesselTypes, vesselClasses, effectiveReviewUuid, targetRank]);
 
   const validateTrainingNames = useCallback(() => {
     const hasBlankTrainingName = trainingNeeds.some(t => !t.training?.trim());
@@ -1688,6 +1762,16 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
       return;
     }
 
+    if (!['submitted', 'for approval', 'approved', 'completed'].includes((existingReviewData?.status || '').toLowerCase())
+      && !destinationData?.choices?.some((choice) => choice.rank === targetRank)) {
+      toast({
+        title: "Destination unavailable",
+        description: destinationData?.reason || "This draft has no valid configured promotion destination. Choose an available destination before the first submission.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     if (!validateTrainingNames()) {
       return;
     }
@@ -1761,6 +1845,7 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
     const method = submitReviewUuid ? 'PATCH' : 'POST';
     
     apiRequest(method, endpoint, { ...reviewData, auditUserUuid: getCrewUserId() })
+      .then((response) => response.json())
       .then((data: any) => {
         if (data?.reviewUuid) {
           setSavedReviewUuid(data.reviewUuid);
@@ -1774,8 +1859,9 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
         });
         queryClient.invalidateQueries({ queryKey: ['/api/v2/promotions/reviews'] });
         queryClient.invalidateQueries({ 
-          queryKey: [`/api/v2/promotions/reviews/crew/${crewMemberId}/rank/${encodeURIComponent(promotionToRank)}`] 
+          queryKey: [reviewLookupUrl]
         });
+        queryClient.invalidateQueries({ queryKey: [destinationQueryUrl] });
       })
       .catch((error: any) => {
         toast({
@@ -1787,7 +1873,7 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
       .finally(() => {
         setIsSubmittingForApproval(false);
       });
-  }, [validateDatePayload, selectedApproversForSubmission, toast, collectFormData, effectiveReviewUuid, isSubmittingForApproval, approverMasterData, validateTrainingNames]);
+  }, [validateDatePayload, selectedApproversForSubmission, toast, collectFormData, effectiveReviewUuid, isSubmittingForApproval, approverMasterData, validateTrainingNames, destinationData, targetRank, reviewLookupUrl, destinationQueryUrl]);
 
   const updateCommentText = useCallback((id: string, text: string) => {
     setComments(prev => prev.map(c => c.id === id ? { ...c, text } : c));
@@ -1849,7 +1935,23 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
     ['draft', 'in progress', 'in_progress'].includes(calendarReviewStatus);
 
   return (
-    <div className="promotion-review-form">
+    <div
+      className="promotion-review-form"
+      onChangeCapture={(event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLElement && target.closest('[data-promotion-destination]'))) setHasLocalReviewEdits(true);
+      }}
+      onInputCapture={(event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLElement && target.closest('[data-promotion-destination]'))) setHasLocalReviewEdits(true);
+      }}
+      onClickCapture={(event) => {
+        const target = event.target;
+        if (target instanceof HTMLElement
+          && target.closest('button, input, textarea, [role="combobox"], [role="checkbox"]')
+          && !target.closest('[data-promotion-destination]')) setHasLocalReviewEdits(true);
+      }}
+    >
       <PromotionCalendarInputEventsContext.Provider
         value={acceptPromotionCalendarInputEvents}
       >
@@ -1860,7 +1962,7 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
         defaultValues={defaultValues}
         onClose={onClose}
         onSubmit={handleSubmit}
-        disableSaveDraft={lockState.lockPartC}
+        disableSaveDraft={lockState.lockPartC || hasStaleDestination}
       >
       {({ activeSection, form, showConfirmDialog }) => {
         const submitMessage = 'Are want to Submit? After the submit the section should be locked.';
@@ -1914,7 +2016,49 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
                     </div>
                     <div>
                       <Label className="text-xs text-gray-500">Promotion to Rank</Label>
-                      <div className="text-sm font-medium mt-1">{promotionData?.promotionToRank || 'Master'}</div>
+                      {destinationData?.choices?.length ? (
+                        <div className="mt-1 space-y-1.5" data-promotion-destination>
+                          <Select
+                            value={targetRank}
+                            onValueChange={setSelectedDestinationRank}
+                            disabled={!destinationCanChange || lockState.lockPartA || isLoadingReview || isLoadingDestinations || saveMutation.isPending || isSubmittingForApproval}
+                          >
+                            <SelectTrigger className="h-9 max-w-xs" data-testid="select-promotion-destination">
+                              <SelectValue placeholder="Select destination" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {!destinationData.choices.some((choice) => choice.rank === targetRank) && targetRank && (
+                                <SelectItem value={targetRank}>{targetRank} · saved destination</SelectItem>
+                              )}
+                              {destinationData.choices.map((choice) => (
+                                <SelectItem key={`${choice.priority}-${choice.rankUuid ?? choice.rank}`} value={choice.rank}>
+                                  {choice.rank} <span className="text-gray-500">({choice.priority})</span>
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          {!destinationCanChange && (
+                            <p className="max-w-md text-xs text-gray-500" role={hasStaleDestination ? "alert" : undefined}>
+                              {hasStaleDestination ? 'The destination changed in another view. Close and reopen this review before saving.' : destinationData.reason || (savedReviewHasContent
+                                ? 'Saved review data is present. The destination is locked to protect its answers and evidence.'
+                                : hasLocalReviewEdits
+                                  ? 'Save and reopen before changing destination; unsaved review edits are protected.'
+                                  : 'The destination is locked after submission.')}
+                            </p>
+                          )}
+                          {destinationError && (
+                            <p className="text-xs text-red-700" role="alert">
+                              Destination choices could not be loaded. <Button variant="link" size="sm" className="h-auto p-0" onClick={() => retryDestinations()}>Retry</Button>
+                            </p>
+                          )}
+                        </div>
+                      ) : destinationError ? (
+                        <div className="mt-1 text-xs text-red-700" role="alert">
+                          Destination information unavailable. <Button variant="link" size="sm" className="h-auto p-0" onClick={() => retryDestinations()}>Retry</Button>
+                        </div>
+                      ) : (
+                        <div className="text-sm font-medium mt-1">{targetRank || destinationData?.sourceRank || '—'}</div>
+                      )}
                     </div>
                     <div>
                       <Label className="text-xs text-gray-500">Current Vessel or On Leave</Label>
@@ -1941,7 +2085,13 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
                   onSetEditingCriteriaComment={setEditingCriteriaComment}
                   onSetCriteriaComments={setCriteriaComments}
                   onAddCesTest={addCesTest}
-                  onShowChecklistForm={() => setShowChecklistForm(true)}
+                  onShowChecklistForm={() => {
+                    if (existingReviewData?.promotionToRank && targetRank !== existingReviewData.promotionToRank) {
+                      toast({ title: 'Save destination first', description: 'Save the promotion draft before entering checklist evidence for the selected destination.' });
+                      return;
+                    }
+                    setShowChecklistForm(true);
+                  }}
                   cesTestsSection={cesTestsSection}
                   checklistProgressData={existingReviewData?.checklistProgressData}
                   minChecklistVerifications={a2Config?.minChecklistVerifications ?? undefined}
@@ -2197,8 +2347,12 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
 
       {showChecklistForm && (
         <PromotionChecklistForm 
-          promotionData={promotionData}
-          onClose={() => setShowChecklistForm(false)}
+          promotionData={{ ...promotionData, promotionToRank: targetRank }}
+          onClose={() => {
+            setShowChecklistForm(false);
+            queryClient.invalidateQueries({ queryKey: [reviewLookupUrl] });
+            queryClient.invalidateQueries({ queryKey: [destinationQueryUrl] });
+          }}
           checklistConfig={a2Config}
           promotionReviewId={savedReviewId ?? existingReviewData?.id ?? null}
           promotionReviewUuid={effectiveReviewUuid}
