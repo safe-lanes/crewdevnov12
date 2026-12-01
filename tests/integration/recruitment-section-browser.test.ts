@@ -14,6 +14,8 @@ const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
 const role = randomUUID(), actor = randomUUID(), secondActor = randomUUID(), viewerActor = randomUUID();
 const candidates = Array.from({ length: 11 }, () => randomUUID());
 const roleName = `TEST ONLY section browser ${role.slice(0, 8)}`;
+// A previous interrupted run may retain another actor; labels must be unique.
+const secondActorName = `TEST ONLY Second Interviewer ${secondActor.slice(0, 8)}`;
 const out = "generated-artifacts/recruitment-section-browser";
 const inFlight = new Set<Promise<unknown>>();
 const navigating = new Set<BrowserContext>(), transportErrors: string[] = [];
@@ -48,7 +50,7 @@ beforeAll(async () => {
   userId = (await pool.query(`INSERT INTO master_users(user_uuid,fullname,user_type,role,designation)
     VALUES($1,'TEST ONLY Section Author','Office',$2,'Crew Executive') RETURNING id`, [actor, roleName])).rows[0].id;
   await pool.query(`INSERT INTO master_users(user_uuid,fullname,user_type,role,designation)
-    VALUES($1,'TEST ONLY Second Interviewer','Office',$2,'Marine Superintendent')`, [secondActor, roleName]);
+    VALUES($1,$3,'Office',$2,'Marine Superintendent')`, [secondActor, roleName, secondActorName]);
   viewerUserId = (await pool.query(`INSERT INTO master_users(user_uuid,fullname,user_type,role,designation)
     VALUES($1,'TEST ONLY C1 Reader','Office',$2,'Crewing Manager') RETURNING id`, [viewerActor, roleName])).rows[0].id;
   await pool.query(`UPDATE master_users SET display_name=fullname||', '||designation,firstname=fullname,lastname=''
@@ -336,18 +338,16 @@ it("switches to a specific master person and records their real UUID and frozen 
   try {
     await page.getByTestId("button-dev-persona").click();
     const menu = page.getByTestId("dropdown-dev-persona");
-    await menu.locator("summary").filter({ hasText: roleName }).click();
     await browserExpect(menu.getByTestId(`button-master-user-${userId}`)).toHaveAttribute("aria-pressed", "true");
     await page.screenshot({ path: `${out}/developer-persona-users.jpg` });
     await menu.getByTestId(`button-master-user-${selectedId}`).click();
     await browserExpect(page.getByTestId("button-dev-persona")).toHaveAttribute("aria-expanded", "false");
     await page.getByTestId("button-dev-persona").click();
-    await page.getByTestId("dropdown-dev-persona").locator("summary").filter({ hasText: roleName }).click();
     await browserExpect(page.getByTestId(`button-master-user-${selectedId}`)).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("Escape");
     // User Name belongs to the header's account popup, not the persona menu.
     await page.getByTestId("button-user-profile").click();
-    await browserExpect(page.getByTestId("text-user-name")).toHaveText("TEST ONLY Second Interviewer · Marine Superintendent");
+    await browserExpect(page.getByTestId("text-user-name")).toHaveText(`${secondActorName} · Marine Superintendent`);
     await page.screenshot({ path: `${out}/developer-persona-header.jpg` });
     await page.getByTestId("button-user-profile").click();
     await page.getByTestId(`button-edit-${candidate}`).click();
@@ -360,11 +360,11 @@ it("switches to a specific master person and records their real UUID and frozen 
     await page.getByTestId("button-b1-submit").click();
     const response = await saved;
     expect(response.status(), await response.text()).toBe(200);
-    await browserExpect(page.getByTestId("submission-line").first()).toContainText("TEST ONLY Second Interviewer");
+    await browserExpect(page.getByTestId("submission-line").first()).toContainText(secondActorName);
     const snapshot = (await pool.query(`SELECT snapshot FROM recruitment_screening_submissions
       WHERE candidate_uuid=$1 AND section_number=1 ORDER BY sequence DESC LIMIT 1`, [candidate])).rows[0].snapshot;
     expect(snapshot.comments.find((comment: { commentText: string }) => comment.commentText === "TEST ONLY explicitly selected person"))
-      .toMatchObject({ authorUuid: secondActor, authorName: "TEST ONLY Second Interviewer", authorDesignation: "Marine Superintendent" });
+      .toMatchObject({ authorUuid: secondActor, authorName: secondActorName, authorDesignation: "Marine Superintendent" });
   } finally { await closeContext(context); }
 });
 it("submits all C1 decisions and confirms withdrawal as the developer-selected assigned approver without rewriting legacy rows", async () => {
@@ -400,13 +400,12 @@ it("submits all C1 decisions and confirms withdrawal as the developer-selected a
   try{
     await page.getByTestId("button-dev-persona").click();
     const menu=page.getByTestId("dropdown-dev-persona");
-    await menu.locator("summary").filter({hasText:roleName}).click();
     await menu.getByTestId(`button-master-user-${selectedId}`).click();
     await browserExpect(page.getByTestId("button-dev-persona")).toHaveAttribute("aria-expanded","false");
     await page.getByTestId(`button-edit-${candidate}`).click();
     await page.getByTestId("button-step-C").click();
     const c1=page.locator('section[aria-labelledby="c1-approvals-heading"]');
-    const own=c1.getByRole("row").filter({hasText:"TEST ONLY Second Interviewer"});
+    const own=c1.getByRole("row").filter({hasText:secondActorName});
     const legacy=c1.getByRole("row").filter({hasText:"TEST ONLY retained legacy reviewer"});
     await browserExpect(own.getByRole("button",{name:"Submit",exact:true})).toBeVisible();
     await browserExpect(own.getByLabel("Review status")).toHaveCount(0);
@@ -443,7 +442,7 @@ it("submits all C1 decisions and confirms withdrawal as the developer-selected a
     await own.getByRole("button",{name:"Withdraw decision",exact:true}).click();
     const dialog=page.getByRole("alertdialog");
     await browserExpect(dialog).toContainText("“No”");
-    await browserExpect(dialog).toContainText("TEST ONLY Second Interviewer");
+    await browserExpect(dialog).toContainText(secondActorName);
     await page.screenshot({path:`${out}/c1-simple-withdraw-confirmation.jpg`,quality:85});
     await dialog.getByRole("button",{name:"Cancel",exact:true}).click();
     expect((await pool.query("SELECT decision_sequence FROM cand_approvals WHERE id=$1",[assigned.id])).rows[0].decision_sequence).toBe(3);
@@ -459,7 +458,7 @@ it("submits all C1 decisions and confirms withdrawal as the developer-selected a
     await browserExpect(c1.getByText(/Recorded:.*Review Pending/)).toBeVisible();
     const history=(await pool.query("SELECT * FROM recruitment_c1_decision_history WHERE approval_uuid=$1 ORDER BY sequence_number",[assigned.approvalUuid])).rows;
     expect(history).toHaveLength(4);
-    expect(history.every(r=>r.actor_uuid===secondActor&&r.actor_name==="TEST ONLY Second Interviewer"&&r.actor_designation==="Marine Superintendent")).toBe(true);
+    expect(history.every(r=>r.actor_uuid===secondActor&&r.actor_name===secondActorName&&r.actor_designation==="Marine Superintendent")).toBe(true);
     expect(history.map(r=>r.new_decision.approvalResult)).toEqual(["Yes","Yes, Conditional","No",null]);
     expect(history[3].previous_decision).toEqual(history[2].new_decision);
     expect(history[3].new_decision.status).toBe("Review Pending");
@@ -486,7 +485,7 @@ it("shows compact C1 decisions to assignees and readers, with pending administra
     const c1=first.page.locator('section[aria-labelledby="c1-approvals-heading"]');
     await browserExpect(c1.getByText("2 approvers · 0 decided.")).toBeVisible();
     const own=c1.getByRole("row").filter({hasText:"TEST ONLY Section Author"});
-    const other=c1.getByRole("row").filter({hasText:"TEST ONLY Second Interviewer"});
+    const other=c1.getByRole("row").filter({hasText:secondActorName});
     await browserExpect(own.getByRole("button",{name:"Submit",exact:true})).toBeVisible();
     await browserExpect(other.getByRole("button",{name:"Submit",exact:true})).toHaveCount(0);
     const pending=other.getByRole("button",{name:/^Awaiting decision/});
@@ -494,7 +493,7 @@ it("shows compact C1 decisions to assignees and readers, with pending administra
     await browserExpect(other.getByRole("cell").nth(2)).toHaveText("—");
     await browserExpect(other.getByText("Awaiting decision",{exact:true})).toHaveCount(1);
     await pending.click();
-    await browserExpect(first.page.getByRole("tooltip")).toContainText("Only TEST ONLY Second Interviewer can record this decision.");
+    await browserExpect(first.page.getByRole("tooltip")).toContainText(`Only ${secondActorName} can record this decision.`);
     await first.page.keyboard.press("Escape");
     await first.page.screenshot({path:`${out}/c1-assignee-before.jpg`,quality:85});
     await own.getByRole("button",{name:"Yes, Conditional",exact:true}).click();
@@ -877,10 +876,10 @@ for (const [index, action] of ["Save Draft", "Submit"].entries()) it(`Saved B6 a
   try {
     const before = await actors();
     await browserExpect(page.getByTestId("select-b6-interview-interviewer-0")).toContainText("TEST ONLY Section Author");
-    await browserExpect(page.getByTestId("select-b6-interview-interviewer-1")).toContainText("TEST ONLY Second Interviewer");
+    await browserExpect(page.getByTestId("select-b6-interview-interviewer-1")).toContainText(secondActorName);
     const displayed = await Promise.all([0, 1].map(n => page.getByTestId(`select-b6-interview-interviewer-${n}`).innerText()));
     expect(displayed[0]).toContain("TEST ONLY Section Author");
-    expect(displayed[1]).toContain("TEST ONLY Second Interviewer");
+    expect(displayed[1]).toContain(secondActorName);
     if (index === 0) {
       writes.length = 0;
       await page.getByTestId("button-save-draft").click();
@@ -900,7 +899,7 @@ for (const [index, action] of ["Save Draft", "Submit"].entries()) it(`Saved B6 a
     await drain(); navigating.add(context); await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByTestId("button-step-B").click(); navigating.delete(context);
     await browserExpect(page.getByTestId("select-b6-interview-interviewer-0")).toContainText("TEST ONLY Section Author");
-    await browserExpect(page.getByTestId("select-b6-interview-interviewer-1")).toContainText("TEST ONLY Second Interviewer");
+    await browserExpect(page.getByTestId("select-b6-interview-interviewer-1")).toContainText(secondActorName);
   } finally { await closeContext(context); }
 });
 
@@ -962,7 +961,7 @@ it("B6 changed interviewer remains a UUID through section Submit and Submit for 
     const picker = page.getByTestId("select-b6-interview-interviewer-0");
     await browserExpect(picker).toContainText("TEST ONLY Section Author");
     await picker.click();
-    await page.getByRole("option", { name: "TEST ONLY Second Interviewer, Marine Superintendent", exact: true }).click();
+    await page.getByRole("option", { name: `${secondActorName}, Marine Superintendent`, exact: true }).click();
     await page.getByTestId("button-b6-submit").click();
     await browserExpect(page.getByText("B6 submitted", { exact: true })).toBeVisible();
     await dismissNotifications(page);
@@ -970,7 +969,7 @@ it("B6 changed interviewer remains a UUID through section Submit and Submit for 
       ON b.b6_uuid=i.b6_uuid WHERE b.rec_can_uuid=$1 AND NOT i.is_deleted ORDER BY i.sort_order`, [candidate])).rows;
     expect(await stored()).toEqual([{ interviewer_uuid: secondActor }, { interviewer_uuid: secondActor }]);
     const snap = (await pool.query("SELECT snapshot FROM recruitment_screening_submissions WHERE candidate_uuid=$1 AND section_number=6", [candidate])).rows[0].snapshot;
-    expect(snap.labels[secondActor]).toEqual({ name: "TEST ONLY Second Interviewer", designation: "Marine Superintendent" });
+    expect(snap.labels[secondActor]).toEqual({ name: secondActorName, designation: "Marine Superintendent" });
     await page.getByTestId("button-approver-multi-select").click();
     await page.getByTestId(`checkbox-approver-${actor}`).click(); await page.keyboard.press("Escape");
     await page.getByTestId("button-submit-for-approval").click();
@@ -978,7 +977,7 @@ it("B6 changed interviewer remains a UUID through section Submit and Submit for 
     expect(await stored()).toEqual([{ interviewer_uuid: secondActor }, { interviewer_uuid: secondActor }]);
     await drain(); navigating.add(context); await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByTestId("button-step-B").click(); navigating.delete(context);
-    await browserExpect(page.getByTestId("select-b6-interview-interviewer-0")).toContainText("TEST ONLY Second Interviewer");
+    await browserExpect(page.getByTestId("select-b6-interview-interviewer-0")).toContainText(secondActorName);
     await page.screenshot({ path: `${out}/b6-changed-actor-reload.jpg` });
   } finally { await closeContext(context); }
 });
@@ -989,7 +988,7 @@ it("B7 identified-by remains a UUID through section Submit and independent Save 
     const picker = page.getByTestId("select-b7-training-identified-0");
     await browserExpect(picker).toContainText("TEST ONLY Section Author");
     await picker.click();
-    await page.getByRole("option", { name: "TEST ONLY Second Interviewer, Marine Superintendent", exact: true }).click();
+    await page.getByRole("option", { name: `${secondActorName}, Marine Superintendent`, exact: true }).click();
     await page.getByTestId("button-b7-submit").click();
     await browserExpect(page.getByText("B7 submitted", { exact: true })).toBeVisible();
     await dismissNotifications(page);
@@ -1010,12 +1009,12 @@ it("B7 identified-by remains a UUID through section Submit and independent Save 
     await page.getByTestId("button-b7-history").click();
     const dialog = page.getByRole("dialog", { name: "Submission history · B7" });
     await dialog.getByRole("button", { name: /^Submission 1 / }).click();
-    await browserExpect(dialog.getByText("TEST ONLY Second Interviewer, Marine Superintendent", { exact: true })).toBeVisible();
+    await browserExpect(dialog.getByText(`${secondActorName}, Marine Superintendent`, { exact: true })).toBeVisible();
     await browserExpect(dialog.getByText("TEST ONLY Renamed", { exact: true })).toHaveCount(0);
     await page.screenshot({ path: `${out}/b7-frozen-actor-history.jpg` });
   } finally {
-    await pool.query(`UPDATE master_users SET fullname='TEST ONLY Second Interviewer',firstname='TEST ONLY Second Interviewer',
-      display_name='TEST ONLY Second Interviewer, Marine Superintendent',designation='Marine Superintendent' WHERE user_uuid=$1`, [secondActor]);
+    await pool.query(`UPDATE master_users SET fullname=$2,firstname=$2,
+      display_name=$2||', Marine Superintendent',designation='Marine Superintendent' WHERE user_uuid=$1`, [secondActor,secondActorName]);
     await closeContext(context);
   }
 });

@@ -178,14 +178,22 @@ describe("onboard matrix exact provenance and shared read-only evidence", () => 
   });
   it("trials a different relief date in a read-only snapshot and clearing restores actual dates", async () => {
     await makeOnboard();
+    // This is a live UTC-date reader. Keep the trial, certificate expiry and
+    // actual relief ordered in the future rather than expiring on a wall date.
+    const dates = (await pools[0].query(`SELECT
+      ((now() AT TIME ZONE 'UTC')::date + 30)::text AS trial,
+      ((now() AT TIME ZONE 'UTC')::date + 60)::text AS expiry,
+      ((now() AT TIME ZONE 'UTC')::date + 365)::text AS planned`)).rows[0];
+    await pools[0].query("UPDATE crew_training_courses SET expiry=$1", [dates.expiry]);
+    await pools[0].query("UPDATE vessel_planning_v2 SET sign_off_date=$1", [dates.planned]);
     const before = await fingerprint(pools[0]);
     const actual = await onboardDisplay();
-    const trial = await onboardDisplay({ trialReliefDate: "2026-11-30" });
+    const trial = await onboardDisplay({ trialReliefDate: dates.trial });
     expect(trial.code).toBe(200);
-    expect(trial.payload.trialReliefDate).toBe("2026-11-30");
+    expect(trial.payload.trialReliefDate).toBe(dates.trial);
     expect(trial.payload.crew[0]).toMatchObject({
-      plannedReliefDate: "2090-06-01", effectiveReliefDate: "2026-11-30",
-      contractEnd: "2026-11-30",
+      plannedReliefDate: dates.planned, effectiveReliefDate: dates.trial,
+      contractEnd: dates.trial,
       courses: [{ state: "Valid", urgencyWindows: expect.any(Array) }],
       dots: [{ color: "green", label: "Valid" }],
     });
