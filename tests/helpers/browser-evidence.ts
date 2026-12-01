@@ -25,7 +25,17 @@ const identity = () => {
   return { devPersona: pick("devPersona"), userProfile: pick("userProfile") };
 };
 
+export type EvidenceScope = { file: string; test: string; phase: string };
+type TransportFailure = {
+  at: string; startedAt: string; method: string; url: string;
+  origin: EvidenceScope; observedIn: EvidenceScope; error: string;
+  socketClosedBy: "NOT PROVEN"; socketEvidence: string;
+};
+
 export class BrowserEvidence {
+  constructor(private readonly scope: () => EvidenceScope = () => ({
+    file: "browser", test: "unattributed browser operation", phase: "NOT PROVEN",
+  })) {}
   private records: Array<{
     context: BrowserContext; close: () => Promise<void>; closed: boolean;
     network: unknown[]; console: unknown[]; identities: unknown[];
@@ -34,6 +44,8 @@ export class BrowserEvidence {
     pending: Set<Promise<void>>; failureCaptured: boolean;
     instrumentation: { removeListener: (listener: object) => void }; listener: object;
     runnerOwnsContext: boolean;
+    transportFailures: TransportFailure[]; lifecycle: unknown[];
+    directory?: string; capturingTransport: boolean;
   }> = [];
   private run = `${new Date().toISOString().replace(/[:.]/g, "-")}-${randomUUID().slice(0, 8)}`;
 
@@ -47,6 +59,40 @@ export class BrowserEvidence {
       instrumentation: (context as any)._instrumentation,
       listener: {} as object,
       runnerOwnsContext,
+      transportFailures: [] as TransportFailure[], lifecycle: [] as unknown[],
+      directory: undefined as string | undefined, capturingTransport: false,
+    };
+    // Route.fetch uses this context's APIRequestContext._innerFetch too. Unlike
+    // requestfailed, this observes the upstream rejection before a route handler
+    // catches it and defers its assertion to afterAll. Do not change or swallow
+    // the rejection, and do not wait for evidence before delivering it.
+    const requestContext = context.request as typeof context.request & {
+      _innerFetch: (options: {
+        url?: string; method?: string; request?: Request;
+      }) => Promise<unknown>;
+    };
+    if (typeof requestContext._innerFetch !== "function")
+      throw new Error("Playwright transport instrumentation unavailable; update browser evidence adapter.");
+    const fetch = requestContext._innerFetch.bind(requestContext);
+    requestContext._innerFetch = async options => {
+      const startedAt = new Date().toISOString(), origin = { ...this.scope() };
+      try { return await fetch(options); }
+      catch (error) {
+        const failure: TransportFailure = {
+          at: new Date().toISOString(), startedAt,
+          method: options.method || options.request?.method() || "GET",
+          url: url(options.url || options.request?.url() || "unavailable"),
+          origin, observedIn: { ...this.scope() }, error: safe(String(error)),
+          socketClosedBy: "NOT PROVEN",
+          socketEvidence: "Playwright reports the transport rejection, not which peer closed the socket. Lifecycle observations alone do not establish causation.",
+        };
+        record.transportFailures.push(failure);
+        record.failureCaptured = true;
+        const pending = this.captureTransport(record, failure);
+        record.pending.add(pending);
+        void pending.finally(() => record.pending.delete(pending));
+        throw error;
+      }
     };
     // Playwright's client instrumentation reports action/assertion failures
     // before the rejection reaches a test's finally block. This is deliberately
@@ -103,6 +149,12 @@ export class BrowserEvidence {
       const row = requests.get(request);
       if (row) { row.durationMs = performance.now() - row.started; row.error = safe(request.failure()?.errorText || "failed"); }
     });
+    context.on("close", () => record.lifecycle.push({
+      at: new Date().toISOString(), event: "context-closed", scope: this.scope(),
+    }));
+    context.browser()?.on("disconnected", () => record.lifecycle.push({
+      at: new Date().toISOString(), event: "browser-disconnected", scope: this.scope(),
+    }));
     context.on("page", page => {
       record.pages.set(page, {});
       // Older suites request success screenshots at fixed paths. Keep those
@@ -123,6 +175,7 @@ export class BrowserEvidence {
       }));
       const close = page.close.bind(page);
       page.close = async options => {
+        record.lifecycle.push({ at: new Date().toISOString(), event: "page-close-requested", scope: this.scope() });
         await Promise.all([...record.pending]);
         await this.snapshot(record, page);
         await close(options);
@@ -130,6 +183,7 @@ export class BrowserEvidence {
     });
     if (!runnerOwnsContext) context.close = async () => {
       if (record.closed) return;
+      record.lifecycle.push({ at: new Date().toISOString(), event: "context-close-requested", scope: this.scope() });
       await Promise.all([...record.pending]);
       for (const page of context.pages()) await this.snapshot(record, page);
       record.instrumentation.removeListener(record.listener);
@@ -142,6 +196,26 @@ export class BrowserEvidence {
       await record.close(); record.closed = true;
     };
     return context;
+  }
+
+  private async captureTransport(record: BrowserEvidence["records"][number], failure: TransportFailure) {
+    // Evidence errors must never replace an application's original rejection or
+    // produce another test failure. Concurrent rejections share one screenshot
+    // pass but each is independently retained in the immediately written JSON.
+    try {
+      // Persist metadata first: a page that becomes unavailable while taking a
+      // screenshot must not erase the request and its original test identity.
+      await this.writeRecord(record, failure.origin.file, failure.origin.test, 0);
+      if (!record.capturingTransport) {
+        record.capturingTransport = true;
+        try {
+          for (const page of record.context.pages()) await this.snapshot(record, page);
+        } finally { record.capturingTransport = false; }
+      }
+      await this.writeRecord(record, failure.origin.file, failure.origin.test, 0);
+    } catch (error) {
+      console.error(`BROWSER FAILURE EVIDENCE CAPTURE ERROR: ${safe(String(error))}`);
+    }
   }
 
   private async snapshot(record: BrowserEvidence["records"][number], page: Page) {
@@ -173,24 +247,16 @@ export class BrowserEvidence {
     }
     const legacyArtifacts = takeBrowserArtifacts();
     let directory: string | undefined;
-    if (failed && this.records.length) {
+    if ((failed || this.records.some(record => record.transportFailures.length)) && this.records.length) {
       const slug = `${path.basename(file)}--${name}`.replace(/[^a-zA-Z0-9_-]+/g, "-").slice(0, 155);
       directory = path.join("generated-artifacts/browser-failures", this.run, slug);
       await fs.mkdir(directory, { recursive: true });
       for (const [c, record] of this.records.entries()) {
-        for (const [p, capture] of record.snapshots.entries()) {
-          const prefix = path.join(directory, `context-${c}-snapshot-${p}`);
-          if (capture.html) await fs.writeFile(`${prefix}.html`, capture.html);
-          if (capture.image) await fs.writeFile(`${prefix}.png`, capture.image);
-        }
-        await fs.writeFile(path.join(directory, `context-${c}.json`), JSON.stringify({
-          file, test: name, capturedAt: new Date().toISOString(),
-          capturePoint: record.failureCaptured ? "first failed browser call, before finally teardown"
-            : "last live page before test teardown or explicit page/context close",
-          pages: [...record.pages.values()].map(({ image, html, ...rest }) => rest),
-          snapshots: record.snapshots.map(({ image, html, ...rest }) => rest),
-          identities: record.identities, network: record.network, console: record.console,
-        }, null, 2));
+        // A transport bundle already exists on disk, even if this test passed.
+        // Keep its original attribution and refresh it with teardown evidence.
+        if (!record.directory) record.directory = directory;
+        await this.writeRecord(record, file, name, c);
+        directory = record.directory;
       }
       if (legacyArtifacts.length) await fs.writeFile(path.join(directory, "legacy-reports.json"),
         JSON.stringify(legacyArtifacts.map(artifact => ({
@@ -200,5 +266,31 @@ export class BrowserEvidence {
     }
     this.records = [];
     return directory;
+  }
+
+  private async writeRecord(record: BrowserEvidence["records"][number], file: string, name: string, index: number) {
+    const origin = record.transportFailures[0]?.origin;
+    const slug = `${path.basename(origin?.file || file)}--${origin?.test || name}`
+      .replace(/[^a-zA-Z0-9_-]+/g, "-").slice(0, 155);
+    const firstWrite = !record.directory;
+    record.directory ??= path.join("generated-artifacts/browser-failures", this.run,
+      `${slug}--${randomUUID().slice(0, 8)}`);
+    await fs.mkdir(record.directory, { recursive: true });
+    for (const [p, capture] of record.snapshots.entries()) {
+      const prefix = path.join(record.directory, `context-${index}-snapshot-${p}`);
+      if (capture.html) await fs.writeFile(`${prefix}.html`, capture.html);
+      if (capture.image) await fs.writeFile(`${prefix}.png`, capture.image);
+    }
+    await fs.writeFile(path.join(record.directory, `context-${index}.json`), JSON.stringify({
+      file: origin?.file || file, test: origin?.test || name, capturedAt: new Date().toISOString(),
+      capturePoint: record.transportFailures.length ? "transport rejection, before deferred suite assertion"
+        : record.failureCaptured ? "first failed browser call, before finally teardown"
+          : "last live page before test teardown or explicit page/context close",
+      pages: [...record.pages.values()].map(({ image, html, ...rest }) => rest),
+      snapshots: record.snapshots.map(({ image, html, ...rest }) => rest),
+      identities: record.identities, network: record.network, console: record.console,
+      transportFailures: record.transportFailures, lifecycle: record.lifecycle,
+    }, null, 2));
+    if (firstWrite) console.error(`BROWSER FAILURE EVIDENCE: ${record.directory}`);
   }
 }
