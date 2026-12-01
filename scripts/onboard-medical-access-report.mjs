@@ -89,7 +89,8 @@ export async function onboardMedicalAccessReport(client) {
   if (!enabled.length) flags.push("NO VESSEL ROLE HAS ANY ONBOARD MEDICAL GRANT.");
   if (!ready.length) flags.push("NO VESSEL ROLE CAN RECORD A VISIT: client administrator must grant View and Create.");
   if (roles.some(r => r.grant_rows > 1)) flags.push("Duplicate grants: authority is ambiguous and refused.");
-  if (officeRoleGrants.length) flags.push("OFFICE ROLES HOLD ONBOARD MEDICAL GRANTS: vessel-only resource; these grants do not authorise office use. Review in the parent application; this report changes nothing.");
+  if (officeRoleGrants.some(g => g.cancreate || g.canedit || g.candelete))
+    flags.push("OFFICE ROLES HOLD ONBOARD MEDICAL MUTATION GRANTS: only View is effective for Office; Create/Edit/Delete remain vessel-only. Review in the parent application; this report changes nothing.");
   if (responsibilityFlags.length || legacyResponsibilityFlags.length)
     flags.push("STOP: Standard Form vessel responsibility requires the client's workflow decision.");
   if (recorderFactGaps.length) flags.push("STOP FOR REVIEW: incomplete master-user recorder facts; assess legitimate recording access before release, never invent or submit actor facts from the browser.");

@@ -73,9 +73,23 @@ it("registers a stable child resource with no grants, and refuses default/anonym
   await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,role_id,menu_id,canview,cancreate,canedit,candelete)
     VALUES('ship-grant','ship-role',$1,true,true,true,true),('office-grant','office-role',$1,true,true,true,true)`, [menu]);
 });
-it("refuses Office and mismatched classifications even with all four grants", async () => {
+it("requires Vessel View for Office medical reads and refuses mismatched classifications", async () => {
   expect((await request("", "GET", undefined, 2)).status).toBe(403);
   expect((await request("", "GET", undefined, 3)).status).toBe(403);
+  await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,role_id,menu_id,canview)
+    VALUES('office-vessel','office-role','vessel-menu',true)`);
+  expect((await request("", "GET", undefined, 2)).status).toBe(200);
+  expect((await request("/crew/crew-a/visits/office-visit", "GET", undefined, 2)).status).toBe(200);
+  for (const [path, method] of [
+    ["/crew/crew-a/visits", "POST"],
+    ["/crew/crew-a/visits/office-visit", "PATCH"],
+    ["/crew/crew-a/visits/office-visit", "DELETE"],
+    ["/crew/crew-a/visits/office-visit/attachments", "POST"],
+    ["/crew/crew-a/visits/office-visit/attachments/missing", "DELETE"],
+  ]) expect((await request(path, method, {}, 2)).status).toBe(403);
+  await pool.query("UPDATE adm_roleaccess_ac SET canview=false WHERE rauid='office-grant'");
+  expect((await request("", "GET", undefined, 2)).status).toBe(403);
+  await pool.query("UPDATE adm_roleaccess_ac SET canview=true WHERE rauid='office-grant'");
 });
 it("filters reads in SQL to current own-vessel assignment period and excludes undated/old visits", async () => {
   const response = await request(); expect(response.status).toBe(200);

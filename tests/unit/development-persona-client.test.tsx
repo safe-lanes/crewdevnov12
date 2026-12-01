@@ -46,6 +46,11 @@ it("lists actual users under their roles and marks the specific current person",
   render(<QueryClientProvider client={client}><Switcher /></QueryClientProvider>);
   fireEvent.click(screen.getByRole("button", { name: "Dev persona switcher" }));
   expect(screen.getByText("Development only — actions are recorded as the selected user.")).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Office users" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Vessel users" })).toBeInTheDocument();
+  expect(screen.getAllByText(user.name)).toHaveLength(1);
+  expect(screen.queryByText("Role shortcuts")).not.toBeInTheDocument();
+  expect(screen.queryByText("All master users")).not.toBeInTheDocument();
   const selected = screen.getByTestId("button-master-user-91");
   expect(selected).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByTestId("button-master-user-92")).toHaveAttribute("aria-pressed", "false");

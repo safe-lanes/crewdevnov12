@@ -430,11 +430,17 @@ interface PreJoiningMedical {
 
 interface DoctorVisit {
   id: string;
+  visitUuid?: string;
   vessel: string;
   port: string;
   date: string;
   complaint: string; // Complaint / Illness / Injury
   doctorComments: string;
+  doctorName?: string;
+  clinicHospital?: string;
+  diagnosis?: string;
+  treatment?: string;
+  followUpDate?: string;
   recordingOrigin?: string | null;
   recordedByName?: string | null;
   recordedByDesignation?: string | null;
@@ -6871,6 +6877,17 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   };
 
   // F2: Doctor Visits render function
+  const formatDoctorVisitTime = (value?: string | null) => {
+    if (!value) return "";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
+      hourCycle: "h23", timeZoneName: "short",
+    }).formatToParts(date);
+    const get = (type: Intl.DateTimeFormatPartTypes) => parts.find(part => part.type === type)?.value || "";
+    return `${get("day")}-${get("month")}-${get("year")} ${get("hour")}:${get("minute")} ${get("timeZoneName")}`;
+  };
   const renderF2DoctorVisits = () => {
     return (
       <div className="mb-6">
@@ -6901,13 +6918,14 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Date</th>
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Complaint / Illness / Injury</th>
                   <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Doctor Comments</th>
+                  <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Recorded by</th>
                   {canManageSection('F') && <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left w-24">Actions</th>}
                 </tr>
               </thead>
               <tbody>
                 {formData.doctorVisits.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="p-8 text-center text-gray-500">
+                    <td colSpan={canManageSection('F') ? 7 : 6} className="p-8 text-center text-gray-500">
                       No doctor visits recorded yet. Click "ADD" to get started.
                     </td>
                   </tr>
@@ -6954,6 +6972,18 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                           placeholder="Enter doctor comments"
                         />
                       </td>
+                      <td className="text-[#4f5863] text-[11px] font-normal py-2 px-2 sm:px-4">
+                        <span data-testid={`doctor-visit-origin-${visit.id}`}>
+                          {visit.recordingOrigin?.trim().toLowerCase() === 'onboard' && visit.recordedByName
+                            ? `Recorded on board by ${visit.recordedByName}${visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ''}`
+                            : visit.recordingOrigin?.trim().toLowerCase() === 'office'
+                              ? `Recorded in office${visit.recordedByName ? ` by ${visit.recordedByName}${visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ''}` : ' · recorder unverified'}`
+                              : visit.visitUuid
+                                ? 'Legacy record · origin unverified'
+                                : 'Not yet recorded'}
+                        </span>
+                        {visit.recordedAt && <span className="mt-1 block text-[10px] text-gray-500">{formatDoctorVisitTime(visit.recordedAt)}</span>}
+                      </td>
                       {canManageSection('F') && (
                       <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
                         <div className="flex gap-1">
@@ -6985,17 +7015,17 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                       )}
                     </tr>
                     <tr className="border-t-0 bg-[#f8fafb]">
-                      <td colSpan={canManageSection('F') ? 6 : 5} className="px-4 pb-2 pt-0">
-                        <span
-                          className="text-[11px] text-[#687780]"
-                          data-testid={`doctor-visit-origin-${visit.id}`}
-                        >
-                          {visit.recordingOrigin?.trim().toLowerCase() === 'onboard' && visit.recordedByName
-                            ? `Recorded on board by ${visit.recordedByName}${visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ''}${visit.recordedAt ? ` · ${new Date(visit.recordedAt).toLocaleString()}` : ''}`
-                            : visit.recordingOrigin === 'office'
-                              ? `Recorded in office${visit.recordedByName ? ` by ${visit.recordedByName}${visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ''}` : ' · recorder unverified'}${visit.recordedAt ? ` · ${new Date(visit.recordedAt).toLocaleString()}` : ''}`
-                              : 'Legacy record · origin unverified'}
-                        </span>
+                      <td colSpan={canManageSection('F') ? 7 : 6} className="px-4 pb-2 pt-0">
+                        <details>
+                          <summary className="cursor-pointer text-[11px] font-medium text-[#16569e]">Additional clinical fields</summary>
+                          <div className="grid gap-3 py-3 sm:grid-cols-2 lg:grid-cols-3">
+                            <label className="text-[11px] text-gray-600">Doctor name<Input value={visit.doctorName || ''} onChange={(e) => updateDoctorVisit(visit.id, 'doctorName', e.target.value)} className="mt-1 h-8 text-xs" /></label>
+                            <label className="text-[11px] text-gray-600">Clinic / hospital<Input value={visit.clinicHospital || ''} onChange={(e) => updateDoctorVisit(visit.id, 'clinicHospital', e.target.value)} className="mt-1 h-8 text-xs" /></label>
+                            <label className="text-[11px] text-gray-600">Diagnosis<Input value={visit.diagnosis || ''} onChange={(e) => updateDoctorVisit(visit.id, 'diagnosis', e.target.value)} className="mt-1 h-8 text-xs" /></label>
+                            <label className="text-[11px] text-gray-600">Treatment<Input value={visit.treatment || ''} onChange={(e) => updateDoctorVisit(visit.id, 'treatment', e.target.value)} className="mt-1 h-8 text-xs" /></label>
+                            <label className="text-[11px] text-gray-600">Follow-up date<FormattedDateInput value={visit.followUpDate || ''} onChange={(e) => updateDoctorVisit(visit.id, 'followUpDate', e.target.value)} className="mt-1 h-8 text-xs" /></label>
+                          </div>
+                        </details>
                       </td>
                     </tr>
                     </React.Fragment>
@@ -7450,7 +7480,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     const isTrainBlank = (t: typeof formData.trainingCourses[0]) => !(t.trainingCourse || '').trim() && !(t.abbr || '').trim() && !(t.requirement || '').trim() && !(t.certificateNo || '').trim() && !(t.issuingAuthority || '').trim() && !(t.issued || '').trim() && !(t.expiry || '').trim() && !hasAttachments(t.attachments);
     const isSeaServiceBlank = (sea: any) => !(sea.vesselName || '').trim() && !(sea.vesselType || '').trim() && !(sea.imoNumber || '').trim() && !(sea.yearBuilt || '').trim() && !(sea.rank || '').trim() && !(sea.from || sea.fromDate || '').trim() && !(sea.to || sea.toDate || '').trim() && !(sea.ownerOperator || '').trim() && !(sea.deadweight || '').trim() && !(sea.engineTypePower || '').trim();
     const isMedicalBlank = (med: any) => !(med.vessel || '').trim() && !(med.dateOfMedical || '').trim() && !(med.bp || '').trim() && !(med.weight || '').trim() && !(med.fitnessForDuty || '').trim() && !(med.expiry || '').trim() && !(med.anyMedicationPrescribed || '').trim() && !hasAttachments(med.attachments);
-    const isDoctorVisitBlank = (dv: any) => !(dv.vessel || '').trim() && !(dv.port || '').trim() && !(dv.date || '').trim() && !(dv.complaint || '').trim() && !(dv.doctorComments || '').trim() && !hasAttachments(dv.attachments);
+    const isDoctorVisitBlank = (dv: any) => !(dv.vessel || '').trim() && !(dv.port || '').trim() && !(dv.date || '').trim() && !(dv.complaint || '').trim() && !(dv.doctorComments || '').trim() && !(dv.doctorName || '').trim() && !(dv.clinicHospital || '').trim() && !(dv.diagnosis || '').trim() && !(dv.treatment || '').trim() && !(dv.followUpDate || '').trim() && !hasAttachments(dv.attachments);
 
     // C1: Document required + date validation
     const newDocReqErrors: Record<string, string> = {};

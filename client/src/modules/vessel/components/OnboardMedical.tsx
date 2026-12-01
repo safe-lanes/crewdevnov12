@@ -6,6 +6,7 @@ import { getTenantId } from "@/lib/tenantStorage";
 import { usePermissions } from "@/contexts/PermissionsContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { FormattedDateInput } from "@/components/ui/formatted-date-input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -13,7 +14,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
-import { Activity, AlertTriangle, Paperclip, Plus, RefreshCw, Stethoscope, Trash2 } from "lucide-react";
+import { AlertTriangle, Paperclip, Plus, RefreshCw, Stethoscope, Trash2 } from "lucide-react";
 
 type OnboardCrew = {
   crewUuid: string; assignUuid: string; firstName: string; familyName: string; signOnDate: string;
@@ -52,10 +53,10 @@ export function OnboardMedical({ vesselUuid }: { vesselUuid: string | null | und
   const normalizedType = userType?.trim().toLowerCase();
   const trustedVesselUser = normalizedType === "ship" || normalizedType === "vessel";
   const resourcePermission = permissions.find(p => p.menuName.trim().toLowerCase() === permissionName.toLowerCase());
-  const mayView = trustedVesselUser && !!resourcePermission?.canview && canView(permissionName);
-  const mayCreate = !!resourcePermission?.cancreate && canCreate(permissionName);
-  const mayEdit = !!resourcePermission?.canedit && canEdit(permissionName);
-  const mayDelete = !!resourcePermission?.candelete && canDelete(permissionName);
+  const mayView = !!resourcePermission?.canview && canView(permissionName);
+  const mayCreate = trustedVesselUser && !!resourcePermission?.cancreate && canCreate(permissionName);
+  const mayEdit = trustedVesselUser && !!resourcePermission?.canedit && canEdit(permissionName);
+  const mayDelete = trustedVesselUser && !!resourcePermission?.candelete && canDelete(permissionName);
   const base = `/api/v2/vessel/${encodeURIComponent(vesselUuid || "")}/onboard-medical`;
   const queryKey = useMemo(() => [base], [base]);
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery<Payload>({
@@ -175,23 +176,44 @@ export function OnboardMedical({ vesselUuid }: { vesselUuid: string | null | und
       toast({ title: "Attachment could not be opened", description: e instanceof Error ? e.message : "Please try again.", variant: "destructive" });
     }
   };
+  const displayDate = (value?: string | null) => {
+    if (!value) return "—";
+    const datePart = value.slice(0, 10);
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
+    if (match) {
+      const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+      return new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }).format(date).replaceAll(" ", "-");
+    }
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" }).format(date).replaceAll(" ", "-");
+  };
+  const displayRecordedAt = (value?: string | null) => {
+    if (!value) return "";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
+      hourCycle: "h23", timeZoneName: "short",
+    }).formatToParts(date);
+    const get = (type: Intl.DateTimeFormatPartTypes) => parts.find(part => part.type === type)?.value || "";
+    return `${get("day")}-${get("month")}-${get("year")} ${get("hour")}:${get("minute")} ${get("timeZoneName")}`;
+  };
   if (!mayView) return <div className="rounded-xl border border-[#d7e1e3] bg-[#f7faf9] p-8 text-center text-sm text-[#53666b]">Onboard Medical is not available for this account.</div>;
 
   return (
-    <section className="min-h-[420px] rounded-xl border border-[#d8e1de] bg-[#f8faf8] p-4 sm:p-6" aria-label="Onboard Medical">
-      <div className="mb-6 flex flex-col gap-4 border-b border-[#dfe7e3] pb-5 sm:flex-row sm:items-end sm:justify-between">
+    <section className="min-h-[420px] py-1" aria-label="Onboard Medical">
+      <div className="mb-5 flex flex-col gap-4 border-b border-gray-200 pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#607b75]"><Activity className="h-4 w-4" /> Confidential · Vessel record</div>
-          <h2 className="text-2xl font-semibold tracking-tight text-[#203b38]">Onboard Medical</h2>
-          <p className="mt-1 max-w-xl text-sm text-[#60716e]">Care recorded for crew currently serving aboard this vessel.</p>
+          <h2 className="text-base font-medium text-[#16569e]">Onboard Medical</h2>
+          <p className="mt-1 max-w-xl text-sm text-gray-600">{trustedVesselUser ? "Medical visits recorded for crew serving aboard this vessel." : "Read-only medical visit record for this vessel."}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="onboard-crew-select" className="sr-only">Choose crew member</label>
-          <select id="onboard-crew-select" value={selectedCrew} onChange={e => setSelectedCrew(e.target.value)} className="h-10 min-w-[220px] rounded-md border border-[#cad8d3] bg-white px-3 text-sm text-[#263d39] focus:outline-none focus:ring-2 focus:ring-[#7da69b]" data-testid="select-onboard-medical-crew">
+          <select id="onboard-crew-select" value={selectedCrew} onChange={e => setSelectedCrew(e.target.value)} className="h-10 min-w-[220px] rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#52baf3]" data-testid="select-onboard-medical-crew">
             <option value="">All onboard crew</option>
             {crew.map(c => <option key={c.crewUuid} value={c.crewUuid}>{c.firstName} {c.familyName}</option>)}
           </select>
-          <Button type="button" variant="outline" className="h-10 border-[#cbd8d3] text-[#365950]" onClick={() => void refetch()} disabled={isFetching} aria-label="Refresh medical records">
+          <Button type="button" variant="outline" className="h-10 border-gray-300 text-[#16569e]" onClick={() => void refetch()} disabled={isFetching} aria-label="Refresh medical records">
             <RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} /> Refresh
           </Button>
           {mayCreate && (
@@ -211,53 +233,62 @@ export function OnboardMedical({ vesselUuid }: { vesselUuid: string | null | und
                   <span>{selectedCrewRecord ? <span data-testid="text-onboard-selected-crew">{selectedCrewRecord.firstName} {selectedCrewRecord.familyName}</span> : "All current crew"}</span>
                   <span className="font-mono text-xs">{visibleVisits.length} {visibleVisits.length === 1 ? "visit" : "visits"}</span>
                 </div>
-                {!visibleVisits.length ? <div className="rounded-lg border border-dashed border-[#c9d8d2] bg-white px-6 py-12 text-center text-sm text-[#687c76]">No visits are recorded for this crew selection.</div> :
-                  <div className="space-y-4">
-                    {visibleVisits.map(visit => {
-                      const editable = visit.editableOrigin === true;
-                      const name = crew.find(c => c.crewUuid === visit.crewUuid);
-                      const recordedOnboard = visit.recordingOrigin?.trim().toLowerCase() === "onboard";
-                      return <article key={visit.visitUuid} className="overflow-hidden rounded-lg border border-[#dce5e1] bg-white shadow-[0_2px_8px_rgba(32,59,56,0.04)]">
-                        <div className="flex flex-col gap-3 border-b border-[#edf1ef] px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
-                          <div className="flex gap-3">
-                            <div className="mt-0.5 rounded-md bg-[#edf4f1] p-2 text-[#4c7568]"><Stethoscope className="h-4 w-4" /></div>
-                            <div>
-                              <h3 className="font-semibold text-[#243f39]">{visit.reason || "Medical visit"}</h3>
-                              <p className="mt-1 text-xs text-[#71827c]">{name ? `${name.firstName} ${name.familyName} · ` : ""}{visit.vessel || "Vessel"}{visit.port ? ` · ${visit.port}` : ""} · {visit.visitDate ? new Date(visit.visitDate).toLocaleDateString() : "Date unavailable"}</p>
-                              <div className="mt-2" data-testid={`text-visit-origin-${visit.visitUuid}`}>
-                                {recordedOnboard && visit.recordedByName
-                                  ? <span className="inline-flex rounded-full bg-[#e7f1ec] px-2.5 py-1 text-xs font-medium text-[#315f51]">Recorded on board by {visit.recordedByName}{visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ""}</span>
-                                  : visit.recordingOrigin === "office"
-                                    ? <span className="inline-flex rounded-full bg-[#edf1f5] px-2.5 py-1 text-xs font-medium text-[#53677b]">Recorded in office{visit.recordedByName ? ` by ${visit.recordedByName}${visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ""}` : " · recorder unverified"} · read-only on board</span>
-                                    : <span className="inline-flex rounded-full bg-[#f1f0eb] px-2.5 py-1 text-xs font-medium text-[#726e5b]">Legacy record · origin unverified · read-only on board</span>}
-                              </div>
-                              {visit.recordedAt && <p className="mt-1 text-[11px] text-[#84928d]">Recorded {new Date(visit.recordedAt).toLocaleString()}</p>}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1 self-end sm:self-start">
-                            {editable && mayEdit && <Button type="button" variant="ghost" size="sm" onClick={() => openEdit(visit)} data-testid={`button-onboard-edit-${visit.visitUuid}`}>Edit</Button>}
-                            {editable && mayDelete && <Button type="button" variant="ghost" size="sm" className="text-[#9c5149] hover:text-[#813f38]" onClick={() => setPendingDelete({ crewUuid: visit.crewUuid, visit })} data-testid={`button-onboard-delete-${visit.visitUuid}`}><Trash2 className="mr-1 h-4 w-4" /> Remove</Button>}
-                          </div>
-                        </div>
-                        <div className="grid gap-x-8 gap-y-4 px-4 py-4 sm:grid-cols-2 sm:px-5 lg:grid-cols-3">
-                          {[
-                            ["Doctor", visit.doctorName], ["Clinic / hospital", visit.clinicHospital],
-                            ["Diagnosis", visit.diagnosis], ["Treatment", visit.treatment],
-                            ["Follow-up", visit.followUpDate ? new Date(visit.followUpDate).toLocaleDateString() : ""],
-                            ["Comments", visit.doctorComments],
-                          ].filter(([, value]) => !!value).map(([label, value]) => <div key={label}><p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#83918c]">{label}</p><p className="mt-1 whitespace-pre-wrap text-sm text-[#394f49]">{value}</p></div>)}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 border-t border-[#edf1ef] bg-[#fbfcfb] px-4 py-3 sm:px-5" data-testid={`visit-attachments-${visit.visitUuid}`}>
-                          <Paperclip className="h-4 w-4 text-[#758780]" />
-                          {visit.attachments?.length ? visit.attachments.map(a => <div key={a.attUuid} className="flex items-center gap-1 rounded-md border border-[#dce5e1] bg-white px-2 py-1 text-xs">
-                            <button type="button" className="max-w-[180px] truncate text-[#356557] underline-offset-2 hover:underline" onClick={() => void downloadAttachment(visit, a)}>{a.fileName}</button>
-                            <span className="text-[#9aa7a2]">{typeof a.fileSize === "number" ? `${Math.round(a.fileSize / 1024)} KB` : a.fileSize}</span>
-                            {editable && mayDelete && <button type="button" className="ml-1 text-[#9c5149] hover:text-[#813f38] disabled:opacity-50" disabled={attachmentBusy} onClick={() => setPendingAttachmentDelete({ visit, attachment: a })} aria-label={`Remove ${a.fileName}`}><Trash2 className="h-3.5 w-3.5" /></button>}
-                          </div>) : <span className="text-xs text-[#87958f]">No attachments</span>}
-                          {editable && mayCreate && <Button type="button" variant="outline" size="sm" className="ml-auto h-8 border-[#cad8d3] text-[#42665b]" disabled={attachmentBusy} onClick={() => { setUploadTarget(visit); fileRef.current?.click(); }} data-testid={`button-onboard-attachment-${visit.visitUuid}`}><Plus className="mr-1 h-3.5 w-3.5" /> {attachmentBusy ? "Uploading…" : "Add attachment"}</Button>}
-                        </div>
-                      </article>;
-                    })}
+                {!visibleVisits.length ? <div className="rounded-lg border border-dashed border-gray-300 bg-white px-6 py-12 text-center text-sm text-gray-600">No visits are recorded for this crew selection.</div> :
+                  <div className="overflow-x-auto rounded-md border border-gray-200 bg-white">
+                    <table className="w-full min-w-[980px] border-collapse text-left">
+                      <thead className="bg-gray-100 text-[10px] font-semibold uppercase tracking-[0.1em] text-gray-600">
+                        <tr><th className="px-3 py-2.5">Crew member</th><th className="px-3 py-2.5">Port</th><th className="px-3 py-2.5">Date</th><th className="px-3 py-2.5">Complaint / Illness / Injury</th><th className="px-3 py-2.5">Doctor comments</th><th className="px-3 py-2.5">Recorded by</th><th className="px-3 py-2.5">Actions</th></tr>
+                      </thead>
+                      <tbody>
+                        {visibleVisits.map(visit => {
+                          const editable = visit.editableOrigin === true;
+                          const name = crew.find(c => c.crewUuid === visit.crewUuid);
+                          const recordedOnboard = visit.recordingOrigin?.trim().toLowerCase() === "onboard";
+                          const originText = recordedOnboard && visit.recordedByName
+                            ? `Recorded on board by ${visit.recordedByName}${visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ""}`
+                            : visit.recordingOrigin === "office"
+                              ? `Recorded in office${visit.recordedByName ? ` by ${visit.recordedByName}${visit.recordedByDesignation ? `, ${visit.recordedByDesignation}` : ""}` : " · recorder unverified"} · read-only on board`
+                              : "Legacy record · origin unverified · read-only on board";
+                          return <React.Fragment key={visit.visitUuid}>
+                            <tr className="border-t border-gray-200 align-top text-sm text-gray-700">
+                              <td className="px-3 py-3 font-medium">{name ? `${name.firstName} ${name.familyName}` : "Crew member unavailable"}</td>
+                              <td className="px-3 py-3">{visit.port || "—"}</td>
+                              <td className="whitespace-nowrap px-3 py-3">{displayDate(visit.visitDate)}</td>
+                              <td className="max-w-[240px] whitespace-pre-wrap px-3 py-3">{visit.reason || "—"}</td>
+                              <td className="max-w-[240px] whitespace-pre-wrap px-3 py-3">{visit.doctorComments || "—"}</td>
+                              <td className="px-3 py-3 text-xs"><span data-testid={`text-visit-origin-${visit.visitUuid}`}>{originText}</span>{visit.recordedAt && <span className="mt-1 block whitespace-nowrap text-gray-500">Recorded {displayRecordedAt(visit.recordedAt)}</span>}</td>
+                              <td className="whitespace-nowrap px-3 py-2">
+                                {editable && mayEdit && <Button type="button" variant="ghost" size="sm" onClick={() => openEdit(visit)} data-testid={`button-onboard-edit-${visit.visitUuid}`}>Edit</Button>}
+                                {editable && mayDelete && <Button type="button" variant="ghost" size="sm" className="text-[#9c5149] hover:text-[#813f38]" onClick={() => setPendingDelete({ crewUuid: visit.crewUuid, visit })} data-testid={`button-onboard-delete-${visit.visitUuid}`}><Trash2 className="mr-1 h-4 w-4" /> Remove</Button>}
+                              </td>
+                            </tr>
+                            <tr className="border-t border-gray-200 bg-gray-50">
+                              <td colSpan={7} className="px-3 py-2">
+                                <details>
+                                  <summary className="cursor-pointer text-xs font-medium text-[#16569e]">More visit details</summary>
+                                  <div className="grid gap-x-6 gap-y-3 px-1 py-3 sm:grid-cols-2 lg:grid-cols-4">
+                                    {[["Vessel", visit.vessel], ["Doctor", visit.doctorName], ["Clinic / hospital", visit.clinicHospital], ["Diagnosis", visit.diagnosis], ["Treatment", visit.treatment], ["Follow-up date", displayDate(visit.followUpDate)]].map(([label, value]) => <div key={label}><p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-gray-500">{label}</p><p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">{value || "—"}</p></div>)}
+                                  </div>
+                                </details>
+                              </td>
+                            </tr>
+                            <tr className="border-t border-gray-200 bg-white">
+                              <td colSpan={7} className="px-3 py-2">
+                                <div className="flex flex-wrap items-center gap-2" data-testid={`visit-attachments-${visit.visitUuid}`}>
+                                  <Paperclip className="h-4 w-4 text-gray-500" />
+                                  {visit.attachments?.length ? visit.attachments.map(a => <div key={a.attUuid} className="flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-xs">
+                                    <button type="button" className="max-w-[180px] truncate text-[#16569e] underline-offset-2 hover:underline" onClick={() => void downloadAttachment(visit, a)}>{a.fileName}</button>
+                                    <span className="text-gray-500">{typeof a.fileSize === "number" ? `${Math.round(a.fileSize / 1024)} KB` : a.fileSize}</span>
+                                    {editable && mayDelete && <button type="button" className="ml-1 text-[#9c5149] hover:text-[#813f38] disabled:opacity-50" disabled={attachmentBusy} onClick={() => setPendingAttachmentDelete({ visit, attachment: a })} aria-label={`Remove ${a.fileName}`}><Trash2 className="h-3.5 w-3.5" /></button>}
+                                  </div>) : <span className="text-xs text-gray-500">No attachments</span>}
+                                  {editable && mayCreate && <Button type="button" variant="outline" size="sm" className="ml-auto h-8 border-gray-300 text-[#16569e]" disabled={attachmentBusy} onClick={() => { setUploadTarget(visit); fileRef.current?.click(); }} data-testid={`button-onboard-attachment-${visit.visitUuid}`}><Plus className="mr-1 h-3.5 w-3.5" /> {attachmentBusy ? "Uploading…" : "Add attachment"}</Button>}
+                                </div>
+                              </td>
+                            </tr>
+                          </React.Fragment>;
+                        })}
+                      </tbody>
+                    </table>
                   </div>
                 }
               </>
@@ -268,9 +299,9 @@ export function OnboardMedical({ vesselUuid }: { vesselUuid: string | null | und
       <Dialog open={dialogOpen} onOpenChange={open => { if (!saveVisit.isPending) setDialogOpen(open); }}>
         <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader><DialogTitle className="text-[#29463f]">{editing ? "Update visit" : "Record an onboard visit"}</DialogTitle></DialogHeader>
-          {!editing && <div className="space-y-1"><label className="text-sm font-medium text-[#425a53]">Crew member</label><select value={selectedCrew} onChange={e => setSelectedCrew(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" data-testid="select-onboard-crew-choice"><option value="">Select crew member</option>{crew.map(c => <option key={c.crewUuid} value={c.crewUuid}>{c.firstName} {c.familyName} · signed on {c.signOnDate ? new Date(c.signOnDate).toLocaleDateString() : "date unavailable"}</option>)}</select></div>}
+          {!editing && <div className="space-y-1"><label className="text-sm font-medium text-[#425a53]">Crew member</label><select value={selectedCrew} onChange={e => setSelectedCrew(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" data-testid="select-onboard-crew-choice"><option value="">Select crew member</option>{crew.map(c => <option key={c.crewUuid} value={c.crewUuid}>{c.firstName} {c.familyName} · signed on {displayDate(c.signOnDate)}</option>)}</select></div>}
           <div className="grid gap-4 py-2 sm:grid-cols-2">
-            <div className="space-y-1"><label className="text-sm font-medium text-[#425a53]">Visit date <span className="text-[#a35247]">*</span></label><Input type="date" value={draft.visitDate} onChange={e => setDraft({ ...draft, visitDate: e.target.value })} data-testid="input-onboard-visit-date" /></div>
+            <div className="space-y-1"><label className="text-sm font-medium text-[#425a53]">Visit date <span className="text-[#a35247]">*</span></label><FormattedDateInput value={draft.visitDate} onChange={e => setDraft({ ...draft, visitDate: e.target.value })} data-testid="input-onboard-visit-date" /></div>
             <div className="space-y-1"><label className="text-sm font-medium text-[#425a53]">Port <span className="text-[#a35247]">*</span></label><Input value={draft.port} onChange={e => setDraft({ ...draft, port: e.target.value })} placeholder="Port of visit" /></div>
             <div className="space-y-1 sm:col-span-2"><label className="text-sm font-medium text-[#425a53]">Reason / complaint <span className="text-[#a35247]">*</span></label><Input value={draft.reason} onChange={e => setDraft({ ...draft, reason: e.target.value })} placeholder="Illness, injury or reason for care" data-testid="input-onboard-visit-reason" /></div>
             <div className="space-y-1"><label className="text-sm font-medium text-[#425a53]">Doctor name</label><Input value={draft.doctorName} onChange={e => setDraft({ ...draft, doctorName: e.target.value })} /></div>
@@ -278,7 +309,7 @@ export function OnboardMedical({ vesselUuid }: { vesselUuid: string | null | und
             <div className="space-y-1"><label className="text-sm font-medium text-[#425a53]">Diagnosis</label><Textarea value={draft.diagnosis} onChange={e => setDraft({ ...draft, diagnosis: e.target.value })} /></div>
             <div className="space-y-1"><label className="text-sm font-medium text-[#425a53]">Treatment</label><Textarea value={draft.treatment} onChange={e => setDraft({ ...draft, treatment: e.target.value })} /></div>
             <div className="space-y-1"><label className="text-sm font-medium text-[#425a53]">Doctor comments</label><Textarea value={draft.doctorComments} onChange={e => setDraft({ ...draft, doctorComments: e.target.value })} /></div>
-            <div className="space-y-1"><label className="text-sm font-medium text-[#425a53]">Follow-up date</label><Input type="date" value={draft.followUpDate} onChange={e => setDraft({ ...draft, followUpDate: e.target.value })} /></div>
+            <div className="space-y-1"><label className="text-sm font-medium text-[#425a53]">Follow-up date</label><FormattedDateInput value={draft.followUpDate} onChange={e => setDraft({ ...draft, followUpDate: e.target.value })} data-testid="input-onboard-follow-up-date" /></div>
           </div>
           <DialogFooter><Button type="button" variant="outline" onClick={() => setDialogOpen(false)} disabled={saveVisit.isPending}>Cancel</Button><Button type="button" className="bg-[#315f55] text-white hover:bg-[#274f46]" disabled={saveVisit.isPending || !selectedCrew || !draft.port.trim() || !draft.visitDate || !draft.reason.trim()} onClick={() => saveVisit.mutate()} data-testid="button-onboard-save-visit">{saveVisit.isPending ? "Saving…" : editing ? "Save changes" : "Save visit"}</Button></DialogFooter>
         </DialogContent>

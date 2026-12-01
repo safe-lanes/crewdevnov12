@@ -1,5 +1,12 @@
 # Vessel Onboard Medical — implementation and release record
 
+**Current policy update — 1 December 2026:** Office users with explicit Vessel
+View and Onboard Medical View can now read the tab. Only medical mutations
+remain vessel-only. Existing grants are preserved; new grants still default
+off. The historical initial-release description below predates that change.
+See [field parity and test pack](onboard-medical-field-parity.md) for the current
+field inventory and [testing guide](testing-guide.md) for registered personas.
+
 ## Preflight — 30 November 2026
 
 Baseline: `9ffe850d4d296ed3038b4cf69532233914092596`.

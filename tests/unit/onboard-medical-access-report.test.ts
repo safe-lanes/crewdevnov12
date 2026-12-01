@@ -17,6 +17,6 @@ it("flags Office grants without counting them as vessel recording authority or i
   expect(report.officeRoleGrants).toEqual([office]);
   expect(report.rolesAbleToRecord).toBe(0);
   expect(report.readyForOnboardRecording).toBe(false);
-  expect(report.flags).toContainEqual(expect.stringContaining("OFFICE ROLES HOLD"));
+  expect(report.flags).toContainEqual(expect.stringContaining("OFFICE ROLES HOLD ONBOARD MEDICAL MUTATION"));
   expect(statements.every(sql => sql.trimStart().startsWith("SELECT"))).toBe(true);
 });

@@ -126,15 +126,21 @@ describe("Access Control configure-once panels", () => {
     (mocks.permissions as unknown[]).push(grant);
     try {
       await boot();
-      for (const action of ["canview","cancreate","canedit","candelete"]) {
+      for (const action of ["cancreate","canedit","candelete"]) {
         expect(screen.getByTestId(`checkbox-onboard-medical-${action}`)).toBeDisabled();
         expect(screen.getByTestId(`checkbox-onboard-medical-${action}`)).toBeChecked();
       }
-      expect(screen.getByTestId("checkbox-select-all-onboard-medical")).toBeDisabled();
-      const wrapper = screen.getByLabelText("Onboard Medical. Applies to vessel roles only. Office users manage doctor visits in the Crew Database.");
+      expect(screen.getByTestId("checkbox-onboard-medical-canview")).toBeEnabled();
+      expect(screen.getByTestId("checkbox-select-all-onboard-medical")).toBeEnabled();
+      const wrapper = screen.getByLabelText(/Onboard Medical\. Office roles/);
       expect(wrapper).toHaveAttribute("tabindex", "0");
       expect(document.getElementById(wrapper.getAttribute("aria-describedby")!))
-        .toHaveTextContent("Applies to vessel roles only. Office users manage doctor visits in the Crew Database.");
+        .toHaveTextContent("Office roles");
+      fireEvent.click(screen.getByTestId("checkbox-select-all-onboard-medical"));
+      expect(screen.getByTestId("checkbox-onboard-medical-canview")).not.toBeChecked();
+      for (const action of ["cancreate","canedit","candelete"])
+        expect(screen.getByTestId(`checkbox-onboard-medical-${action}`)).toBeChecked();
+      fireEvent.click(screen.getByTestId("checkbox-onboard-medical-canview"));
       fireEvent.click(screen.getByTestId("checkbox-crew-canview"));
       fireEvent.click(screen.getByTestId("button-save-access-control"));
       await waitFor(() => expect(mocks.saveMenu).toHaveBeenCalled());

@@ -28,7 +28,7 @@ beforeAll(async () => {
     WHERE name IN ('Vessel','Vessel Database','Onboard Medical') AND is_active AND NOT is_deleted`, [shipRole]);
   await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,role_id,menu_id,canview,cancreate,canedit,candelete)
     SELECT gen_random_uuid()::text,$1,muid,true,false,false,false FROM adm_menumaster_ac
-    WHERE name IN ('Crew Pool','Crew Database','CP Dashboard','CP Medical','Vessel','Vessel Database')
+    WHERE name IN ('Crew Pool','Crew Database','CP Dashboard','CP Medical','Vessel','Vessel Database','Onboard Medical')
       AND is_active AND NOT is_deleted`, [officeRole]);
   await pool.query(`INSERT INTO crew_members_v2(crew_uuid,emp_no,first_name,family_name)
     VALUES($1,$2,'TEST ONLY','Onboard Patient')`, [crew,`OM-${crew.slice(0, 8)}`]);
@@ -70,14 +70,10 @@ it("uses the developer user switcher for onboard recording and shows the same ve
       }
     }, { officeId,officeRole,officeName });
     const page = await context.newPage();
-    // Ship roles also appear in assigned-vessel quick choices. Select the
-    // intended actual-person group, not every summary containing the role.
-    const allUsers = () => page.getByTestId("dropdown-dev-persona").locator("details")
-      .filter({ has: page.getByText("All master users", { exact: true }) });
+    // Each real person now has one entry; Ship selection names its stored vessel.
     await page.goto(`${api()}/vessel?vessel=${vessel}`, { waitUntil: "domcontentloaded" });
     await page.getByTestId("button-dev-persona").click();
-    await allUsers().locator("summary").filter({ hasText: shipName }).click();
-    await page.getByTestId(`button-master-user-${shipId}`).click();
+    await page.getByTestId(`button-vessel-${shipId}-${vessel}`).click();
     await page.getByTestId("tab-onboard-medical").click();
     await browserExpect(page.getByTestId(`text-visit-origin-${officeVisit}`))
       .toContainText("Recorded in office by TEST ONLY Office Reader, Medical Manager");
@@ -85,9 +81,15 @@ it("uses the developer user switcher for onboard recording and shows the same ve
     await browserExpect(page.getByTestId(`button-onboard-delete-${officeVisit}`)).toHaveCount(0);
     await page.getByTestId("button-onboard-add-visit").click();
     await page.getByTestId("select-onboard-crew-choice").selectOption(crew);
-    await page.getByTestId("input-onboard-visit-date").fill("2026-02-01");
+    await page.getByTestId("input-onboard-visit-date-manual").fill("01-Feb-2026");
+    await page.getByTestId("input-onboard-visit-date-manual").press("Tab");
     await page.getByPlaceholder("Port of visit").fill("TEST Port");
     await page.getByTestId("input-onboard-visit-reason").fill("TEST ONLY Browser medical visit");
+    const dialog = page.getByRole("dialog");
+    await dialog.locator("div.space-y-1").filter({ has: page.locator("label").filter({ hasText: /^Doctor name$/ }) }).getByRole("textbox").fill("TEST ONLY Doctor Parity");
+    await dialog.locator("div.space-y-1").filter({ has: page.locator("label").filter({ hasText: /^Clinic \/ hospital$/ }) }).getByRole("textbox").fill("TEST ONLY Clinic Parity");
+    await dialog.locator("div.space-y-1").filter({ has: page.locator("label").filter({ hasText: /^Diagnosis$/ }) }).getByRole("textbox").fill("TEST ONLY Diagnosis Parity");
+    await dialog.locator("div.space-y-1").filter({ has: page.locator("label").filter({ hasText: /^Treatment$/ }) }).getByRole("textbox").fill("TEST ONLY Treatment Parity");
     await page.getByTestId("button-onboard-save-visit").click();
     await browserExpect(page.getByText("TEST ONLY Browser medical visit", { exact: true })).toBeVisible();
     const row = (await pool.query(`SELECT visit_uuid,recording_origin,recorded_by_uuid,recorded_by_name,
@@ -106,17 +108,24 @@ it("uses the developer user switcher for onboard recording and shows the same ve
     await browserExpect(page.getByTestId(`visit-attachments-${row.visit_uuid}`)
       .getByRole("button", { name: "test-doctor-report.pdf",exact: true })).toBeVisible();
     await page.getByTestId("button-dev-persona").click();
-    await allUsers().locator("summary").filter({ hasText: officeName }).click();
     await page.getByTestId(`button-master-user-${officeId}`).click();
+    await page.goto(`${api()}/vessel?vessel=${vessel}`, { waitUntil: "domcontentloaded" });
+    await page.getByTestId("tab-onboard-medical").click();
+    await browserExpect(page.getByText("TEST ONLY Browser changed visit", { exact: true })).toBeVisible();
+    await browserExpect(page.getByTestId("button-onboard-add-visit")).toHaveCount(0);
+    await browserExpect(page.getByTestId(`button-onboard-edit-${row.visit_uuid}`)).toHaveCount(0);
+    await browserExpect(page.getByTestId(`button-onboard-delete-${row.visit_uuid}`)).toHaveCount(0);
     await page.goto(`${api()}/crew-pool?crew=${crew}&section=F2`, { waitUntil: "domcontentloaded" });
     await browserExpect(page.getByText("Recorded on board by TEST ONLY Onboard Recorder, Master", { exact: false })).toBeVisible();
+    await page.locator("details").filter({ has: page.locator('input[value="TEST ONLY Doctor Parity"]') }).locator("summary").click();
+    for (const value of ["TEST ONLY Doctor Parity","TEST ONLY Clinic Parity","TEST ONLY Diagnosis Parity","TEST ONLY Treatment Parity"])
+      await browserExpect(page.locator(`input[value="${value}"]`)).toBeVisible();
     expect((await pool.query(`SELECT visit_uuid,recorded_by_uuid FROM crew_doctor_visits
       WHERE crew_uuid=$1 AND recording_origin='onboard'`, [crew])).rows)
       .toEqual([{ visit_uuid: row.visit_uuid,recorded_by_uuid: shipUser }]);
     await page.getByTestId("button-close").click();
     await page.getByTestId("button-dev-persona").click();
-    await allUsers().locator("summary").filter({ hasText: shipName }).click();
-    await page.getByTestId(`button-master-user-${shipId}`).click();
+    await page.getByTestId(`button-vessel-${shipId}-${vessel}`).click();
     await page.goto(`${api()}/vessel?vessel=${vessel}`, { waitUntil: "domcontentloaded" });
     await page.getByTestId("tab-onboard-medical").click();
     await page.getByTestId(`button-onboard-delete-${row.visit_uuid}`).click();

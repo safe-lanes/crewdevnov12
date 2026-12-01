@@ -447,26 +447,26 @@ export default function AccessControlPage() {
       canedit: false,
       candelete: false,
     };
-    const allSelected = isTerminatedMenu ? perms.canview && perms.canedit : isViewOnlyMenu
+    const allSelected = isOfficeOnlyMedical ? perms.canview : isTerminatedMenu ? perms.canview && perms.canedit : isViewOnlyMenu
       ? perms.canview
       : isLockMenu
         ? perms.canview && perms.cancreate
         : isCpFormMenu
           ? perms.canview && perms.cancreate && perms.canedit
           : perms.canview && perms.cancreate && perms.canedit && perms.candelete;
-    const someSelected = isTerminatedMenu ? !allSelected && (perms.canview || perms.canedit) : !allSelected && (perms.canview || (!isViewOnlyMenu && (perms.cancreate || (!isLockMenu && (perms.canedit || (!isCpFormMenu && perms.candelete))))));
+    const someSelected = isOfficeOnlyMedical ? false : isTerminatedMenu ? !allSelected && (perms.canview || perms.canedit) : !allSelected && (perms.canview || (!isViewOnlyMenu && (perms.cancreate || (!isLockMenu && (perms.canedit || (!isCpFormMenu && perms.candelete))))));
 
     return (
       <div
         key={item.muid}
         className={isOfficeOnlyMedical ? "group/medical-row relative" : undefined}
         tabIndex={isOfficeOnlyMedical ? 0 : undefined}
-        aria-label={isOfficeOnlyMedical ? "Onboard Medical. Applies to vessel roles only. Office users manage doctor visits in the Crew Database." : undefined}
+        aria-label={isOfficeOnlyMedical ? "Onboard Medical. Office roles may view records; mutations remain vessel-only." : undefined}
         aria-describedby={isOfficeOnlyMedical ? `medical-row-tooltip-${item.muid}` : undefined}
       >
         <div
           className={`grid grid-cols-[minmax(0,1fr)_repeat(5,minmax(32px,80px))] items-center border-b border-gray-200 ${
-            isOfficeOnlyMedical ? "bg-gray-100 opacity-60 cursor-not-allowed" : (
+                isOfficeOnlyMedical ? "bg-gray-50" : (
             depth > 0 ? "bg-gray-50/50" : "bg-white"
             )
           } ${isOfficeOnlyMedical ? "" : "hover:bg-blue-50/30"} transition-colors`}
@@ -497,24 +497,28 @@ export default function AccessControlPage() {
           <div className="flex items-center justify-center py-2.5">
             <Checkbox
               checked={allSelected ? true : someSelected ? "indeterminate" : false}
-              disabled={grantControlsDisabled || isOfficeOnlyMedical}
-              onCheckedChange={() =>
-                handleSelectAll(item.muid, !allSelected, isLockMenu, isCpFormMenu, isViewOnlyMenu, isTerminatedMenu)
-              }
+              disabled={grantControlsDisabled}
+                onCheckedChange={() => {
+                  if (isOfficeOnlyMedical) {
+                    handlePermissionChange(item.muid, "canview", !perms.canview);
+                  } else {
+                    handleSelectAll(item.muid, !allSelected, isLockMenu, isCpFormMenu, isViewOnlyMenu, isTerminatedMenu);
+                  }
+                }}
               className="h-[18px] w-[18px] border-gray-300 data-[state=checked]:bg-[#52baf3] data-[state=checked]:border-[#52baf3] data-[state=indeterminate]:bg-[#52baf3] data-[state=indeterminate]:border-[#52baf3]"
               data-testid={`checkbox-select-all-${item.muid}`}
             />
           </div>
           {PERMISSION_KEYS.map((key) => {
-            const isDisabledKey = (isTerminatedMenu && (key === "cancreate" || key === "candelete")) || (isLockMenu && LOCK_ACTION_DISABLED_KEYS.has(key)) || (isCpFormMenu && CP_FORM_DISABLED_KEYS.has(key)) || (isViewOnlyMenu && VIEW_ONLY_DISABLED_KEYS.has(key));
+            const isDisabledKey = (isOfficeOnlyMedical && key !== "canview") || (isTerminatedMenu && (key === "cancreate" || key === "candelete")) || (isLockMenu && LOCK_ACTION_DISABLED_KEYS.has(key)) || (isCpFormMenu && CP_FORM_DISABLED_KEYS.has(key)) || (isViewOnlyMenu && VIEW_ONLY_DISABLED_KEYS.has(key));
             return (
               <div
                 key={key}
                 className={`flex items-center justify-center py-2.5 ${isDisabledKey ? "opacity-40 cursor-not-allowed" : ""}`}
               >
                 <Checkbox
-                  checked={isDisabledKey ? false : perms[key]}
-                  disabled={isDisabledKey || grantControlsDisabled || isOfficeOnlyMedical}
+                  checked={perms[key]}
+                  disabled={isDisabledKey || grantControlsDisabled}
                   onCheckedChange={isDisabledKey ? undefined : (checked) =>
                     handlePermissionChange(item.muid, key, !!checked)
                   }
@@ -531,7 +535,7 @@ export default function AccessControlPage() {
             role="tooltip"
             className="pointer-events-none absolute right-2 top-0 z-20 hidden max-w-[min(22rem,90vw)] rounded bg-gray-900 px-2 py-1 text-[11px] leading-snug text-white shadow-md group-hover/medical-row:block group-focus/medical-row:block"
           >
-            Applies to vessel roles only. Office users manage doctor visits in the Crew Database.
+            Office roles may view Onboard Medical. Create, Edit and Delete remain vessel-only.
           </span>
         )}
         {hasChildren && isExpanded && (

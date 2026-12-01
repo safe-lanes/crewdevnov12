@@ -671,8 +671,7 @@ export function VesselModule_v2(): JSX.Element {
     const [selectedVesselPage, setSelectedVesselPage] = useState("vessel-database");
     const { canView, canCreate, canEdit, canDelete, permissions, userType, myVessels } = usePermissions();
     const onboardMedicalPermission = permissions.find(p => p.menuName.trim().toLowerCase() === 'onboard medical');
-    const showOnboardMedical = ['ship', 'vessel'].includes(userType?.trim().toLowerCase() || '')
-        && !!onboardMedicalPermission?.canview
+    const showOnboardMedical = !!onboardMedicalPermission?.canview
         && canView('Onboard Medical');
     const allowedPages = useMemo(() => {
         const all = ["vessel-database"];

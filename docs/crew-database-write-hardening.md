@@ -191,6 +191,11 @@ legacy actors or change those systems.
 
 ## Stage 2 outline only: no transition implemented
 
+Office users granted Vessel → Onboard Medical View may read the same clinical
+records there. Once the Medical split is implemented, they must **also** hold
+“F — Clinical details” View. This is a Stage 2 requirement only; it is not
+enforced or configured in Stage 1 or the present Onboard Medical parity change.
+
 | Existing row / content | Proposed part row / inheritance |
 |---|---|
 | CP Dashboard | A — Dashboard; deny-only cap of Crew Database for each action |

@@ -48,18 +48,32 @@ const inPeriod = sql`v.visit_date >= a.sign_on_date
 
 async function principal(req: Request, action: PermissionAction) {
   const resolution = await resolveRequestRole(req);
-  if (!resolution.ok) throw new MedicalError(403, "A verified vessel user is required.");
+  if (!resolution.ok) throw new MedicalError(403, "A verified user is required.");
   const role = resolution.role;
-  if (![role.roleType, role.masterUserType].every(type => ["ship", "vessel"].includes(type.trim().toLowerCase())))
+  const isVessel = [role.roleType, role.masterUserType].every(type => ["ship", "vessel"].includes(type.trim().toLowerCase()));
+  const isOffice = [role.roleType, role.masterUserType].every(type => type.trim().toLowerCase() === "office");
+  if (!isVessel && !(isOffice && action === "view"))
     throw new MedicalError(403, "Office users manage doctor visits through Crew Database.");
-  for (const required of [...new Set<PermissionAction>(["view", action])]) {
+  // Office vessel visibility follows the existing Vessel resource. It never
+  // grants a medical read by itself, nor does a medical View grant open Vessel.
+  const checks: Array<[string, PermissionAction]> = [
+    ...new Set<PermissionAction>(["view", action]),
+  ].map((required): [string, PermissionAction] => ["Onboard Medical", required]);
+  if (isOffice) checks.push(["Vessel", "view"]);
+  for (const [resource, required] of checks) {
     let allowed = false;
     const response = { status: () => response, json: () => response } as unknown as Response;
-    await requirePermission("Onboard Medical", required)(req, response, () => { allowed = true; });
-    if (!allowed) throw new MedicalError(403, `Onboard Medical ${required} permission is required.`);
+    await requirePermission(resource, required)(req, response, () => { allowed = true; });
+    if (!allowed) throw new MedicalError(403, `${resource} ${required} permission is required.`);
   }
-  const scope = await resolveTrustedVesselScope(role.masterUserId);
-  if (!scope?.includes(req.params.vesselUuid)) throw new MedicalError(403, "This vessel is outside your scope.");
+  if (isVessel) {
+    const scope = await resolveTrustedVesselScope(role.masterUserId);
+    if (!scope?.includes(req.params.vesselUuid)) throw new MedicalError(403, "This vessel is outside your scope.");
+  } else {
+    const [vessel] = await getDb().select({ uuid: masterVessels.vesselUuid }).from(masterVessels)
+      .where(and(eq(masterVessels.vesselUuid, req.params.vesselUuid), eq(masterVessels.isDeleted, false)));
+    if (!vessel) throw new MedicalError(404, "Vessel not found.");
+  }
   return role;
 }
 
