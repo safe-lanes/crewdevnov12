@@ -64,6 +64,9 @@ paths and audit UUIDs are not editable text fields.
 * No role receives production grants by default. Office roles that already
   hold Onboard Medical View can now use it; the older Crewing Manager and
   Crewing Executive development grants are preserved, not removed.
+  A read-only development operator-report run confirmed those two roles still
+  hold all four stored grants: View now enables reading; their mutation
+  grants remain ineffective in the Vessel tab and are flagged for review.
 * Stage 2 must additionally require **F — Clinical details View** for Office
   viewers, as recorded in the Stage 2 outline. Not implemented here.
 
@@ -124,5 +127,121 @@ switching to Office (Office returns to the vessel list). These were corrected
 without timeout increases, retries or known-baseline additions. The subsequent
 focused run passed.
 
-The normal full run, named baseline, manifest and compiler closing results
-will be added after they finish.
+An initial full run was stopped before completion to align Office reads with
+the active-vessel visibility rule and add its regression assertion. It is not
+used as closing evidence. No application/test source changes are made during
+the subsequent closing run.
+
+### Final verification
+
+Normal, unfiltered **`npm test`** at
+`6339cda51246597f88253c0ae381ce386fb0c9a0` completed on 1 December 2026:
+**3,418 passed / 161 known failed / 67 known pending**, across 296 files
+(275 passed / 21 failed). Duration **906.10 seconds**, started **08:33:21 UTC**.
+The npm command exits non-zero for the known failures; this is **not**
+an all-green suite. Both independent closing gates passed against that same
+full-run JSON, not the focused results:
+
+```text
+PASS named test baseline: 161 known failures, 67 known pending, 0 unknown failures, 0 unknown pending, 0 unhandled errors.
+PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 failed, 0 skipped, 0 unhandled errors.
+```
+
+Actual compiler comparison at that same HEAD, against the task starting
+commit `1ad26f96943c2630a2c9b106361ce6021dd77e56`:
+
+```text
+PASS TypeScript named baseline: 212 diagnostics, 0 unknown; limit 212.
+```
+
+No baseline/manifest additions, ceiling increases, timeout increases, retries
+or serialization changes were used. The 50 focused medical tests passed;
+the four repaired Recruitment browser journeys also passed before the full
+run. The final full run includes all of them.
+
+Retained machine-readable results:
+`generated-artifacts/medical-parity-full-verified.json`,
+`generated-artifacts/medical-parity-verified-named-gate.txt`,
+`generated-artifacts/medical-parity-verified-manifest-gate.txt` and
+`generated-artifacts/medical-parity-types-closing.json`.
+The post-final-commit runtime check is retained as
+`generated-artifacts/medical-parity-runtime-final.json`; the closing message
+reports the final HEAD and backend start time. The final development-data
+fingerprint is in
+`generated-artifacts/medical-parity-development-write-check.json`.
+Production was neither queried nor changed.
+
+### Closing-gate investigation
+
+The first completed normal run at `dba28441e...` reported **3,413 passed /
+166 failed / 67 pending**. The manifest passed 113 files and 828 tests; the
+named baseline correctly **failed** on five unknown names:
+
+1. `switches to a specific master person and records their real UUID and frozen facts`
+2. `submits all C1 decisions and confirms withdrawal as the developer-selected assigned approver without rewriting legacy rows`
+3. `B6 changed interviewer remains a UUID through section Submit and Submit for Approval and freezes the actor label`
+4. `B7 identified-by remains a UUID through section Submit and independent Save C3; history retains the original actor name and designation`
+5. `onboard matrix exact provenance and shared read-only evidence trials a different relief date in a read-only snapshot and clearing restores actual dates`
+
+The first four are in `tests/integration/recruitment-section-browser.test.ts`;
+the fifth is in `tests/integration/api/training-compliance-reader.test.ts`.
+The first two waited for removed switcher `<summary>` elements. B6/B7 had two
+distinct UUID-backed test users sharing the exact option label after an
+interrupted run retained an earlier fixture. Captured DOM/network/identity
+evidence identified both conditions; no product decision or identity fix was
+needed. A guarded isolated-database cleanup probe found the earlier actor
+referenced by a screening row and **refused deletion**, rolling back with no
+writes. New fixture actors now have unique per-run display labels.
+
+The training reader correctly rejected a relief date earlier than its live
+database UTC “today”: its fixed `2026-11-30` date expired on 1 December.
+The test now derives future trial/expiry/planned dates, ordered 30/60/365 days
+from the database's own UTC date. Production training calculations are
+unchanged. Both test-only repairs are isolated in commit
+`6339cda51246597f88253c0ae381ce386fb0c9a0`. No timeout, retry, serialization,
+manifest or known-baseline changes.
+
+A focused check then passed the four affected Recruitment journeys. The
+project's identity-guarded reset procedure recreated **only**
+`sail_automated_tests` and reseeded synthetic masters before the final normal
+run. An initial reset attempt refused while the preceding test backend was
+still closing connections; no database was dropped in that refused attempt.
+The subsequent reset completed after those connections closed. Neither the
+reference-probe rollback nor the isolated reset modified development data.
+
+## Reviewable commits and changed files
+
+Application and test implementation: `6297b2464d944db3a5716a66358d47454d867762`.
+Office active-vessel read alignment and regression assertion:
+`dba28441e9ee4ee04422a50f5d8186bdd47bf051`.
+The final closing verification runs against test-infrastructure HEAD
+`6339cda51246597f88253c0ae381ce386fb0c9a0`, with application code unchanged from
+`dba28441e9ee4ee04422a50f5d8186bdd47bf051`. Subsequent changes to this report
+contain evidence only.
+
+The switcher shows each **stored master-user identity** once. Distinct stored
+IDs can have identical display names or different assigned roles; they are
+not merged by name, which would conflict with the trusted-identity rule.
+
+| File | Change |
+|---|---|
+| `client/src/components/Navbar/DevPersonaSwitcher.tsx` | One Office/Vessel person list, assigned-vessel choices and accessible disabled reasons; preserves identity guards. |
+| `client/src/modules/admin/AccessControlPage.tsx` | Allows Office medical View; disables mutations and preserves their stored grants. |
+| `client/src/modules/crew-pool/CrewInfoForm_v2.tsx` | Full clinical details in F2, standard recorder timestamp, new-row provenance and complete blank detection. |
+| `client/src/modules/vessel/VesselModule_v2.tsx` | Shows the medical tab for explicit Office as well as vessel View. |
+| `client/src/modules/vessel/components/OnboardMedical.tsx` | Single table, expanded clinical fields, standard dates and Office read-only controls. |
+| `server/v2/vessel/onboardMedical.ts` | Allows explicit Office reads for active visible vessels; all mutations still require vessel classification and stored scope. |
+| `scripts/onboard-medical-access-report.mjs` | Flags ineffective Office mutation grants without treating permitted View as an error. |
+| `scripts/prepare-medical-standard-test-pack.mjs` | Guarded, explicit insert-or-verify provisioning of exclusive registered test personas. |
+| `tests/integration/onboard-medical-access.test.ts` | Exercises Office reads, missing/revoked grants, inactive vessels and all five mutation refusals. |
+| `tests/integration/onboard-medical-browser.test.ts` | Uses the simplified real switcher, checks fuller field parity and Office read-only viewing. |
+| `tests/integration/recruitment-section-browser.test.ts` | Removes obsolete switcher summary selectors and gives the interviewer's fixture label a unique suffix. |
+| `tests/integration/api/training-compliance-reader.test.ts` | Derives future dates from live database UTC today instead of an expired literal. |
+| `tests/unit/access-control-panels.test.tsx` | Proves Office View and bulk toggles preserve disabled mutation grants. |
+| `tests/unit/development-persona-client.test.tsx` | Verifies unique grouped people alongside existing identity/scope and production-exclusion tests. |
+| `tests/unit/onboard-medical-access-report.test.ts` | Verifies the updated read-only operator warning. |
+| `docs/onboard-medical-persona-fixtures.json` | Exact new users, roles, grants and acceptance visit for identification/removal. |
+| `docs/testing-guide.md` | One-page persona use and removal guide. |
+| `docs/crew-database-write-hardening.md` | Records future Clinical details View requirement in the Stage 2 outline only. |
+| `docs/vessel-onboard-medical.md` | Marks the historical Office-read policy as superseded. |
+| `docs/onboard-medical-field-parity.md` | Full field comparison, write inventory and closing evidence. |
