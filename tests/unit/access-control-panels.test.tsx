@@ -31,6 +31,12 @@ vi.mock("@/modules/admin/AccessAuditHistory", () => ({
 vi.mock("@/modules/admin/api/adminApiV2", () => ({
   adminApiV2: {
     getRecruitmentSections:async()=>({denies:[]}),
+    getMedicalSections:async()=>({
+      source:{view:false,create:false,edit:false,delete:false},
+      fitness:{view:false,create:false,edit:false,delete:false},
+      clinical:{view:false,create:false,edit:false,delete:false},
+      denies:[],operationalFitnessSource:false,
+    }),
     getAccessControlState: async () => ({ ...mocks.state }),
     getRoleManagementGrant: async (id: string) => ({ allowed: mocks.grants[id] }),
     getRoleTrainingComplianceGrant: async () => {
@@ -204,6 +210,7 @@ describe("Access Control configure-once panels", () => {
       trainingComplianceAllowed: true,
       kpiTargetsAllowed: true,
       recruitmentSectionDenials:[],
+      medicalSectionDenials:[],
     }));
     expect(mocks.refetchForms).toHaveBeenCalled();
     expect(mocks.refetchMenus).toHaveBeenCalled();
@@ -227,7 +234,9 @@ describe("Access Control configure-once panels", () => {
     expect(screen.getByRole("checkbox", { name: "Set KPI targets" })).toBeChecked();
     expect(screen.getByTestId("button-save-access-control")).toBeEnabled();
     fireEvent.click(screen.getByTestId("role-item-manager"));
-    expect(await screen.findByRole("alertdialog")).toHaveTextContent("all four sets of edits");
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      "Menu, Company Forms, Override deployment block, KPI target, Recruitment section, and Medical section permission edits are unsaved.",
+    );
     fireEvent.click(screen.getByTestId("button-cancel-role-change"));
     expect(screen.getByTestId("company-form-permissions-trigger")).toHaveTextContent("Witness");
     expect(screen.getByRole("checkbox", { name: "Override deployment block" })).toBeChecked();

@@ -158,7 +158,10 @@ beforeAll(async () => {
     is_current: true, assignment_type: "OnBoard", sign_on_date: "2026-10-01" });
   const menus: string[] = [];
   let recruitmentMenu="";
-  for (const name of new Set(specs.map(s => s.owner.menu))) {
+  // Medical now has its CP source enforced as well as the unchanged Crew
+  // Database/subject boundary. Keep each test actor's existing allowed/denied
+  // classification; this is isolated fixture data, not a client grant change.
+  for (const name of new Set([...specs.map(s => s.owner.menu), "CP Medical"])) {
     const menu = randomUUID();
     await insert("adm_menumaster_ac", { muid: menu, name, is_active: true, is_deleted: false });
     menus.push(menu);

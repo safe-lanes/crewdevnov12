@@ -5,7 +5,7 @@ export async function crewMedicalAccessReport(client) {
   const grants = (await client.query(`SELECT a.role_id,m.name,a.canview,a.cancreate,a.canedit,a.candelete
     FROM public.adm_roleaccess_ac a JOIN public.adm_menumaster_ac m ON m.muid=a.menu_id
     WHERE NOT coalesce(a.is_deleted,false) AND m.is_active AND NOT coalesce(m.is_deleted,false)
-    AND m.name IN ('CP Medical','Vessel','Vessel Database','Onboard Medical')`)).rows;
+    AND m.name IN ('CP Medical','Crew Database','Vessel','Vessel Database','Onboard Medical')`)).rows;
   const installed = (await client.query("SELECT to_regclass('public.adm_crew_medical_overrides') IS NOT NULL AS installed")).rows[0].installed;
   const overrides = installed ? (await client.query(`SELECT role_id,resource_key,action
     FROM public.adm_crew_medical_overrides ORDER BY role_id,resource_key,action`)).rows : [];
@@ -26,6 +26,9 @@ export async function crewMedicalAccessReport(client) {
       vesselDoctorVisits: { source: source("Onboard Medical", "view"), independentForVesselActors: true },
       officeDoctorVisitsClinicalView: !vessel && source("Vessel", "view") &&
         source("Onboard Medical", "view") && source("CP Medical", "view") && !denied("clinical", "view"),
+      medicalDirectReadGapClosed: source("Crew Database", "view") && !source("CP Medical", "view"),
+      officeDoctorVisitsSourceReview: !vessel && source("Vessel", "view") &&
+        source("Onboard Medical", "view") && !source("CP Medical", "view"),
       ambiguousSources: ["CP Medical", "Vessel", "Vessel Database", "Onboard Medical"].filter(name => own(name).length > 1),
     };
   });
@@ -35,6 +38,7 @@ export async function crewMedicalAccessReport(client) {
     "Fitness View denial also narrows the independently authorised Vessel crew-list expiry summary to Restricted.",
     "Vessel Doctor Visits authority remains independent of CP Medical and both Medical denials.",
     "Office Doctor Visits needs its existing Vessel/Doctor Visits rights plus Clinical details View.",
+    "medicalDirectReadGapClosed identifies roles without CP Medical View that could previously make direct Medical reads using only Crew Database View; no CP source grant is changed.",
     "Review ambiguous sources and every unexpected gain or legitimate loss before release.",
   ] };
 }

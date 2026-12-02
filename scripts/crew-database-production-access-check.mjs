@@ -118,10 +118,13 @@ export async function crewDatabaseAccessReport(client) {
     const medicalParts = await crewMedicalAccessReport(client);
     return { readOnly: true, roles, grants, actorResolution, ...impact, writerImpact, auditGaps,
       missingMenus, missingTables, ambiguousGrants, onboardMedical, medicalParts,
-      reviewRequired: impact.intendedNarrowing.length > 0 || impact.gains.length > 0 ||
+      reviewRequired: medicalParts.rows.some(row => row.medicalDirectReadGapClosed ||
+          row.officeDoctorVisitsSourceReview || row.ambiguousSources.length) ||
+        impact.intendedNarrowing.length > 0 || impact.gains.length > 0 ||
         missingMenus.length > 0 || missingTables.length > 0 || ambiguousGrants.length > 0 ||
         auditGaps.length > 0 || actorResolution.some(a => a.matches !== 1) || !onboardMedical.readyForOnboardRecording,
-      stopRequired: impact.gains.length > 0 || missingMenus.length > 0 || ambiguousGrants.length > 0 ||
+      stopRequired: medicalParts.rows.some(row => row.officeDoctorVisitsSourceReview || row.ambiguousSources.length) ||
+        impact.gains.length > 0 || missingMenus.length > 0 || ambiguousGrants.length > 0 ||
         onboardMedical.responsibilityFlags.length > 0 || onboardMedical.legacyResponsibilityFlags.length > 0 ||
         onboardMedical.recorderFactGaps.length > 0,
       releaseCoupling: "Every vessel Crew Database write, including doctor visits and attachments, closes. Ship with the separately approved Vessel doctor-visit route/tab.",

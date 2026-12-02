@@ -21,6 +21,16 @@ remain outside the slice; Part H and Approval Workflow are unchanged.
    Stop on any gain or unexpected legitimate loss; do not compensate by
    silently changing existing CP grants.
 
+The compatibility comparison measures effective existing **CP Medical**
+actions and the independent operational summary, not an assurance that old
+unguarded direct requests remain available. Medical reads/files now enforce
+their CP source as well as their existing Crew Database and subject boundary.
+The operator report separately flags `medicalDirectReadGapClosed` for roles
+with Crew Database View but no CP Medical View. Their Medical tab was not
+authorised by its CP source; that direct-request gap is closed without granting
+or revoking a client permission. Review any claimed legitimate dependency
+rather than widening a source or changing a client grant.
+
 No production database was queried during development.
 
 ## What administrators see
