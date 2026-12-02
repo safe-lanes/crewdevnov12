@@ -70,11 +70,57 @@ pre-existing suite setup/teardown and the disposable comparison data:
 No grants, users, crew, visits, audit rows or files in development were changed.
 Production was not queried.
 
-## Step 2 — closing gates
+## Step 2 — closing gates and runtime handover
 
-To be filled with the actual normal full-run results, final-HEAD compiler
-comparison, commit identifiers and backend start time. The backend remains
-stopped until after the final commit.
+Step 1 commit: `5582d8079f9a717fbd76f1f92d78040e096c0c27`.
+Step 2 changes only this report: records the full-run and compiler results,
+evidence locations and restart procedure. The final documentation commit is
+identified by `git log -1` and `final-runtime.json` in the evidence directory;
+that runtime evidence is captured after the final commit without another
+source edit.
+
+The normal, unmodified `npm test` ran **2026-12-02 10:50:59–11:05:22 UTC**,
+with the main backend stopped and no concurrent Agent compiler, benchmark,
+browser capture or helper workload. No retries, timeout increases,
+serialisation changes, baseline changes or guard changes.
+
+Results: **3,437 passed, 161 failed, 67 skipped**, 299 suite files.
+`npm test` exits 1 because the reviewed named failures remain. Both required
+gates exit 0:
+
+```text
+PASS named test baseline: 161 known failures, 67 known pending, 0 unknown failures, 0 unknown pending, 0 unhandled errors.
+PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 failed, 0 skipped, 0 unhandled errors.
+```
+
+Focused Medical control tests: **9/9 passed**. Browser component comparison:
+untick/re-tick passed, no browser errors. An initial capture-driver import
+used `playwright`, which this workspace does not expose as a top-level
+package; it was corrected to the already installed `@playwright/test`.
+No dependency or configuration change.
+
+Read-only compiler-host comparison against the approved 212-diagnostic
+baseline (`b78d1bf4f5dcaa11bca8e34dcda040c6eda1d1de`):
+
+```json
+{
+  "baselineCount": 212,
+  "currentCount": 212,
+  "introduced": []
+}
+```
+
+Gate evidence is under `generated-artifacts/medical-grid-alignment/`:
+`full-run-start.txt`, `full-run-status.txt`, `full-npm-test.log`,
+`full-run-results.json`, `named-baseline.log`, `company-manifest.log`,
+`typescript-comparison.log`, and `all-role-comparison.json`.
+
+The final-HEAD compiler comparison is retained as
+`final-typescript-comparison.log`. Backend startup is deliberately deferred
+until after the final documentation commit. Its actual PID, start time and
+final HEAD are recorded in `final-runtime.json`; development table fingerprints
+before and after startup are recorded alongside it. Screenshots and any
+read-only UI inspection must not save a permission or other business record.
 
 ## Discuss following point with your Development Team
 
