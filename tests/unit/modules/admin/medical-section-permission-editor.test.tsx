@@ -25,9 +25,7 @@ describe("MedicalSectionPermissionEditor", () => {
       />,
     );
 
-    expect(screen.getByTestId(`medical-status-${CLINICAL_RESOURCE}-view`).textContent).toBe("Inherited — allowed");
-    expect(screen.getByText(/Current Vessel View \+ Vessel Database View source: available/)).toBeTruthy();
-    expect(screen.getByText(/not CP Medical/)).toBeTruthy();
+    expect(screen.getByTestId(`medical-deny-${CLINICAL_RESOURCE}-view`).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByTestId(`medical-deny-${CLINICAL_RESOURCE}-view`).hasAttribute("disabled")).toBe(false);
     for (const action of ["create", "edit", "delete"]) {
       expect(screen.getByTestId(`medical-deny-${CLINICAL_RESOURCE}-${action}`).hasAttribute("disabled")).toBe(true);
@@ -54,9 +52,8 @@ describe("MedicalSectionPermissionEditor", () => {
       />,
     );
 
-    expect(screen.getByTestId(`medical-status-${FITNESS_RESOURCE}-view`).textContent).toBe("Inherited — unavailable");
+    expect(screen.getByTestId(`medical-deny-${FITNESS_RESOURCE}-view`).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByTestId(`medical-deny-${FITNESS_RESOURCE}-view`).hasAttribute("disabled")).toBe(false);
-    expect(screen.getByTestId("medical-operational-effective-result").textContent).toContain("Allowed");
     fireEvent.click(screen.getByTestId(`medical-deny-${FITNESS_RESOURCE}-view`));
     const denial = { resource: FITNESS_RESOURCE, action: "view" } as const;
     expect(onChange).toHaveBeenCalledWith([denial]);
@@ -71,11 +68,10 @@ describe("MedicalSectionPermissionEditor", () => {
         onChange={onChange}
       />,
     );
-    expect(screen.getByTestId("medical-operational-effective-result").textContent).toContain("Denied");
-    expect(screen.getByTestId("medical-vessel-summary-source").textContent).toContain("Fitness View denial: in effect");
+    expect(screen.getByTestId(`medical-deny-${FITNESS_RESOURCE}-view`).getAttribute("aria-checked")).toBe("false");
   });
 
-  it("is deny-only: selecting adds a denial and clearing it only removes that denial", () => {
+  it("is deny-only: unticking adds a denial and re-ticking only removes that denial", () => {
     const onChange = vi.fn();
     const source = withView();
     const { rerender } = render(
@@ -91,6 +87,8 @@ describe("MedicalSectionPermissionEditor", () => {
     );
 
     const control = screen.getByTestId(`medical-deny-${FITNESS_RESOURCE}-view`);
+    expect(control.getAttribute("aria-checked")).toBe("true");
+    expect(onChange).not.toHaveBeenCalled();
     fireEvent.click(control);
     const denial: MedicalDenial = { resource: FITNESS_RESOURCE, action: "view" };
     expect(onChange).toHaveBeenLastCalledWith([denial]);
@@ -108,6 +106,83 @@ describe("MedicalSectionPermissionEditor", () => {
     );
     fireEvent.click(screen.getByTestId(`medical-deny-${FITNESS_RESOURCE}-view`));
     expect(onChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it("greys unavailable inherited rights and never stores a grant or an inert denial", () => {
+    const onChange = vi.fn();
+    render(<MedicalSectionPermissionEditor source={noMedicalRights()} denies={[]}
+      operationalFitnessSource={false} vesselSummarySource={false}
+      disabled={false} vesselClassifiedRole={false} onChange={onChange} />);
+    for (const control of screen.getAllByRole("checkbox")) {
+      expect(control.hasAttribute("disabled")).toBe(true);
+      expect(control.getAttribute("aria-checked")).toBe("false");
+      fireEvent.click(control);
+    }
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("uses five controls per row, no heading controls, and a single information button per part", () => {
+    render(<MedicalSectionPermissionEditor source={withView()} denies={[]}
+      operationalFitnessSource={false} vesselSummarySource={false}
+      disabled={false} vesselClassifiedRole={false} onChange={vi.fn()} />);
+    expect(screen.getByTestId("medical-section-heading").querySelectorAll('[role="checkbox"]')).toHaveLength(0);
+    for (const resource of [FITNESS_RESOURCE, CLINICAL_RESOURCE]) {
+      const row = screen.getByTestId(`medical-permission-row-${resource}`);
+      expect(row.querySelectorAll('[role="checkbox"]')).toHaveLength(5);
+      expect(row.querySelectorAll('button[aria-expanded]')).toHaveLength(1);
+      const visibleCopy = row.cloneNode(true) as HTMLElement;
+      visibleCopy.querySelectorAll('[role="tooltip"]').forEach(node => node.remove());
+      expect(visibleCopy.textContent).not.toContain("CP Medical");
+      expect(visibleCopy.textContent).not.toContain("Inherited");
+    }
+  });
+
+  it("bulk controls deny and restore only available rights, preserving unrelated denials", () => {
+    const onChange = vi.fn();
+    const unrelated: MedicalDenial = { resource: FITNESS_RESOURCE, action: "edit" };
+    const props = { source: withView(), operationalFitnessSource: false, vesselSummarySource: false,
+      disabled: false, vesselClassifiedRole: false, onChange };
+    const { rerender } = render(<MedicalSectionPermissionEditor {...props} denies={[unrelated]} />);
+    const row = screen.getByTestId(`medical-permission-row-${CLINICAL_RESOURCE}`);
+    fireEvent.click(row.querySelector('[role="checkbox"]')!);
+    const denial: MedicalDenial = { resource: CLINICAL_RESOURCE, action: "view" };
+    expect(onChange).toHaveBeenLastCalledWith([unrelated, denial]);
+    rerender(<MedicalSectionPermissionEditor {...props} denies={[unrelated, denial]} />);
+    fireEvent.click(screen.getByTestId(`medical-permission-row-${CLINICAL_RESOURCE}`).querySelector('[role="checkbox"]')!);
+    expect(onChange).toHaveBeenLastCalledWith([unrelated]);
+  });
+
+  it("select all restores a partial denial, then denies every available action without dropping prior denials", () => {
+    const onChange = vi.fn();
+    const source: MedicalRights = { view: true, create: true, edit: true, delete: true };
+    const props = { source, operationalFitnessSource: false, vesselSummarySource: false,
+      disabled: false, vesselClassifiedRole: false, onChange };
+    const prior: MedicalDenial = { resource: CLINICAL_RESOURCE, action: "view" };
+    const { rerender } = render(<MedicalSectionPermissionEditor {...props} denies={[prior]} />);
+    const all = () => screen.getByTestId(`medical-select-all-${CLINICAL_RESOURCE}`);
+    expect(all().getAttribute("aria-checked")).toBe("mixed");
+    fireEvent.click(all());
+    expect(onChange).toHaveBeenLastCalledWith([]);
+    rerender(<MedicalSectionPermissionEditor {...props} denies={[]} />);
+    fireEvent.click(all());
+    expect(onChange).toHaveBeenLastCalledWith(["view", "create", "edit", "delete"].map(action => ({
+      resource: CLINICAL_RESOURCE, action,
+    })));
+  });
+
+  it("does not bulk-toggle stored CP write rights that vessel classification makes unavailable", () => {
+    const onChange = vi.fn();
+    const old: MedicalDenial = { resource: FITNESS_RESOURCE, action: "edit" };
+    render(<MedicalSectionPermissionEditor source={{ view: true, create: true, edit: true, delete: true }}
+      denies={[old]} operationalFitnessSource={false} vesselSummarySource={false}
+      disabled={false} vesselClassifiedRole={true} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId(`medical-select-all-${FITNESS_RESOURCE}`));
+    expect(onChange).toHaveBeenLastCalledWith([old, { resource: FITNESS_RESOURCE, action: "view" }]);
+    for (const action of ["create", "edit", "delete"]) {
+      const control = screen.getByTestId(`medical-deny-${FITNESS_RESOURCE}-${action}`);
+      expect(control.getAttribute("aria-checked")).toBe("false");
+      expect(control.hasAttribute("disabled")).toBe(true);
+    }
   });
 
   it("keeps controls disabled until the role-bound permissions are ready", () => {
