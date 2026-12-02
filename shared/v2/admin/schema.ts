@@ -107,6 +107,8 @@ export const admRankGroupsV2 = pgTable("adm_rank_groups_v2", {
   formId: integer("form_id").notNull(),
   name: text("name").notNull(),
   ranks: text("ranks").notNull(),
+  // Rank Master codes aligned with `ranks` (null = no single match); kept in step by a database trigger.
+  rankCodes: text("rank_codes"),
   archivedAt: timestamp("archived_at"),
   configuration: text("configuration"),
   ...auditColumns,
@@ -130,6 +132,8 @@ export const admPromotionHierarchiesV2 = pgTable("adm_promotion_hierarchies_v2",
   phUuid: text("ph_uuid").notNull().unique(),
   groupName: text("group_name").notNull(),
   rankPath: text("rank_path").notNull(),
+  // Rank Master codes aligned with `rankPath` (null = no single match); kept in step by a database trigger.
+  rankPathCodes: text("rank_path_codes"),
   isActive: boolean("is_active").default(true),
   ...auditColumns,
 });

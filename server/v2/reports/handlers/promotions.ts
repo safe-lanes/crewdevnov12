@@ -5,6 +5,7 @@ import { getDb } from "../../db";
 import { crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
 import { promotionReviewsV2, promoExecutionLedgerV2 } from "../../../../shared/v2/promotions/schema";
 import { admPromotionHierarchiesV2 } from "../../../../shared/v2/admin/schema";
+import { livePromotionHierarchyColumns } from "../../shared/ranks/liveRankColumns";
 import type { ReportHandler } from "../types";
 import type { ReportColumn } from "../../../../shared/v2/reports/types";
 import { dateExpr, dateFilter, fullNameExpr } from "./_shared";
@@ -141,7 +142,8 @@ export const promoExecutedReport: ReportHandler<z.infer<typeof promoFilters>> = 
     );
     const hierarchies = needsFallback
       ? await db
-          .select({ rankPath: admPromotionHierarchiesV2.rankPath })
+          // Current Rank Master names (rank paths are kept as codes; Rank ID conversion).
+          .select({ rankPath: livePromotionHierarchyColumns.rankPath })
           .from(admPromotionHierarchiesV2)
           .where(eq(admPromotionHierarchiesV2.isDeleted, false))
       : [];
