@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from "uuid";
 import { eq, or, inArray, asc, and, sql } from "drizzle-orm";
 import { getDb } from "../../db";
+import { liveRankText } from "../../shared/ranks/liveCrewRankColumns";
 import { nextRecruitmentFileNumber } from "./candidateNumbering";
 import {
   candidateRepository,
@@ -290,8 +291,8 @@ export class CandidateService {
         gender: recruitmentCandidatesV2.gender,
         dob: recruitmentCandidatesV2.dob,
         nationalityUuid: recruitmentCandidatesV2.nationalityUuid,
-        presentRank: recruitmentCandidatesV2.presentRank,
-        rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
+        presentRank: liveRankText.candidatePresentRank,
+        rankAppliedFor: liveRankText.candidateRankAppliedFor,
         status: recruitmentCandidatesV2.status,
         uploadedPhoto: recruitmentCandidatesV2.uploadedPhoto,
         createdAt: recruitmentCandidatesV2.createdAt,
@@ -423,8 +424,8 @@ export class CandidateService {
         gender: recruitmentCandidatesV2.gender,
         dob: recruitmentCandidatesV2.dob,
         nationalityUuid: recruitmentCandidatesV2.nationalityUuid,
-        presentRank: recruitmentCandidatesV2.presentRank,
-        rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
+        presentRank: liveRankText.candidatePresentRank,
+        rankAppliedFor: liveRankText.candidateRankAppliedFor,
         fileNo: recruitmentCandidatesV2.fileNo,
         status: recruitmentCandidatesV2.status,
         uploadedPhoto: recruitmentCandidatesV2.uploadedPhoto,

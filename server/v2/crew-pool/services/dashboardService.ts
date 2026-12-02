@@ -12,6 +12,7 @@ import { vesselPlanningV2 } from "../../../../shared/v2/vessel/schema";
 import { masterVessels, masterNationalities, masterVesselTypes, masterCountries } from "../../../../shared/schema";
 import { crewSeaServiceService } from "./crewSeaServiceService";
 import { addMonths, format } from "date-fns";
+import { liveRankText } from "../../shared/ranks/liveCrewRankColumns";
 
 export interface CrewDashboardStatus {
   status: "On Board" | "On Leave" | "Inactive" | "Terminated" | "Terminated - NFR";
@@ -256,7 +257,7 @@ export const dashboardService = {
         firstName: crewMembersV2.firstName,
         middleName: crewMembersV2.middleName,
         familyName: crewMembersV2.familyName,
-        presentRank: crewMembersV2.presentRank,
+        presentRank: liveRankText.crewPresentRank,
         isActive: crewMembersV2.isActive,
         status: crewMembersV2.status,
         notForHire: crewMembersV2.notForHire,
@@ -328,7 +329,8 @@ export const dashboardService = {
         isOilTanker: sql<boolean>`COALESCE(${mvtByUuid.oilTanker}, ${mvtByName.oilTanker})`,
         isGasTanker: sql<boolean>`COALESCE(${mvtByUuid.gasTanker}, ${mvtByName.gasTanker})`,
         isChemicalTanker: sql<boolean>`COALESCE(${mvtByUuid.chemicalTanker}, ${mvtByName.chemicalTanker})`,
-        rank: crewSeaService.rank,
+        rank: liveRankText.crewSeaServiceRank,
+        savedRank: crewSeaService.rank,
         fromDate: crewSeaService.fromDate,
         toDate: crewSeaService.toDate,
         periodMonths: crewSeaService.periodMonths,
@@ -555,7 +557,8 @@ export const dashboardService = {
         }
       }
 
-      const rank = (record.rank || "").toLowerCase().trim();
+      // Officer-of-the-watch names are matched on the saved name, unchanged (Stage 4).
+      const rank = (record.savedRank ?? record.rank ?? "").toLowerCase().trim();
       if (OOW_RANKS.has(rank)) {
         oowMonths += months;
       }

@@ -20,6 +20,7 @@ import type {
 import { resolveVesselUuid, resolveVesselTypeUuid } from "./masterDataResolver";
 import { fileStorageService } from "../../shared/fileStorageService.js";
 import { decodeStoredFile } from "../../shared/serveAttachmentHelper.js";
+import { toLiveRankNames } from "../../shared/ranks/liveCrewRankColumns";
 
 /**
  * Delete the on-disk file backing an attachment, if any. Legacy rows may carry
@@ -143,6 +144,12 @@ async function resolveSplitPlan(params: {
   }
 
   const splitIso = toIsoDay(splitDay);
+  const oldRank = (params.oldRank ?? "").trim();
+  // Lines are read with current Rank Master labels, so the requested ranks are compared in
+  // the same form (unmatched names stay exactly as given).
+  const liveNames = await toLiveRankNames([newRank, oldRank]);
+  const newRankLive = liveNames.get(newRank) ?? newRank;
+  const oldRankLive = liveNames.get(oldRank) ?? oldRank;
 
   const lines = await crewSeaServiceRepository.findByCrewUuidAndType(
     crewUuid,
@@ -152,7 +159,7 @@ async function resolveSplitPlan(params: {
   // Idempotency: a non-deleted new-rank Company line that already starts on,
   // or already covers, the split date means the split has already happened.
   const alreadySplit = lines.some((l) => {
-    if ((l.rank ?? "").trim() !== newRank) return false;
+    if ((l.rank ?? "").trim() !== newRankLive) return false;
     const from = parseSeaDate(l.fromDate);
     if (!from) return false;
     if (toIsoDay(from) === splitIso) return true;
@@ -184,11 +191,10 @@ async function resolveSplitPlan(params: {
     return !to || to.getTime() >= splitDay.getTime();
   });
 
-  const oldRank = (params.oldRank ?? "").trim();
   const previous =
     (oldRank
       ? openCandidates
-          .filter((l) => (l.rank ?? "").trim() === oldRank)
+          .filter((l) => (l.rank ?? "").trim() === oldRankLive)
           .sort(sortByFromDesc)[0]
       : undefined) ??
     [...openCandidates].sort(sortByFromDesc)[0] ??
@@ -502,7 +508,8 @@ export const crewSeaServiceService = {
     metrics: ExperienceMetrics;
   }> {
     const records = await this.getAll(crewUuid);
-    const metrics = this.calculateExperienceMetrics(records, currentRank);
+    const liveCurrentRank = (await toLiveRankNames([currentRank])).get(currentRank) ?? currentRank;
+    const metrics = this.calculateExperienceMetrics(records, liveCurrentRank);
     return { records, metrics };
   },
 

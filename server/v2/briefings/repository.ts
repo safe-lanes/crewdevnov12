@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../db";
+import { liveCrewBriefingColumns } from "../shared/ranks/liveCrewRankColumns";
 import { admFormsV2, admFormVersionsV2 } from "../../../shared/v2/admin/schema";
 import { crewBriefings } from "../../../shared/v2/crew-pool/schema";
 import {
@@ -9,7 +10,7 @@ import {
 
 export const briefingRepository = {
   async g1(uuid: string) {
-    return (await getDb().select().from(crewBriefings).where(and(
+    return (await getDb().select(liveCrewBriefingColumns).from(crewBriefings).where(and(
       eq(crewBriefings.briefingUuid, uuid),
       eq(crewBriefings.isDeleted, false),
     )).limit(1))[0];

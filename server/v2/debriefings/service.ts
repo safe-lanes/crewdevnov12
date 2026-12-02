@@ -2,6 +2,7 @@ import { authorizeStandardSignature } from "../shared/standardSignatureAccess";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { v4 as uuid } from "uuid";
 import { getDb } from "../db";
+import { liveCrewDebriefingColumns } from "../shared/ranks/liveCrewRankColumns";
 import { getBaseRank } from "../../../shared/crew-mapping";
 import { rankListEntries, resolveRankEntries, sameRank, liveRankGroupColumns } from "../shared/ranks/liveRankColumns";
 import { masterNationalities, masterUsers, masterVessels, masterVesselTypes } from "../../../shared/schema";
@@ -217,7 +218,7 @@ export const debriefingService = {
     const id = uuid(), db = getDb();
     const target = await db.transaction(async (tx: any) => {
       await tx.execute(sql`SELECT 1 FROM crew_debriefings WHERE debriefing_uuid = ${input.debriefingUuid} FOR UPDATE`);
-      const g1 = (await tx.select().from(crewDebriefings).where(and(
+      const g1 = (await tx.select(liveCrewDebriefingColumns).from(crewDebriefings).where(and(
         eq(crewDebriefings.debriefingUuid, input.debriefingUuid),
         eq(crewDebriefings.isDeleted, false),
       )).limit(1))[0];

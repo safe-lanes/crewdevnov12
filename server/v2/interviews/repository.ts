@@ -1,12 +1,13 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { getDb } from "../db";
+import { liveCandidateColumns } from "../shared/ranks/liveCrewRankColumns";
 import { crewInterviewSubmissions, frmAnswers, frmFormParts, frmOptions, frmQuestions, frmSectionStates, frmSignatureAttachments, frmSectionSignatures } from "../../../shared/v2/forms-engine/schema";
 import { frmSections } from "../../../shared/v2/forms-engine/schema";
 import { recruitmentCandidatesV2, screeningB6InterviewItems, screeningB6Interviews } from "../../../shared/v2/recruitment/schema";
 
 export const interviewRepository = {
   async item(intUuid: string) {
-    const rows = await getDb().select({ item: screeningB6InterviewItems, parent: screeningB6Interviews, candidate: recruitmentCandidatesV2 })
+    const rows = await getDb().select({ item: screeningB6InterviewItems, parent: screeningB6Interviews, candidate: liveCandidateColumns })
       .from(screeningB6InterviewItems)
       .innerJoin(screeningB6Interviews, eq(screeningB6Interviews.b6Uuid, screeningB6InterviewItems.b6Uuid))
       .innerJoin(recruitmentCandidatesV2, eq(recruitmentCandidatesV2.recCanUuid, screeningB6Interviews.recCanUuid))
