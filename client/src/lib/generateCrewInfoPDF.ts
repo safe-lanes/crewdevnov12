@@ -87,6 +87,7 @@ interface PreJoiningMedical {
   bp: string;
   weight: string;
   anyMedicationPrescribed: string;
+  clinicHospital?: string;
   fitnessForDuty: string;
   expiry: string;
 }
@@ -156,6 +157,10 @@ export interface CrewInfoFormData {
   externalSeaService: SeaService[];
   preJoiningMedicals: PreJoiningMedical[];
   doctorVisits: DoctorVisit[];
+  medicalAccess?: {
+    fitness: "Allowed" | "Restricted";
+    clinical: "Allowed" | "Restricted";
+  };
 }
 
 export interface DashboardData {
@@ -997,26 +1002,39 @@ function drawPartF(builder: PDFBuilder, formData: CrewInfoFormData): void {
   builder.drawSectionHeader('PART F - MEDICAL RECORDS');
 
   builder.drawSubsectionHeader('F1. Pre Joining Medicals');
-  const medColWidths = [CONTENT_WIDTH * 0.10, CONTENT_WIDTH * 0.12, CONTENT_WIDTH * 0.08, CONTENT_WIDTH * 0.08, CONTENT_WIDTH * 0.22, CONTENT_WIDTH * 0.22, CONTENT_WIDTH * 0.18];
-  builder.drawTableHeader(['Vessel', 'Date of Medical', 'BP (mmHG)', 'Weight (Kgs)', 'Any Medication Prescribed', 'Fitness for Sea Service', 'Expiry'], medColWidths);
-  if (formData.preJoiningMedicals && formData.preJoiningMedicals.length > 0) {
+  const fitnessAllowed = formData.medicalAccess?.fitness === "Allowed";
+  const clinicalAllowed = formData.medicalAccess?.clinical === "Allowed";
+  if (!fitnessAllowed) builder.drawText('Fitness & expiry: Restricted', MARGIN, 9, 'normal', LABEL_COLOR);
+  if (!clinicalAllowed) builder.drawText('Clinical details: Restricted', MARGIN, 9, 'normal', LABEL_COLOR);
+
+  const medicalHeaders: string[] = [];
+  const medicalWidths: number[] = [];
+  if (fitnessAllowed) {
+    medicalHeaders.push('Vessel', 'Date of Medical', 'Fitness for Sea Service', 'Expiry');
+    medicalWidths.push(CONTENT_WIDTH * 0.15, CONTENT_WIDTH * 0.16, CONTENT_WIDTH * 0.19, CONTENT_WIDTH * 0.15);
+  }
+  if (clinicalAllowed) {
+    medicalHeaders.push('BP (mmHG)', 'Weight (Kgs)', 'Medication Prescribed', 'Clinic / Hospital');
+    medicalWidths.push(CONTENT_WIDTH * 0.08, CONTENT_WIDTH * 0.08, CONTENT_WIDTH * 0.10, CONTENT_WIDTH * 0.09);
+  }
+  if (medicalHeaders.length > 0) builder.drawTableHeader(medicalHeaders, medicalWidths);
+  if (medicalHeaders.length > 0 && formData.preJoiningMedicals && formData.preJoiningMedicals.length > 0) {
     for (const med of formData.preJoiningMedicals) {
-      builder.drawTableRow([
-        med.vessel || '',
-        formatDate(med.dateOfMedical),
-        med.bp || '',
-        med.weight || '',
-        med.anyMedicationPrescribed || '',
-        med.fitnessForDuty || '',
-        formatDate(med.expiry),
-      ], medColWidths);
+      const values: string[] = [];
+      if (fitnessAllowed) values.push(med.vessel || '', formatDate(med.dateOfMedical), med.fitnessForDuty || '', formatDate(med.expiry));
+      if (clinicalAllowed) values.push(med.bp || '', med.weight || '', med.anyMedicationPrescribed || '', med.clinicHospital || '');
+      builder.drawTableRow(values, medicalWidths);
     }
-  } else {
-    builder.drawTableRow(['-', '-', '-', '-', '-', '-', '-'], medColWidths);
+  } else if (medicalHeaders.length > 0) {
+    builder.drawTableRow(medicalHeaders.map(() => '-'), medicalWidths);
   }
 
   builder.moveDown(5);
   builder.drawSubsectionHeader('F2. Doctor Visits');
+  if (!clinicalAllowed) {
+    builder.drawText('Doctor visits: Restricted', MARGIN, 9, 'normal', LABEL_COLOR);
+    return;
+  }
   const visitColWidths = [CONTENT_WIDTH * 0.18, CONTENT_WIDTH * 0.14, CONTENT_WIDTH * 0.12, CONTENT_WIDTH * 0.28, CONTENT_WIDTH * 0.28];
   builder.drawTableHeader(['Vessel', 'Port', 'Date', 'Complaint / Illness / Injury', 'Doctor Comments'], visitColWidths);
   if (formData.doctorVisits && formData.doctorVisits.length > 0) {

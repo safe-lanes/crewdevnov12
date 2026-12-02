@@ -14,6 +14,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
+import { useMyMedicalPermissions } from "@/modules/crew-pool/hooks/useMyMedicalPermissions";
 import { AlertTriangle, ChevronDown, ChevronRight, Paperclip, Plus, RefreshCw, Stethoscope, Trash2, Pencil } from "lucide-react";
 
 type OnboardCrew = {
@@ -55,7 +56,16 @@ export function OnboardMedical({ vesselUuid }: { vesselUuid: string | null | und
   const normalizedType = userType?.trim().toLowerCase();
   const trustedVesselUser = normalizedType === "ship" || normalizedType === "vessel";
   const resourcePermission = permissions.find(p => p.menuName.trim().toLowerCase() === permissionName.toLowerCase());
-  const mayView = !!resourcePermission?.canview && canView(permissionName);
+  const hasOnboardView = !!resourcePermission?.canview && canView(permissionName);
+  const officeMedicalPermissionsQuery = useMyMedicalPermissions(!trustedVesselUser && hasOnboardView);
+  const officeClinicalPermissionsReady = !trustedVesselUser &&
+    !!officeMedicalPermissionsQuery.data &&
+    !officeMedicalPermissionsQuery.isLoading &&
+    !officeMedicalPermissionsQuery.isFetching &&
+    !officeMedicalPermissionsQuery.isError;
+  const officeClinicalAllowed = officeClinicalPermissionsReady &&
+    !!officeMedicalPermissionsQuery.data?.clinical.view;
+  const mayView = hasOnboardView && (trustedVesselUser || officeClinicalAllowed);
   const mayCreate = trustedVesselUser && !!resourcePermission?.cancreate && canCreate(permissionName);
   const mayEdit = trustedVesselUser && !!resourcePermission?.canedit && canEdit(permissionName);
   const mayDelete = trustedVesselUser && !!resourcePermission?.candelete && canDelete(permissionName);
@@ -69,6 +79,13 @@ export function OnboardMedical({ vesselUuid }: { vesselUuid: string | null | und
       return response.json();
     },
   });
+  const officeClinicalChecking = !trustedVesselUser && hasOnboardView &&
+    !officeMedicalPermissionsQuery.isError &&
+    (!officeMedicalPermissionsQuery.data || officeMedicalPermissionsQuery.isLoading || officeMedicalPermissionsQuery.isFetching);
+  const officeClinicalRestricted = !trustedVesselUser && hasOnboardView &&
+    (officeMedicalPermissionsQuery.isError ||
+      (officeClinicalPermissionsReady && !officeMedicalPermissionsQuery.data?.clinical.view));
+  const serverRestricted = isError && error instanceof Error && /^\s*403\b/.test(error.message);
   const crew = data?.crew || [];
   const visits = data?.visits || [];
   const activeAttachmentVisit = attachmentVisit
@@ -203,6 +220,9 @@ export function OnboardMedical({ vesselUuid }: { vesselUuid: string | null | und
     const get = (type: Intl.DateTimeFormatPartTypes) => parts.find(part => part.type === type)?.value || "";
     return `${get("day")}-${get("month")}-${get("year")} ${get("hour")}:${get("minute")} ${get("timeZoneName")}`;
   };
+  if (!hasOnboardView) return <div className="rounded-xl border border-[#d7e1e3] bg-[#f7faf9] p-8 text-center text-sm text-[#53666b]">Doctor Visits are not available for this account.</div>;
+  if (officeClinicalChecking) return <div className="rounded-xl border border-[#d7e1e3] bg-[#f7faf9] p-8 text-center text-sm text-[#53666b]" role="status">Verifying Clinical access…</div>;
+  if (officeClinicalRestricted || serverRestricted) return <div className="rounded-xl border border-[#d7e1e3] bg-[#f7faf9] p-8 text-center text-sm text-[#53666b]" role="status" data-testid="onboard-medical-restricted">Restricted</div>;
   if (!mayView) return <div className="rounded-xl border border-[#d7e1e3] bg-[#f7faf9] p-8 text-center text-sm text-[#53666b]">Doctor Visits are not available for this account.</div>;
 
   return (

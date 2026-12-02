@@ -1843,6 +1843,9 @@ export function VesselModule_v2(): JSX.Element {
                                                                     <TableCell className="text-xs text-gray-700">
                                                                         {(() => {
                                                                             const medExpiry = planning.medicalExpiring || '-';
+                                                                            if (medExpiry === 'Restricted') {
+                                                                                return <span className="text-gray-700" data-testid={`text-medical-expiry-restricted-${planning.crewUuid}`}>Restricted</span>;
+                                                                            }
                                                                             if (medExpiry === '-' || medExpiry === '') {
                                                                                 return <span className="text-gray-500">-</span>;
                                                                             }

@@ -82,6 +82,8 @@ import { generateCrewInfoPDF, type CrewInfoFormData } from '@/lib/generateCrewIn
 import BriefingLiveSubmissionHost from './components/BriefingLiveSubmissionHost';
 import DebriefingLiveSubmissionHost, { debriefingCreationErrorMessage, isPersistedDebriefingUuid, openOrCreateDebriefing } from './components/DebriefingLiveSubmissionHost';
 import { crewPoolApiV2 } from './api/crewPoolApiV2';
+import { fetchCrewMedicalProjection, fetchMyMedicalPermissions, useMyMedicalPermissions } from './hooks/useMyMedicalPermissions';
+import type { CrewMedicalProjection } from './hooks/useMyMedicalPermissions';
 import { 
   useCreateCrewV2, 
   useUpdateCrewV2, 
@@ -131,7 +133,7 @@ import {
   useRemoveDoctorVisitAttachmentV2,
   useTerminateEmploymentV2
 } from './hooks/useCrewPoolV2';
-import type { LegacySeaService, LegacyPreJoiningMedical, LegacyDoctorVisit, LegacyBriefing, LegacyDebriefing } from './mappers/v2ToLegacyMapper';
+import type { LegacySeaService, LegacyDoctorVisit, LegacyBriefing, LegacyDebriefing } from './mappers/v2ToLegacyMapper';
 import { 
   mapLegacyCrewToV2,
   mapV2FullProfileToLegacy,
@@ -145,8 +147,9 @@ import {
   mapLegacyTrainingCourseToV2,
   mapLegacySeaServiceToV2,
   matchVesselTypeToMaster,
-  mapLegacyPreJoiningMedicalToV2,
   mapLegacyDoctorVisitToV2,
+  mapV2PreJoiningMedicalToLegacy,
+  mapV2DoctorVisitToLegacy,
   mapLegacyBriefingToV2,
   mapLegacyDebriefingToV2,
 } from './mappers/v2ToLegacyMapper';
@@ -417,12 +420,17 @@ interface SeaService {
 
 interface PreJoiningMedical {
   id: string;
+  medUuid?: string;
+  clinicalRef?: string;
+  isServerRecord?: boolean;
+  attachmentRef?: string;
   vesselCode: string;
   vessel: string;
   dateOfMedical: string;
   bp: string; // Blood Pressure (mmHG)
   weight: string; // Weight (Kgs)
   anyMedicationPrescribed: string;
+  clinicHospital?: string;
   fitnessForDuty: string;
   expiry: string;
   attachments?: FileAttachment[];
@@ -740,6 +748,34 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   
   // V2: Get crew UUID from crewMember (V2 uses crewUuid as primary identifier)
   const crewUuid = crewMember?.crewUuid || crewMember?.id || null;
+
+  const myMedicalPermissionsQuery = useMyMedicalPermissions(isOpen);
+  const medicalProfileProjectionQuery = useQuery<CrewMedicalProjection>({
+    queryKey: ["/api/v2/crew-pool/crew", crewUuid, "medical-projection"],
+    queryFn: async () => {
+      if (!crewUuid) throw new Error("Crew profile is not selected.");
+      return fetchCrewMedicalProjection(crewUuid);
+    },
+    enabled: !!crewUuid && isOpen,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: false,
+  });
+  const medicalPermissionsReady = !!myMedicalPermissionsQuery.data &&
+    !myMedicalPermissionsQuery.isLoading && !myMedicalPermissionsQuery.isFetching && !myMedicalPermissionsQuery.isError;
+  const medicalProfileReady = !crewUuid || (!!medicalProfileProjectionQuery.data &&
+    !medicalProfileProjectionQuery.isLoading && !medicalProfileProjectionQuery.isFetching && !medicalProfileProjectionQuery.isError);
+  const medicalDataReady = medicalPermissionsReady && medicalProfileReady;
+  const medicalFitnessView = medicalDataReady &&
+    myMedicalPermissionsQuery.data!.fitness.view &&
+    (!crewUuid || medicalProfileProjectionQuery.data?.medicalAccess.fitness === "Allowed");
+  const medicalClinicalView = medicalDataReady &&
+    myMedicalPermissionsQuery.data!.clinical.view &&
+    (!crewUuid || (
+      !!medicalProfileProjectionQuery.data &&
+      medicalProfileProjectionQuery.data?.medicalAccess.clinical === "Allowed" &&
+      Array.isArray(medicalProfileProjectionQuery.data.doctorVisits)
+    ));
   
   // V2: Full profile query (replaces dashboard + detailed data)
   const {
@@ -782,6 +818,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     if (!id) return;
     queryClient.invalidateQueries({ queryKey: ['/api/v2/crew-pool/crew', id, 'dashboard'] });
     queryClient.invalidateQueries({ queryKey: ['/api/v2/crew-pool/crew', id, 'assignments'] });
+  };
+
+  const invalidateMedicalProjection = (id: string | null) => {
+    if (!id) return;
+    queryClient.invalidateQueries({ queryKey: ['/api/v2/crew-pool/crew', id, 'medical-projection'] });
   };
 
   const markDeletingForCrew = (crewId: string) => {
@@ -1085,13 +1126,32 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   const canViewSection = useCallback((sectionId: string): boolean => {
     if (sectionId === 'H') return ['office', 'sail admin'].includes(userType?.trim().toLowerCase() || '')
       && (canView('Internal Comments') || canView('Internal Actions'));
+    if (sectionId === 'F') {
+      if (permissionsLoading) return false;
+      const cpMenuView = permissions.some(permission =>
+        permission.menuName?.trim().toLowerCase() === 'cp medical' && permission.canview,
+      );
+      const medicalAction = myMedicalPermissionsQuery.data;
+      return cpMenuView || (medicalPermissionsReady && (
+        medicalFitnessView || medicalClinicalView ||
+        !!medicalAction?.fitness.create || !!medicalAction?.clinical.create
+      ));
+    }
     const menuName = sectionMenuMap[sectionId];
     if (!menuName) return true;
     if (permissions.length === 0) return true;
     return canView(menuName);
-  }, [permissions, canView, userType]);
+  }, [permissions, canView, userType, permissionsLoading, myMedicalPermissionsQuery.data,
+    medicalPermissionsReady, medicalFitnessView, medicalClinicalView]);
 
   const vesselActor = ['ship', 'vessel'].includes(userType?.trim().toLowerCase() || '');
+  const canMedicalAction = (group: 'fitness' | 'clinical', action: 'view' | 'create' | 'edit' | 'delete') =>
+    medicalDataReady && !permissionsLoading && !vesselActor && !isCrewTerminated && !isD3Blocked() &&
+    !!myMedicalPermissionsQuery.data?.[group][action];
+  const markMedicalGroupDirty = (id: string, group: 'fitness' | 'clinical') => {
+    const current = medicalDirtyGroupsRef.current[id] || { fitness: false, clinical: false };
+    medicalDirtyGroupsRef.current[id] = { ...current, [group]: true };
+  };
   const sectionWriteRight = (sectionId: string, action: 'create' | 'edit' | 'delete') => {
     if (permissionsLoading || vesselActor) return false;
     const menuName = sectionMenuMap[sectionId] || 'Crew Database';
@@ -1171,6 +1231,8 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   const sectionHRef = useRef<HTMLDivElement>(null);
   const isBatchSavingRef = useRef(false);
   const deletingContextRef = useRef<{ crewId: string; count: number } | null>(null);
+  const medicalDirtyGroupsRef = useRef<Record<string, { fitness: boolean; clinical: boolean }>>({});
+  const doctorVisitDirtyRef = useRef<Set<string>>(new Set());
   const [isBatchSaving, setIsBatchSaving] = useState(false);
 
   type D3Resume = {
@@ -1729,7 +1791,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             );
         const localOnlyCurrentSS = preserveLocalRows ? prev.currentCompanySeaService.filter((s: any) => !s.seaUuid) : [];
         const localOnlyExternalSS = preserveLocalRows ? prev.externalSeaService.filter((s: any) => !s.seaUuid) : [];
-        const localOnlyMedicals = preserveLocalRows ? prev.preJoiningMedicals.filter((m: any) => !m.medUuid) : [];
+        const localOnlyMedicals = preserveLocalRows
+          ? prev.preJoiningMedicals.filter((m: any) => !m.isServerRecord && !m.medUuid && !m.clinicalRef)
+          : [];
         const localOnlyDoctorVisits = preserveLocalRows ? prev.doctorVisits.filter((v: any) => !v.visitUuid) : [];
         const localOnlyBriefings = preserveLocalRows ? prev.briefings.filter((b: any) => !b.briefingUuid) : [];
         const localOnlyDebriefings = preserveLocalRows ? prev.debriefings.filter((d: any) => !d.debriefingUuid) : [];
@@ -1815,6 +1879,31 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           }));
         })();
         const serverMedicals = (() => {
+          const projectedMedicals = medicalProfileProjectionQuery.data?.medicals;
+          if (Array.isArray(projectedMedicals)) {
+            return projectedMedicals.map((medical: any, index: number) => {
+              const mapped = mapV2PreJoiningMedicalToLegacy(medical);
+              const clinicalRef = typeof medical.clinicalRef === 'string' && medical.clinicalRef.startsWith('clinical:')
+                ? medical.clinicalRef
+                : undefined;
+              const recordHandle = clinicalRef || medical.medUuid || mapped.medUuid || medical.id || `MED-${index + 1}`;
+              return {
+                ...mapped,
+                id: recordHandle,
+                medUuid: medical.medUuid || clinicalRef || mapped.medUuid,
+                clinicalRef,
+                isServerRecord: true,
+                vesselCode: mapped.vesselCode || '',
+                clinicHospital: medical.clinicHospital || '',
+                attachmentRef: medical.attachmentRef || undefined,
+                attachments: (mapped.attachments || []).map((attachment: any) =>
+                  attachment?.attUuid
+                    ? { ...attachment, viewUrl: `/api/v2/crew-pool/medical/attachments/${attachment.attUuid}/raw` }
+                    : attachment
+                ),
+              };
+            });
+          }
           const medicals = Array.isArray(detailedCrewData.preJoiningMedicals) 
             ? detailedCrewData.preJoiningMedicals 
             : detailedCrewData.preJoiningMedicals 
@@ -1823,10 +1912,18 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           return medicals.map((m: PreJoiningMedical, index: number) => ({
             ...m,
             id: m.id || `MED-${index + 1}`,
+            isServerRecord: true,
             vesselCode: m.vesselCode || ''
           }));
         })();
         const serverDoctorVisits = (() => {
+          const projectedVisits = medicalProfileProjectionQuery.data?.doctorVisits;
+          if (Array.isArray(projectedVisits)) {
+            return projectedVisits.map((visit: any, index: number) => ({
+              ...mapV2DoctorVisitToLegacy(visit),
+              id: visit.visitUuid || visit.id || `DRV-${index + 1}`,
+            }));
+          }
           const visits = Array.isArray(detailedCrewData.doctorVisits) 
             ? detailedCrewData.doctorVisits 
             : detailedCrewData.doctorVisits 
@@ -1971,6 +2068,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     }
   }, [
     detailedCrewData,
+    medicalProfileProjectionQuery.data,
     crewMember?.crewUuid,
     crewMember?.id,
     adminCompanyTrainings,
@@ -3176,9 +3274,12 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
   // Pre-joining medical management
   const addPreJoiningMedical = () => {
+    if (isBatchSavingRef.current) return;
+    if (!canMedicalAction('fitness', 'create') && !canMedicalAction('clinical', 'create')) return;
     setFormData(prev => {
       const newMedical: PreJoiningMedical = {
         id: getNextId(prev.preJoiningMedicals, 'MED'),
+        isServerRecord: false,
         vesselCode: '',
         vessel: '',
         dateOfMedical: '',
@@ -3193,6 +3294,15 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   };
 
   const updatePreJoiningMedical = (id: string, field: keyof PreJoiningMedical, value: string) => {
+    if (isBatchSavingRef.current) return;
+    const fitnessFields = new Set<keyof PreJoiningMedical>([
+      'vesselCode', 'vessel', 'dateOfMedical', 'fitnessForDuty', 'expiry',
+    ]);
+    const group = fitnessFields.has(field) ? 'fitness' : 'clinical';
+    const row = formData.preJoiningMedicals.find(medical => medical.id === id);
+    const action = row?.medUuid || row?.clinicalRef ? 'edit' : 'create';
+    if (!canMedicalAction(group, action)) return;
+    markMedicalGroupDirty(id, group);
     setFormData(prev => ({
       ...prev,
       preJoiningMedicals: prev.preJoiningMedicals.map(medical => 
@@ -3202,8 +3312,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   };
 
   const removePreJoiningMedical = (id: string) => {
+    if (isBatchSavingRef.current) return;
     const medical = formData.preJoiningMedicals.find(m => m.id === id);
-    const medUuid = (medical as any)?.medUuid;
+    if (medical?.medUuid || medical?.clinicalRef) {
+      if (!canMedicalAction('fitness', 'delete') || !canMedicalAction('clinical', 'delete')) return;
+    } else if (!canMedicalAction('fitness', 'create') && !canMedicalAction('clinical', 'create')) return;
+    delete medicalDirtyGroupsRef.current[id];
+    const medUuid = medical?.medUuid || medical?.clinicalRef;
     const crewIdentifier = crewMember?.crewUuid || crewMember?.id;
     
     if (medUuid && crewIdentifier) {
@@ -3216,6 +3331,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               ...prev,
               preJoiningMedicals: prev.preJoiningMedicals.filter(m => m.id !== id)
             }));
+            invalidateMedicalProjection(crewIdentifier);
             invalidateCrewDashboard(crewIdentifier);
           },
           onError: (error) => {
@@ -3235,6 +3351,8 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
   // Doctor visit management
   const addDoctorVisit = () => {
+    if (isBatchSavingRef.current) return;
+    if (!canMedicalAction('clinical', 'create')) return;
     setFormData(prev => {
       const newVisit: DoctorVisit = {
         id: getNextId(prev.doctorVisits, 'DRV'),
@@ -3249,6 +3367,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   };
 
   const updateDoctorVisit = (id: string, field: keyof DoctorVisit, value: string) => {
+    if (isBatchSavingRef.current) return;
+    const visit = formData.doctorVisits.find(item => item.id === id);
+    const action = visit?.visitUuid ? 'edit' : 'create';
+    if (!canMedicalAction('clinical', action)) return;
+    doctorVisitDirtyRef.current.add(id);
     setFormData(prev => ({
       ...prev,
       doctorVisits: prev.doctorVisits.map(visit => 
@@ -3258,7 +3381,10 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   };
 
   const removeDoctorVisit = (id: string) => {
+    if (isBatchSavingRef.current) return;
     const visit = formData.doctorVisits.find(v => v.id === id);
+    if (visit?.visitUuid ? !canMedicalAction('clinical', 'delete') : !canMedicalAction('clinical', 'create')) return;
+    doctorVisitDirtyRef.current.delete(id);
     const visitUuid = (visit as any)?.visitUuid;
     const crewIdentifier = crewMember?.crewUuid || crewMember?.id;
     
@@ -3272,6 +3398,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               ...prev,
               doctorVisits: prev.doctorVisits.filter(v => v.id !== id)
             }));
+            invalidateMedicalProjection(crewIdentifier);
             invalidateCrewDashboard(crewIdentifier);
           },
           onError: (error) => {
@@ -3442,7 +3569,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   };
 
   const handleAttachmentClick = (section: typeof attachmentDialog.section, itemId: string, itemName: string) => {
-    if (isD3Blocked()) return;
+    if (isD3Blocked() || isBatchSavingRef.current) return;
+    if ((section === 'preJoiningMedical' || section === 'doctorVisit') &&
+        !canMedicalAction('clinical', 'view')) return;
 
     if (section === 'training') {
       const row = formData.trainingCourses.find(course => course.id === itemId);
@@ -3512,9 +3641,17 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   };
 
   const updateAttachments = (attachments: FileAttachment[]) => {
-    if (isD3Blocked()) return;
+    if (isD3Blocked() || isBatchSavingRef.current) return;
 
     const { section, itemId } = attachmentDialog;
+    if (section === 'preJoiningMedical' || section === 'doctorVisit') {
+      const addsFiles = attachments.some(item => !item.attUuid || item.isNew);
+      const deletesFiles = attachments.some(item => item.isDeleted && item.attUuid);
+      if ((addsFiles && !canMedicalAction('clinical', 'create')) ||
+          (deletesFiles && !canMedicalAction('clinical', 'delete'))) return;
+      if (section === 'preJoiningMedical') markMedicalGroupDirty(itemId, 'clinical');
+      else doctorVisitDirtyRef.current.add(itemId);
+    }
     
     setFormData(prev => {
       if (isD3Blocked()) return prev;
@@ -3956,6 +4093,20 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                     
                     {/* Medical - linked to F1 (shows expiry date) */}
                     {(() => {
+                      if (!medicalDataReady) {
+                        return <div className="flex items-center justify-between" data-testid="doc-medical">
+                          <span className="text-sm">Medical:</span>
+                          <span className="text-xs text-gray-500" data-testid="details-medical">
+                            {myMedicalPermissionsQuery.isError || medicalProfileProjectionQuery.isError ? "Unavailable" : "Verifying"}
+                          </span>
+                        </div>;
+                      }
+                      if (!medicalFitnessView) {
+                        return <div className="flex items-center justify-between" data-testid="doc-medical">
+                          <span className="text-sm">Medical:</span>
+                          <span className="text-xs text-gray-600" data-testid="details-medical">Restricted</span>
+                        </div>;
+                      }
                       let medicalExpiry: string | null = null;
                       let medicalStatus: 'expired' | 'expiring' | 'valid' | 'nodata' = 'nodata';
                       
@@ -6696,183 +6847,163 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
   // F1: Pre Joining Medicals render function
   const renderF1PreJoiningMedicals = () => {
+    const fitnessCreate = canMedicalAction('fitness', 'create') && !isBatchSaving;
+    const clinicalCreate = canMedicalAction('clinical', 'create') && !isBatchSaving;
+    const fitnessEdit = canMedicalAction('fitness', 'edit') && !isBatchSaving;
+    const clinicalEdit = canMedicalAction('clinical', 'edit') && !isBatchSaving;
+    const canDeleteF1 = canMedicalAction('fitness', 'delete') && canMedicalAction('clinical', 'delete') && !isBatchSaving;
+    const hasFitnessColumns = medicalFitnessView || fitnessCreate;
+    const hasClinicalColumns = medicalClinicalView || clinicalCreate;
+    const visibleRows = formData.preJoiningMedicals.filter(medical => {
+      const isLocalDraft = medical.isServerRecord !== true && !medical.medUuid && !medical.clinicalRef;
+      return (medicalFitnessView || (fitnessCreate && isLocalDraft)) ||
+        (medicalClinicalView || (clinicalCreate && isLocalDraft));
+    });
+    const hasAnyMedicalView = medicalFitnessView || medicalClinicalView;
+    const showMedicalTable = hasAnyMedicalView || visibleRows.length > 0;
+    const colspan = (hasFitnessColumns ? 4 : 0) + (hasClinicalColumns ? 5 : 0) + 1;
     return (
       <div className="mb-6">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-base font-medium" style={{ color: '#16569e' }}>F1. Pre Joining Medicals</h3>
-          {canCreateSection('F') && (
-          <Button
+          {(fitnessCreate || clinicalCreate) && (
+            <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={addPreJoiningMedical}
             className="flex items-center gap-2"
             data-testid="button-add-medical"
-          >
-            <Plus className="h-4 w-4" />
-            ADD
-          </Button>
+            >
+              <Plus className="h-4 w-4" />
+              ADD
+            </Button>
           )}
         </div>
-        
+        {myMedicalPermissionsQuery.isError || medicalProfileProjectionQuery.isError ? (
+          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="alert">
+            Medical access could not be verified. Medical values are hidden; retry by reopening the profile.
+          </p>
+        ) : !medicalDataReady ? (
+          <div className="space-y-2" role="status" aria-label="Verifying Medical access">
+            <div className="h-4 w-36 animate-pulse rounded bg-gray-100" />
+            <div className="h-10 animate-pulse rounded bg-gray-100" />
+          </div>
+        ) : (
+        <>
+        {!medicalFitnessView && <p className="mb-2 rounded bg-gray-50 px-3 py-2 text-sm text-gray-600" data-testid="fitness-restricted">Fitness &amp; expiry: Restricted</p>}
+        {!medicalClinicalView && <p className="mb-2 rounded bg-gray-50 px-3 py-2 text-sm text-gray-600" data-testid="clinical-restricted-f1">Clinical details: Restricted</p>}
+        {showMedicalTable && (
         <div className="border rounded-lg overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[800px]">
+            <table className="w-full min-w-[760px]">
               <thead className="bg-gray-100">
                 <tr>
-                  <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Vessel</th>
-                  <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Date of Medical</th>
-                  <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">BP (mmHG)</th>
-                  <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Weight (Kgs)</th>
-                  <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Any Medication Prescribed</th>
-                  <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Fitness for Sea Service</th>
-                  <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Expiry</th>
-                  {canManageSection('F') && <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left w-24">Actions</th>}
+                  {hasFitnessColumns && <th colSpan={4} className="px-3 py-2 text-left text-xs font-semibold text-gray-600">Fitness &amp; expiry</th>}
+                  {hasClinicalColumns && <th colSpan={5} className="px-3 py-2 text-left text-xs font-semibold text-gray-600">Clinical details</th>}
+                  <th className="w-24 px-2 py-2 text-left text-xs font-normal text-gray-600">Actions</th>
+                </tr>
+                <tr>
+                  {hasFitnessColumns && <>
+                    <th className="px-2 py-2 text-left text-xs font-normal text-gray-600 sm:px-4">Vessel</th>
+                    <th className="px-2 py-2 text-left text-xs font-normal text-gray-600 sm:px-4">Date of Medical</th>
+                    <th className="px-2 py-2 text-left text-xs font-normal text-gray-600 sm:px-4">Fitness for Sea Service</th>
+                    <th className="px-2 py-2 text-left text-xs font-normal text-gray-600 sm:px-4">Expiry</th>
+                  </>}
+                  {hasClinicalColumns && <>
+                    <th className="px-2 py-2 text-left text-xs font-normal text-gray-600 sm:px-4">BP (mmHG)</th>
+                    <th className="px-2 py-2 text-left text-xs font-normal text-gray-600 sm:px-4">Weight (Kgs)</th>
+                    <th className="px-2 py-2 text-left text-xs font-normal text-gray-600 sm:px-4">Medication prescribed</th>
+                    <th className="px-2 py-2 text-left text-xs font-normal text-gray-600 sm:px-4">Clinic / hospital</th>
+                    <th className="px-2 py-2 text-left text-xs font-normal text-gray-600 sm:px-4">Files</th>
+                  </>}
+                  <th />
                 </tr>
               </thead>
               <tbody>
-                {formData.preJoiningMedicals.length === 0 ? (
+                {visibleRows.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="p-8 text-center text-gray-500">
-                      No medical records added yet. Click "ADD" to get started.
+                    <td colSpan={colspan} className="p-8 text-center text-gray-500">
+                      No medical records available.
                     </td>
                   </tr>
                 ) : (
-                  formData.preJoiningMedicals.map((medical) => (
-                    <tr key={medical.id} className="border-t">
-                      <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                        <Select
-                          value={medical.vesselCode || ''}
-                          onValueChange={(value) => {
-                            if (activeVesselsLoading || activeVesselsError) return;
-                            const selectedVessel =
-                              activeVesselOptions.find(v => v.code === value);
-                            if (!selectedVessel) return;
-                            updatePreJoiningMedical(medical.id, 'vesselCode', value);
-                            updatePreJoiningMedical(
-                              medical.id,
-                              'vessel',
-                              selectedVessel.name
-                            );
-                          }}
-                        >
-                          <SelectTrigger className="border border-[#EAEBEF] bg-transparent p-0 focus-visible:ring-0 text-[#4f5863] text-[13px] font-normal h-6">
-                            <SelectValue placeholder="Select vessel">
-                              {medical.vessel || "Select vessel"}
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            {activeVesselsLoading ? (
-                              <SelectItem value="loading" disabled>
-                                Loading vessels...
-                              </SelectItem>
-                            ) : activeVesselsError ? (
-                              <SelectItem value="error" disabled>
-                                Unable to load vessels
-                              </SelectItem>
-                            ) : activeVesselOptions.length === 0 ? (
-                              <SelectItem value="empty" disabled>
-                                No vessels available
-                              </SelectItem>
-                            ) : (
-                              activeVesselOptions.map((vessel) => (
-                                <SelectItem
-                                  key={vessel.code}
-                                  value={vessel.code}
-                                >
-                                  {vessel.name}
-                                </SelectItem>
-                              ))
-                            )}
-                          </SelectContent>
-                        </Select>
-                      </td>
-                      <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                        <FormattedDateInput
-                          value={medical.dateOfMedical}
-                          onChange={(e) => updatePreJoiningMedical(medical.id, 'dateOfMedical', e.target.value)}
-                          className="border border-[#EAEBEF] bg-transparent p-0 focus-visible:ring-0 text-[#4f5863] text-[13px] font-normal h-6"
-                        />
-                      </td>
-                      <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                        <Input
-                          value={medical.bp}
-                          onChange={(e) => updatePreJoiningMedical(medical.id, 'bp', e.target.value)}
-                          className="border border-[#EAEBEF] bg-transparent p-0 focus-visible:ring-0 text-[#4f5863] text-[13px] font-normal h-6"
-                        />
-                      </td>
-                      <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                        <Input
-                          value={medical.weight}
-                          onChange={(e) => updatePreJoiningMedical(medical.id, 'weight', e.target.value)}
-                          className="border border-[#EAEBEF] bg-transparent p-0 focus-visible:ring-0 text-[#4f5863] text-[13px] font-normal h-6"
-                        />
-                      </td>
-                      <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                        <Input
-                          value={medical.anyMedicationPrescribed}
-                          onChange={(e) => updatePreJoiningMedical(medical.id, 'anyMedicationPrescribed', e.target.value)}
-                          className="border border-[#EAEBEF] bg-transparent p-0 focus-visible:ring-0 text-[#4f5863] text-[13px] font-normal h-6"
-                          placeholder="Enter medication"
-                        />
-                      </td>
-                      <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                        <Select
-                          value={medical.fitnessForDuty || ''}
-                          onValueChange={(value) => updatePreJoiningMedical(medical.id, 'fitnessForDuty', value)}
-                        >
-                          <SelectTrigger className="border border-[#EAEBEF] bg-transparent p-0 focus-visible:ring-0 text-[#4f5863] text-[13px] font-normal h-6">
-                            <SelectValue placeholder="Select" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="Fit">Fit</SelectItem>
-                            <SelectItem value="Unfit">Unfit</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </td>
-                      <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                        <FormattedDateInput
-                          value={medical.expiry}
-                          onChange={(e) => updatePreJoiningMedical(medical.id, 'expiry', e.target.value)}
-                          className={`border border-[#EAEBEF] bg-transparent p-0 focus-visible:ring-0 ${getExpiryColorClass(medical.expiry)} text-[13px] font-normal h-6`}
-                        />
-                      </td>
-                      {canManageSection('F') && (
-                      <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                        <div className="flex gap-1">
-                          <Button 
-                            variant="ghost" 
-                            size="icon" 
-                            className="h-6 w-6 text-gray-400 hover:text-blue-600 relative"
-                            onClick={() => handleAttachmentClick('preJoiningMedical', medical.id, medical.vessel || 'Medical')}
-                            data-testid={`button-attach-medical-${medical.id}`}
+                  visibleRows.map(medical => {
+                    const persisted = !!(medical.medUuid || medical.clinicalRef);
+                    const isLocalDraft = medical.isServerRecord !== true && !persisted;
+                    const fitnessEditable = persisted ? fitnessEdit : (isLocalDraft && fitnessCreate);
+                    const clinicalEditable = persisted ? clinicalEdit : (isLocalDraft && clinicalCreate);
+                    const canRemoveRow = persisted ? canDeleteF1 : (isLocalDraft && (fitnessCreate || clinicalCreate));
+                    const showFitness = hasFitnessColumns;
+                    const showClinical = hasClinicalColumns;
+                    const allowFitnessValues = medicalFitnessView || (fitnessCreate && isLocalDraft);
+                    const allowClinicalValues = medicalClinicalView || (clinicalCreate && isLocalDraft);
+                    return <tr key={medical.id} className="border-t">
+                      {showFitness && <>
+                        <td className="px-2 py-2 text-[#4f5863] sm:px-4">
+                          {allowFitnessValues ? <Select
+                            value={medical.vesselCode || ''}
+                            disabled={!fitnessEditable}
+                            onValueChange={value => {
+                              if (activeVesselsLoading || activeVesselsError) return;
+                              const vessel = activeVesselOptions.find(item => item.code === value);
+                              if (!vessel) return;
+                              updatePreJoiningMedical(medical.id, 'vesselCode', value);
+                              updatePreJoiningMedical(medical.id, 'vessel', vessel.name);
+                            }}
                           >
+                            <SelectTrigger className="h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] text-[#4f5863] focus-visible:ring-0">
+                              <SelectValue placeholder="Select vessel">{medical.vessel || "Select vessel"}</SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              {activeVesselsLoading ? <SelectItem value="loading" disabled>Loading vessels...</SelectItem> :
+                                activeVesselsError ? <SelectItem value="error" disabled>Unable to load vessels</SelectItem> :
+                                  activeVesselOptions.length === 0 ? <SelectItem value="empty" disabled>No vessels available</SelectItem> :
+                                    activeVesselOptions.map(vessel => <SelectItem key={vessel.code} value={vessel.code}>{vessel.name}</SelectItem>)}
+                            </SelectContent>
+                          </Select> : <span className="sr-only">Restricted</span>}
+                        </td>
+                        <td className="px-2 py-2 sm:px-4">{!allowFitnessValues ? <span className="sr-only">Restricted</span> : medicalFitnessView
+                          ? <FormattedDateInput disabled={!fitnessEditable} value={medical.dateOfMedical} onChange={event => updatePreJoiningMedical(medical.id, 'dateOfMedical', event.target.value)} className="h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] text-[#4f5863] focus-visible:ring-0" />
+                          : <FormattedDateInput disabled={!fitnessEditable} value={medical.dateOfMedical} onChange={event => updatePreJoiningMedical(medical.id, 'dateOfMedical', event.target.value)} />}</td>
+                        <td className="px-2 py-2 sm:px-4">
+                          {!allowFitnessValues ? <span className="sr-only">Restricted</span> : medicalFitnessView ? <Select value={medical.fitnessForDuty || ''} disabled={!fitnessEditable} onValueChange={value => updatePreJoiningMedical(medical.id, 'fitnessForDuty', value)}>
+                            <SelectTrigger className="h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] text-[#4f5863] focus-visible:ring-0"><SelectValue placeholder="Select" /></SelectTrigger>
+                            <SelectContent><SelectItem value="Fit">Fit</SelectItem><SelectItem value="Unfit">Unfit</SelectItem></SelectContent>
+                          </Select> : <Input disabled={!fitnessEditable} value={medical.fitnessForDuty} onChange={event => updatePreJoiningMedical(medical.id, 'fitnessForDuty', event.target.value)} /> }
+                        </td>
+                        <td className="px-2 py-2 sm:px-4">{!allowFitnessValues ? <span className="sr-only">Restricted</span> : medicalFitnessView
+                          ? <FormattedDateInput disabled={!fitnessEditable} value={medical.expiry} onChange={event => updatePreJoiningMedical(medical.id, 'expiry', event.target.value)} className={`h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] focus-visible:ring-0 ${getExpiryColorClass(medical.expiry)}`} />
+                          : <FormattedDateInput disabled={!fitnessEditable} value={medical.expiry} onChange={event => updatePreJoiningMedical(medical.id, 'expiry', event.target.value)} />}</td>
+                      </>}
+                      {showClinical && <>
+                        <td className="px-2 py-2 sm:px-4">{allowClinicalValues && <Input disabled={!clinicalEditable} value={medical.bp} onChange={event => updatePreJoiningMedical(medical.id, 'bp', event.target.value)} />}</td>
+                        <td className="px-2 py-2 sm:px-4">{allowClinicalValues && <Input disabled={!clinicalEditable} value={medical.weight} onChange={event => updatePreJoiningMedical(medical.id, 'weight', event.target.value)} />}</td>
+                        <td className="px-2 py-2 sm:px-4">{allowClinicalValues && <Input disabled={!clinicalEditable} value={medical.anyMedicationPrescribed} placeholder="Enter medication" onChange={event => updatePreJoiningMedical(medical.id, 'anyMedicationPrescribed', event.target.value)} />}</td>
+                        <td className="px-2 py-2 sm:px-4">{allowClinicalValues && <Input disabled={!clinicalEditable} value={medical.clinicHospital || ''} onChange={event => updatePreJoiningMedical(medical.id, 'clinicHospital', event.target.value)} />}</td>
+                        <td className="px-2 py-2 sm:px-4">
+                          {medicalClinicalView && <Button type="button" variant="ghost" size="icon" disabled={isBatchSaving}
+                            className="relative h-6 w-6 text-gray-500" onClick={() => handleAttachmentClick('preJoiningMedical', medical.id, medical.vessel || 'Medical')}
+                            aria-label={`Clinical attachments for medical ${medical.id}`} data-testid={`button-attach-medical-${medical.id}`}>
                             <Paperclip className="h-3 w-3" />
-                            {(medical.attachments?.length || 0) > 0 && (
-                              <span className="absolute -top-1 -right-1 bg-blue-500 text-white text-[9px] rounded-full h-3.5 w-3.5 flex items-center justify-center">
-                                {medical.attachments?.length}
-                              </span>
-                            )}
-                          </Button>
-                          <Button 
-                            variant="ghost" 
-                            size="icon" 
-                            className="h-6 w-6 text-gray-400 hover:text-red-600"
-                            onClick={() => removePreJoiningMedical(medical.id)}
-                            data-testid={`button-delete-medical-${medical.id}`}
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </Button>
-                        </div>
+                            {(medical.attachments?.length || 0) > 0 && <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-blue-500 text-[9px] text-white">{medical.attachments?.length}</span>}
+                          </Button>}
+                        </td>
+                      </>}
+                      <td className="px-2 py-2 sm:px-4">
+                        {canRemoveRow && <Button type="button" variant="ghost" size="icon" className="h-6 w-6 text-gray-500 hover:text-red-600"
+                          onClick={() => removePreJoiningMedical(medical.id)} aria-label={`Delete medical record`} data-testid={`button-delete-medical-${medical.id}`}><Trash2 className="h-3 w-3" /></Button>}
                       </td>
-                      )}
-                    </tr>
-                  ))
+                    </tr>;
+                  })
                 )}
               </tbody>
             </table>
           </div>
         </div>
+        )}
+        </>
+        )}
       </div>
     );
   };
@@ -6890,11 +7021,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     return `${get("day")}-${get("month")}-${get("year")} ${get("hour")}:${get("minute")} ${get("timeZoneName")}`;
   };
   const renderF2DoctorVisits = () => {
+    const clinicalCreate = canMedicalAction('clinical', 'create') && !isBatchSaving;
+    const visibleVisits = medicalClinicalView ? formData.doctorVisits : [];
     return (
       <div className="mb-6">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-base font-medium" style={{ color: '#16569e' }}>F2. Doctor Visits</h3>
-          {canCreateSection('F') && (
+          {clinicalCreate && medicalClinicalView && (
           <Button
             type="button"
             variant="outline"
@@ -6908,7 +7041,19 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           </Button>
           )}
         </div>
-        
+        {myMedicalPermissionsQuery.isError || medicalProfileProjectionQuery.isError ? (
+          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="alert">
+            Medical access could not be verified. Doctor visit details are hidden.
+          </p>
+        ) : !medicalDataReady ? (
+          <div className="space-y-2" role="status" aria-label="Verifying Doctor Visit access">
+            <div className="h-4 w-36 animate-pulse rounded bg-gray-100" />
+            <div className="h-10 animate-pulse rounded bg-gray-100" />
+          </div>
+        ) : !medicalClinicalView ? (
+          <p className="mb-2 rounded bg-gray-50 px-3 py-2 text-sm text-gray-600" data-testid="doctor-visits-restricted">Doctor visits: Restricted</p>
+        ) : (
+        <>
         <div className="border border-gray-200 rounded-md overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] border-collapse text-left">
@@ -6924,15 +7069,18 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 </tr>
               </thead>
               <tbody>
-                {formData.doctorVisits.length === 0 ? (
+                {visibleVisits.length === 0 && medicalClinicalView ? (
                   <tr>
                     <td colSpan={7} className="p-8 text-center text-sm text-gray-500">
-                      No doctor visits recorded yet. Click "ADD" to get started.
+                      No doctor visits recorded.
                     </td>
                   </tr>
                 ) : (
-                  formData.doctorVisits.map((visit) => {
+                  visibleVisits.map((visit) => {
                     const expanded = expandedDoctorVisits.has(visit.id);
+                    const visitEditable = visit.visitUuid
+                      ? canMedicalAction('clinical', 'edit') && !isBatchSaving
+                      : clinicalCreate;
                     return <React.Fragment key={visit.id}>
                       <tr className="border-t border-gray-200 align-middle">
                         <td className="px-2 py-1.5 sm:px-3">
@@ -6940,13 +7088,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                             <button type="button" className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-500 hover:bg-gray-100 hover:text-[#16569e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#52baf3]" aria-label={`${expanded ? 'Hide' : 'Show'} clinical details for ${visit.vessel || 'visit'}`} aria-expanded={expanded} aria-controls={`doctor-visit-details-${visit.id}`} data-testid={`button-doctor-visit-details-${visit.id}`} onClick={() => setExpandedDoctorVisits(current => { const next = new Set(current); expanded ? next.delete(visit.id) : next.add(visit.id); return next; })}>
                               {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                             </button>
-                            <Input value={visit.vessel} onChange={(e) => updateDoctorVisit(visit.id, 'vessel', e.target.value)} className="h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] font-normal text-[#4f5863] focus-visible:ring-0" placeholder="Enter vessel" />
+                             <Input disabled={!visitEditable} value={visit.vessel} onChange={(e) => updateDoctorVisit(visit.id, 'vessel', e.target.value)} className="h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] font-normal text-[#4f5863] focus-visible:ring-0" placeholder="Enter vessel" />
                           </div>
                         </td>
-                        <td className="px-2 py-1.5 sm:px-3"><Input value={visit.port} onChange={(e) => updateDoctorVisit(visit.id, 'port', e.target.value)} className="h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] font-normal text-[#4f5863] focus-visible:ring-0" placeholder="Enter port" /></td>
-                        <td className="px-2 py-1.5 sm:px-3"><FormattedDateInput value={visit.date} onChange={(e) => updateDoctorVisit(visit.id, 'date', e.target.value)} className="h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] font-normal text-[#4f5863] focus-visible:ring-0" /></td>
-                        <td className="px-2 py-1.5 sm:px-3"><Input value={visit.complaint} onChange={(e) => updateDoctorVisit(visit.id, 'complaint', e.target.value)} className="h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] font-normal text-[#4f5863] focus-visible:ring-0" placeholder="Enter complaint/illness/injury" /></td>
-                        <td className="px-2 py-1.5 sm:px-3"><Input value={visit.doctorComments} onChange={(e) => updateDoctorVisit(visit.id, 'doctorComments', e.target.value)} className="h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] font-normal text-[#4f5863] focus-visible:ring-0" placeholder="Enter doctor comments" /></td>
+                        <td className="px-2 py-1.5 sm:px-3"><Input disabled={!visitEditable} value={visit.port} onChange={(e) => updateDoctorVisit(visit.id, 'port', e.target.value)} className="h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] font-normal text-[#4f5863] focus-visible:ring-0" placeholder="Enter port" /></td>
+                        <td className="px-2 py-1.5 sm:px-3"><FormattedDateInput disabled={!visitEditable} value={visit.date} onChange={(e) => updateDoctorVisit(visit.id, 'date', e.target.value)} className="h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] font-normal text-[#4f5863] focus-visible:ring-0" /></td>
+                        <td className="px-2 py-1.5 sm:px-3"><Input disabled={!visitEditable} value={visit.complaint} onChange={(e) => updateDoctorVisit(visit.id, 'complaint', e.target.value)} className="h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] font-normal text-[#4f5863] focus-visible:ring-0" placeholder="Enter complaint/illness/injury" /></td>
+                        <td className="px-2 py-1.5 sm:px-3"><Input disabled={!visitEditable} value={visit.doctorComments} onChange={(e) => updateDoctorVisit(visit.id, 'doctorComments', e.target.value)} className="h-6 border border-[#EAEBEF] bg-transparent p-0 text-[13px] font-normal text-[#4f5863] focus-visible:ring-0" placeholder="Enter doctor comments" /></td>
                         <td className="px-2 py-1.5 text-[11px] text-[#4f5863] sm:px-3">
                           <span data-testid={`doctor-visit-origin-${visit.id}`}>
                             {visit.recordingOrigin?.trim().toLowerCase() === 'onboard' && visit.recordedByName
@@ -6959,23 +7107,23 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                         </td>
                         <td className="whitespace-nowrap px-2 py-1 sm:px-3">
                           <div className="flex items-center gap-0.5">
-                            {(canEditSection('F') || (!visit.visitUuid && canCreateSection('F'))) && <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-gray-500 hover:text-[#16569e]" aria-label={`Edit visit for ${visit.vessel || 'crew member'}`} title="Edit visit — focus first field" data-testid={`button-edit-visit-${visit.id}`} onClick={(event) => { const firstInput = event.currentTarget.closest('tr')?.querySelector<HTMLInputElement>('input'); firstInput?.focus(); firstInput?.select(); }}><Edit className="h-3.5 w-3.5" /></Button>}
-                            <Button type="button" variant="ghost" size="icon" className="relative h-7 w-7 text-gray-500 hover:text-[#16569e]" aria-label={`Attachments, ${visit.attachments?.length || 0} for doctor visit`} title={`Attachments (${visit.attachments?.length || 0})`} data-testid={`button-attach-visit-${visit.id}`} onClick={() => handleAttachmentClick('doctorVisit', visit.id, visit.vessel || 'Doctor Visit')}>
+                            {visitEditable && <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-gray-500 hover:text-[#16569e]" aria-label={`Edit visit for ${visit.vessel || 'crew member'}`} title="Edit visit — focus first field" data-testid={`button-edit-visit-${visit.id}`} onClick={(event) => { const firstInput = event.currentTarget.closest('tr')?.querySelector<HTMLInputElement>('input'); firstInput?.focus(); firstInput?.select(); }}><Edit className="h-3.5 w-3.5" /></Button>}
+                            {medicalClinicalView && <Button type="button" variant="ghost" size="icon" disabled={isBatchSaving} className="relative h-7 w-7 text-gray-500 hover:text-[#16569e]" aria-label={`Clinical attachments for doctor visit`} title="Clinical attachments" data-testid={`button-attach-visit-${visit.id}`} onClick={() => handleAttachmentClick('doctorVisit', visit.id, visit.vessel || 'Doctor Visit')}>
                               <Paperclip className="h-3.5 w-3.5" />
                               <span className="absolute -right-0.5 -top-0.5 min-w-[14px] rounded-full bg-[#e9f1f8] px-0.5 text-center text-[9px] leading-[14px] text-[#16569e]">{visit.attachments?.length || 0}</span>
-                            </Button>
-                            {canManageSection('F') && <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-[#9c5149] hover:text-[#813f38]" aria-label={`Delete visit for ${visit.vessel || 'crew member'}`} title="Delete visit" data-testid={`button-delete-visit-${visit.id}`} onClick={() => removeDoctorVisit(visit.id)}><Trash2 className="h-3.5 w-3.5" /></Button>}
+                            </Button>}
+                            {canMedicalAction('clinical', 'delete') && !isBatchSaving && <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-[#9c5149] hover:text-[#813f38]" aria-label={`Delete visit for ${visit.vessel || 'crew member'}`} title="Delete visit" data-testid={`button-delete-visit-${visit.id}`} onClick={() => removeDoctorVisit(visit.id)}><Trash2 className="h-3.5 w-3.5" /></Button>}
                           </div>
                         </td>
                       </tr>
                       {expanded && <tr className="border-t border-gray-100 bg-[#f8fafb]" data-testid={`row-doctor-visit-details-${visit.id}`}>
                         <td id={`doctor-visit-details-${visit.id}`} colSpan={7} className="px-4 py-2.5">
                           <div className="grid gap-x-5 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
-                            <label className="text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-600">Doctor name<Input value={visit.doctorName || ''} onChange={(e) => updateDoctorVisit(visit.id, 'doctorName', e.target.value)} className="mt-1 h-7 text-xs font-normal normal-case tracking-normal" /></label>
-                            <label className="text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-600">Clinic / hospital<Input value={visit.clinicHospital || ''} onChange={(e) => updateDoctorVisit(visit.id, 'clinicHospital', e.target.value)} className="mt-1 h-7 text-xs font-normal normal-case tracking-normal" /></label>
-                            <label className="text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-600">Diagnosis<Input value={visit.diagnosis || ''} onChange={(e) => updateDoctorVisit(visit.id, 'diagnosis', e.target.value)} className="mt-1 h-7 text-xs font-normal normal-case tracking-normal" /></label>
-                            <label className="text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-600">Treatment<Input value={visit.treatment || ''} onChange={(e) => updateDoctorVisit(visit.id, 'treatment', e.target.value)} className="mt-1 h-7 text-xs font-normal normal-case tracking-normal" /></label>
-                            <label className="text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-600">Follow-up date<FormattedDateInput value={visit.followUpDate || ''} onChange={(e) => updateDoctorVisit(visit.id, 'followUpDate', e.target.value)} className="mt-1 h-7 text-xs font-normal normal-case tracking-normal" /></label>
+                            <label className="text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-600">Doctor name<Input disabled={!visitEditable} value={visit.doctorName || ''} onChange={(e) => updateDoctorVisit(visit.id, 'doctorName', e.target.value)} className="mt-1 h-7 text-xs font-normal normal-case tracking-normal" /></label>
+                            <label className="text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-600">Clinic / hospital<Input disabled={!visitEditable} value={visit.clinicHospital || ''} onChange={(e) => updateDoctorVisit(visit.id, 'clinicHospital', e.target.value)} className="mt-1 h-7 text-xs font-normal normal-case tracking-normal" /></label>
+                            <label className="text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-600">Diagnosis<Input disabled={!visitEditable} value={visit.diagnosis || ''} onChange={(e) => updateDoctorVisit(visit.id, 'diagnosis', e.target.value)} className="mt-1 h-7 text-xs font-normal normal-case tracking-normal" /></label>
+                            <label className="text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-600">Treatment<Input disabled={!visitEditable} value={visit.treatment || ''} onChange={(e) => updateDoctorVisit(visit.id, 'treatment', e.target.value)} className="mt-1 h-7 text-xs font-normal normal-case tracking-normal" /></label>
+                            <label className="text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-600">Follow-up date<FormattedDateInput disabled={!visitEditable} value={visit.followUpDate || ''} onChange={(e) => updateDoctorVisit(visit.id, 'followUpDate', e.target.value)} className="mt-1 h-7 text-xs font-normal normal-case tracking-normal" /></label>
                           </div>
                         </td>
                       </tr>}
@@ -6986,6 +7134,8 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             </table>
           </div>
         </div>
+        </>
+        )}
       </div>
     );
   };
@@ -7430,7 +7580,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     const isLicBlank = (lic: typeof formData.licenses[0]) => !(lic.certificateDocument || '').trim() && !(lic.abbr || '').trim() && !(lic.requirement || '').trim() && !(lic.certificateNo || '').trim() && !(lic.issuingAuthority || '').trim() && !(lic.issued || '').trim() && !(lic.expiry || '').trim() && !hasAttachments(lic.attachments);
     const isTrainBlank = (t: typeof formData.trainingCourses[0]) => !(t.trainingCourse || '').trim() && !(t.abbr || '').trim() && !(t.requirement || '').trim() && !(t.certificateNo || '').trim() && !(t.issuingAuthority || '').trim() && !(t.issued || '').trim() && !(t.expiry || '').trim() && !hasAttachments(t.attachments);
     const isSeaServiceBlank = (sea: any) => !(sea.vesselName || '').trim() && !(sea.vesselType || '').trim() && !(sea.imoNumber || '').trim() && !(sea.yearBuilt || '').trim() && !(sea.rank || '').trim() && !(sea.from || sea.fromDate || '').trim() && !(sea.to || sea.toDate || '').trim() && !(sea.ownerOperator || '').trim() && !(sea.deadweight || '').trim() && !(sea.engineTypePower || '').trim();
-    const isMedicalBlank = (med: any) => !(med.vessel || '').trim() && !(med.dateOfMedical || '').trim() && !(med.bp || '').trim() && !(med.weight || '').trim() && !(med.fitnessForDuty || '').trim() && !(med.expiry || '').trim() && !(med.anyMedicationPrescribed || '').trim() && !hasAttachments(med.attachments);
+    const isMedicalBlank = (med: any) => !(med.vessel || '').trim() && !(med.vesselCode || '').trim() && !(med.dateOfMedical || '').trim() && !(med.bp || '').trim() && !(med.weight || '').trim() && !(med.fitnessForDuty || '').trim() && !(med.expiry || '').trim() && !(med.anyMedicationPrescribed || '').trim() && !(med.clinicHospital || '').trim() && !hasAttachments(med.attachments);
     const isDoctorVisitBlank = (dv: any) => !(dv.vessel || '').trim() && !(dv.port || '').trim() && !(dv.date || '').trim() && !(dv.complaint || '').trim() && !(dv.doctorComments || '').trim() && !(dv.doctorName || '').trim() && !(dv.clinicHospital || '').trim() && !(dv.diagnosis || '').trim() && !(dv.treatment || '').trim() && !(dv.followUpDate || '').trim() && !hasAttachments(dv.attachments);
 
     // C1: Document required + date validation
@@ -7618,7 +7768,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       setIsBatchSaving(true);
       (async () => {
         const batchErrors: string[] = [];
-        const uuidUpdates: { section: string; localId: string; uuid: string }[] = [];
+        const uuidUpdates: { section: string; localId: string; uuid: string; replaceLocalId?: boolean }[] = [];
         try {
 
           const nonBatchOps: (() => Promise<any>)[] = [];
@@ -8257,71 +8407,84 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           }
 
           const nonEmptyMedicals = (cleanedFormData.preJoiningMedicals || []).filter((med: any) => {
-            if (med.medUuid) return true;
+            if (med.medUuid || med.clinicalRef) return true;
             const hasAttachments = (med.attachments || []).some((att: any) => !att.isDeleted);
-            return (med.vesselCode || med.vessel || med.dateOfMedical || med.bp || med.weight || med.anyMedicationPrescribed || med.clinicHospital || med.fitnessForDuty || med.expiry || hasAttachments);
+            return (med.vesselCode || med.vessel || med.dateOfMedical || med.bp || med.weight ||
+              med.anyMedicationPrescribed || med.clinicHospital || med.fitnessForDuty || med.expiry || hasAttachments);
           });
-          if (nonEmptyMedicals.length > 0) {
+          if (medicalDataReady) {
             nonEmptyMedicals.forEach((med: any, index: number) => {
-              const medAttachments = med.attachments || [];
-              const capturedNewAttachments = [...medAttachments.filter((att: any) => !att.attUuid || att.isNew)].map((att: any) => ({
-                attUuid: att.attUuid,
-                isNew: att.isNew || !att.attUuid,
-                fileName: att.name || att.fileName || '',
-                fileData: att.data || att.fileData || '',
-                fileSize: String(att.size || att.fileSize || 0),
-                fileType: att.type || att.fileType || '',
-              }));
-              const capturedDeletedAttachments = [...medAttachments.filter((att: any) => att.isDeleted && att.attUuid)];
+              const dirty = medicalDirtyGroupsRef.current[med.id];
+              if (!dirty) return;
+              const persisted = !!(med.medUuid || med.clinicalRef);
+              const fitnessChanged = dirty.fitness && canMedicalAction("fitness", persisted ? "edit" : "create");
+              const clinicalChanged = dirty.clinical && canMedicalAction("clinical", persisted ? "edit" : "create");
+              if (!fitnessChanged && !clinicalChanged) return;
 
-              const medData: LegacyPreJoiningMedical = {
-                medUuid: med.medUuid,
-                vesselCode: med.vesselCode || '',
-                vesselName: med.vessel || '',
-                vessel: med.vessel || '',
-                dateOfMedical: med.dateOfMedical || '',
-                bp: med.bp || '',
-                weight: med.weight || '',
-                anyMedicationPrescribed: med.anyMedicationPrescribed || '',
-                clinicHospital: med.clinicHospital || '',
-                fitnessForDuty: med.fitnessForDuty || '',
-                expiryDate: med.expiry || '',
-                expiry: med.expiry || '',
-                sortOrder: index,
-              };
+              const entityHandle = med.medUuid || med.clinicalRef;
+              const clinicalAttachments = clinicalChanged ? (med.attachments || []) : [];
+              const capturedNewAttachments = clinicalAttachments
+                .filter((att: any) => (!att.attUuid || att.isNew) && canMedicalAction("clinical", "create"))
+                .map((att: any) => ({
+                  attUuid: att.attUuid,
+                  isNew: att.isNew || !att.attUuid,
+                  fileName: att.name || att.fileName || "",
+                  fileData: att.data || att.fileData || "",
+                  fileSize: String(att.size || att.fileSize || 0),
+                  fileType: att.type || att.fileType || "",
+                }));
+              const capturedDeletedAttachments = clinicalAttachments
+                .filter((att: any) => att.isDeleted && att.attUuid && canMedicalAction("clinical", "delete"));
 
+              const medicalPatch: Record<string, unknown> = {};
+              if (fitnessChanged) {
+                medicalPatch.vesselUuid = med.vesselCode;
+                medicalPatch.vesselName = med.vessel || "";
+                medicalPatch.examinationDate = med.dateOfMedical || "";
+                medicalPatch.fitForDuty = med.fitnessForDuty || "";
+                medicalPatch.expiryDate = med.expiry || "";
+                medicalPatch.sortOrder = index;
+              }
+              if (clinicalChanged) {
+                medicalPatch.bp = med.bp || "";
+                medicalPatch.weight = med.weight || "";
+                medicalPatch.anyMedicationPrescribed = med.anyMedicationPrescribed || "";
+                medicalPatch.clinicHospital = med.clinicHospital || "";
+                if (med.attachmentRef) medicalPatch.attachmentRef = med.attachmentRef;
+              }
               const capturedMedLocalId = med.id;
               batch4Operations.push(async () => {
-                if (med.medUuid) {
-                  for (const att of capturedDeletedAttachments) {
-                    await crewPoolApiV2.removeMedicalAttachment(crewIdentifier, med.medUuid, att.attUuid);
+                let savedMed: any = med;
+                let entityUuid = entityHandle as string | undefined;
+                if (entityUuid) {
+                  for (const attachment of capturedDeletedAttachments) {
+                    await crewPoolApiV2.removeMedicalAttachment(crewIdentifier, entityUuid, attachment.attUuid);
                   }
-                }
-
-                const v2Data = withAuditUser(mapLegacyPreJoiningMedicalToV2(medData));
-                let savedMed: any;
-                let entityUuid: string;
-                if (med.medUuid) {
-                  savedMed = canEditSection('F')
-                    ? await crewPoolApiV2.updateMedical(crewIdentifier, med.medUuid, v2Data) : med;
-                  entityUuid = med.medUuid;
+                  savedMed = await crewPoolApiV2.updateMedical(
+                    crewIdentifier,
+                    entityUuid,
+                    withAuditUser({ medUuid: entityUuid, ...medicalPatch }),
+                  );
                 } else {
-                  if (!canCreateSection('F')) return;
-                  savedMed = await crewPoolApiV2.createMedical(crewIdentifier, v2Data);
-                  entityUuid = savedMed?.medUuid || savedMed?.med_uuid;
+                  savedMed = await crewPoolApiV2.createMedical(crewIdentifier, withAuditUser(medicalPatch));
+                  entityUuid = savedMed?.medUuid || savedMed?.med_uuid || savedMed?.clinicalRef;
                 }
-                if (entityUuid && !med.medUuid) {
-                  uuidUpdates.push({ section: 'preJoiningMedicals', localId: capturedMedLocalId, uuid: entityUuid });
+                if (entityUuid && !entityHandle) {
+                  uuidUpdates.push({
+                    section: "preJoiningMedicals",
+                    localId: capturedMedLocalId,
+                    uuid: entityUuid,
+                    replaceLocalId: entityUuid.startsWith("clinical:"),
+                  });
                 }
-
-                const newAtts = capturedNewAttachments.filter(att => !att.attUuid || att.isNew);
-                for (const att of newAtts) {
-                  if (att.fileName && (att.fileData)) {
+                if (entityUuid) {
+                  for (const attachment of capturedNewAttachments) {
+                    if (!attachment.fileName || !attachment.fileData) continue;
                     await crewPoolApiV2.addMedicalAttachment(crewIdentifier, entityUuid, {
-                      fileName: att.fileName,
-                      fileUrl: att.fileData,
-                      fileSize: att.fileSize,
-                      mimeType: att.fileType,
+                      fileName: attachment.fileName,
+                      fileUrl: attachment.fileData,
+                      fileSize: attachment.fileSize,
+                      mimeType: attachment.fileType,
                     });
                   }
                 }
@@ -8334,11 +8497,16 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             if (visit.visitUuid) return true;
             const hasAttachments = (visit.attachments || []).some((att: any) => !att.isDeleted);
             return (visit.vessel || visit.port || visit.date || visit.complaint || visit.doctorComments || visit.doctorName || visit.clinicHospital || visit.diagnosis || visit.treatment || visit.followUpDate || hasAttachments);
+          }).filter((visit: any) => {
+            if (!medicalDataReady || !doctorVisitDirtyRef.current.has(visit.id)) return false;
+            return canMedicalAction("clinical", visit.visitUuid ? "edit" : "create");
           });
           if (nonEmptyVisits.length > 0) {
             nonEmptyVisits.forEach((visit: any, index: number) => {
               const visitAttachments = visit.attachments || [];
-              const capturedNewAttachments = [...visitAttachments.filter((att: any) => !att.attUuid || att.isNew)].map((att: any) => ({
+              const capturedNewAttachments = [...visitAttachments.filter((att: any) =>
+                (!att.attUuid || att.isNew) && canMedicalAction('clinical', 'create')
+              )].map((att: any) => ({
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
                 fileName: att.name || att.fileName || '',
@@ -8346,7 +8514,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 fileSize: String(att.size || att.fileSize || 0),
                 fileType: att.type || att.fileType || '',
               }));
-              const capturedDeletedAttachments = [...visitAttachments.filter((att: any) => att.isDeleted && att.attUuid)];
+              const capturedDeletedAttachments = [...visitAttachments.filter((att: any) =>
+                att.isDeleted && att.attUuid && canMedicalAction('clinical', 'delete')
+              )];
 
               const visitData: LegacyDoctorVisit = {
                 visitUuid: visit.visitUuid,
@@ -8376,11 +8546,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 let savedVisit: any;
                 let entityUuid: string;
                 if (visit.visitUuid) {
-                  savedVisit = canEditSection('F')
-                    ? await crewPoolApiV2.updateDoctorVisit(crewIdentifier, visit.visitUuid, v2Data) : visit;
+                  savedVisit = await crewPoolApiV2.updateDoctorVisit(crewIdentifier, visit.visitUuid, v2Data);
                   entityUuid = visit.visitUuid;
                 } else {
-                  if (!canCreateSection('F')) return;
                   savedVisit = await crewPoolApiV2.createDoctorVisit(crewIdentifier, v2Data);
                   entityUuid = savedVisit?.visitUuid || savedVisit?.visit_uuid;
                 }
@@ -8388,7 +8556,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   uuidUpdates.push({ section: 'doctorVisits', localId: capturedVisitLocalId, uuid: entityUuid });
                 }
 
-                const newAtts = capturedNewAttachments.filter(att => !att.attUuid || att.isNew);
+                const newAtts = capturedNewAttachments.filter(att =>
+                  (!att.attUuid || att.isNew) && canMedicalAction('clinical', 'create')
+                );
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
                     await crewPoolApiV2.addDoctorVisitAttachment(crewIdentifier, entityUuid, {
@@ -8563,11 +8733,18 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             };
             setFormData(prev => {
               const updated = { ...prev };
-              for (const { section, localId, uuid } of uuidUpdates) {
+              for (const { section, localId, uuid, replaceLocalId } of uuidUpdates) {
                 const uuidField = uuidKeyMap[section];
                 if (uuidField && Array.isArray((updated as any)[section])) {
                   (updated as any)[section] = (updated as any)[section].map((item: any) =>
-                    item.id === localId ? { ...item, [uuidField]: uuid } : item
+                    item.id === localId ? {
+                      ...item,
+                      [uuidField]: uuid,
+                      ...(section === 'preJoiningMedicals' && uuid.startsWith('clinical:')
+                        ? { clinicalRef: uuid, medUuid: uuid }
+                        : {}),
+                      ...(replaceLocalId ? { id: uuid } : {}),
+                    } : item
                   );
                 }
               }
@@ -8584,6 +8761,8 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               duration: 6000,
             });
           } else {
+            medicalDirtyGroupsRef.current = {};
+            doctorVisitDirtyRef.current.clear();
             toast({
               title: "Saved",
               description: defaultsPendingAtSave
@@ -8595,7 +8774,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
           queryClient.invalidateQueries({ queryKey: [V2_QUERY_KEY, 'crew'] });
           invalidateCrewData(crewIdentifier);
+          invalidateMedicalProjection(crewIdentifier);
           await queryClient.refetchQueries({ queryKey: [V2_QUERY_KEY, 'crew', crewIdentifier, 'full-profile'] });
+          await queryClient.refetchQueries({ queryKey: ['/api/v2/crew-pool/crew', crewIdentifier, 'medical-projection'] });
         } catch (error) {
           console.error('V2: Error during batch execution:', error);
           toast({
@@ -8776,6 +8957,47 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           doctorComments: v.doctorComments,
         })),
       };
+
+      const exportCrewUuid = getEffectiveCrewUuid();
+      if (!exportCrewUuid) {
+        throw new Error("Save this crew profile before exporting the medical section.");
+      }
+      const freshMedicalPermissions = await fetchMyMedicalPermissions();
+      const freshProfile = await fetchCrewMedicalProjection(exportCrewUuid);
+      const freshFitnessAllowed = freshMedicalPermissions.fitness.view &&
+        freshProfile.medicalAccess.fitness === "Allowed";
+      const freshDoctorVisits = Array.isArray(freshProfile.doctorVisits)
+        ? freshProfile.doctorVisits
+        : [];
+      const freshClinicalAllowed = freshMedicalPermissions.clinical.view &&
+        freshProfile.medicalAccess.clinical === "Allowed" &&
+        Array.isArray(freshProfile.doctorVisits);
+      pdfFormData.medicalAccess = {
+        fitness: freshFitnessAllowed ? "Allowed" : "Restricted",
+        clinical: freshClinicalAllowed ? "Allowed" : "Restricted",
+      };
+      pdfFormData.preJoiningMedicals = freshProfile.medicals.map((medical: any, index: number) => ({
+        id: String(index + 1),
+        vesselCode: freshFitnessAllowed ? medical.vesselUuid || "" : "",
+        vessel: freshFitnessAllowed ? medical.vesselName || "" : "",
+        dateOfMedical: freshFitnessAllowed ? medical.examinationDate || "" : "",
+        fitnessForDuty: freshFitnessAllowed ? medical.fitForDuty || "" : "",
+        expiry: freshFitnessAllowed ? medical.expiryDate || "" : "",
+        bp: freshClinicalAllowed ? medical.bp || "" : "",
+        weight: freshClinicalAllowed ? medical.weight || "" : "",
+        anyMedicationPrescribed: freshClinicalAllowed ? medical.anyMedicationPrescribed || "" : "",
+        clinicHospital: freshClinicalAllowed ? medical.clinicHospital || "" : "",
+      }));
+      pdfFormData.doctorVisits = freshClinicalAllowed
+        ? freshDoctorVisits.map((visit: any, index: number) => ({
+            id: String(index + 1),
+            vessel: visit.vesselName || visit.vessel || "",
+            port: visit.port || "",
+            date: visit.visitDate || visit.date || "",
+            complaint: visit.complaint || "",
+            doctorComments: visit.doctorComments || "",
+          }))
+        : [];
 
       const nokInfoStr = formData.nokFirstName 
         ? `${formData.nokFirstName} ${formData.nokFamilyName || ''}, ${formData.nokRelationship || ''}, ${formData.nokTelephone || ''}`.trim()
@@ -10337,8 +10559,8 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   <div className="w-full h-0.5 mt-2" style={{ backgroundColor: '#16569e' }}></div>
                 </div>
                 <div className="space-y-6">
-                  {sectionControls('F', renderF1PreJoiningMedicals(), formData.preJoiningMedicals)}
-                  {sectionControls('F', renderF2DoctorVisits(), formData.doctorVisits)}
+                  {renderF1PreJoiningMedicals()}
+                  {renderF2DoctorVisits()}
                 </div>
               </CardContent>
             </Card>
@@ -10727,15 +10949,20 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       
       {/* File Attachment Dialog */}
       <FileAttachmentDialog
-        open={attachmentDialog.open}
+        open={attachmentDialog.open &&
+          (attachmentDialog.section !== 'preJoiningMedical' && attachmentDialog.section !== 'doctorVisit' || medicalClinicalView)}
         onOpenChange={(open) => setAttachmentDialog(prev => ({ ...prev, open }))}
         attachments={getAttachmentsForItem()}
         onAttachmentsChange={updateAttachments}
         title="Attachments"
-        canAdd={canCreateSection(({ document:'C', visa:'C', education:'D', license:'D', training:'D',
+        canAdd={attachmentDialog.section === 'preJoiningMedical' || attachmentDialog.section === 'doctorVisit'
+          ? canMedicalAction('clinical', 'create') && !isBatchSaving
+          : canCreateSection(({ document:'C', visa:'C', education:'D', license:'D', training:'D',
           seaService:'E', currentSeaService:'E', externalSeaService:'E', preJoiningMedical:'F',
           doctorVisit:'F', briefing:'G', debriefing:'G' })[attachmentDialog.section])}
-        canDelete={canDeleteSection(({ document:'C', visa:'C', education:'D', license:'D', training:'D',
+        canDelete={attachmentDialog.section === 'preJoiningMedical' || attachmentDialog.section === 'doctorVisit'
+          ? canMedicalAction('clinical', 'delete') && !isBatchSaving
+          : canDeleteSection(({ document:'C', visa:'C', education:'D', license:'D', training:'D',
           seaService:'E', currentSeaService:'E', externalSeaService:'E', preJoiningMedical:'F',
           doctorVisit:'F', briefing:'G', debriefing:'G' })[attachmentDialog.section])}
         itemName={attachmentDialog.itemName}
