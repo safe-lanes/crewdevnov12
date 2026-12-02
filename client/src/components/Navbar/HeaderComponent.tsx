@@ -6,6 +6,7 @@ import { getDecryptedLocalStorageItem, getDecryptedSessionStorageItem, deepParse
 import { usePermissions } from '@/contexts/PermissionsContext';
 import { useMyFilesAccess } from '@/hooks/useMyFilesAccess';
 import NotificationBell from '../NotificationBell';
+import SyncNowButton from '../SyncNowButton';
 import DevPersonaSwitcher from './DevPersonaSwitcher';
 import { 
     LayoutGrid, 
@@ -413,6 +414,7 @@ export default function HeaderComponent({
                     {/* Notification Bell & User Profile Avatar */}
                     <div className="flex items-center gap-3 mr-2 sm:mr-4">
                         {import.meta.env.VITE_AUTH_BYPASS === "true" && <DevPersonaSwitcher />}
+                        <SyncNowButton />
                         <NotificationBell />
 
                         <div className="relative flex items-center" ref={profileRef}>

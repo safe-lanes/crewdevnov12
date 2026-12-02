@@ -14,6 +14,7 @@ import { isAuthRequired, redirectToLogin, getAuthToken } from "@/lib/authToken";
 import { clearTenantData } from "@/lib/tenantStorage";
 
 const AdminRouter = lazy(() => import("./modules/admin/index"));
+const SyncHistoryPage = lazy(() => import("./modules/sync/SyncHistoryPage"));
 const MyFilesPage = lazy(() => import("./modules/my-files/MyFilesPage"));
 const AppraisalsRouter = lazy(() => import("./modules/crewing/AppraisalsRouter"));
 const RecruitmentWrapper = lazy(() => import("./modules/recruitment/RecruitmentWrapper").then(m => ({ default: m.RecruitmentWrapper })));
@@ -149,6 +150,10 @@ function AuthenticatedApp() {
                   </Route>
                   <Route path="/reports">
                     <ProtectedRoute menuName="Reports" companyFormsReports><ReportsPage /></ProtectedRoute>
+                  </Route>
+                  {/* Sync history and problems: read-only; the server checks the same 'Sync' permission. */}
+                  <Route path="/sync">
+                    <ProtectedRoute menuName="Sync"><SyncHistoryPage /></ProtectedRoute>
                   </Route>
                   <Route path="/admin/*">
                     <ProtectedRoute menuName="Admin"><AdminRouter /></ProtectedRoute>

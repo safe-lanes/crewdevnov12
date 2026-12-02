@@ -18,6 +18,8 @@ const IN_CHUNK = 1000;
 
 export interface SyncSettings {
   instanceId: string;
+  // The vessel this ship is (ships only). Empty: not configured.
+  vesselUuid: string;
   shoreUrl: string;
   apiKey: string;
   autoSyncEnabled: boolean;
@@ -51,6 +53,7 @@ export async function getSyncSettings(db: Queryable): Promise<SyncSettings> {
   const m = new Map<string, string>(rows.map((r) => [r.key, String(r.value)]));
   return {
     instanceId: (m.get("instance_id") ?? "").trim(),
+    vesselUuid: (m.get("vessel_uuid") ?? "").trim(),
     shoreUrl: (m.get("shore_url") ?? "").trim().replace(/\/+$/, ""),
     apiKey: (m.get("sync_api_key") ?? "").trim(),
     autoSyncEnabled: (m.get("auto_sync_enabled") ?? "false").toLowerCase() === "true",
@@ -341,6 +344,30 @@ export async function finishBatch(
   `);
 }
 
+// A ship keeps its own record of every cycle it ran, so its crew can see what sync
+// has been doing (the office keeps its own list of the ships' batches). The batch id
+// is the office's when the office answered, and a local one when it could not be
+// reached. Saving the same id twice updates it.
+export async function saveLocalBatch(
+  db: Queryable,
+  b: {
+    batchId: string; instanceId: string; vesselId?: string | null;
+    status: "completed" | "partial" | "failed"; pushed: number; pulled: number; skipped: number;
+    error?: string | null; startedAt: Date;
+  },
+): Promise<void> {
+  await db.execute(sql`
+    INSERT INTO sync_batches
+      (batch_id, instance_id, vessel_id, status, records_pushed, records_pulled, records_skipped, error_message, started_at, completed_at)
+    VALUES
+      (${b.batchId}, ${b.instanceId}, ${b.vesselId ?? null}, ${b.status}, ${b.pushed}, ${b.pulled}, ${b.skipped},
+       ${(b.error ?? "").slice(0, 500) || null}, ${b.startedAt.toISOString()}::timestamptz, now())
+    ON CONFLICT (batch_id) DO UPDATE SET
+      status = EXCLUDED.status, records_pushed = EXCLUDED.records_pushed, records_pulled = EXCLUDED.records_pulled,
+      records_skipped = EXCLUDED.records_skipped, error_message = EXCLUDED.error_message, completed_at = now()
+  `);
+}
+
 // -------------------------------------------------------------- conflicts
 
 export interface ConflictEntry {
@@ -431,4 +458,46 @@ export async function setShipActive(db: Queryable, instanceId: string, active: b
 
 export async function touchShip(db: Queryable, instanceId: string): Promise<void> {
   await db.execute(sql`UPDATE sync_ships SET last_seen_at = now() WHERE instance_id = ${instanceId}`);
+}
+
+// ------------------------------------------------------------- failed rows
+// Rows this instance could not apply (migration 0287). They no longer hold their
+// table's checkpoint; the engine retries them by uuid every cycle.
+
+export interface FailedRow {
+  tableName: string;
+  rowUuid: string;
+  error: string | null;
+  attempts: number;
+  firstFailedAt: string;
+}
+
+export async function recordFailedRow(
+  db: Queryable, f: { table: string; rowUuid: string; error?: string | null },
+): Promise<void> {
+  await db.execute(sql`
+    INSERT INTO sync_failed_rows (table_name, row_uuid, error)
+    VALUES (${f.table}, ${f.rowUuid}, ${(f.error ?? "").slice(0, 500) || null})
+    ON CONFLICT (table_name, row_uuid) DO UPDATE SET
+      error = EXCLUDED.error, attempts = sync_failed_rows.attempts + 1, last_attempt_at = now()
+  `);
+}
+
+export async function clearFailedRow(db: Queryable, table: string, rowUuid: string): Promise<void> {
+  await db.execute(sql`DELETE FROM sync_failed_rows WHERE table_name = ${table} AND row_uuid = ${rowUuid}`);
+}
+
+export async function listFailedRows(db: Queryable, limit = 200): Promise<FailedRow[]> {
+  const rows = rowsOf(await db.execute(sql`
+    SELECT table_name, row_uuid, error, attempts, first_failed_at FROM sync_failed_rows
+    ORDER BY first_failed_at, table_name, row_uuid LIMIT ${limit}
+  `));
+  return rows.map((r) => ({
+    tableName: r.table_name, rowUuid: r.row_uuid, error: r.error ?? null, attempts: Number(r.attempts),
+    firstFailedAt: new Date(r.first_failed_at).toISOString(),
+  }));
+}
+
+export async function countFailedRows(db: Queryable): Promise<number> {
+  return Number(rowsOf(await db.execute(sql`SELECT count(*)::int AS n FROM sync_failed_rows`))[0]?.n ?? 0);
 }

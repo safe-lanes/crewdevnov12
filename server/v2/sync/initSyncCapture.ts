@@ -7,6 +7,7 @@ import { setChangeSink } from "./changeCapture";
 import { fieldLogSink } from "./fieldLogSink";
 import { getEffectiveInstanceId } from "./syncRole";
 import { refreshSyncConfig } from "./syncConfig";
+import { checkClock, describeClock } from "./syncClock";
 
 export async function initSyncCapture(
   getDb: () => { execute: (q: any) => Promise<any> },
@@ -18,6 +19,15 @@ export async function initSyncCapture(
     setChangeSink(fieldLogSink);
     const logged = [...config.values()].filter((c) => c.category === "BOTH_EDITABLE").length;
     console.log(`[Sync] Change capture on: instance '${instanceId}', ${logged} table(s) logged.`);
+    // TZ-2: sync needs the DB and the app both on UTC and in step. Capture is not
+    // affected, so a wrong clock never blocks writes: it only stops the engine.
+    try {
+      const report = await checkClock(db);
+      if (report.ok) console.log(`[Sync] ${describeClock(report)}`);
+      else console.error(`[Sync] ⚠️ ${describeClock(report)} Sync will not run until this is fixed; change capture is still on.`);
+    } catch (clockErr: any) {
+      console.error(`[Sync] ⚠️ Could not check the clock: ${clockErr?.message || clockErr}. Sync will not run until it can.`);
+    }
     return true;
   } catch (err: any) {
     setChangeSink(null);

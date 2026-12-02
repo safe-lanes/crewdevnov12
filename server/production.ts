@@ -7,6 +7,7 @@ import { tenantMiddleware } from "./middleware/tenantMiddleware";
 import { authMiddleware } from "./middleware/authMiddleware";
 import assistantServiceRoutes from "./v2/assistant/serviceRoutes";
 import { initSyncCapture } from "./v2/sync/initSyncCapture";
+import { autoSyncScheduler } from "./v2/sync/autoSyncScheduler";
 import { getBaseDb } from "./v2/db";
 
 const app = express();
@@ -114,6 +115,8 @@ app.use((req, res, next) => {
     host: "0.0.0.0",
   }, () => {
     log(`Production API server running on port ${port}`);
+    // Ship-office sync: the automatic timer runs on ships only (the office answers ships).
+    void autoSyncScheduler.start().catch((err) => log(`Automatic sync not started: ${err?.message || err}`));
   });
 
   httpServer.on('error', (err: any) => {
@@ -132,6 +135,7 @@ app.use((req, res, next) => {
     isShuttingDown = true;
 
     log(`${signal} received. Shutting down gracefully...`);
+    autoSyncScheduler.stop();
     httpServer.close(async () => {
       log('HTTP server closed.');
       await tenantConnectionManager.closeAll();

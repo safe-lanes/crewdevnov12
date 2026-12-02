@@ -13,12 +13,14 @@
 
 import { sql } from "drizzle-orm";
 import { applyFieldLogs, applyWholeRows, enableTriggerBypass } from "./syncApplier";
+import { countRowsAfter, gatherRows, readRowsByUuid } from "./syncGather";
 import { RH_MONTH_COLUMN } from "./fieldOwnership";
 import { getTableSyncConfig, tablesByCategory, type TableSyncConfig } from "./syncConfig";
 import { checkClock, type ClockReport } from "./syncClock";
 import { generateApiKey, hashApiKey } from "./syncAuth";
 import {
   advanceCheckpoint,
+  countFailedRows,
   countUnsyncedFieldLogs,
   createBatch,
   finishBatch,
@@ -26,11 +28,13 @@ import {
   getSyncSettings,
   getUnsyncedFieldLogs,
   insertShip,
+  listFailedRows,
   listShips,
   markFailedByUuid,
   markSyncedByUuid,
   setShipActive,
   setShipKeyHash,
+  type FailedRow,
   type FieldLogRow,
   type Queryable,
   type ShipRow,
@@ -264,83 +268,31 @@ export async function receivePush(
 
 // ---------------------------------------------------------------------- pull
 
-const FILTER_FORBIDDEN = /;|--|\/\*/;
-
-interface GatheredRows {
-  rows: WireRow[];
-  watermark: string | null;
-}
-
-// One ONE_WAY table's rows for one vessel, after the checkpoint, oldest first.
-async function gatherOneWayRows(
-  tx: Queryable,
-  cfg: TableSyncConfig,
-  vesselUuid: string,
-  watermark: string | null,
-  limit: number,
-): Promise<GatheredRows> {
-  const tbl = sql.identifier(cfg.tableName);
-
-  let scope = sql`TRUE`;
-  if (cfg.scopeMode === "own" && cfg.vesselColumn) {
-    scope = sql`t.${sql.identifier(cfg.vesselColumn)} = ${vesselUuid}`;
-  } else if (cfg.scopeMode === "parent" && cfg.parent) {
-    const parentCfg = await getTableSyncConfig(tx, cfg.parent.table);
-    if (!parentCfg?.vesselColumn || parentCfg.scopeMode !== "own") {
-      throw new Error(`Sync: parent '${cfg.parent.table}' of '${cfg.tableName}' has no vessel column.`);
-    }
-    scope = sql`EXISTS (
-      SELECT 1 FROM ${sql.identifier(cfg.parent.table)} p
-      WHERE p.${sql.identifier(cfg.parent.identityColumn)} = t.${sql.identifier(cfg.parent.fkColumn)}
-        AND p.${sql.identifier(parentCfg.vesselColumn)} = ${vesselUuid})`;
-  } else if (cfg.scopeMode !== "none") {
-    throw new Error(`Sync: '${cfg.tableName}' has scope '${cfg.scopeMode}', which cannot be sent to a ship.`);
-  }
-
-  // row_filter is written by migrations only. Refuse anything that is not one predicate.
-  if (cfg.rowFilter && FILTER_FORBIDDEN.test(cfg.rowFilter)) {
-    throw new Error(`Sync: row_filter of '${cfg.tableName}' is not a single predicate.`);
-  }
-  const filter = cfg.rowFilter ? sql`AND (${sql.raw(cfg.rowFilter)})` : sql``;
-  const after = watermark ? sql`AND t.updated_at > ${watermark}` : sql``;
-  const idCol = sql.identifier(cfg.identityColumn);
-
-  const first = await tx.execute(sql`
-    SELECT to_jsonb(t) AS j, t.updated_at::text AS wm, t.${idCol} AS identity
-    FROM ${tbl} t WHERE ${scope} ${filter} ${after}
-    ORDER BY t.updated_at ASC, t.${idCol} ASC LIMIT ${limit}
-  `);
-  const got = ((first as any)?.rows ?? first) as any[];
-  if (got.length === 0) return { rows: [], watermark: null };
-
-  // A cut-off in the middle of rows that share one updated_at would leave the rest
-  // of them behind the new checkpoint for ever. Take every row of that instant.
-  const lastWm = String(got[got.length - 1].wm);
-  if (got.length === limit) {
-    const have = got.map((g) => String(g.identity));
-    const tail = await tx.execute(sql`
-      SELECT to_jsonb(t) AS j, t.updated_at::text AS wm, t.${idCol} AS identity
-      FROM ${tbl} t WHERE ${scope} ${filter} AND t.updated_at = ${lastWm}
-        AND t.${idCol} NOT IN (${sql.join(have.map((h) => sql`${h}`), sql`, `)})
-      ORDER BY t.${idCol} ASC
-    `);
-    got.push(...(((tail as any)?.rows ?? tail) as any[]));
-  }
-  const parse = (j: unknown): WireRow => (typeof j === "string" ? JSON.parse(j) : (j as WireRow));
-  return { rows: got.map((g) => parse(g.j)), watermark: lastWm };
-}
-
-const toWireLog = (l: FieldLogRow): WireFieldLog => ({
+export const toWireLog = (l: FieldLogRow): WireFieldLog => ({
   logUuid: l.logUuid, instanceId: l.instanceId, tableName: l.tableName, rowUuid: l.rowUuid,
   fieldName: l.fieldName, op: l.op, oldValue: l.oldValue, newValue: l.newValue,
   vesselId: l.vesselId, changedAt: l.changedAt, changedBy: l.changedBy,
 });
 
+export interface PullBody {
+  batchId?: string;
+  limit?: number;
+  // Whole rows the ship asks for by uuid: rows of a shared table it lacks
+  // (self-heal) and ONE_WAY rows it could not apply yet (retry). The office sends
+  // them under `rows`. Only rows inside the ship's vessel scope are ever returned,
+  // and never a table only the ship writes.
+  wantRows?: Array<{ table: string; rowUuid: string }>;
+  // Send only wantRows, none of the regular gather.
+  rowsOnly?: boolean;
+}
+
+const MAX_WANT_ROWS = 500;
+
 export async function preparePull(
   db: Db,
   ship: ShipIdentity,
   shoreInstanceId: string,
-  body: { batchId?: string; limit?: number } = {},
+  body: PullBody = {},
 ) {
   if (body.batchId) await assertOwnBatch(db, ship, body.batchId);
   const settings = await getSyncSettings(db);
@@ -348,15 +300,35 @@ export async function preparePull(
 
   const rows: WireRows = {};
   const watermarks: Record<string, string> = {};
-  let hasMore = false;
+  let remainingRows = 0;
+
+  if (body.wantRows !== undefined) {
+    if (!Array.isArray(body.wantRows) || body.wantRows.length > MAX_WANT_ROWS ||
+        !body.wantRows.every((w) => isObj(w) && typeof w.table === "string" && typeof w.rowUuid === "string")) {
+      throw new SyncRequestError(400, `wantRows must be a list of {table, rowUuid} (at most ${MAX_WANT_ROWS}).`);
+    }
+    const byTable = new Map<string, string[]>();
+    for (const w of body.wantRows) (byTable.get(w.table) ?? byTable.set(w.table, []).get(w.table)!).push(w.rowUuid);
+    for (const [table, uuids] of byTable) {
+      const cfg = await getTableSyncConfig(db, table);
+      if (cfg?.category !== "BOTH_EDITABLE" && cfg?.category !== "ONE_WAY_SHORE_TO_SHIP") continue;
+      const found = await readRowsByUuid(db, cfg, uuids, ship.vesselUuid);
+      if (found.length > 0) rows[table] = found;
+    }
+  }
+  if (body.rowsOnly) {
+    return { batchId: body.batchId ?? null, rows, watermarks, fieldLogs: [], hasMore: false, remaining: { rows: 0, logs: 0 } };
+  }
 
   for (const cfg of await tablesByCategory(db, "ONE_WAY_SHORE_TO_SHIP")) {
     const cp = await getCheckpoint(db, ship.instanceId, cfg.tableName);
-    const got = await gatherOneWayRows(db, cfg, ship.vesselUuid, cp.watermark, limit);
+    const got = await gatherRows(db, cfg, { vesselUuid: ship.vesselUuid, watermark: cp.watermark, limit });
     if (got.rows.length === 0) continue;
     rows[cfg.tableName] = got.rows;
     if (got.watermark) watermarks[cfg.tableName] = got.watermark;
-    if (got.rows.length >= limit) hasMore = true;
+    // What is left in this table after this chunk (exact; the ship shows it and
+    // uses it to decide whether another cycle is worth running).
+    remainingRows += await countRowsAfter(db, cfg, { vesselUuid: ship.vesselUuid, watermark: got.watermark });
   }
 
   // The office's own edits to shared rows, for this vessel only. A log with no
@@ -364,9 +336,16 @@ export async function preparePull(
   const logs = await getUnsyncedFieldLogs(db, {
     instanceId: shoreInstanceId, vesselId: ship.vesselUuid, limit, includeUnscoped: false,
   });
-  if (logs.length >= limit) hasMore = true;
+  // The office's logs for this vessel that are still pending after the ones sent now.
+  const pendingLogs = await countUnsyncedFieldLogs(db, {
+    instanceId: shoreInstanceId, vesselId: ship.vesselUuid, includeUnscoped: false,
+  });
+  const remaining = { rows: remainingRows, logs: Math.max(0, pendingLogs - logs.length) };
 
-  return { batchId: body.batchId ?? null, rows, watermarks, fieldLogs: logs.map(toWireLog), hasMore };
+  return {
+    batchId: body.batchId ?? null, rows, watermarks, fieldLogs: logs.map(toWireLog),
+    hasMore: remaining.rows + remaining.logs > 0, remaining,
+  };
 }
 
 // ------------------------------------------------------------------ complete
@@ -434,6 +413,8 @@ export interface StatusResult {
   settings: { shoreUrl: string; autoSyncEnabled: boolean; intervalMinutes: number; chunkSize: number; requestTimeoutMs: number; apiKeyConfigured: boolean };
   clock: ClockReport | { ok: false; problems: string[] };
   pendingLogs: number;
+  // Rows this ship could not apply yet; retried every cycle (migration 0287).
+  failedRows: { count: number; sample: FailedRow[] };
   ships: ShipRow[];
   recentBatches: unknown[];
 }
@@ -462,6 +443,7 @@ export async function getStatus(db: Db, instanceId: string, role: "ship" | "shor
     },
     clock,
     pendingLogs: await countUnsyncedFieldLogs(db, { instanceId, includeDelayed: true }),
+    failedRows: { count: await countFailedRows(db), sample: await listFailedRows(db, 10) },
     ships: role === "shore" ? await listShips(db) : [],
     recentBatches: ((batches as any)?.rows ?? batches) as unknown[],
   };

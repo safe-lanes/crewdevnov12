@@ -86,6 +86,11 @@ export async function requiresFieldLogging(db: Queryable, table: string): Promis
   return !!cfg && cfg.category === "BOTH_EDITABLE" && !triggerTables.has(table);
 }
 
+// Every table name in the sync configuration (used to whitelist a table filter).
+export async function configuredTableNames(db: Queryable): Promise<string[]> {
+  return [...(await loaded(db)).tables.keys()].sort();
+}
+
 // Tables synced as whole rows, by direction:
 //   pull: ONE_WAY_SHORE_TO_SHIP (shore sends, ship receives)
 //   push: SHIP_ONLY (ship sends, shore receives)

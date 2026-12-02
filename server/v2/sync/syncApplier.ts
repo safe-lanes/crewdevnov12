@@ -202,6 +202,19 @@ async function loadAliases(tx: Tx, table: string, uuids: string[]): Promise<Map<
   return out;
 }
 
+// Saves aliases the other side told us about (the office's push response): the
+// office's uuid for a row means the row we hold under our own uuid. The pair is
+// kept as-is; saving it twice changes nothing.
+export async function saveRowAliases(tx: Tx, aliases: RowAlias[]): Promise<void> {
+  for (const a of aliases) {
+    if (a.aliasUuid === a.canonicalUuid) continue;
+    await tx.execute(sql`
+      INSERT INTO sync_row_aliases (table_name, alias_uuid, canonical_uuid)
+      VALUES (${a.table}, ${a.aliasUuid}, ${a.canonicalUuid}) ON CONFLICT (table_name, alias_uuid) DO NOTHING
+    `);
+  }
+}
+
 // Two rows of a both-edit table hold the same natural key under different uuids.
 // Replacing one would drop the other side's fields, so merge (decision of 26 Nov):
 //  - the row kept here stays, with its uuid;

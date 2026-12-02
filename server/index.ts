@@ -10,6 +10,7 @@ import { tenantMiddleware } from "./middleware/tenantMiddleware";
 import { authMiddleware } from "./middleware/authMiddleware";
 import assistantServiceRoutes from "./v2/assistant/serviceRoutes";
 import { crewingAlertEngine } from "./v2/alerts/crewingAlertEngine";
+import { autoSyncScheduler } from "./v2/sync/autoSyncScheduler";
 import { initSyncCapture } from "./v2/sync/initSyncCapture";
 import { getBaseDb } from "./v2/db";
 
@@ -133,6 +134,8 @@ app.use((req, res, next) => {
   }, () => {
     log(`serving on port ${port}`);
     startDocumentPreparationWorker();
+    // Ship-office sync: the automatic timer runs on ships only (the office answers ships).
+    void autoSyncScheduler.start().catch((err) => log(`Automatic sync not started: ${err?.message || err}`));
   });
 
   // Handle port conflicts explicitly
@@ -154,6 +157,7 @@ app.use((req, res, next) => {
     
     log(`${signal} received. Shutting down gracefully...`);
     crewingAlertEngine.stop();
+    autoSyncScheduler.stop();
     httpServer.close(async () => {
       log('HTTP server closed.');
       await tenantConnectionManager.closeAll();
