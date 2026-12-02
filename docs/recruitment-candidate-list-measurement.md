@@ -146,7 +146,11 @@ consistent with viewport virtualization, not 1,000 DOM rows.
 Source references:
 `client/src/modules/recruitment/hooks/useRecruitmentV2.ts`,
 `client/src/modules/recruitment/RecruitmentModule_v2.tsx` and
-`client/src/components/AgGridTable.tsx`.
+`client/src/components/AgGrid/AgGridTable.tsx` (the actual imported wrapper,
+not the similarly named older component). Its lines 285–318 also reapply the
+whole row array on grid-ready and when `rowData` changes; these are whole-array
+updates, not one React state update per candidate. No render profiler was
+installed, so an exact React commit count is not claimed.
 
 **The database dominates the list endpoint**, not serialization: about
 256 ms of a 276 ms warm response is the main query, versus 2.88 ms in
@@ -264,6 +268,97 @@ All generated evidence is under
 - `measurement.log`, `measurement-with-system-chromium.log`, `complete.log`,
   `instrumented.log` — preliminary limitations and both complete datasets.
 
-Normal full-run and TypeScript gate results will be recorded in the closing
-verification section after the sequential checks. No measurements/compiler
-will run concurrently with that normal full run.
+## Closing verification — one normal unmodified run
+
+Verified HEAD: `28256db10c2706dc17ebd127007e12247760010e`.
+The subsequent closing commit changes this report only; no executable source
+changes invalidate these checks.
+
+The actual compiler comparison ran from **02:32:57 to 02:35:43 UTC** on
+2 December 2026:
+
+```sh
+node scripts/compare-signoff-typescript.mjs fd567998d5b7fdb1c281be93d8dcfcd62841cc44
+```
+
+The existing name-based diagnostic checker and unchanged numeric limit gave:
+
+```text
+PASS TypeScript named baseline: 212 diagnostics, 0 unknown/errors; limit 212.
+```
+
+After the compiler exited, the normal unmodified command **`npm test`** ran
+from **02:35:43 to 02:49:05 UTC**. No compiler, measurement harness, main
+preview backend or other Agent-started workload ran concurrently. Ordinary
+platform/editor services remained; this is not a claim of an exclusive
+physical machine. The process snapshot is retained.
+
+Actual outcome: **3,418 passed / 161 failed / 67 pending**;
+**296 discovered files**, 275 passed / 21 failed. The raw reporter's larger
+`numTotalTestSuites` also includes nested describe suites; 296 is the file
+count, not that nested-suite count. The full-run metadata confirms a full
+unfiltered run, with zero unhandled errors.
+
+Exact output from the requested scripts against that same normal full JSON:
+
+```sh
+node scripts/verify-named-test-baseline.mjs generated-artifacts/recruitment-list-measurement/full.json
+node scripts/verify-company-forms-full-run.mjs generated-artifacts/recruitment-list-measurement/full.json
+```
+
+```text
+PASS named test baseline: 161 known failures, 67 known pending, 0 unknown failures, 0 unknown pending, 0 unhandled errors.
+PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 failed, 0 skipped, 0 unhandled errors.
+```
+
+`npm test` itself exits 1 because the named baseline contains existing failed
+tests; the closing gates above accept only those exact names and limits.
+All 27 tests in `recruitment-section-browser.test.ts` passed, including its
+suite teardown. No ECONNRESET appeared in the full log. This does **not**
+prove the earlier reset resolved or establish its cause.
+
+No ceiling or named set was widened. One full run was performed for this
+task, without retries, timeout increases or serialization changes.
+The full suite's existing setup/teardown and existing guard toggles ran only
+in the independently verified isolated test database; none was added,
+widened or relocated.
+
+Additional evidence in the same generated directory:
+`full.json`, `full.log`, `full-junit.xml`, `full-backend.log`,
+`named-gate.txt`, `manifest-gate.txt`, `typescript.json`,
+`typescript-gate.txt`, `before-full-processes.txt`, compiler/full start and
+finish timestamps, and command exit codes.
+
+## Commits and every changed file
+
+### Step 1 — closure record
+
+HEAD: `4a67a948d8f59006ef69ce83d85829ee715efcc7`.
+
+| File | Purpose |
+|---|---|
+| `docs/doctor-visits-compact-layout.md` | Closes Step A on the user-accepted normal run, links stress evidence and preserves the unproven reset diagnosis. |
+| `docs/task-ledger.md` | Records that closure and its exact normal-run provenance without treating the stress run as passing. |
+
+### Step 2 — measurement and recommendation
+
+HEAD: `28256db10c2706dc17ebd127007e12247760010e`.
+
+| File | Purpose |
+|---|---|
+| `scripts/measure-recruitment-endpoints.mjs` | Adds the isolated-only diagnostic harness, driver/HTTP/browser timing, explicit temporary-write inventory and cleanup. |
+| `docs/recruitment-candidate-list-measurement.md` | Reports timings, payloads, rendering, plans, limitations, every diagnostic write and an unimplemented repair recommendation. |
+
+### Step 3 — closing verification record
+
+The final documentation-only commit's HEAD is reported in the closing
+message and generated runtime evidence.
+
+| File | Purpose |
+|---|---|
+| `docs/recruitment-candidate-list-measurement.md` | Records the actual sequential compiler/full-run gate outputs and this per-step file inventory. |
+
+The main backend must start **after that final commit**. Its actual start
+time/HEAD and preview check will be reported in the closing message and
+`generated-artifacts/recruitment-list-measurement/runtime.json`; no earlier
+start is being substituted. No product repair was made or authorized.
