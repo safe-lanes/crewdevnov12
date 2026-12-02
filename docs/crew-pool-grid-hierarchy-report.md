@@ -128,9 +128,10 @@ No main-preview user, crew, grant, file or visit is created or changed.
 ## Step 2 — closing gates
 
 Step 1 commit: `5201ed7b6ffeefb67c75d39d05d343b1c8864e04`.
-Step 2 changes only `docs/crew-pool-grid-hierarchy-report.md` to record the
-closing gates and runtime evidence locations. Its commit is the final HEAD,
-identified by `git log -1` and `final-runtime.json` in the evidence directory.
+Step 2 commit: `96a2b665a5e6e2d2c966b1bdfe82b6be0197fa25`; it changes only
+`docs/crew-pool-grid-hierarchy-report.md` to record closing gates and runtime
+evidence locations. The subsequent capture-driver-only Step 3 is the final
+HEAD, identified by `git log -1` and `final-runtime.json`.
 
 The normal, unmodified full `npm test` ran **2 December 2026,
 13:41:21–13:56:06 UTC**, with the main backend stopped and no other Agent
@@ -164,6 +165,28 @@ No ceilings, baseline identities, retries, timeouts, serialisation or database
 guards were changed. The final-HEAD comparison is captured after the final
 documentation commit, before backend startup, in
 `final-typescript-comparison.log`.
+
+### Step 3 — screenshot-driver readiness correction
+
+The first after-capture stopped because the driver used an immediate
+`count()` to decide whether to navigate a mandatory menu. During role loading,
+the tree is temporarily replaced; a zero count silently skipped navigation.
+The saved diagnostic DOM showed Crew Database still collapsed, not a denied
+Medical response. Direct navigation by the existing resource IDs, waiting
+for each toggle to be enabled, rendered the complete tree successfully.
+
+This step changes only:
+
+- `scripts/capture-crew-pool-tree.mjs` — awaits mandatory navigation controls
+  instead of silently skipping them while the role-bound grid loads.
+- `docs/crew-pool-grid-hierarchy-report.md` — records the capture-driver issue
+  and the unchanged scope of the passing full run.
+
+No product or suite code changed after the normal full run; the corrected
+driver is not part of `npm test`. No retry mechanism or longer timeout was
+added. The backend was stopped before this evidence-only commit and is
+started again only after the final commit. Final runtime evidence refers
+to that last start.
 
 Evidence under `generated-artifacts/crew-pool-grid-hierarchy/`:
 

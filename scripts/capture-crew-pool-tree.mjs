@@ -29,11 +29,11 @@ try {
     }).first();
     const expand = async (row) => {
       const toggle = row.locator('[data-testid^="toggle-menu-"]').first();
-      if (await toggle.count()) {
-        await expect(toggle).toBeEnabled();
-        if (await toggle.locator(".lucide-chevron-right").count()) await toggle.click();
-        await expect(toggle.locator(".lucide-chevron-down")).toBeVisible();
-      }
+      // Every requested menu is mandatory. A role switch temporarily removes
+      // the tree while grants load; count() here would silently skip it.
+      await expect(toggle).toBeEnabled();
+      if (await toggle.locator(".lucide-chevron-right").count()) await toggle.click();
+      await expect(toggle.locator(".lucide-chevron-down")).toBeVisible();
     };
     await expand(pool);
     const database = page.locator('[data-testid^="permission-row-"]').filter({
