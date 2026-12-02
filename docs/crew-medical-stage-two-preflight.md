@@ -1,5 +1,11 @@
 # Medical Stage 2: release compatibility stop
 
+This retains the original pre-approval stop-point evidence. Its development-write
+and “Verification not claimed” statements describe that historical point, not
+the completed implementation. See
+[the implementation report](crew-medical-stage-two-implementation-report.md)
+for final commits, measurements, gates and the startup/write attestation.
+
 ## Status
 
 **Compatibility decision approved; implementation may proceed.**

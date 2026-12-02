@@ -158,7 +158,20 @@ was updated to the exact truthful discard message, not weakened.
 
 ## Final gates
 
-Pending the normal unmodified full run after the fixture corrections.
+Normal **unmodified `npm test`**, 09:26:25–09:41:15 UTC on 2 December 2026,
+with no concurrent Agent compiler, benchmark, helper or main backend:
+**3432 passed / 161 failed / 67 pending**, zero unhandled errors. The command's
+exit status is 1 because the accepted named failures remain; both gates below
+returned 0.
+
+```text
+PASS named test baseline: 161 known failures, 67 known pending, 0 unknown failures, 0 unknown pending, 0 unhandled errors.
+PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 failed, 0 skipped, 0 unhandled errors.
+```
+
+Logs and the complete normal-run JSON are retained under
+`generated-artifacts/medical-stage-two-checks/final-*`.
+
 The earlier read-only compiler-host comparison at
 `6fb85ad477251703be710dcf74e032c08d6bf4d2` reported:
 
@@ -168,10 +181,15 @@ currentCount: 212
 introduced: []
 ```
 
+The final-HEAD comparison is recorded separately in
+`generated-artifacts/medical-stage-two-checks/final-typescript-identity-comparison.log`
+after the documentation commit, before main-backend startup. No product source
+changed after the full run.
+
 No named-test record, Company Forms manifest, timeout, retry setting,
 serialization setting or database guard has been changed.
 
-### 7 — Final source check and report
+### 7 — Final source check and report — `f78af87277a529b45d2eeeb0070399d64e0d2896`
 
 The final review also made the Vessel summary's existing Vessel View plus
 Vessel Database View source explicit in the SQL disclosure condition. It
@@ -188,6 +206,18 @@ are from that final isolated comparison.
 | `scripts/verify-crew-medical-stage-two.ts` | Compare the actual operational visibility helper for every stored role |
 | `tests/integration/crew-medical-parts.test.ts` | Verify a missing operational source cannot disclose expiry |
 | `docs/crew-medical-stage-two-implementation-report.md` | Record each commit/file, measurements, gate outcomes and write inventory |
+
+### 8 — Closing documentation
+
+| File | One-line purpose |
+|---|---|
+| `docs/crew-medical-stage-two-preflight.md` | Mark the original stopped-state statements as historical |
+| `docs/crew-medical-stage-two-implementation-report.md` | Quote final normal-run gates and identify post-commit attestations |
+
+The closing commit's HEAD and subsequent backend start time are reported in
+the completion message. Runtime and before/after startup fingerprints are
+retained under `generated-artifacts/medical-stage-two-checks/`. The main
+backend must not start until after that commit.
 
 ## Development and isolated writes
 
