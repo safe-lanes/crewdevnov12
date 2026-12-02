@@ -6,6 +6,7 @@ import { admMenuMasterAc, admRoleMasterAc, admRoleAccessAc } from "../../../../s
 import { AccessControlError, appendAudit, managedWrite, writeActionDecisions, type AuditActor } from "./accessControlManagement";
 import { companyFormGrantsSchema } from "./companyFormGrantSchema";
 import { sectionDenialsSchema, writeSectionDenials } from "./recruitmentSectionGrants";
+import { medicalDenialsSchema, writeMedicalDenials } from "./medicalSectionGrants";
 
 const menuFields = z.object({ name: z.string().min(1), displayName: z.string().nullable().optional(),
   route: z.string().min(1), parentMenu: z.string().nullable().optional(), isActive: z.boolean().optional(),
@@ -65,9 +66,12 @@ export async function writeCombinedRoleGrants(req: Request, roleId: string) {
     trainingComplianceAllowed: z.boolean(),
     kpiTargetsAllowed: z.boolean().optional(),
     recruitmentSectionDenials: sectionDenialsSchema.optional(),
+    medicalSectionDenials: medicalDenialsSchema.optional(),
   }), req.body);
   validateMenuDecisions(body.permissions);
   return managedWrite(req, async (tx, actor) => {
+    if (body.medicalSectionDenials !== undefined)
+      await writeMedicalDenials(tx, actor, roleId, body.medicalSectionDenials);
     if (body.recruitmentSectionDenials !== undefined)
       await writeSectionDenials(tx,actor,roleId,body.recruitmentSectionDenials);
     const permissions = await writeMenuDecisions(tx, actor, roleId, body.permissions);

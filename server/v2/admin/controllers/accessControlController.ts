@@ -8,6 +8,7 @@ import { accessControlAuthority, accessControlDisplayState, saveActionDecisions 
 import { writeCatalogue, writeMenuGrants, writeCombinedRoleGrants } from "../services/accessControlWrites";
 import { readAccessAuditPage } from "../services/accessAuditRead";
 import { roleSectionPermissions } from "../../recruitment/sectionPermissions";
+import { roleMedicalPermissions } from "../../crew-pool/medicalPermissions";
 
 export function accessControlHandler(fn: (req: Request) => Promise<unknown>) {
   return async (req: Request, res: Response) => {
@@ -19,6 +20,7 @@ export function accessControlHandler(fn: (req: Request) => Promise<unknown>) {
   };
 }
 export const accessControlController = {
+  getMedicalSections: accessControlHandler(req => roleMedicalPermissions(getDb(), req.params.ruid)),
   getRecruitmentSections: accessControlHandler(req=>roleSectionPermissions(getDb(),req.params.ruid)),
   getAllMenus: accessControlHandler(() => accessControlService.getAllMenus()),
   createMenu: accessControlHandler(req => writeCatalogue(req, "menu", "create")),

@@ -2,7 +2,15 @@
 
 ## Status
 
-**Stopped at preflight. No product implementation or migration has been written.**
+**Compatibility decision approved; implementation may proceed.**
+
+The operator chose to preserve the Vessel crew-list summary's existing authority:
+Vessel View plus Vessel Database View. It does not inherit CP Medical View.
+With no denial, all six roles below retain their existing operational summary.
+An explicit Fitness & expiry View denial replaces the summary with `Restricted`;
+it cannot grant access. The grid must describe both sources in plain text.
+Vessel Doctor Visits authority remains independent. The comparison below is
+the original pre-decision evidence, not a completed implementation test.
 
 Source baseline: `b78d1bf4f5dcaa11bca8e34dcda040c6eda1d1de`.
 Role/grant snapshot: **2 December 2026, 07:49:38 UTC**.
