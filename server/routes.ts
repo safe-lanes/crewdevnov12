@@ -3,6 +3,7 @@ import { developmentPersonas } from "./development/personas";
 import { createServer, type Server } from "http";
 import recruitmentV2Routes from "./routes/v2/recruitment";
 import crewPoolV2Routes from "./v2/crew-pool/routes";
+import { medicalReadScope } from "./v2/crew-pool/medicalReadScope";
 import { vesselV2Routes } from "./v2/vessel";
 import { rotationV2Routes } from "./v2/rotation";
 import portsV2Routes from "./v2/ports/portsRoutes";
@@ -31,6 +32,9 @@ import { normalizeCrewMemberForTable, calculateCrewStatus } from "@shared/crew-m
 import { tenantConnectionManager, TenantNotFoundError, TenantInactiveError } from "./utils/tenantConnectionManager";
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Shared by development and production entry points; auth/tenant resolution
+  // run first. Medical projection must not depend on which server starts us.
+  app.use(medicalReadScope);
   app.get("/api/dev/personas", developmentPersonas);
   app.post("/api/v2/tenant/init", async (req, res) => {
     try {

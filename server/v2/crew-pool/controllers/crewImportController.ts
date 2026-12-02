@@ -16,6 +16,7 @@ import {
 import { importAttachmentsZip } from "../services/crewAttachmentImportService";
 import { readableImportCrew } from "../middleware/bulkAccess";
 import { CrewWriteError, requireCrewAction } from "../middleware/writeAccess";
+import { medicalWriteAllowed } from "../medicalWritePermissions";
 import { crewWriteFamilies } from "../../../../shared/crew-write-policy.mjs";
 import { getTableName, sql } from "drizzle-orm";
 import { getDb } from "../../db";
@@ -115,6 +116,9 @@ export const crewImportController = {
           const family = key === "seaService" ? "sea-service" : key === "doctorVisits" ? "doctor-visits" : key;
           const config = (crewWriteFamilies as Record<string, {menu:string}>)[family];
           await requireCrewAction(req, config?.menu ?? "Crew Database", "create");
+          if ((family === "medicals" || family === "doctor-visits") &&
+              !await medicalWriteAllowed(req, ["create"], family === "medicals" ? ["fitness", "clinical"] : ["clinical"]))
+            throw new CrewWriteError(403, "Restricted: a required Medical import action is denied.");
         }
       });
 
@@ -172,6 +176,9 @@ export const crewImportController = {
         const config = Object.values(crewWriteFamilies).find(f => f.table === getTableName(table));
         if (!config) throw new CrewWriteError(403, "Unclassified attachment family.");
         await requireCrewAction(req, config.menu, "create");
+        if (config.menu === "CP Medical" && !await medicalWriteAllowed(req,
+          replacing ? ["create", "edit", "delete"] : ["create"], ["clinical"]))
+          throw new CrewWriteError(403, "Restricted: Clinical attachment import is denied.");
         if (replacing) {
           await requireCrewAction(req, config.menu, "edit");
           await requireCrewAction(req, config.menu, "delete");

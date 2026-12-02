@@ -1,6 +1,4 @@
 import { sql } from "drizzle-orm";
-import { getDb } from "../db";
-import { resolveRequestRole } from "../auth/roleResolutionService";
 import type { Request } from "express";
 import {
   MEDICAL_PARTS, MEDICAL_ACTIONS, effectiveMedicalRights, noMedicalRights,
@@ -31,7 +29,9 @@ export async function roleMedicalPermissions(db: any, roleId: string) {
   };
 }
 
-export async function requestMedicalPermissions(req: Request, db = getDb()) {
+export async function requestMedicalPermissions(req: Request, db?: any) {
+  db ??= (await import("../db")).getDb();
+  const { resolveRequestRole } = await import("../auth/roleResolutionService");
   const resolution = await resolveRequestRole(req, db);
   if (!resolution.ok) return {
     source: noMedicalRights(), fitness: noMedicalRights(), clinical: noMedicalRights(),

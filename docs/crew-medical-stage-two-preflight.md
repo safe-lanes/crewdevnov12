@@ -120,6 +120,33 @@ There are two materially different policies; neither is silently chosen:
 Vessel-only Doctor Visits stays independent under either interpretation.
 No proposal is made to broaden clinical, Crew Database or attachment access.
 
+### Approved policy: built-model verification
+
+The original stop above was resolved by the operator's explicit decision.
+The independent Vessel source is preserved; only an explicit Fitness View
+denial can narrow its summary.
+
+On **2 December 2026, 08:41 UTC**, the implemented permission reader and SQL
+projections were exercised in the registered isolated database:
+
+```text
+Roles compared: 61
+Initial gains: 0
+Initial losses: 0
+Initial differences: 0
+SQL projection / strict legacy JSON checks: PASS
+```
+
+Evidence: `generated-artifacts/medical-stage-two-checks/isolated-comparison-and-projections.json`.
+Reproduction: `node --import tsx scripts/verify-crew-medical-stage-two.ts`.
+This comparison includes existing category caps and does not waive existing
+identity, subject or route boundaries. It does not claim production-role
+verification or full HTTP latency.
+
+The compatibility preflight therefore passed before migrations 0289 and
+0290 were moved from staging into the watched directory. The main backend
+remains stopped until after the final implementation commit.
+
 ## Changes and writes
 
 Tracked change:

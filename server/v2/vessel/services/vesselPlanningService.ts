@@ -15,6 +15,7 @@ import { eq, and, sql, desc, or, isNull, aliasedTable, inArray, ne } from "drizz
 import { resolveVesselTypeUuid } from "../../crew-pool/services/masterDataResolver";
 import { fileStorageService } from "../../shared/fileStorageService.js";
 import { decodeStoredFile } from "../../shared/serveAttachmentHelper.js";
+import { operationalFitnessDenied } from "../../crew-pool/medicalReadScope";
 
 /**
  * Delete the on-disk file backing an attachment, if any. Legacy rows may carry
@@ -230,14 +231,16 @@ async function calculateExpiryCountsForCrew(crewUuid: string | null): Promise<{ 
     }
     
     const medicals = await db
-      .select()
+      .select({ examinationDate: crewPreJoiningMedicals.examinationDate, expiryDate: crewPreJoiningMedicals.expiryDate })
       .from(crewPreJoiningMedicals)
       .where(and(
         eq(crewPreJoiningMedicals.crewUuid, crewUuid),
         eq(crewPreJoiningMedicals.isDeleted, false)
+        ,sql`${!operationalFitnessDenied()}`
       ));
     
-    if (medicals.length > 0) {
+    if (operationalFitnessDenied()) medicalExpiring = "Restricted";
+    else if (medicals.length > 0) {
       const sortedMedicals = [...medicals].sort((a: typeof medicals[0], b: typeof medicals[0]) => {
         const dateA = a.examinationDate ? new Date(a.examinationDate).getTime() : 0;
         const dateB = b.examinationDate ? new Date(b.examinationDate).getTime() : 0;

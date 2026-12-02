@@ -26,12 +26,18 @@ beforeAll(async () => {
   if (process.env.TEST_DATABASE_VERIFIED !== "true") throw new Error("Isolated test database required.");
   await admin.query(`CREATE SCHEMA ${schema}`);
   for (const table of ["master_users", "master_vessels", "adm_rolemaster_ac", "adm_roleaccess_ac",
-    "adm_menumaster_ac", "crew_members_v2", "crew_assignments", "crew_doctor_visits", "crew_doctor_visits_attachments"])
+    "adm_menumaster_ac", "crew_members_v2", "crew_assignments", "crew_doctor_visits", "crew_doctor_visits_attachments",
+    "adm_crew_medical_overrides"])
     await pool.query(`CREATE TABLE ${table} (LIKE public.${table} INCLUDING ALL)`);
   await pool.query("INSERT INTO adm_menumaster_ac(muid,name,route) VALUES('vessel-menu','Vessel','/vessel')");
   await pool.query(readFileSync("migrations/0287_vessel_onboard_medical.sql", "utf8"));
   await pool.query(`INSERT INTO adm_rolemaster_ac(ruid,assigned_role,roletype)
     VALUES('ship-role','Test Master','Ship'),('office-role','Test Office','Office')`);
+  // The approved Stage 2 Office doorway additionally requires Clinical View.
+  // Vessel authority deliberately does not inherit this CP source.
+  await pool.query("INSERT INTO adm_menumaster_ac(muid,name,route) VALUES('medical-menu','CP Medical','/fixture-medical')");
+  await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,role_id,menu_id,canview)
+    VALUES('office-medical','office-role','medical-menu',true)`);
   await pool.query(`INSERT INTO master_vessels(id,vessel_uuid,vessel) VALUES(1,'vessel-a','TEST A'),(2,'vessel-b','TEST B')`);
   await pool.query(`INSERT INTO master_users(id,user_uuid,fullname,user_type,designation,role,vessel_ids) VALUES
     (1,'actor-ship','TEST Master','Ship','Master','Test Master','1'),

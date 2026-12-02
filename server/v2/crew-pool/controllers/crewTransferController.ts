@@ -5,6 +5,7 @@ import {sql} from "drizzle-orm";
 import {requirePartC} from "../../recruitment/partCAccess";
 import {RecruitmentWriteError} from "../../recruitment/remainingWriteAccess";
 import { CrewWriteError, requireCrewAction } from "../middleware/writeAccess";
+import { medicalWriteAllowed } from "../medicalWritePermissions";
 
 export const crewTransferController = {
   async transferFromRecruitment(req: Request, res: Response) {
@@ -25,7 +26,11 @@ export const crewTransferController = {
         recCanUuid,
         { empNo, crewPool, availability, status, auditUserUuid },
         async menus => {
-          for (const menu of menus) await requireCrewAction(req, menu, "create");
+          for (const menu of menus) {
+            await requireCrewAction(req, menu, "create");
+            if (menu === "CP Medical" && !await medicalWriteAllowed(req, ["create"], ["fitness", "clinical"]))
+              throw new CrewWriteError(403, "Restricted: a required Medical transfer action is denied.");
+          }
         },
       );
       res.status(201).json({ success: true, data: result });

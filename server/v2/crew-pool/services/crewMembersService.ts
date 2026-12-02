@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from "uuid";
 import { employmentAfterReactivationOn } from "./employmentStatusSql";
 import { generateNextCrewEmpNo } from "./crewNumbering";
 import { getDb } from "../../db";
+import { medicalReadColumns, medicalFitnessVisible, medicalClinicalVisible, clinicalReadCondition, anyMedicalReadCondition, medicalAttachmentProjection, medicalReadState } from "../medicalReadScope";
 import { CrewMembersRepository, crewTerminationsRepository } from "../repositories";
 import {
   crewMembersV2,
@@ -69,6 +70,7 @@ interface PaginationMeta {
 }
 
 interface CrewFullProfile {
+  medicalAccess: { fitness: string; clinical: string };
   crew: CrewMemberV2;
   personalDetails: CrewPersonalDetails | null;
   address: CrewAddress | null;
@@ -1308,8 +1310,8 @@ export const crewMembersService = {
     const [medicalsWithVessel, doctorVisits, vesselTypesRaw] = await Promise.all([
       db
         .select({
-          medical: crewPreJoiningMedicals,
-          resolvedVesselName: masterVessels.vessel,
+          medical: { ...medicalReadColumns(), attachments: medicalAttachmentProjection() },
+          resolvedVesselName: medicalFitnessVisible() ? masterVessels.vessel : sql`NULL`,
         })
         .from(crewPreJoiningMedicals)
         .leftJoin(
@@ -1320,6 +1322,7 @@ export const crewMembersService = {
           and(
             eq(crewPreJoiningMedicals.crewUuid, crewUuid),
             eq(crewPreJoiningMedicals.isDeleted, false)
+            ,anyMedicalReadCondition()
           )
         )
         .orderBy(asc(crewPreJoiningMedicals.sortOrder), asc(crewPreJoiningMedicals.createdAt)),
@@ -1330,6 +1333,7 @@ export const crewMembersService = {
           and(
             eq(crewDoctorVisits.crewUuid, crewUuid),
             eq(crewDoctorVisits.isDeleted, false)
+            ,clinicalReadCondition()
           )
         )
         .orderBy(asc(crewDoctorVisits.sortOrder), asc(crewDoctorVisits.createdAt)),
@@ -1453,7 +1457,7 @@ export const crewMembersService = {
             )
           )
         : Promise.resolve([]),
-      medUuids.length > 0
+      medicalClinicalVisible() && medicalFitnessVisible() && medUuids.length > 0
         ? db.select().from(crewMedicalAttachments).where(
             and(
               sql`${crewMedicalAttachments.medUuid} = ANY(ARRAY[${sql.raw(medUuids.map((u: string) => `'${u}'`).join(','))}]::text[])`,
@@ -1510,7 +1514,7 @@ export const crewMembersService = {
     // Map attachments to medicals
     const medicalsWithAttachments = medicals.map((med: any) => ({
       ...med,
-      attachments: medicalAttachments.filter((att: any) => att.medUuid === med.medUuid)
+      attachments: med.attachments
     }));
 
     // Map attachments to doctor visits
@@ -1612,7 +1616,8 @@ export const crewMembersService = {
       trainingCourses: trainingWithAttachments,
       seaService: seaServiceWithAttachments,
       medicals: medicalsWithAttachments,
-      doctorVisits: doctorVisitsWithAttachments,
+      doctorVisits: medicalClinicalVisible() ? doctorVisitsWithAttachments : null,
+      medicalAccess: medicalReadState(),
       briefings: briefingsWithAttachments,
       debriefings: debriefingsWithAttachments,
       vesselTypes,

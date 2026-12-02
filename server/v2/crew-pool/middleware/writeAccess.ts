@@ -5,6 +5,7 @@ import { resolveRequestRole } from "../../auth/roleResolutionService";
 import { requirePermission, type PermissionAction } from "../../../middleware/requirePermission";
 import { crewWriteFamilies, crewSingletons, crewReadOnlyRequest, vesselClassified } from "../../../../shared/crew-write-policy.mjs";
 import { withCrewWriteDb } from "./writeDbScope";
+import { medicalPayloadGroups, medicalWriteAllowed } from "../medicalWritePermissions";
 
 export class CrewWriteError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -148,7 +149,20 @@ export async function authorizeCrewWrite(req: Request) {
   if (parts[4] === "unarchive") action = "edit";
   // Reject owner/key injection even when the downstream partial schema accepts it.
   if (parts[4] === "attachments") immutableOwner(req.body, config.key, parts[3]);
-  await checks(req, config.menu, softDeleteActions(req.body, old, action));
+  const actions = softDeleteActions(req.body, old, action);
+  await checks(req, config.menu, actions);
+  if (family === "medicals" || family === "doctor-visits") {
+    let groups: Array<"fitness" | "clinical">;
+    try {
+      groups = family === "doctor-visits" || parts[4] === "attachments" ? ["clinical"] :
+        actions.includes("delete") ? ["fitness", "clinical"] : medicalPayloadGroups(req.body ?? {}, old);
+    } catch (error: any) {
+      throw new CrewWriteError(400, error.message);
+    }
+    if (!groups.length) groups = family === "medicals" ? ["fitness"] : ["clinical"];
+    if (!await medicalWriteAllowed(req, actions, groups))
+      throw new CrewWriteError(403, "Restricted: a required Medical part action is denied.");
+  }
 }
 
 /**

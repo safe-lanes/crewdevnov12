@@ -1,4 +1,5 @@
 import { drizzle } from "drizzle-orm/node-postgres";
+import { legacyMedicalColumns } from "./v2/crew-pool/medicalReadScope";
 import { Pool } from "pg";
 import { DatabaseConnectionManager, createConnectionManager } from "./utils/dbConnectionManager";
 import { 
@@ -298,7 +299,7 @@ export class DatabaseStorage implements IStorage {
     status?: string;
     search?: string;
   }): Promise<CrewMember[]> {
-    let query = this.db.select().from(crewMembers);
+    let query = this.db.select(legacyMedicalColumns(crewMembers)).from(crewMembers);
     
     // Apply filters if provided
     const conditions: any[] = [];
@@ -331,7 +332,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getCrewMember(id: string): Promise<CrewMember | undefined> {
-    const result = await this.db.select().from(crewMembers).where(eq(crewMembers.id, id));
+    const result = await this.db.select(legacyMedicalColumns(crewMembers)).from(crewMembers).where(eq(crewMembers.id, id));
     return result[0] || undefined;
   }
 

@@ -20,6 +20,7 @@ import type {
   InsertCrewDoctorVisitAttachment,
 } from "../../../../shared/v2/crew-pool/types";
 import { v4 as uuidv4 } from "uuid";
+import { medicalReadColumns, medicalFitnessVisible, clinicalReadCondition, anyMedicalReadCondition, medicalAttachmentProjection } from "../medicalReadScope";
 
 export type CrewPreJoiningMedicalWithAttachments = CrewPreJoiningMedical & {
   attachments: CrewMedicalAttachment[];
@@ -36,14 +37,15 @@ export class CrewMedicalRepository {
   ): Promise<CrewPreJoiningMedical[]> {
     const db = getDb();
     return db
-      .select()
+      .select(medicalReadColumns())
       .from(crewPreJoiningMedicals)
       .where(
         and(
           eq(crewPreJoiningMedicals.crewUuid, crewUuid),
           eq(crewPreJoiningMedicals.isDeleted, false)
+          ,anyMedicalReadCondition()
         )
-      );
+      ) as unknown as Promise<CrewPreJoiningMedical[]>;
   }
 
   async findMedicalsByCrewUuidWithAttachments(
@@ -52,25 +54,9 @@ export class CrewMedicalRepository {
     const db = getDb();
     const medicalsWithVessel = await db
       .select({
-        id: crewPreJoiningMedicals.id,
-        medUuid: crewPreJoiningMedicals.medUuid,
-        crewUuid: crewPreJoiningMedicals.crewUuid,
-        vesselUuid: crewPreJoiningMedicals.vesselUuid,
-        vesselName: masterVessels.vessel,
-        examinationDate: crewPreJoiningMedicals.examinationDate,
-        bp: crewPreJoiningMedicals.bp,
-        weight: crewPreJoiningMedicals.weight,
-        anyMedicationPrescribed: crewPreJoiningMedicals.anyMedicationPrescribed,
-        clinicHospital: crewPreJoiningMedicals.clinicHospital,
-        fitForDuty: crewPreJoiningMedicals.fitForDuty,
-        expiryDate: crewPreJoiningMedicals.expiryDate,
-        sortOrder: crewPreJoiningMedicals.sortOrder,
-        createdAt: crewPreJoiningMedicals.createdAt,
-        createdByUuid: crewPreJoiningMedicals.createdByUuid,
-        updatedAt: crewPreJoiningMedicals.updatedAt,
-        updatedByUuid: crewPreJoiningMedicals.updatedByUuid,
-        isDeleted: crewPreJoiningMedicals.isDeleted,
-        isSync: crewPreJoiningMedicals.isSync,
+        ...medicalReadColumns(),
+        vesselName: medicalFitnessVisible() ? masterVessels.vessel : sql`NULL`,
+        attachments: medicalAttachmentProjection(),
       })
       .from(crewPreJoiningMedicals)
       .leftJoin(masterVessels, eq(crewPreJoiningMedicals.vesselUuid, masterVessels.vesselUuid))
@@ -78,34 +64,12 @@ export class CrewMedicalRepository {
         and(
           eq(crewPreJoiningMedicals.crewUuid, crewUuid),
           eq(crewPreJoiningMedicals.isDeleted, false)
+          ,anyMedicalReadCondition()
         )
       )
       .orderBy(asc(crewPreJoiningMedicals.sortOrder), asc(crewPreJoiningMedicals.createdAt));
 
-    if (medicalsWithVessel.length === 0) return [];
-
-    const medUuids = medicalsWithVessel.map((m: { medUuid: string }) => m.medUuid);
-    const attachments = await db
-      .select()
-      .from(crewMedicalAttachments)
-      .where(
-        and(
-          inArray(crewMedicalAttachments.medUuid, medUuids),
-          eq(crewMedicalAttachments.isDeleted, false)
-        )
-      );
-
-    const attMap = new Map<string, CrewMedicalAttachment[]>();
-    attachments.forEach((att: CrewMedicalAttachment) => {
-      const existing = attMap.get(att.medUuid) || [];
-      existing.push(att);
-      attMap.set(att.medUuid, existing);
-    });
-
-    return medicalsWithVessel.map((medical: { medUuid: string; vesselName: string | null; [key: string]: any }) => ({
-      ...medical,
-      attachments: attMap.get(medical.medUuid) || [],
-    }));
+    return medicalsWithVessel as unknown as CrewPreJoiningMedicalWithAttachments[];
   }
 
   async findMedicalByUuid(
@@ -134,8 +98,8 @@ export class CrewMedicalRepository {
         ...data,
         medUuid: uuidv4(),
       })
-      .returning();
-    return results[0];
+      .returning(medicalReadColumns());
+    return results[0] as unknown as CrewPreJoiningMedical;
   }
 
   async updateMedical(
@@ -154,8 +118,8 @@ export class CrewMedicalRepository {
       .update(crewPreJoiningMedicals)
       .set({ ...fields, updatedAt: new Date() })
       .where(eq(crewPreJoiningMedicals.medUuid, medUuid))
-      .returning();
-    return results[0];
+      .returning(medicalReadColumns());
+    return results[0] as unknown as CrewPreJoiningMedical;
   }
 
   async softDeleteMedical(medUuid: string): Promise<boolean> {
@@ -247,6 +211,7 @@ export class CrewMedicalRepository {
         and(
           eq(crewDoctorVisits.crewUuid, crewUuid),
           eq(crewDoctorVisits.isDeleted, false)
+          ,clinicalReadCondition()
         )
       );
   }
@@ -262,6 +227,7 @@ export class CrewMedicalRepository {
         and(
           eq(crewDoctorVisits.crewUuid, crewUuid),
           eq(crewDoctorVisits.isDeleted, false)
+          ,clinicalReadCondition()
         )
       )
       .orderBy(asc(crewDoctorVisits.sortOrder), asc(crewDoctorVisits.createdAt));

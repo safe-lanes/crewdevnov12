@@ -4,6 +4,8 @@ import { redactAttachmentJson } from "../shared/attachmentJsonAccess";
 import { crewAggregateAttachmentAccess } from "../shared/attachmentAggregateAccess";
 import { requireCrewBulkAccess } from "./middleware/bulkAccess";
 import { crewWriteAccess } from "./middleware/writeAccess";
+import { medicalClinicalReference } from "./medicalClinicalReference";
+import { requestMedicalPermissions } from "./medicalPermissions";
 import {
   crewMembersController,
   crewAssignmentsController,
@@ -28,10 +30,15 @@ import { crewReactivationController } from './controllers/crewReactivationContro
 import { crewNameMatchRouter } from './controllers/crewNameMatchController';
 
 const router = Router();
+router.use(medicalClinicalReference);
 router.use(crewWriteAccess);
 router.use(crewAttachmentAccess);
 router.use(redactAttachmentJson);
 router.use(crewAggregateAttachmentAccess);
+router.get("/medical-permissions", async (req, res) => {
+  try { res.json(await requestMedicalPermissions(req)); }
+  catch { res.status(503).json({ error: "Medical permissions could not be verified." }); }
+});
 router.use('/crew-name-match', crewNameMatchRouter);
 router.get('/crew/reactivated', crewReactivationController.list);
 router.post('/crew/:crewUuid/reactivate', crewReactivationController.reactivate);

@@ -3,6 +3,7 @@ import pg from "pg";
 import { pathToFileURL } from "node:url";
 import { crewWriteFamilies, crewWriteMenus, crewSingletons, vesselClassified } from "../shared/crew-write-policy.mjs";
 import { onboardMedicalAccessReport } from "./onboard-medical-access-report.mjs";
+import { crewMedicalAccessReport } from "./crew-medical-access-report.mjs";
 
 const quote = name => {
   if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new Error("Invalid internal identifier");
@@ -114,8 +115,9 @@ export async function crewDatabaseAccessReport(client) {
     }
     const impact = crewGrantImpact(roles, grants);
     const onboardMedical = await onboardMedicalAccessReport(client);
+    const medicalParts = await crewMedicalAccessReport(client);
     return { readOnly: true, roles, grants, actorResolution, ...impact, writerImpact, auditGaps,
-      missingMenus, missingTables, ambiguousGrants, onboardMedical,
+      missingMenus, missingTables, ambiguousGrants, onboardMedical, medicalParts,
       reviewRequired: impact.intendedNarrowing.length > 0 || impact.gains.length > 0 ||
         missingMenus.length > 0 || missingTables.length > 0 || ambiguousGrants.length > 0 ||
         auditGaps.length > 0 || actorResolution.some(a => a.matches !== 1) || !onboardMedical.readyForOnboardRecording,
@@ -128,7 +130,7 @@ export async function crewDatabaseAccessReport(client) {
         "No role grants are changed. Edit-only Add/Delete losses and all vessel write closures are approved narrowing.",
         "A configured right is not proof of a legitimate historical workflow; unresolved attribution is not clearance.",
         "Missing menus/duplicate grants, unexpected losses and every gain require review before enforcement/release.",
-        "Stage 2 conflicts are outline-only; Medical will have separate Fitness & expiry and Clinical details rows, both initially inheriting today's CP Medical rights.",
+        "Only the two Medical part rows are implemented in Stage 2. CP source grants are untouched. Review Clinical details access per client; Vessel expiry retains its independent source and can only be narrowed by a Fitness View denial.",
       ] };
   } finally { await client.query("ROLLBACK"); }
 }

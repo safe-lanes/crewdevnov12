@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { medicalFitnessVisible, medicalClinicalVisible, medicalReadState } from "../medicalReadScope";
 import { CertificateOwnershipError, certificateUpdateFields } from "../utils/certificateOwnership";
 import { crewMedicalService } from "../services";
 import {
@@ -55,6 +56,8 @@ async function persistIncoming(
 
 export const crewMedicalController = {
   async getMedicals(req: Request, res: Response) {
+    if (!medicalFitnessVisible() && !medicalClinicalVisible())
+      return res.status(403).json({ error: "Restricted" });
     try {
       const { crewUuid } = req.params;
       const medicals = await crewMedicalService.getMedicals(crewUuid);
@@ -91,7 +94,7 @@ export const crewMedicalController = {
         crewUuid,
         { ...validatedData, auditUserUuid }
       );
-      res.status(201).json(medical);
+      res.status(201).json(medicalFitnessVisible() || medicalClinicalVisible() ? medical : { status: "Restricted" });
     } catch (error: any) {
       if (error instanceof z.ZodError) {
         return res
@@ -118,7 +121,7 @@ export const crewMedicalController = {
         medUuid,
         { ...validatedData, auditUserUuid }
       );
-      res.json(medical);
+      res.json(medicalFitnessVisible() || medicalClinicalVisible() ? medical : { status: "Restricted" });
     } catch (error: any) {
       if (error instanceof CertificateOwnershipError) {
         return res.status(409).json({ error: error.code, message: error.message });
@@ -214,6 +217,7 @@ export const crewMedicalController = {
   },
 
   async getDoctorVisits(req: Request, res: Response) {
+    if (!medicalClinicalVisible()) return res.status(403).json({ error: "Restricted" });
     try {
       const { crewUuid } = req.params;
       const visits = await crewMedicalService.getDoctorVisits(crewUuid);
@@ -244,7 +248,7 @@ export const crewMedicalController = {
         { recordedByUuid: actor.user_uuid, recordedByName: actor.fullname,
           recordedByDesignation: actor.designation },
       );
-      res.status(201).json(visit);
+      res.status(201).json(medicalClinicalVisible() ? visit : { status: "Restricted" });
     } catch (error: any) {
       if (error instanceof z.ZodError) {
         return res
@@ -271,7 +275,7 @@ export const crewMedicalController = {
         visitUuid,
         { ...validatedData, auditUserUuid }
       );
-      res.json(visit);
+      res.json(medicalClinicalVisible() ? visit : { status: "Restricted" });
     } catch (error: any) {
       if (error instanceof CertificateOwnershipError) {
         return res.status(409).json({ error: error.code, message: error.message });
@@ -370,7 +374,7 @@ export const crewMedicalController = {
     try {
       const { crewUuid } = req.params;
       const data = await crewMedicalService.getAllMedicalData(crewUuid);
-      res.json(data);
+      res.json({ ...data, visits: medicalClinicalVisible() ? data.visits : null, medicalAccess: medicalReadState() });
     } catch (error: any) {
       if (error.message?.includes("not found")) {
         return res.status(404).json({ error: error.message });

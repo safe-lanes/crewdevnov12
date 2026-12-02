@@ -1,6 +1,7 @@
 import type { Request, RequestHandler } from "express";
 import { sql } from "drizzle-orm";
 import { getDb } from "../db";
+import { requestMedicalPermissions } from "../crew-pool/medicalPermissions";
 import { resolveRequestRole } from "../auth/roleResolutionService";
 import { resolveTrustedVesselScope } from "../company-forms/trustedPrincipalService";
 
@@ -91,6 +92,9 @@ export async function authorizeAttachmentMenu(req: Request, menu: string) {
 }
 
 export async function authorizeAttachment(req: Request, owner: AttachmentOwner, uuid: string, parentOnly = false) {
+  if (["crew_medical_attachments", "crew_doctor_visits_attachments"].includes(owner.table) &&
+      !(await requestMedicalPermissions(req)).clinical.view)
+    throw new AttachmentAccessError(403);
   const db = getDb();
   const column = owner.subjectColumn ?? (owner.subject === "candidate" ? "rec_can_uuid" : "crew_uuid");
   const rows = parentOnly

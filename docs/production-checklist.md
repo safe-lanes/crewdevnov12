@@ -1,3 +1,16 @@
+# Crew Database Medical-only Stage 2
+
+- Apply missing tenant migrations 0289 and 0290 only after the Medical
+  compatibility preflight. See `docs/crew-medical-stage-two-release.md`.
+- Run the read-only Crew Database production access report per tenant and
+  review `medicalParts`, including the independent Vessel summary source.
+- Each client must review Clinical details access: both new rows initially
+  inherit existing CP Medical grants; no denial or source grant is seeded.
+- Confirm empty overrides preserve all existing legitimate access. Fitness
+  View denial must display Restricted on the Vessel crew-list expiry summary.
+- Confirm vessel Doctor Visits remains independent; Office Doctor Visits,
+  raw files, previews, legacy JSON, exports and PDFs respect Clinical View.
+
 # Current operator release guide
 
 Use `docs/release-readiness-recruitment.md` as the single operator worksheet.

@@ -10,6 +10,8 @@ import { crewDoctorVisits, crewDoctorVisitsAttachments } from "../../../shared/v
 import { masterUsers, masterVessels } from "../../../shared/schema";
 import { decodeStoredFile, serveAttachmentFromFilePath } from "../shared/serveAttachmentHelper";
 import { AttachmentValidationError, validateAttachmentBuffer, sanitizeFileName } from "../shared/fileStorageService";
+import { requestMedicalPermissions } from "../crew-pool/medicalPermissions";
+import { currentMedicalAssignment as currentAssignment, medicalVisitInPeriod as inPeriod, readOnboardMedicalList } from "./onboardMedicalRead";
 
 class MedicalError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -33,18 +35,6 @@ const attachmentInput = z.object({
   fileName: z.string().min(1).max(255),
   fileData: z.string().max(8 * 1024 * 1024),
 }).strict();
-const currentAssignment = (vesselUuid: string) => sql`a.vessel_uuid=${vesselUuid}
-  AND a.is_current=true AND a.assignment_type='OnBoard'
-  AND NOT coalesce(a.is_deleted,false) AND coalesce(a.sign_off_date,'')=''
-  AND a.sign_on_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-  AND a.sign_on_date <= to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC','YYYY-MM-DD')
-  AND NOT coalesce(c.is_deleted,false)`;
-const inPeriod = sql`v.visit_date >= a.sign_on_date
-  AND v.visit_date <= to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC','YYYY-MM-DD')
-  AND v.visit_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-  AND NOT coalesce(v.is_deleted,false)
-  AND (v.recording_origin IS DISTINCT FROM 'onboard' OR
-    (v.recorded_assignment_uuid=a.assign_uuid AND v.recorded_vessel_uuid=a.vessel_uuid))`;
 
 async function principal(req: Request, action: PermissionAction) {
   const resolution = await resolveRequestRole(req);
@@ -54,6 +44,8 @@ async function principal(req: Request, action: PermissionAction) {
   const isOffice = [role.roleType, role.masterUserType].every(type => type.trim().toLowerCase() === "office");
   if (!isVessel && !(isOffice && action === "view"))
     throw new MedicalError(403, "Office users manage doctor visits through Crew Database.");
+  if (isOffice && !(await requestMedicalPermissions(req)).clinical.view)
+    throw new MedicalError(403, "Restricted: Clinical details View is required.");
   // Office vessel visibility follows the existing Vessel resource. It never
   // grants a medical read by itself, nor does a medical View grant open Vessel.
   const checks: Array<[string, PermissionAction]> = [
@@ -121,33 +113,7 @@ function endpoint(run: (req: Request, res: Response) => Promise<void>) {
 export const onboardMedical = Router({ mergeParams: true });
 onboardMedical.get("/", endpoint(async (req, res) => {
   await principal(req, "view");
-  const db = getDb();
-  const crew = (await db.execute(sql`SELECT c.crew_uuid AS "crewUuid",c.first_name AS "firstName",
-    c.family_name AS "familyName",a.assign_uuid AS "assignUuid",a.sign_on_date AS "signOnDate"
-    FROM crew_members_v2 c JOIN crew_assignments a ON a.crew_uuid=c.crew_uuid
-    WHERE ${currentAssignment(req.params.vesselUuid)}
-      AND (SELECT count(*) FROM crew_assignments a2 WHERE a2.crew_uuid=c.crew_uuid AND a2.is_current
-        AND a2.assignment_type='OnBoard' AND NOT coalesce(a2.is_deleted,false) AND coalesce(a2.sign_off_date,'')='')=1
-    ORDER BY c.family_name,c.first_name`)).rows;
-  const ids = crew.map((row: any) => row.crewUuid as string);
-  const matching = ids.length ? (await db.execute(sql`SELECT v.visit_uuid FROM crew_doctor_visits v
-    JOIN crew_assignments a ON a.crew_uuid=v.crew_uuid
-    JOIN crew_members_v2 c ON c.crew_uuid=a.crew_uuid
-    WHERE ${currentAssignment(req.params.vesselUuid)} AND ${inPeriod}
-      AND c.crew_uuid IN (${sql.join(ids.map((id: string) => sql`${id}`), sql`,`)})`)).rows : [];
-  const visitIds: string[] = matching.map((row: any) => row.visit_uuid);
-  const visits = visitIds.length ? await db.select().from(crewDoctorVisits)
-    .where(inArray(crewDoctorVisits.visitUuid, visitIds)) : [];
-  const attachments = visitIds.length ? await db.select({
-    attUuid: crewDoctorVisitsAttachments.attUuid,visitUuid: crewDoctorVisitsAttachments.visitUuid,
-    fileName: crewDoctorVisitsAttachments.fileName,fileType: crewDoctorVisitsAttachments.fileType,
-    fileSize: crewDoctorVisitsAttachments.fileSize,
-  }).from(crewDoctorVisitsAttachments).where(and(inArray(crewDoctorVisitsAttachments.visitUuid, visitIds),
-    eq(crewDoctorVisitsAttachments.isDeleted, false))) : [];
-  res.json({ crew, visits: visits.map((row: any) => ({
-    ...row, editableOrigin: row.recordingOrigin === "onboard",
-    attachments: attachments.filter((file: any) => file.visitUuid === row.visitUuid),
-  })) });
+  res.json(await readOnboardMedicalList(getDb(), req.params.vesselUuid));
 }));
 const root = "/crew/:crewUuid/visits";
 onboardMedical.get(`${root}/:visitUuid`, endpoint(async (req, res) => {

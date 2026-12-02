@@ -23,7 +23,7 @@ async function request(path: string, method = "PATCH", body: any = {}, user = 1)
 }
 beforeAll(async () => {
   await admin.query(`CREATE SCHEMA ${schema}`);
-  const tables = new Set(["master_users", "adm_rolemaster_ac", "adm_roleaccess_ac", "adm_menumaster_ac",
+  const tables = new Set(["master_users", "adm_rolemaster_ac", "adm_roleaccess_ac", "adm_menumaster_ac", "adm_crew_medical_overrides",
     "crew_members_v2", "crew_personal_details", "crew_addresses", "crew_family_info", "crew_next_of_kin",
     "crew_vessel_types_applied", "vessel_planning_v2", ...Object.values(crewWriteFamilies).flatMap(f => [f.table, ...(f.attachment ? [f.attachment] : [])])]);
   for (const table of tables) await pool.query(`CREATE TABLE ${table} (LIKE public.${table} INCLUDING ALL)`);

@@ -2,6 +2,7 @@ import { withoutVisitProvenance } from "../utils/visitProvenance";
 import { eq } from "drizzle-orm";
 import { v4 as uuidv4 } from "uuid";
 import { getDb } from "../../db";
+import { medicalFitnessVisible, medicalClinicalVisible } from "../medicalReadScope";
 import { certificateUpdateFields } from "../utils/certificateOwnership";
 import { applyAuditUser } from "../../admin/utils/auditUser";
 import {
@@ -267,6 +268,7 @@ export const crewMedicalService = {
 
   // ============ Fitness Status ============
   async getFitnessStatus(crewUuid: string) {
+    if (!medicalFitnessVisible()) return { status: "Restricted", message: "Restricted" };
     const medicals = await this.getMedicals(crewUuid);
 
     if (medicals.length === 0) {
@@ -297,7 +299,7 @@ export const crewMedicalService = {
         status: "expired",
         message: "Medical certificate expired",
         expiryDate: latestMedical.expiryDate,
-        latestMedical,
+        ...(medicalClinicalVisible() ? { latestMedical } : {}),
       };
     }
 
@@ -305,7 +307,7 @@ export const crewMedicalService = {
       status: "valid",
       fitForDuty: latestMedical.fitForDuty,
       expiryDate: latestMedical.expiryDate,
-      latestMedical,
+      ...(medicalClinicalVisible() ? { latestMedical } : {}),
     };
   },
 
