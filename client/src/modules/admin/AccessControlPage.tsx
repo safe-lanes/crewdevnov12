@@ -24,7 +24,9 @@ import { TrainingCompliancePermissionRow, TrainingCompliancePolicyDialog } from 
 import { usePermissions } from "@/contexts/PermissionsContext";
 import { adminApiV2 } from "./api/adminApiV2";
 import { RecruitmentSectionPermissionEditor } from "./RecruitmentSectionPermissionEditor";
+import { MedicalSectionPermissionEditor } from "./MedicalSectionPermissionEditor";
 import { TAB_NAMES,type SectionDenial } from "@shared/recruitment-section-permissions";
+import type { MedicalDenial, MedicalRights } from "@shared/crew-medical-permissions";
 import {
   useAccessControlMenusV2,
   useAccessControlRolesV2,
@@ -173,6 +175,8 @@ export default function AccessControlPage() {
   const [combinedSaveError, setCombinedSaveError] = useState("");
   const [sectionDenials,setSectionDenials]=useState<SectionDenial[]|null>(null);
   const [sectionRole,setSectionRole]=useState<string|null>(null);
+  const [medicalSectionDenials,setMedicalSectionDenials]=useState<MedicalDenial[]|null>(null);
+  const [medicalRole,setMedicalRole]=useState<string|null>(null);
 
   const { data: menusData = [], isLoading: menusLoading } = useAccessControlMenusV2();
   const { data: rolesData = [], isLoading: rolesLoading } = useAccessControlRolesV2();
@@ -189,11 +193,28 @@ export default function AccessControlPage() {
     enabled:!!selectedRoleUuid&&!!stateQuery.data?.allowed,
     queryFn:()=>adminApiV2.getRecruitmentSections(selectedRoleUuid!),
   });
+  const medicalSectionsQuery = useQuery<{
+    source: MedicalRights;
+    denies: MedicalDenial[];
+    fitness: MedicalRights;
+    clinical: MedicalRights;
+    operationalFitnessSource: boolean;
+  }>({
+    queryKey: [`/api/v2/admin/access-control/roles/${encodeURIComponent(selectedRoleUuid ?? "")}/medical-sections`],
+    enabled: !!selectedRoleUuid && !!stateQuery.data?.allowed,
+    queryFn: () => adminApiV2.getMedicalSections(selectedRoleUuid!),
+  });
   useEffect(()=>{
     if(!isDirty&&sectionQuery.data&&selectedRoleUuid){
       setSectionDenials(sectionQuery.data.denies);setSectionRole(selectedRoleUuid);
     }
   },[sectionQuery.data,selectedRoleUuid,isDirty]);
+  useEffect(() => {
+    if (!isDirty && medicalSectionsQuery.data && selectedRoleUuid && medicalRole !== selectedRoleUuid) {
+      setMedicalSectionDenials(medicalSectionsQuery.data.denies);
+      setMedicalRole(selectedRoleUuid);
+    }
+  }, [medicalSectionsQuery.data, selectedRoleUuid, medicalRole, isDirty]);
   const trainingComplianceQuery = useRoleTrainingComplianceGrantV2(selectedRoleUuid, {
     enabled: !!stateQuery.data?.allowed,
   });
@@ -298,6 +319,34 @@ export default function AccessControlPage() {
     () => (rolesData as RoleApi[]).find(r => r.ruid === selectedRoleUuid),
     [rolesData, selectedRoleUuid]
   );
+  const isVesselClassifiedRole = selectedRole?.roletype.trim().toLowerCase() === "ship" ||
+    selectedRole?.roletype.trim().toLowerCase() === "vessel";
+  const medicalSourceRights = useMemo(() => {
+    const cpMenu = (menusData as MenuItemApi[]).find(menu =>
+      menu.name.trim().toLowerCase() === "cp medical" ||
+      menu.displayName?.trim().toLowerCase() === "cp medical"
+    );
+    const fallback = medicalSectionsQuery.data?.source;
+    if (cpMenu && menuPermissionsRoleUuid === selectedRoleUuid) {
+      const grant = localPermissions[cpMenu.muid];
+      return {
+        view: !!grant?.canview,
+        create: !!grant?.cancreate,
+        edit: !!grant?.canedit,
+        delete: !!grant?.candelete,
+      };
+    }
+    return fallback ?? { view: false, create: false, edit: false, delete: false };
+  }, [menusData, medicalSectionsQuery.data, menuPermissionsRoleUuid, selectedRoleUuid, localPermissions]);
+  const vesselSummarySource = useMemo(() => {
+    const menus = menusData as MenuItemApi[];
+    const viewMenu = menus.find(menu => /^(vessel|vessel view)$/.test(menu.name.trim().toLowerCase()) ||
+      /^(vessel|vessel view)$/.test((menu.displayName ?? "").trim().toLowerCase()));
+    const databaseMenu = menus.find(menu => /vessel database/.test(menu.name.trim().toLowerCase()) ||
+      /vessel database/.test((menu.displayName ?? "").trim().toLowerCase()));
+    return !!viewMenu && !!databaseMenu && menuPermissionsRoleUuid === selectedRoleUuid &&
+      !!localPermissions[viewMenu.muid]?.canview && !!localPermissions[databaseMenu.muid]?.canview;
+  }, [menusData, menuPermissionsRoleUuid, selectedRoleUuid, localPermissions]);
   const managementRole = (rolesData as RoleApi[]).find(r => r.ruid === managementRoleUuid);
   const openManagement = () => {
     setManagementRoleUuid(selectedRoleUuid);
@@ -326,6 +375,8 @@ export default function AccessControlPage() {
     setKpiTargetsRoleUuid(null);
     setCombinedSaveError("");
     setRoleChangeRequest(null);
+    setMedicalSectionDenials(null);
+    setMedicalRole(null);
   }, []);
 
   const handleRoleSelect = useCallback((ruid: string) => {
@@ -383,6 +434,7 @@ export default function AccessControlPage() {
 
   const handleSave = useCallback(async () => {
     if(sectionRole!==selectedRoleUuid||!sectionDenials||sectionQuery.isFetching||sectionQuery.isError)return;
+    if (medicalRole !== selectedRoleUuid || !medicalSectionDenials || medicalSectionsQuery.isFetching || medicalSectionsQuery.isError) return;
     if (kpiTargetsRoleUuid !== selectedRoleUuid || !kpiTargetsQuery.data || kpiTargetsQuery.isFetching || kpiTargetsQuery.isError) return;
     if (!selectedRoleUuid || menuPermissionsRoleUuid !== selectedRoleUuid || !companyFormGrants || companyFormGrantsRoleUuid !== selectedRoleUuid ||
       trainingComplianceRoleUuid !== selectedRoleUuid || !trainingComplianceQuery.data ||
@@ -409,6 +461,7 @@ export default function AccessControlPage() {
         trainingComplianceAllowed,
         kpiTargetsAllowed,
         recruitmentSectionDenials:sectionDenials,
+        medicalSectionDenials,
       });
     } catch (error) {
       // A transport failure can lose a successful response after commit.
@@ -419,12 +472,12 @@ export default function AccessControlPage() {
     }
     setIsDirty(false);
     await sectionQuery.refetch();
-    await Promise.all([permissionsQuery.refetch(), companyFormsQuery.refetch(), trainingComplianceQuery.refetch(), kpiTargetsQuery.refetch()]);
+    await Promise.all([permissionsQuery.refetch(), companyFormsQuery.refetch(), trainingComplianceQuery.refetch(), kpiTargetsQuery.refetch(), medicalSectionsQuery.refetch()]);
     toast({
       title: "Changes Saved",
       description: `Permissions for "${selectedRole?.assignedRole}" have been saved successfully.`,
     });
-  }, [sectionRole,sectionDenials,sectionQuery,selectedRoleUuid, menuPermissionsRoleUuid, companyFormGrants, companyFormGrantsRoleUuid, trainingComplianceRoleUuid,
+  }, [sectionRole,sectionDenials,sectionQuery,medicalRole,medicalSectionDenials,medicalSectionsQuery,selectedRoleUuid, menuPermissionsRoleUuid, companyFormGrants, companyFormGrantsRoleUuid, trainingComplianceRoleUuid,
     trainingComplianceAllowed, trainingComplianceQuery, permissionsLoading, permissionsQuery,
     companyFormsQuery, saveCombinedMutation, allMenuMuids, localPermissions, toast, dismiss, selectedRole,
     kpiTargetsRoleUuid, kpiTargetsQuery, kpiTargetsAllowed]);
@@ -541,6 +594,33 @@ export default function AccessControlPage() {
         {hasChildren && isExpanded && (
           <div>
             {item.children.map((child) => renderMenuRow(child, depth + 1))}
+            {item.name.trim().toLowerCase() === "crew database" && selectedRoleUuid && stateQuery.data?.allowed && (
+              medicalSectionsQuery.isError ? (
+                <div className="border-b border-gray-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert" data-testid="medical-sections-load-error">
+                  <span>Medical section permissions could not be loaded. Existing denials are being preserved; saving is unavailable until they load.</span>
+                  <button className="ml-2 underline" onClick={() => medicalSectionsQuery.refetch()}>Retry</button>
+                </div>
+              ) : medicalRole !== selectedRoleUuid || !medicalSectionDenials || medicalSectionsQuery.isLoading || medicalSectionsQuery.isFetching ? (
+                <div className="space-y-2 border-b border-gray-200 px-4 py-3" role="status" aria-label="Loading Medical section permissions" data-testid="medical-sections-loading">
+                  <div className="h-3 w-32 animate-pulse rounded bg-gray-100" />
+                  <div className="h-8 animate-pulse rounded bg-gray-100" />
+                </div>
+              ) : (
+                <MedicalSectionPermissionEditor
+                  source={medicalSourceRights}
+                  denies={medicalSectionDenials}
+                  operationalFitnessSource={!!medicalSectionsQuery.data?.operationalFitnessSource}
+                  vesselSummarySource={vesselSummarySource}
+                  disabled={grantControlsDisabled}
+                  vesselClassifiedRole={!!isVesselClassifiedRole}
+                  onChange={next => {
+                    setMedicalSectionDenials(next);
+                    setIsDirty(true);
+                    setCombinedSaveError("");
+                  }}
+                />
+              )
+            )}
             {item.name==="Recruitment"&&selectedRoleUuid&&stateQuery.data?.allowed&&(
               sectionQuery.isError?<p role="alert" className="p-3 text-sm">Section permissions could not be loaded. <button onClick={()=>sectionQuery.refetch()} className="underline">Retry</button></p>:
               sectionRole!==selectedRoleUuid||!sectionDenials?<p className="p-3 text-sm">Loading section permissions…</p>:
@@ -563,6 +643,7 @@ export default function AccessControlPage() {
   // No group can become dirty before all role-bound drafts are loaded.
   // Otherwise a late response could never initialize the remaining draft.
   const grantControlsDisabled = sectionRole!==selectedRoleUuid||sectionQuery.isFetching||sectionQuery.isError||combinedSavePending || !selectedRoleUuid ||
+    medicalRole !== selectedRoleUuid || !medicalSectionDenials || medicalSectionsQuery.isFetching || medicalSectionsQuery.isError ||
     kpiTargetsRoleUuid !== selectedRoleUuid || kpiTargetsQuery.isFetching || kpiTargetsQuery.isError ||
     menuPermissionsRoleUuid !== selectedRoleUuid || companyFormGrantsRoleUuid !== selectedRoleUuid ||
     trainingComplianceRoleUuid !== selectedRoleUuid || permissionsLoading ||
@@ -744,6 +825,7 @@ export default function AccessControlPage() {
             onClick={handleSave}
             disabled={
               !isDirty || grantControlsDisabled || !selectedRoleUuid ||
+              medicalRole !== selectedRoleUuid || !medicalSectionDenials || medicalSectionsQuery.isLoading || medicalSectionsQuery.isFetching || medicalSectionsQuery.isError ||
               !companyFormGrants || companyFormGrantsRoleUuid !== selectedRoleUuid || companyFormsQuery.isLoading || companyFormsQuery.isFetching || companyFormsQuery.isError ||
               trainingComplianceRoleUuid !== selectedRoleUuid || !trainingComplianceQuery.data || trainingComplianceQuery.isLoading || trainingComplianceQuery.isFetching || trainingComplianceQuery.isError ||
               permissionsLoading || permissionsQuery.isFetching || permissionsQuery.isError
@@ -762,7 +844,7 @@ export default function AccessControlPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Discard unsaved permission changes?</AlertDialogTitle>
             <AlertDialogDescription>
-              Menu, Company Forms, Override deployment block, and Set KPI targets permission edits are unsaved. Changing roles will discard all four sets of edits.
+              Menu, Company Forms, Override deployment block, KPI target, Recruitment section, and Medical section permission edits are unsaved. Changing roles will discard these edits.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

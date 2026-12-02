@@ -1,5 +1,6 @@
 import { apiRequest } from '@/lib/queryClient';
 import type { CompanyFormGrants } from '@shared/v2/admin/companyFormPermissions';
+import type { MedicalDenial, MedicalRights } from '@shared/crew-medical-permissions';
 
 const V2_BASE = '/api/v2/admin';
 
@@ -540,7 +541,7 @@ export const adminApiV2 = {
 
   async saveCombinedAccessControlPermissions(
     ruid: string,
-    payload: { permissions: any[]; companyFormGrants: CompanyFormGrants; trainingComplianceAllowed: boolean; kpiTargetsAllowed?: boolean; recruitmentSectionDenials?: import("@shared/recruitment-section-permissions").SectionDenial[] },
+    payload: { permissions: any[]; companyFormGrants: CompanyFormGrants; trainingComplianceAllowed: boolean; kpiTargetsAllowed?: boolean; recruitmentSectionDenials?: import("@shared/recruitment-section-permissions").SectionDenial[]; medicalSectionDenials?: MedicalDenial[] },
   ): Promise<{ permissions: unknown[]; companyFormGrants: CompanyFormGrants; trainingComplianceAllowed: boolean; kpiTargetsAllowed?: boolean }> {
     const res = await apiRequest(
       'PUT',
@@ -548,6 +549,21 @@ export const adminApiV2 = {
       payload,
     );
     return res.json();
+  },
+  async getMedicalSections(ruid: string): Promise<{
+    source: MedicalRights;
+    denies: MedicalDenial[];
+    fitness: MedicalRights;
+    clinical: MedicalRights;
+    operationalFitnessSource: boolean;
+  }> {
+    const response = await apiRequest('GET', `${V2_BASE}/access-control/roles/${encodeURIComponent(ruid)}/medical-sections`);
+    const data = await response.json();
+    if (!data || !Array.isArray(data.denies) || !data.source || !data.fitness || !data.clinical ||
+      typeof data.operationalFitnessSource !== 'boolean') {
+      throw new Error('Medical section permissions could not be loaded.');
+    }
+    return data;
   },
   async getRecruitmentSections(ruid:string):Promise<{denies:import("@shared/recruitment-section-permissions").SectionDenial[]}>{
     const response=await apiRequest("GET",`${V2_BASE}/access-control/roles/${encodeURIComponent(ruid)}/recruitment-sections`);

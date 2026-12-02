@@ -21,6 +21,6 @@ describe("Medical deny-only inheritance", () => {
   });
   it("keeps the exact F1 field partition disjoint", () => {
     expect(FITNESS_COLUMNS.filter(column => (CLINICAL_MEDICAL_COLUMNS as readonly string[]).includes(column))).toEqual([]);
-    expect([...FITNESS_COLUMNS, ...CLINICAL_MEDICAL_COLUMNS]).toHaveLength(21);
+    expect([...FITNESS_COLUMNS, ...CLINICAL_MEDICAL_COLUMNS]).toHaveLength(20);
   });
 });

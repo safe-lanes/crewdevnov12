@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { adminApiV2 } from '../api/adminApiV2';
 import { getCrewUserId } from '@/lib/crewUser';
 import type { CompanyFormGrants } from '@shared/v2/admin/companyFormPermissions';
+import type { MedicalDenial } from '@shared/crew-medical-permissions';
 
 const V2_KEY = '/api/v2/admin';
 const STALE_TIME = 60 * 1000;
@@ -844,6 +845,7 @@ export function useSaveCombinedAccessControlPermissionsV2() {
       trainingComplianceAllowed,
       kpiTargetsAllowed,
       recruitmentSectionDenials,
+      medicalSectionDenials,
     }: {
       ruid: string;
       permissions: any[];
@@ -851,7 +853,8 @@ export function useSaveCombinedAccessControlPermissionsV2() {
       trainingComplianceAllowed: boolean;
       kpiTargetsAllowed?: boolean;
       recruitmentSectionDenials?: import("@shared/recruitment-section-permissions").SectionDenial[];
-    }) => adminApiV2.saveCombinedAccessControlPermissions(ruid, { permissions, companyFormGrants, trainingComplianceAllowed, kpiTargetsAllowed,recruitmentSectionDenials }),
+      medicalSectionDenials?: MedicalDenial[];
+    }) => adminApiV2.saveCombinedAccessControlPermissions(ruid, { permissions, companyFormGrants, trainingComplianceAllowed, kpiTargetsAllowed,recruitmentSectionDenials, medicalSectionDenials }),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: [V2_KEY, 'access-control', 'permissions', variables.ruid] });
       queryClient.invalidateQueries({
@@ -868,6 +871,7 @@ export function useSaveCombinedAccessControlPermissionsV2() {
       queryClient.invalidateQueries({ queryKey: ['/api/v2/admin/access-control/audit'] });
       queryClient.invalidateQueries({ queryKey: ['/api/v2/admin/access-control/my-permissions'] });
       queryClient.invalidateQueries({queryKey:["recruitment-section-access"]});
+      queryClient.invalidateQueries({ queryKey: [`/api/v2/admin/access-control/roles/${encodeURIComponent(variables.ruid)}/medical-sections`] });
       queryClient.invalidateQueries({ queryKey: ['/api/v2/admin/training-compliance/my-permission'] });
     },
   });
