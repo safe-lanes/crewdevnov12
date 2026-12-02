@@ -22,6 +22,8 @@ deferred; this task does not repair or suppress either.
 Updated 30-Nov-2026. These are observations, **not known-failure exemptions**.
 Passing later does not prove a cause or a repair.
 
+01-Dec-2026: GET `/api/v2/recruitment/candidates/{id}/decision` ECONNRESET remains an unexplained intermittent failure — cause **NOT PROVEN**, not reproduced in the five subsequent diagnosis/comparison runs; the evidence helper now retains transport-failure bundles. See [diagnosis evidence](../generated-artifacts/browser-failures/recruitment-section-econnreset-diagnosis/). This is not a known-failure exemption.
+
 | First retained observation | File and full test name | Evidence and status |
 | --- | --- | --- |
 | 27-Nov-2026 | `tests/integration/recruitment-section-browser.test.ts` — `B7 identified-by remains a UUID through section Submit and independent Save C3; history retains the original actor name and designation` | Original full run timed out on the C3 Waitlist radio after B7 persisted its UUID. Both controlled comparisons passed. Original browser state was not retained; cause unproven. See `generated-artifacts/b7-c3-investigation/report.md`. |
