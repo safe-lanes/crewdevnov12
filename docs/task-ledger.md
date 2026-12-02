@@ -6,6 +6,23 @@
 
 This ledger, not the task panel, is the authoritative record of completed work from task #344 onward.
 
+## Doctor Visits Step A — closure recorded 2 December 2026
+
+Step A's gate is met on the normal, unmodified quiet full run at
+`b6fbcc9c5b2973ecb8e116b7e9e6b90f2a7357b8`: 3,418 passed,
+161 known failed, 67 known pending, no unknown names or unhandled errors;
+Company Forms 113 files / 828 tests passed; TypeScript 212 diagnostics with
+no new identities. This closure follows the user's express instruction.
+The extra failure in the separate concurrent-compiler run occurred under
+the deliberate requested stress condition, not the normal run; its baseline
+was not widened. ECONNRESET's cause is **NOT PROVEN**. Slow list readiness
+and unfinished reads during context closure are a suspected shared cause,
+not an established diagnosis.
+
+See [the updated report](doctor-visits-compact-layout.md) and
+[captured failure bundle](../generated-artifacts/browser-failures/transport-capture-verification/concurrent-failure-bundle.zip).
+No completion of the separate candidate-list measurement task is implied.
+
 ## Repository test baseline — 2026-10-05
 
 The closing regression ceiling for the stage-specific Company Forms popup

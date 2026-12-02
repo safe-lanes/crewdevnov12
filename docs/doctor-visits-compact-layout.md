@@ -1,9 +1,30 @@
 # Doctor Visits — rename, compact layout and verification report
 
-**Status: implementation delivered; closing gate BLOCKED.** The normal full
-run meets the numeric limits, but the named gate rejected an unexplained
-Recruitment browser-suite teardown failure. This report does not close the
-task or treat the run as passing.
+**Status: Step A closed on the record by the user's instruction on
+2 December 2026.** The later normal, unmodified quiet full run at
+`b6fbcc9c5b2973ecb8e116b7e9e6b90f2a7357b8` met the named gate:
+3,418 passed / 161 known failed / 67 known pending, with no unknown names,
+unexplained suite failures or unhandled errors. Company Forms passed
+113 files / 828 tests; TypeScript reported 212 diagnostics, no new identities.
+
+The separate concurrent run deliberately overlapped the compiler, as the user
+requested: 3,417 passed / 162 failed / 67 pending. Its extra Recruitment
+browser timeout arose under that stress condition, not in the normal quiet
+run. This is not a retry, a baseline exception or proof that load caused it.
+The original ECONNRESET cause remains **NOT PROVEN**. A suspected shared
+cause is slow candidate-list readiness under load, followed by requests
+outliving browser-context closure; neither the reset's socket-closing peer
+nor a causal link between the incidents has been established.
+
+Normal-run evidence:
+[named gate](../generated-artifacts/browser-failures/transport-capture-verification/alone-named-gate.txt),
+[manifest](../generated-artifacts/browser-failures/transport-capture-verification/alone-manifest-gate.txt),
+[full results](../generated-artifacts/browser-failures/transport-capture-verification/alone.json),
+and [comparison report](../generated-artifacts/browser-failures/transport-capture-verification/report.html).
+The concurrent failure's [retained bundle](../generated-artifacts/browser-failures/transport-capture-verification/concurrent-failure-bundle.zip)
+includes DOM, screenshot, request timings, identity and lifecycle evidence.
+Generated evidence is retained locally, not committed to Git. The original
+failed run below remains historical evidence and is not relabelled as passing.
 
 ## What changed
 
@@ -152,7 +173,7 @@ both screens. It needed adjustments for the existing filename normalisation
 and the grid's initial automatic parent expansion, not product repairs.
 The successful journey is `generated-artifacts/doctor-visits-main-preview.json`.
 
-## Closing verification
+## Original closing verification — subsequently superseded for Step A above
 
 Implementation commit:
 `7c0e3eaf041ec672150383e12651590910342a14`.
