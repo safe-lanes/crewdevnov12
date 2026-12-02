@@ -13,6 +13,8 @@ export const medicalFitnessVisible = () => scope.getStore()?.fitness.view ?? tru
 export const medicalClinicalVisible = () => scope.getStore()?.clinical.view ?? true;
 export const operationalFitnessDenied = () => scope.getStore()?.denies.some(d =>
   d.resource === FITNESS_RESOURCE && d.action === "view") ?? false;
+export const operationalFitnessVisible = () => !scope.getStore() ||
+  (scope.getStore()!.operationalFitnessSource && !operationalFitnessDenied());
 export const clinicalReadCondition = (): SQL => medicalClinicalVisible() ? sql`true` : sql`false`;
 export const anyMedicalReadCondition = (): SQL => medicalFitnessVisible() || medicalClinicalVisible() ? sql`true` : sql`false`;
 export function medicalReadState() {

@@ -13,7 +13,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { sql, eq, and, desc } from "drizzle-orm";
 import { inspectTestTarget, prepareTestEnvironment } from "./test-database-guard.mjs";
 import { roleMedicalPermissions } from "../server/v2/crew-pool/medicalPermissions";
-import { withMedicalReadState, medicalReadColumns, medicalAttachmentProjection, anyMedicalReadCondition, clinicalReadCondition } from "../server/v2/crew-pool/medicalReadScope";
+import { withMedicalReadState, medicalReadColumns, medicalAttachmentProjection, anyMedicalReadCondition, operationalFitnessVisible } from "../server/v2/crew-pool/medicalReadScope";
 import { crewMembersV2, crewPreJoiningMedicals, crewDoctorVisits } from "../shared/v2/crew-pool/schema";
 import { FITNESS_RESOURCE, CLINICAL_RESOURCE, MEDICAL_ACTIONS } from "../shared/crew-medical-permissions";
 import { readOnboardMedicalList } from "../server/v2/vessel/onboardMedicalRead";
@@ -76,7 +76,8 @@ try {
     const before = Object.fromEntries(MEDICAL_ACTIONS.map(a => [a, own("CP Medical", a) && (a === "view" || !ship)]));
     const effective = (rights: any) => Object.fromEntries(MEDICAL_ACTIONS.map(a => [a, rights[a] && (a === "view" || !ship)]));
     const summary = own("Vessel", "view") && own("Vessel Database", "view");
-    const after = { fitness: effective(state.fitness), clinical: effective(state.clinical), operationalFitness: state.operationalFitnessSource };
+    const after = { fitness: effective(state.fitness), clinical: effective(state.clinical),
+      operationalFitness: withMedicalReadState(state, operationalFitnessVisible) };
     const equal = JSON.stringify(before) === JSON.stringify(after.fitness) &&
       JSON.stringify(before) === JSON.stringify(after.clinical) && summary === after.operationalFitness;
     if (!equal) differences++;

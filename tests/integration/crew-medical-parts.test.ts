@@ -9,7 +9,7 @@ import { sql } from "drizzle-orm";
 const holder = vi.hoisted(() => ({ db: null as any, scoped: null as any }));
 vi.mock("@server/v2/db", () => ({ getDb: () => holder.scoped(holder.db) }));
 import { crewWriteDb } from "../../server/v2/crew-pool/middleware/writeDbScope";
-import { medicalReadScope, operationalFitnessDenied } from "../../server/v2/crew-pool/medicalReadScope";
+import { medicalReadScope, operationalFitnessVisible } from "../../server/v2/crew-pool/medicalReadScope";
 import { medicalClinicalReference } from "../../server/v2/crew-pool/medicalClinicalReference";
 import { crewWriteAccess } from "../../server/v2/crew-pool/middleware/writeAccess";
 import { CrewMedicalRepository } from "../../server/v2/crew-pool/repositories/crewMedicalRepository";
@@ -71,7 +71,7 @@ beforeAll(async () => {
   app.get("/api/v2/crew-pool/crew/:crewUuid/medicals", async (req, res) =>
     res.json(await repo.findMedicalsByCrewUuidWithAttachments(req.params.crewUuid)));
   app.get("/api/v2/crew-pool/operational-expiry", (_req, res) =>
-    res.json({ medicalExpiring: operationalFitnessDenied() ? "Restricted" : "31-Dec-27" }));
+    res.json({ medicalExpiring: operationalFitnessVisible() ? "31-Dec-27" : "Restricted" }));
   app.use(async (req, res) => {
     effects++;
     if (req.method === "PATCH") {
@@ -127,6 +127,9 @@ it("keeps Vessel operational expiry without CP Medical but lets an explicit deni
   expect(await (await request("/operational-expiry", "GET", undefined, 2)).json()).toEqual({ medicalExpiring: "31-Dec-27" });
   await pool.query(`INSERT INTO adm_crew_medical_overrides(role_id,resource_key,action,updated_by_uuid)
     VALUES('ship',$1,'view','1')`, [FITNESS_RESOURCE]);
+  expect(await (await request("/operational-expiry", "GET", undefined, 2)).json()).toEqual({ medicalExpiring: "Restricted" });
+  await pool.query("DELETE FROM adm_crew_medical_overrides");
+  await pool.query("UPDATE adm_roleaccess_ac SET canview=false WHERE role_id='ship' AND menu_id='Vessel Database'");
   expect(await (await request("/operational-expiry", "GET", undefined, 2)).json()).toEqual({ medicalExpiring: "Restricted" });
 });
 it("keeps ownership and the all-vessel write prohibition when Medical bits allow", async () => {
