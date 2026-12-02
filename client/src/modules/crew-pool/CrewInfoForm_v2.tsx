@@ -2260,14 +2260,16 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         'B3': sectionB3Ref,
       };
       if (activeSections.some(section => sectionRefs[section]?.current?.contains(target))) return;
-      if (!validateProfileBeforeSave(getEffectiveCrewUuid() ? activeSections : ['B1', 'B2', 'B3'])) return;
+      // Click-outside is not a save action: keep the inline field errors, but do
+      // not raise the "Validation Error" toast again on every click.
+      if (!validateProfileBeforeSave(getEffectiveCrewUuid() ? activeSections : ['B1', 'B2', 'B3'], profileLatestRef.current, false)) return;
 
       for (const [sectionId, isEditing] of Object.entries(editingSections)) {
         if (!isEditing) continue;
         const ref = sectionRefs[sectionId];
         if (ref?.current && !ref.current.contains(target)) {
           let crewUuid = getEffectiveCrewUuid();
-          if (!validateProfileBeforeSave(crewUuid ? [sectionId as ProfileSection] : ['B1', 'B2', 'B3'])) continue;
+          if (!validateProfileBeforeSave(crewUuid ? [sectionId as ProfileSection] : ['B1', 'B2', 'B3'], profileLatestRef.current, false)) continue;
           if (!crewUuid && (sectionId === 'B1' || sectionId === 'B2')) {
             const trimmedFirstName = (formData.firstName || '').trim();
             if (trimmedFirstName) {
@@ -2278,12 +2280,8 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   crewUuid = await ensureCrewExists();
                 }
               } else {
+                // Inline error only - a toast here would repeat on every click.
                 setRecruitmentDateError('Date of Recruitment is required.');
-                toast({
-                  title: "Validation Error",
-                  description: "Set the Date of Recruitment to create the crew record.",
-                  variant: "destructive",
-                });
               }
             } else {
               const hasB1Data = !!(

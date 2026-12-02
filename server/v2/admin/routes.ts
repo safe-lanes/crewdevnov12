@@ -29,8 +29,20 @@ import { kpiTargetsController } from "./controllers/kpiTargetsController";
 import { readDashboardKpis } from "./services/dashboardKpis";
 import { kpiYear } from "./services/kpiTargets";
 import { accessControlHandler } from "./controllers/accessControlController";
+import { crewMembersService } from "../crew-pool/services";
 
 const router = Router();
+
+// Common Login: Admin > Crew Login page. Crew emails are personal data, so the
+// list is gated by the Crew Login menu itself.
+router.get("/crew-login/emails", requirePermission("Crew Login", "view"), async (_req, res) => {
+  try {
+    res.json(await crewMembersService.getCrewEmails());
+  } catch (error) {
+    console.error("[Crew Login] Failed to load crew emails:", error);
+    res.status(500).json({ message: "Failed to load crew emails" });
+  }
+});
 
 router.get("/dashboard-kpis/:year", requirePermission("Dashboard", "view"),
   accessControlHandler(req => readDashboardKpis(kpiYear(req.params.year))));

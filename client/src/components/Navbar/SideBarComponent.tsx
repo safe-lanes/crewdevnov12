@@ -1,4 +1,4 @@
-import { File, UserPlus, Users, AlignJustify, Grid3x3, ShieldCheck, Network, Target } from 'lucide-react';
+import { File, UserPlus, Users, AlignJustify, Grid3x3, ShieldCheck, Network, Target, KeyRound } from 'lucide-react';
 import React from 'react'
 import { useViewport, getLayoutConfig } from '@/hooks/useViewport';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -41,6 +41,11 @@ const sideBarList: { name: string; icon: React.ReactNode; page: string }[] = [
         name: "Access Control",
         icon: <ShieldCheck size={20} className='text-white' />,
         page: "access-control"
+    },
+    {
+        name: "Crew Login",
+        icon: <KeyRound size={20} className='text-white' />,
+        page: "crew-login"
     },
     {
         name: "Approval Workflow",

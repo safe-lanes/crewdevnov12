@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -21,6 +21,7 @@ import { useToast } from "@/hooks/use-toast";
 import { crewPoolApiV2 } from "./api/crewPoolApiV2";
 import { useQueryClient } from "@tanstack/react-query";
 import { MANNING_AGENTS_WITH_ACTIVE_CREW_KEY } from "@/hooks/v2/useMasterDataV2";
+import { createCrewLoginsInBulk } from "@/lib/sailApi";
 import {
   Upload,
   Download,
@@ -75,8 +76,48 @@ export function CrewImportDialog({ isOpen, onClose }: CrewImportDialogProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
+  /**
+   * Common Login: creates a SAIL login (username = Emp No, role from Present
+   * Rank, no email sent) for every imported crew member. Runs silently while the
+   * import loader is still showing. The crew are already saved, so a SAIL error
+   * never undoes the import; any crew left without a login can be handled from
+   * Admin > Crew Login.
+   */
+  const createSailLogins = async (candidates: any[]) => {
+    if (!Array.isArray(candidates) || candidates.length === 0) return;
+    try {
+      await createCrewLoginsInBulk(
+        candidates.map((c) => ({
+          empNo: c.empNo,
+          firstName: c.firstName,
+          familyName: c.familyName,
+          email: c.email,
+          // Same value Crew Pool / Recruitment send: the saved Present Rank.
+          rankName: c.presentRank || "",
+          status: c.status,
+        })),
+      );
+    } catch (err) {
+      console.error("SAIL login creation after crew import failed", err);
+    }
+    queryClient.invalidateQueries({ queryKey: ["sail", "crew-login-status"] });
+  };
+
+  // Warn before closing / reloading the tab while the import is running.
+  useEffect(() => {
+    if (status !== "importing") return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [status]);
+
   // Reset state on close
   const handleClose = () => {
+    // Closing mid-way would leave the remaining crew without a login.
+    if (status === "importing") return;
     setMode("data");
     setFile(null);
     setStatus("idle");
@@ -277,10 +318,12 @@ export function CrewImportDialog({ isOpen, onClose }: CrewImportDialogProps) {
       const res = await crewPoolApiV2.executeImport(buffer);
       setImportResult(res);
       if (res.success) {
-        setStatus("success");
         // Refetch V2 lists so UI stays synced
         queryClient.invalidateQueries({ queryKey: ["v2", "crew-list"] });
         queryClient.invalidateQueries({ queryKey: [MANNING_AGENTS_WITH_ACTIVE_CREW_KEY] });
+        // Keep the loader up until the SAIL logins are created too.
+        await createSailLogins(res.sailLoginCandidates ?? []);
+        setStatus("success");
         toast({
           title: "Import complete",
           description: `Successfully imported ${res.imported.crew} crew members.`,

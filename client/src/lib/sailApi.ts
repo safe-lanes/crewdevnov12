@@ -6,7 +6,12 @@
  */
 import { API_BASE_URL } from "@/config/api";
 import { getAuthToken } from "@/lib/authToken";
-import type { CreateSailUserPayload, SailUser } from "@/types/sail";
+import type {
+  CreateSailUserPayload,
+  CrewLoginStatus,
+  SailUser,
+  SendTemporaryPasswordResult,
+} from "@/types/sail";
 
 /**
  * TEMPORARY – local testing only. Paste a real SAIL token here (copy it from the
@@ -145,7 +150,193 @@ export const sailApi = {
       "Failed to update SAIL user profile",
     );
   },
+
+  /**
+   * Admin > Crew Login: SAIL sets a new temporary password, emails it to the
+   * crew member and forces a change on next login. The password is never returned.
+   */
+  async sendCrewTemporaryPassword(
+    crewID: string,
+  ): Promise<SendTemporaryPasswordResult> {
+    return sailRequest<SendTemporaryPasswordResult>(
+      "POST",
+      `/user/crew/${encodeURIComponent(crewID)}/temporary-password`,
+      undefined,
+      "Failed to send temporary password",
+    );
+  },
+
+  /**
+   * Bulk crew login creation (max 200 per call). Email optional. SAIL reports
+   * each crew member as created / exists / failed and never fails the whole call
+   * for one bad row.
+   */
+  async createCrewUsersBulk(
+    users: Array<{
+      crewID: string;
+      firstname: string;
+      lastname?: string;
+      email?: string;
+      rankName: string;
+    }>,
+  ): Promise<{ results: CrewLoginBulkItemResult[] }> {
+    return sailRequest<{ results: CrewLoginBulkItemResult[] }>(
+      "POST",
+      "/user/crew/bulk",
+      { users },
+      "Failed to create SAIL logins",
+    );
+  },
+
+  /** Admin > Crew Login: SAIL login state of every crew user. */
+  async getCrewLoginStatuses(): Promise<CrewLoginStatus[]> {
+    const response = await sailRequest<{ data?: CrewLoginStatus[] }>(
+      "GET",
+      "/user/crew/login-status",
+      undefined,
+      "Failed to load crew login status",
+    );
+    return response?.data ?? [];
+  },
 };
+
+// ---------------------------------------------------------------------------
+// Bulk crew login creation (Crew import, Admin > Crew Login).
+// ---------------------------------------------------------------------------
+
+export interface CrewLoginBulkItemResult {
+  crewID: string;
+  status: "created" | "exists" | "failed";
+  reason?: string;
+}
+
+export interface CrewLoginCandidate {
+  empNo: string;
+  firstName: string;
+  familyName?: string | null;
+  email?: string | null;
+  /** Present Rank label (resolved by SAIL to role / designation / crewing rank). */
+  rankName: string;
+  /** Crew status; "Terminated" crew never get a login. */
+  status?: string | null;
+}
+
+export type CrewLoginOutcome =
+  | CrewLoginBulkItemResult
+  | { crewID: string; status: "skipped"; reason: string };
+
+export interface CrewLoginBulkSummary {
+  created: number;
+  exists: number;
+  skipped: number;
+  failed: number;
+  outcomes: CrewLoginOutcome[];
+}
+
+const BULK_CHUNK_SIZE = 100;
+
+/**
+ * Creates SAIL logins for many crew members, BULK_CHUNK_SIZE per request, and
+ * reports every crew member. Terminated crew are skipped; crew without Emp No,
+ * first name or rank are reported as failed without calling SAIL. If a whole
+ * request fails (network, expired session) the remaining crew are reported as
+ * failed with that error instead of sending more requests. Never throws.
+ */
+export async function createCrewLoginsInBulk(
+  candidates: CrewLoginCandidate[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<CrewLoginBulkSummary> {
+  const outcomes: CrewLoginOutcome[] = [];
+  const toSend: CrewLoginCandidate[] = [];
+
+  for (const c of candidates) {
+    const crewID = (c.empNo || "").trim();
+    if ((c.status || "").trim().toLowerCase() === "terminated") {
+      outcomes.push({
+        crewID,
+        status: "skipped",
+        reason: "Terminated crew - no login created.",
+      });
+    } else if (!crewID) {
+      outcomes.push({
+        crewID,
+        status: "failed",
+        reason: "Employee number is missing.",
+      });
+    } else if (!(c.firstName || "").trim()) {
+      outcomes.push({
+        crewID,
+        status: "failed",
+        reason: "First name is missing.",
+      });
+    } else if (!(c.rankName || "").trim()) {
+      outcomes.push({
+        crewID,
+        status: "failed",
+        reason: "Present rank is missing.",
+      });
+    } else {
+      toSend.push(c);
+    }
+  }
+
+  const total = candidates.length;
+  onProgress?.(outcomes.length, total);
+
+  for (let i = 0; i < toSend.length; i += BULK_CHUNK_SIZE) {
+    const chunk = toSend.slice(i, i + BULK_CHUNK_SIZE);
+    try {
+      const response = await sailApi.createCrewUsersBulk(
+        chunk.map((c) => ({
+          crewID: c.empNo.trim(),
+          firstname: c.firstName.trim(),
+          lastname: (c.familyName || "").trim(),
+          email: (c.email || "").trim() || undefined,
+          rankName: c.rankName.trim(),
+        })),
+      );
+      const byId = new Map(
+        (response?.results ?? []).map((r) => [
+          r.crewID.trim().toUpperCase(),
+          r,
+        ]),
+      );
+      for (const c of chunk) {
+        const r = byId.get(c.empNo.trim().toUpperCase());
+        outcomes.push(
+          r ?? {
+            crewID: c.empNo,
+            status: "failed",
+            reason: "No result returned by SAIL.",
+          },
+        );
+      }
+    } catch (error) {
+      const reason =
+        error instanceof Error ? error.message : "SAIL request failed";
+      for (const c of toSend.slice(i)) {
+        outcomes.push({
+          crewID: c.empNo,
+          status: "failed",
+          reason: `Not created: ${reason}`,
+        });
+      }
+      break;
+    }
+    onProgress?.(outcomes.length, total);
+  }
+
+  onProgress?.(total, total);
+  const count = (s: CrewLoginOutcome["status"]) =>
+    outcomes.filter((o) => o.status === s).length;
+  return {
+    created: count("created"),
+    exists: count("exists"),
+    skipped: count("skipped"),
+    failed: count("failed"),
+    outcomes,
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Common Login sync helpers – called after a Crew change succeeds.

@@ -147,6 +147,10 @@ const EXPECTED_KPI_GUARDS: GuardedRoute[] = [
   { key: "GET /kpis/:code/targets/:year", menuName: "KPIs", action: "view" },
   { key: "PUT /kpis/:code/targets/:year", menuName: "KPIs", action: "view" },
 ];
+// Common Login: Admin > Crew Login (crew emails for sending temporary passwords).
+const EXPECTED_CREW_LOGIN_GUARDS: GuardedRoute[] = [
+  { key: "GET /crew-login/emails", menuName: "Crew Login", action: "view" },
+];
 
 function getPermissionRequirement(handler: unknown) {
   return (handler as PermissionMiddleware).permissionRequirement;
@@ -189,6 +193,7 @@ describe("Forms Configuration permission route inventory", () => {
   it("applies exactly the approved explicit route-to-action table", () => {
     expect(sortRoutes(guardedRoutes())).toEqual(sortRoutes([
       ...EXPECTED_FORMS_GUARDS, ...EXPECTED_TRAINING_MATRIX_GUARDS, ...EXPECTED_KPI_GUARDS,
+      ...EXPECTED_CREW_LOGIN_GUARDS,
     ]));
   });
 

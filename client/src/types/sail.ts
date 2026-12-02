@@ -44,3 +44,21 @@ export interface SailUser {
   email?: string;
   [key: string]: unknown;
 }
+
+/** GET /user/crew/login-status row: SAIL login state of one crew user (crewID = empNo). */
+export interface CrewLoginStatus {
+  crewID: string;
+  email: string | null;
+  isActive: boolean;
+  mustChangePassword: boolean;
+  tempPasswordSentAt: string | null;
+}
+
+/** POST /user/crew/:crewID/temporary-password response. */
+export interface SendTemporaryPasswordResult {
+  statusCode?: number;
+  message?: string;
+  sent?: boolean;
+  email?: string;
+  tempPasswordSentAt?: string;
+}

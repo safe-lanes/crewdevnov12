@@ -482,6 +482,25 @@ export const crewMembersService = {
   },
 
   /**
+   * Common Login (Admin > Crew Login): the B2 email of every crew member, one per
+   * crew (latest non-deleted address row). Kept separate from the crew list query
+   * so that query and its row count stay unchanged.
+   */
+  async getCrewEmails(): Promise<Array<{ crewUuid: string; email: string | null }>> {
+    const db = getDb();
+    const rows = await db
+      .select({ crewUuid: crewAddresses.crewUuid, email: crewAddresses.email })
+      .from(crewAddresses)
+      .where(eq(crewAddresses.isDeleted, false))
+      .orderBy(desc(crewAddresses.id));
+    const byCrew = new Map<string, string | null>();
+    for (const row of rows) {
+      if (!byCrew.has(row.crewUuid)) byCrew.set(row.crewUuid, row.email?.trim() || null);
+    }
+    return Array.from(byCrew, ([crewUuid, email]) => ({ crewUuid, email }));
+  },
+
+  /**
    * Get all crew with filters, pagination, and joined assignment data
    * MIGRATED FROM: server/routes.ts legacy crew pool logic
    */

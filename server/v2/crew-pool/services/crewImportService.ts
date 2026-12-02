@@ -254,6 +254,20 @@ export interface ImportResult {
   errors: ValidationError[];
   /** Sea service rows dropped because they were exact duplicates within the uploaded file */
   seaServiceSkipped: number;
+  /**
+   * Common Login: data needed to create the SAIL login of each imported crew
+   * member (the client calls SAIL with the user's token). Empty on failure.
+   */
+  sailLoginCandidates?: SailLoginCandidate[];
+}
+
+export interface SailLoginCandidate {
+  empNo: string;
+  firstName: string;
+  familyName: string;
+  email: string;
+  presentRank: string;
+  status: string;
 }
 
 function emptyCounts(): ImportCounts {
@@ -1115,6 +1129,18 @@ export async function executeImport(buffer: Buffer): Promise<ImportResult> {
         throw new Error(`Import count verification failed — ${mismatches.join("; ")}`);
       }
 
+      const emailByCrew = new Map<string, string>(
+        (r.addresses as any[]).map((a) => [a.crewUuid, (a.email || "").trim()]),
+      );
+      const sailLoginCandidates: SailLoginCandidate[] = (r.crew as any[]).map((c) => ({
+        empNo: String(c.empNo || "").trim(),
+        firstName: String(c.firstName || "").trim(),
+        familyName: String(c.familyName || "").trim(),
+        email: emailByCrew.get(c.crewUuid) || "",
+        presentRank: String(c.presentRank || "").trim(),
+        status: String(c.status || ""),
+      }));
+
       return {
         success: true,
         imported: counts,
@@ -1122,6 +1148,7 @@ export async function executeImport(buffer: Buffer): Promise<ImportResult> {
         seafarerCodes: prepared.seafarerCodes,
         errors: [],
         seaServiceSkipped: prepared.seaServiceInBatchSkipped,
+        sailLoginCandidates,
       };
     });
   } catch (error: any) {
