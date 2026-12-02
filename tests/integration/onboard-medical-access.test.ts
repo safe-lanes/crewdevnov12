@@ -36,8 +36,6 @@ beforeAll(async () => {
   // The approved Stage 2 Office doorway additionally requires Clinical View.
   // Vessel authority deliberately does not inherit this CP source.
   await pool.query("INSERT INTO adm_menumaster_ac(muid,name,route) VALUES('medical-menu','CP Medical','/fixture-medical')");
-  await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,role_id,menu_id,canview)
-    VALUES('office-medical','office-role','medical-menu',true)`);
   await pool.query(`INSERT INTO master_vessels(id,vessel_uuid,vessel) VALUES(1,'vessel-a','TEST A'),(2,'vessel-b','TEST B')`);
   await pool.query(`INSERT INTO master_users(id,user_uuid,fullname,user_type,designation,role,vessel_ids) VALUES
     (1,'actor-ship','TEST Master','Ship','Master','Test Master','1'),
@@ -84,6 +82,8 @@ it("requires Vessel View for Office medical reads and refuses mismatched classif
   expect((await request("", "GET", undefined, 3)).status).toBe(403);
   await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,role_id,menu_id,canview)
     VALUES('office-vessel','office-role','vessel-menu',true)`);
+  await pool.query(`INSERT INTO adm_roleaccess_ac(rauid,role_id,menu_id,canview)
+    VALUES('office-medical','office-role','medical-menu',true)`);
   expect((await request("", "GET", undefined, 2)).status).toBe(200);
   expect((await request("/crew/crew-a/visits/office-visit", "GET", undefined, 2)).status).toBe(200);
   // Office may open only the same active, non-deleted vessels as the Vessel list.
@@ -110,6 +110,16 @@ it("filters reads in SQL to current own-vessel assignment period and excludes un
   expect((await request("/crew/crew-a/visits/office-visit")).status).toBe(200);
   expect((await request("/crew/crew-a/visits/old-visit")).status).toBe(404);
   expect((await fetch(`${base}/vessel-b/onboard-medical`, { headers: { "x-user": "1" } })).status).toBe(403);
+});
+it("narrows the Office Clinical doorway without changing independent vessel authority", async () => {
+  await pool.query(`INSERT INTO adm_crew_medical_overrides(role_id,resource_key,action,updated_by_uuid)
+    VALUES('office-role','crew_database.medical.clinical','view','1'),
+      ('ship-role','crew_database.medical.clinical','view','1'),
+      ('ship-role','crew_database.medical.fitness','view','1')`);
+  try {
+    expect((await request("", "GET", undefined, 2)).status).toBe(403);
+    expect((await request("", "GET", undefined, 1)).status).toBe(200);
+  } finally { await pool.query("DELETE FROM adm_crew_medical_overrides"); }
 });
 it("checks each matching action before effects, with View independently required", async () => {
   for (const action of ["canview", "cancreate"]) {
