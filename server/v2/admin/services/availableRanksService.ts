@@ -1,7 +1,7 @@
 import { AvailableRanksRepository } from "../repositories/availableRanksRepository";
 import { applyAuditUser } from "../utils/auditUser";
 import type { AdmAvailableRankV2, InsertAdmAvailableRankV2 } from "../../../../shared/v2/admin/types";
-import { RankMasterRuleError, labelOrName, assertRankLabelAllowed, assertRankCodeUnused, assertRankCodeUnchanged } from "./rankMasterRules";
+import { RankMasterRuleError, labelOrName, assertRankLabelAllowed, assertRankLabelNotReserved, assertRankCodeUnused, assertRankCodeUnchanged } from "./rankMasterRules";
 
 const availableRanksRepo = new AvailableRanksRepository();
 
@@ -13,11 +13,32 @@ async function prepareRankUpdate(existing: AdmAvailableRankV2, data: Partial<Ins
   if (data.label !== undefined) {
     const label = labelOrName(data.label, data.name ?? existing.name);
     if (label !== existing.label) {
-      assertRankLabelAllowed(label, await availableRanksRepo.findAllIncludingDeleted(), existing.id);
+      const allRanks = await availableRanksRepo.findAllIncludingDeleted();
+      assertRankLabelAllowed(label, allRanks, existing.id);
+      assertRankLabelNotReserved(label, allRanks, await availableRanksRepo.findRenameHistory(), existing.rankId);
     }
     changes.label = label;
   }
   return changes;
+}
+
+/**
+ * TEMPORARY (Rank ID conversion, removed in Stage 9): a label change also updates saved rank
+ * text everywhere and records rename history, in the same transaction as the Rank Master change.
+ */
+async function saveRankChanges(
+  existing: AdmAvailableRankV2,
+  changes: Partial<InsertAdmAvailableRankV2>,
+): Promise<AdmAvailableRankV2 | undefined> {
+  const audited = applyAuditUser(changes);
+  if (changes.label === undefined || changes.label === existing.label || !existing.rankId?.trim()) {
+    return availableRanksRepo.updateById(existing.id, audited);
+  }
+  const { rank, counts } = await availableRanksRepo.updateByIdWithRename(existing.id, audited, audited.updatedByUuid ?? null);
+  if (counts && Object.keys(counts.refused ?? {}).length > 0) {
+    console.warn(`[rank rename] ${existing.rankId}: some saved rows kept their earlier text (they still match the rank through rename history):`, counts.refused);
+  }
+  return rank;
 }
 
 export const availableRanksService = {
@@ -45,6 +66,7 @@ export const availableRanksService = {
     const allRanks = await availableRanksRepo.findAllIncludingDeleted();
     const label = labelOrName(data.label, data.name);
     assertRankLabelAllowed(label, allRanks);
+    assertRankLabelNotReserved(label, allRanks, await availableRanksRepo.findRenameHistory());
 
     let rankId = data.rankId;
     if (!rankId || !/^R\d{3,}$/.test(rankId)) {
@@ -75,7 +97,7 @@ export const availableRanksService = {
     }
 
     const changes = await prepareRankUpdate(existing, data);
-    const result = await availableRanksRepo.updateById(id, applyAuditUser(changes));
+    const result = await saveRankChanges(existing, changes);
     if (!result) throw new Error(`Available rank not found: ${id}`);
     return result;
   },
@@ -89,7 +111,7 @@ export const availableRanksService = {
     }
 
     const changes = await prepareRankUpdate(existing, data);
-    const result = await availableRanksRepo.update(arUuid, applyAuditUser(changes));
+    const result = await saveRankChanges(existing, changes);
     if (!result) throw new Error(`Available rank not found: ${arUuid}`);
     return result;
   },

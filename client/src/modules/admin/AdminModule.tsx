@@ -1601,8 +1601,9 @@ const AdminModuleInner = (): JSX.Element => {
 
     // PERFORMANCE FIX: Only sync if data actually changed (prevent infinite loops)
     // Use stable IDs instead of full objects to prevent new array references from triggering re-syncs
-    const allRankIds = allRanks.map(r => r.id).sort().join(',');
-    const savedRankIds = savedCompanyRanks.map(r => r.id).sort().join(',');
+    // Names are part of the key so a rank rename refreshes Company Ranks (and its positions)
+    const allRankIds = allRanks.map(r => `${r.id}=${r.label || r.rank}`).sort().join(',');
+    const savedRankIds = savedCompanyRanks.map(r => `${r.id}=${r.rank}|${r.role ?? ''}`).sort().join(',');
     const syncKey = `${allRankIds}:${savedRankIds}`;
     if (prevCompanyRankSyncRef.current === syncKey && isInitialSyncCompleted.current) {
       return; // No change and initial sync done, skip sync
@@ -2221,6 +2222,8 @@ const AdminModuleInner = (): JSX.Element => {
 
   const handleSaveRank = async () => {
     try {
+      // A label change also renames saved rank text across the app (temporary rename step)
+      let renamedAny = false;
 
       // Process deletions first
       for (const deletedId of Array.from(deletedRanks)) {
@@ -2265,9 +2268,13 @@ const AdminModuleInner = (): JSX.Element => {
                 applicableToCompany: rankData.applicableToCompany
               }
             });
+            if ((rankData.label || '') !== (originalRank?.label || '')) renamedAny = true;
           }
         }
       }
+
+      // Renamed text appears on many screens: refresh all loaded data
+      if (renamedAny) await rq.invalidateQueries();
 
       // Clear change tracking
       setChangedRanks(new Set());

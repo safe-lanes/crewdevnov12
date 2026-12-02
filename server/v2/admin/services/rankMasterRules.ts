@@ -26,6 +26,31 @@ export function assertRankLabelAllowed(label: string, ranks: AdmAvailableRankV2[
   }
 }
 
+/**
+ * Extra label rules that keep the shared matching rule certain (Rank ID conversion, Stage 1B):
+ * a label may not be another rank's official name or an earlier label of another rank, and may
+ * not look like a position name (AB_1).
+ */
+export function assertRankLabelNotReserved(
+  label: string,
+  ranks: AdmAvailableRankV2[],
+  history: { rankId: string; oldLabel: string }[],
+  selfRankId?: string | null,
+): void {
+  const key = rankTextKey(label);
+  if (/_\d+$/.test(key)) {
+    throw new RankMasterRuleError(`The label "${label.trim()}" cannot end with "_" and a number; that form is used for positions (for example AB_1).`);
+  }
+  const nameClash = ranks.find((r) => !r.isDeleted && r.rankId !== selfRankId && rankTextKey(r.name) === key);
+  if (nameClash) {
+    throw new RankMasterRuleError(`The label "${label.trim()}" is the official name of another rank (${nameClash.rankId ?? nameClash.name}).`);
+  }
+  const earlier = history.find((h) => h.rankId !== selfRankId && rankTextKey(h.oldLabel) === key);
+  if (earlier) {
+    throw new RankMasterRuleError(`The label "${label.trim()}" was used earlier by another rank (${earlier.rankId}); records saved under it still belong to that rank.`);
+  }
+}
+
 export function assertRankCodeUnused(rankId: string, ranks: AdmAvailableRankV2[]): void {
   if (ranks.some((r) => r.rankId === rankId)) {
     throw new RankMasterRuleError(`Rank code ${rankId} is already used by another rank.`);
