@@ -84,8 +84,8 @@ function MedicalRowInfo({
       >
         <span className="block">
           {fitness
-            ? "Fitness status, examination dates and expiry inherit CP Medical permissions."
-            : "Clinical examination details, doctor visits and their files inherit CP Medical permissions."}
+            ? "Fitness covers fitness status, examination dates/expiry and exam/vessel provenance, inheriting CP Medical permissions."
+            : "Clinical covers blood pressure (BP), weight, medication, clinic/hospital, doctor visits and files, inheriting CP Medical permissions."}
         </span>
         {fitness && !source.view && (
           <span className="mt-1 block">
@@ -135,12 +135,6 @@ export function MedicalSectionPermissionEditor({
 
   return (
     <section className="border-b border-gray-200 bg-sky-50/30" data-testid="medical-section-permissions">
-      <div
-        className="min-h-9 border-b border-gray-200 bg-sky-50/70 px-4 py-2 text-xs font-semibold text-gray-700 sm:text-sm"
-        data-testid="medical-section-heading"
-      >
-        F — Medical
-      </div>
       {MEDICAL_PARTS.map(part => {
         const fitness = part.key === FITNESS_RESOURCE;
         const resource = part.key;
@@ -167,7 +161,7 @@ export function MedicalSectionPermissionEditor({
 
         return (
           <div key={resource} className={rowGrid} data-testid={`medical-permission-row-${resource}`}>
-            <div className="flex min-w-0 items-center gap-1 py-2.5 pl-8 pr-1 sm:gap-2 sm:pl-12 sm:pr-2">
+            <div className="flex min-w-0 items-center gap-1 py-2.5 pl-24 pr-1 sm:gap-2 sm:pl-28 sm:pr-2">
               <span
                 className="min-w-0 break-words text-xs font-medium text-gray-800 sm:text-sm"
                 data-testid={`medical-label-${resource}`}

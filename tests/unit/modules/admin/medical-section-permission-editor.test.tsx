@@ -121,11 +121,12 @@ describe("MedicalSectionPermissionEditor", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("uses five controls per row, no heading controls, and a single information button per part", () => {
+  it("uses five controls per child, no duplicate Medical heading, and one information button per part", () => {
     render(<MedicalSectionPermissionEditor source={withView()} denies={[]}
       operationalFitnessSource={false} vesselSummarySource={false}
       disabled={false} vesselClassifiedRole={false} onChange={vi.fn()} />);
-    expect(screen.getByTestId("medical-section-heading").querySelectorAll('[role="checkbox"]')).toHaveLength(0);
+    expect(screen.queryByTestId("medical-section-heading")).toBeNull();
+    expect(screen.queryByText("F — Medical", { exact: true })).toBeNull();
     for (const resource of [FITNESS_RESOURCE, CLINICAL_RESOURCE]) {
       const row = screen.getByTestId(`medical-permission-row-${resource}`);
       expect(row.querySelectorAll('[role="checkbox"]')).toHaveLength(5);

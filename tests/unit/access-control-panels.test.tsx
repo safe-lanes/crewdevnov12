@@ -124,6 +124,64 @@ async function review(role = "reviewer") {
   return screen.findByRole("alertdialog");
 }
 describe("Access Control configure-once panels", () => {
+  it.each([true, false])("restructures Crew Pool without changing resource controls or save keys (Medical View %s)", async view => {
+    const originalMenus = [...mocks.menus];
+    const definitions = [
+      ["pool", "Crew Pool", null], ["crew", "Crew Database", "pool"],
+      ["cp-dashboard", "CP Dashboard", "pool"], ["cp-travel", "CP Travel ID Documents", "pool"],
+      ["cp-training", "CP Training Certificates", "pool"], ["cp-sea", "CP Sea Service", "pool"],
+      ["cp-medical", "CP Medical", "pool"], ["terminated", "Terminated", "pool"],
+      ["cp-internal-comments", "Internal Comments", "crew"], ["cp-internal-actions", "Internal Actions", "crew"],
+    ] as const;
+    const catalogue = definitions.map(([muid, name, parentMenu], id) => ({
+      id, muid, name, parentMenu, displayName: null,
+    }));
+    mocks.menus.splice(0, mocks.menus.length, ...catalogue as typeof mocks.menus);
+    (mocks.permissions as unknown[]).push({
+      id: 1, rauid: "medical-grant", roleId: "reviewer", menuId: "cp-medical",
+      canview: view, cancreate: true, canedit: true, candelete: false,
+    });
+    try {
+      await boot();
+      await waitFor(() => expect(screen.getByTestId("toggle-menu-crew")).toBeEnabled());
+      fireEvent.click(screen.getByTestId("toggle-menu-crew"));
+      fireEvent.click(screen.getByTestId("toggle-menu-cp-medical"));
+      fireEvent.click(screen.getByTestId("toggle-menu-display-only:crew-pool:H"));
+      await waitFor(() => expect(screen.getByTestId("checkbox-cp-medical-canview")).toBeEnabled());
+      expect(screen.getAllByText("F — Medical", { exact: true })).toHaveLength(1);
+      expect(screen.queryByTestId("medical-section-heading")).toBeNull();
+      const clinical = screen.getByTestId("medical-deny-crew_database.medical.clinical-view");
+      expect(clinical).toHaveAttribute("aria-checked", String(view));
+      expect(clinical.hasAttribute("disabled")).toBe(!view);
+      for (const label of ["B — Seafarer's particulars", "G — Briefing & debriefing"]) {
+        const text = screen.getByText(label, { exact: true });
+        const row = text.closest('[data-testid^="permission-row-"]');
+        // Locate the entire display row independently of its synthetic UI id.
+        const controls = row?.querySelectorAll('[role="checkbox"]');
+        expect(controls?.length).toBe(5);
+        controls?.forEach(control => {
+          expect(control).toBeDisabled();
+          expect(control).toHaveAttribute("aria-checked", "false");
+          fireEvent.click(control);
+        });
+      }
+      expect(screen.getAllByText("Not yet configurable — inherits Crew Database.")).toHaveLength(2);
+      expect(screen.getByTestId("checkbox-terminated-cancreate")).toBeDisabled();
+      expect(screen.getByTestId("checkbox-terminated-candelete")).toBeDisabled();
+      expect(screen.getByTestId("checkbox-cp-medical-candelete")).toBeDisabled();
+      expect(screen.getByTestId("checkbox-cp-internal-comments-candelete")).toBeEnabled();
+      expect(screen.getByTestId("button-save-access-control")).toBeDisabled();
+      fireEvent.click(screen.getByTestId("checkbox-cp-dashboard-canview"));
+      fireEvent.click(screen.getByTestId("button-save-access-control"));
+      await waitFor(() => expect(mocks.saveMenu).toHaveBeenCalledOnce());
+      const payload = mocks.saveMenu.mock.calls[0][0];
+      expect(payload.permissions.map((p: { menuId: string }) => p.menuId)).toEqual(catalogue.map(m => m.muid));
+      expect(payload.medicalSectionDenials).toEqual([]);
+    } finally {
+      mocks.menus.splice(0, mocks.menus.length, ...originalMenus);
+      mocks.permissions.pop();
+    }
+  });
   it("greys the vessel-only medical row for Office without clearing its existing grant", async () => {
     const medical = { id: 2,muid: "onboard-medical",name: "Onboard Medical",displayName: "Doctor Visits",parentMenu: null };
     mocks.menus.push(medical);

@@ -222,13 +222,19 @@ it("shows both ordinary permission rows in the existing Access Control grid",asy
   for(let i=0;i<chain.length-1;i++){
     const toggle=p.getByTestId(`toggle-menu-${chain[i].muid}`);
     await browserExpect(toggle).toBeVisible();
+    await browserExpect(toggle).toBeEnabled();
     if((await toggle.locator("svg").getAttribute("class"))?.includes("lucide-chevron-right"))await toggle.click();
+    if(chain[i+1].muid==="cp-internal-comments"){
+      const group=p.getByTestId("toggle-menu-display-only:crew-pool:H");
+      await browserExpect(group).toBeEnabled();
+      if((await group.locator("svg").getAttribute("class"))?.includes("lucide-chevron-right"))await group.click();
+    }
     await browserExpect(p.getByTestId(`permission-row-${chain[i+1].muid}`)).toBeVisible();
   }
   const row=p.getByTestId("permission-row-cp-internal-comments");
   await row.scrollIntoViewIfNeeded();
-  await browserExpect(row).toContainText("Internal Comments");
-  await browserExpect(p.getByTestId("permission-row-cp-internal-actions")).toContainText("Internal Actions");
+  await browserExpect(row).toContainText("H1 — Internal comments");
+  await browserExpect(p.getByTestId("permission-row-cp-internal-actions")).toContainText("H2 — Internal actions");
   await p.screenshot({path:`${out}/access-control-rows.png`});
   await ctx.close();
 },60000);

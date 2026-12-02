@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ChevronDown, ChevronRight, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
+import { ChevronDown, ChevronRight, Info, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -25,6 +25,8 @@ import { usePermissions } from "@/contexts/PermissionsContext";
 import { adminApiV2 } from "./api/adminApiV2";
 import { RecruitmentSectionPermissionEditor } from "./RecruitmentSectionPermissionEditor";
 import { MedicalSectionPermissionEditor } from "./MedicalSectionPermissionEditor";
+import { buildMenuTree, transformCrewPoolDisplayTree } from "./crewPoolPermissionTree";
+import type { MenuItemApi, MenuTreeItem } from "./crewPoolPermissionTree";
 import { TAB_NAMES,type SectionDenial } from "@shared/recruitment-section-permissions";
 import type { MedicalDenial, MedicalRights } from "@shared/crew-medical-permissions";
 import {
@@ -41,17 +43,6 @@ interface Permission {
   cancreate: boolean;
   canedit: boolean;
   candelete: boolean;
-}
-
-interface MenuItemApi {
-  id: number;
-  muid: string;
-  name: string;
-  displayName: string | null;
-  route: string;
-  parentMenu: string | null;
-  isActive: boolean;
-  sortOrder: number | null;
 }
 
 interface RoleApi {
@@ -86,13 +77,6 @@ interface PermissionApi {
   roleId: string;
 }
 
-interface MenuTreeItem {
-  muid: string;
-  name: string;
-  displayName: string | null;
-  children: MenuTreeItem[];
-}
-
 const PERMISSION_KEYS: (keyof Permission)[] = ["canview", "cancreate", "canedit", "candelete"];
 const PERMISSION_LABELS: Record<keyof Permission, string> = {
   canview: "View",
@@ -120,32 +104,40 @@ const VIEW_ONLY_SECTION_MENUS = new Set([
 ]);
 const VIEW_ONLY_DISABLED_KEYS = new Set<keyof Permission>(["cancreate", "canedit", "candelete"]);
 
-function buildMenuTree(menus: MenuItemApi[]): MenuTreeItem[] {
-  const map = new Map<string, MenuTreeItem>();
-  const roots: MenuTreeItem[] = [];
-
-  for (const menu of menus) {
-    map.set(menu.muid, {
-      muid: menu.muid,
-      name: menu.name,
-      displayName: menu.displayName,
-      children: [],
-    });
-  }
-
-  for (const menu of menus) {
-    const node = map.get(menu.muid)!;
-    if (menu.parentMenu && map.has(menu.parentMenu)) {
-      map.get(menu.parentMenu)!.children.push(node);
-    } else {
-      roots.push(node);
-    }
-  }
-
-  return roots;
-}
-
 const EMPTY_PERMISSIONS: PermissionApi[] = [];
+
+function DisplayOnlyInfo({ id }: { id: string }) {
+  const [open, setOpen] = useState(false);
+  const tooltipId = `display-only-info-${id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+
+  return (
+    <span className="group/display-info relative inline-flex shrink-0">
+      <button
+        type="button"
+        aria-label="Why this section is not configurable"
+        aria-describedby={tooltipId}
+        aria-expanded={open}
+        aria-controls={tooltipId}
+        onClick={() => setOpen(value => !value)}
+        onKeyDown={event => {
+          if (event.key === "Escape") setOpen(false);
+        }}
+        className="inline-flex h-5 w-5 items-center justify-center rounded-full text-gray-500 outline-none transition-colors hover:bg-sky-100 hover:text-sky-800 focus-visible:ring-2 focus-visible:ring-sky-600"
+      >
+        <Info aria-hidden="true" className="h-3.5 w-3.5" />
+      </button>
+      <span
+        id={tooltipId}
+        role="tooltip"
+        className={`absolute left-0 top-full z-30 mt-1 w-[min(22rem,85vw)] rounded border border-gray-300 bg-white px-3 py-2 text-left text-[11px] font-normal leading-4 text-gray-700 shadow-lg ${
+          open ? "block" : "hidden group-hover/display-info:block group-focus-within/display-info:block"
+        }`}
+      >
+        Not yet configurable — inherits Crew Database.
+      </span>
+    </span>
+  );
+}
 
 export default function AccessControlPage() {
   const { toast, dismiss } = useToast();
@@ -312,7 +304,10 @@ export default function AccessControlPage() {
     }
   }, [kpiTargetsQuery.data, isDirty, selectedRoleUuid]);
 
-  const menuTree = useMemo(() => buildMenuTree(menusData as MenuItemApi[]), [menusData]);
+  const menuTree = useMemo(
+    () => transformCrewPoolDisplayTree(buildMenuTree(menusData as MenuItemApi[])),
+    [menusData],
+  );
   const allMenuMuids = useMemo(() => (menusData as MenuItemApi[]).map(m => m.muid), [menusData]);
 
   const selectedRole = useMemo(
@@ -483,7 +478,10 @@ export default function AccessControlPage() {
     kpiTargetsRoleUuid, kpiTargetsQuery, kpiTargetsAllowed]);
 
   const renderMenuRow = (item: MenuTreeItem, depth: number = 0) => {
-    const hasChildren = item.children.length > 0;
+    const isCrewPoolMedical = item.name.trim().toLowerCase() === "cp medical";
+    const hasChildren = item.children.length > 0 || isCrewPoolMedical;
+    const isDisplayPlaceholder = item.displayOnly === "placeholder";
+    const isDisplayGroup = item.displayOnly === "group";
     const isExpanded = expandedMenus?.has(item.muid) ?? false;
     const selectedRoleType = selectedRole?.roletype.trim().toLowerCase();
     const isOnboardMedical = item.name.trim().toLowerCase() === "onboard medical" ||
@@ -500,14 +498,14 @@ export default function AccessControlPage() {
       canedit: false,
       candelete: false,
     };
-    const allSelected = isOfficeOnlyMedical ? perms.canview : isTerminatedMenu ? perms.canview && perms.canedit : isViewOnlyMenu
+    const allSelected = isDisplayPlaceholder || isDisplayGroup ? false : isOfficeOnlyMedical ? perms.canview : isTerminatedMenu ? perms.canview && perms.canedit : isViewOnlyMenu
       ? perms.canview
       : isLockMenu
         ? perms.canview && perms.cancreate
         : isCpFormMenu
           ? perms.canview && perms.cancreate && perms.canedit
           : perms.canview && perms.cancreate && perms.canedit && perms.candelete;
-    const someSelected = isOfficeOnlyMedical ? false : isTerminatedMenu ? !allSelected && (perms.canview || perms.canedit) : !allSelected && (perms.canview || (!isViewOnlyMenu && (perms.cancreate || (!isLockMenu && (perms.canedit || (!isCpFormMenu && perms.candelete))))));
+    const someSelected = isDisplayPlaceholder || isDisplayGroup || isOfficeOnlyMedical ? false : isTerminatedMenu ? !allSelected && (perms.canview || perms.canedit) : !allSelected && (perms.canview || (!isViewOnlyMenu && (perms.cancreate || (!isLockMenu && (perms.canedit || (!isCpFormMenu && perms.candelete))))));
 
     return (
       <div
@@ -526,7 +524,7 @@ export default function AccessControlPage() {
           style={{ paddingLeft: depth > 0 ? `min(${depth * 24 + 16}px, 12vw)` : "8px" }}
           data-testid={`permission-row-${item.muid}`}
         >
-          <div className="flex min-w-0 items-center gap-1 py-2.5 pr-1 sm:gap-2 sm:pr-2">
+          <div className={`flex min-w-0 items-center gap-1 py-2.5 pr-1 sm:gap-2 sm:pr-2 ${isDisplayGroup ? "col-span-6" : ""}`}>
             {hasChildren ? (
               <button
                 onClick={() => toggleExpand(item.muid)}
@@ -546,12 +544,13 @@ export default function AccessControlPage() {
             <span className="min-w-0 break-words text-xs text-gray-800 font-medium sm:text-sm" data-testid={`text-menu-name-${item.muid}`}>
               {item.displayName || item.name}
             </span>
+            {isDisplayPlaceholder && <DisplayOnlyInfo id={item.muid} />}
           </div>
-          <div className="flex items-center justify-center py-2.5">
+          {!isDisplayGroup && <div className="flex items-center justify-center py-2.5">
             <Checkbox
-              checked={allSelected ? true : someSelected ? "indeterminate" : false}
-              disabled={grantControlsDisabled}
-                onCheckedChange={() => {
+              checked={!isDisplayPlaceholder && (allSelected ? true : someSelected ? "indeterminate" : false)}
+              disabled={isDisplayPlaceholder || grantControlsDisabled}
+                onCheckedChange={isDisplayPlaceholder ? undefined : () => {
                   if (isOfficeOnlyMedical) {
                     handlePermissionChange(item.muid, "canview", !perms.canview);
                   } else {
@@ -561,8 +560,8 @@ export default function AccessControlPage() {
               className="h-[18px] w-[18px] border-gray-300 data-[state=checked]:bg-[#52baf3] data-[state=checked]:border-[#52baf3] data-[state=indeterminate]:bg-[#52baf3] data-[state=indeterminate]:border-[#52baf3]"
               data-testid={`checkbox-select-all-${item.muid}`}
             />
-          </div>
-          {PERMISSION_KEYS.map((key) => {
+          </div>}
+          {!isDisplayGroup && PERMISSION_KEYS.map((key) => {
             const isDisabledKey = (isOfficeOnlyMedical && key !== "canview") || (isTerminatedMenu && (key === "cancreate" || key === "candelete")) || (isLockMenu && LOCK_ACTION_DISABLED_KEYS.has(key)) || (isCpFormMenu && CP_FORM_DISABLED_KEYS.has(key)) || (isViewOnlyMenu && VIEW_ONLY_DISABLED_KEYS.has(key));
             return (
               <div
@@ -570,9 +569,9 @@ export default function AccessControlPage() {
                 className={`flex items-center justify-center py-2.5 ${isDisabledKey ? "opacity-40 cursor-not-allowed" : ""}`}
               >
                 <Checkbox
-                  checked={perms[key]}
-                  disabled={isDisabledKey || grantControlsDisabled}
-                  onCheckedChange={isDisabledKey ? undefined : (checked) =>
+                  checked={!isDisplayPlaceholder && perms[key]}
+                  disabled={isDisplayPlaceholder || isDisabledKey || grantControlsDisabled}
+                  onCheckedChange={isDisplayPlaceholder || isDisabledKey ? undefined : (checked) =>
                     handlePermissionChange(item.muid, key, !!checked)
                   }
                   className="h-[18px] w-[18px] border-gray-300 data-[state=checked]:bg-[#52baf3] data-[state=checked]:border-[#52baf3]"
@@ -594,7 +593,7 @@ export default function AccessControlPage() {
         {hasChildren && isExpanded && (
           <div>
             {item.children.map((child) => renderMenuRow(child, depth + 1))}
-            {item.name.trim().toLowerCase() === "crew database" && selectedRoleUuid && stateQuery.data?.allowed && (
+            {isCrewPoolMedical && selectedRoleUuid && stateQuery.data?.allowed && (
               medicalSectionsQuery.isError ? (
                 <div className="border-b border-gray-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert" data-testid="medical-sections-load-error">
                   <span>Medical section permissions could not be loaded. Existing denials are being preserved; saving is unavailable until they load.</span>
