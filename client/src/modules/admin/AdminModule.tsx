@@ -2282,9 +2282,14 @@ const AdminModuleInner = (): JSX.Element => {
 
     } catch (error) {
       console.error('Error saving ranks:', error);
+      const serverMessage = (() => {
+        const match = /^\d{3}: (.*)$/s.exec((error as Error)?.message ?? "");
+        if (!match) return null;
+        try { return JSON.parse(match[1])?.error ?? null; } catch { return null; }
+      })();
       toast({
         title: "Error",
-        description: "Failed to save rank changes",
+        description: serverMessage ?? "Failed to save rank changes",
         variant: "destructive",
       });
     }

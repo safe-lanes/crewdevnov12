@@ -1,8 +1,24 @@
 import { AvailableRanksRepository } from "../repositories/availableRanksRepository";
 import { applyAuditUser } from "../utils/auditUser";
 import type { AdmAvailableRankV2, InsertAdmAvailableRankV2 } from "../../../../shared/v2/admin/types";
+import { RankMasterRuleError, labelOrName, assertRankLabelAllowed, assertRankCodeUnused, assertRankCodeUnchanged } from "./rankMasterRules";
 
 const availableRanksRepo = new AvailableRanksRepository();
+
+export { RankMasterRuleError };
+
+async function prepareRankUpdate(existing: AdmAvailableRankV2, data: Partial<InsertAdmAvailableRankV2>) {
+  const { rankId: requestedRankId, ...changes } = data;
+  if (requestedRankId !== undefined) assertRankCodeUnchanged(existing.rankId, requestedRankId);
+  if (data.label !== undefined) {
+    const label = labelOrName(data.label, data.name ?? existing.name);
+    if (label !== existing.label) {
+      assertRankLabelAllowed(label, await availableRanksRepo.findAllIncludingDeleted(), existing.id);
+    }
+    changes.label = label;
+  }
+  return changes;
+}
 
 export const availableRanksService = {
   async getAll(companyOnly?: boolean): Promise<AdmAvailableRankV2[]> {
@@ -27,6 +43,8 @@ export const availableRanksService = {
 
   async create(data: Omit<InsertAdmAvailableRankV2, "arUuid">): Promise<AdmAvailableRankV2> {
     const allRanks = await availableRanksRepo.findAllIncludingDeleted();
+    const label = labelOrName(data.label, data.name);
+    assertRankLabelAllowed(label, allRanks);
 
     let rankId = data.rankId;
     if (!rankId || !/^R\d{3,}$/.test(rankId)) {
@@ -37,6 +55,7 @@ export const availableRanksService = {
       const maxRId = existingRIds.length > 0 ? Math.max(...existingRIds) : 23;
       rankId = `R${String(maxRId + 1).padStart(3, '0')}`;
     }
+    else { assertRankCodeUnused(rankId, allRanks); }
 
     let sortOrder = data.sortOrder;
     if (sortOrder === undefined || sortOrder === null) {
@@ -44,7 +63,7 @@ export const availableRanksService = {
       sortOrder = maxSortOrder + 1;
     }
 
-    return availableRanksRepo.create(applyAuditUser({ ...data, rankId, sortOrder }, true));
+    return availableRanksRepo.create(applyAuditUser({ ...data, label, rankId, sortOrder }, true));
   },
 
   async updateById(id: number, data: Partial<InsertAdmAvailableRankV2>): Promise<AdmAvailableRankV2> {
@@ -55,7 +74,8 @@ export const availableRanksService = {
       throw new Error("Cannot change the name of a system rank. System ranks are protected.");
     }
 
-    const result = await availableRanksRepo.updateById(id, applyAuditUser(data));
+    const changes = await prepareRankUpdate(existing, data);
+    const result = await availableRanksRepo.updateById(id, applyAuditUser(changes));
     if (!result) throw new Error(`Available rank not found: ${id}`);
     return result;
   },
@@ -68,7 +88,8 @@ export const availableRanksService = {
       throw new Error("Cannot change the name of a system rank. System ranks are protected.");
     }
 
-    const result = await availableRanksRepo.update(arUuid, applyAuditUser(data));
+    const changes = await prepareRankUpdate(existing, data);
+    const result = await availableRanksRepo.update(arUuid, applyAuditUser(changes));
     if (!result) throw new Error(`Available rank not found: ${arUuid}`);
     return result;
   },
