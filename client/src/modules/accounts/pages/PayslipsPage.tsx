@@ -5,6 +5,7 @@ import type {
   ColDef,
   GridApi,
   GridReadyEvent,
+  ModelUpdatedEvent,
   ProcessCellForExportParams,
 } from "ag-grid-community";
 import AgGridTable from "./AccountsGridTable";
@@ -481,8 +482,9 @@ export default function PayslipsPage() {
         headerName: "Status",
         field: "isDraft",
         width: 90,
+        filterValueGetter: (p) => (p.data?.isDraft ? "Draft" : "Final"),
         cellRenderer: (p: any) =>
-          p.value ? (
+          p.data?.noVisibleRows ? null : p.value ? (
             <span className="text-amber-600 font-medium">Draft</span>
           ) : (
             <span className="text-green-700 font-medium">Final</span>
@@ -493,6 +495,7 @@ export default function PayslipsPage() {
         field: "engagementUuid",
         width: 130,
         sortable: false,
+        filter: false,
         cellRenderer: (p: any) => p.node.rowPinned === "bottom" ? null : (
           <Button
             size="sm"
@@ -527,28 +530,33 @@ export default function PayslipsPage() {
     [payslips],
   );
 
-  const pinnedBottom = useMemo(
-    () => [
+  // Rebuild the TOTAL row from the rows visible after column filters.
+  const onModelUpdated = (e: ModelUpdatedEvent) => {
+    const visible: typeof rows = [];
+    e.api.forEachNodeAfterFilter((node) => {
+      if (node.data) visible.push(node.data);
+    });
+    e.api.setGridOption("pinnedBottomRowData", [
       {
         crewName: "TOTAL",
         rankId: "",
         daysServed: null,
-        earnedGross: rows.reduce((s, r) => s + Number(r.earnedGross || 0), 0),
-        deductions: rows.reduce((s, r) => s + Number(r.deductions || 0), 0),
-        netOnBoard: rows.reduce((s, r) => s + Number(r.netOnBoard || 0), 0),
-        balanceCf: rows.reduce((s, r) => s + Number(r.balanceCf || 0), 0),
+        earnedGross: visible.reduce((s, r) => s + Number(r.earnedGross || 0), 0),
+        deductions: visible.reduce((s, r) => s + Number(r.deductions || 0), 0),
+        netOnBoard: visible.reduce((s, r) => s + Number(r.netOnBoard || 0), 0),
+        balanceCf: visible.reduce((s, r) => s + Number(r.balanceCf || 0), 0),
         isDraft: null,
         engagementUuid: null,
+        noVisibleRows: visible.length === 0,
       },
-    ],
-    [rows],
-  );
+    ]);
+  };
 
   return (
     <div className="p-4 space-y-4" data-testid="payslips-page">
       <div className="flex flex-wrap items-end justify-between gap-3 print:hidden">
         <div>
-          <h1 className="text-xl font-semibold text-[#0f172a]">Payslips</h1>
+          <h1 className="text-2xl font-bold text-black">Payslips</h1>
           <p className="text-sm text-muted-foreground">
             Monthly wage account per seafarer (MLC A2.2)
           </p>
@@ -630,7 +638,7 @@ export default function PayslipsPage() {
                 columnDefs={cols}
                 onGridReady={onGridReady}
                 height="480px"
-                gridOptions={{ pinnedBottomRowData: pinnedBottom }}
+                gridOptions={{ onModelUpdated }}
               />
             </div>
           )}

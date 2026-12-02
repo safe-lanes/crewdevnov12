@@ -216,7 +216,7 @@ export default function ContractsListPage({
     <div className="p-4 space-y-4" data-testid="contracts-list-page">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-[#0f172a]">Contracts</h1>
+          <h1 className="text-2xl font-bold text-black">Contracts</h1>
           <p className="text-sm text-muted-foreground">
             Crew engagements — click a row to open the contract detail.
             Contracts are created by the Payroll Run sync, not here.
