@@ -29,6 +29,7 @@ export interface SyncError {
 export interface SyncUpdate {
   engagementUuid: string;
   crewUuid: string;
+  crewName?: string | null;
   field: "startDate" | "endDate";
   old: string | null;
   new: string | null;
@@ -37,13 +38,14 @@ export interface SyncUpdate {
 export interface SyncAttention {
   engagementUuid: string;
   crewUuid: string;
+  crewName?: string | null;
   reason: string;
 }
 
 export interface SyncResult {
   created: AccEngagementV2[];
   updated: SyncUpdate[];
-  cancelled: Array<{ engagementUuid: string; crewUuid: string }>;
+  cancelled: Array<{ engagementUuid: string; crewUuid: string; crewName?: string | null }>;
   attention: SyncAttention[];
   skippedExisting: number;
   skippedNoOverlap: number;
@@ -909,12 +911,11 @@ export const engagementsService = {
       await engagementsRepository.findCompanyRanks(),
     );
 
-    // "AMIT SHARMA (AB) (uuid)" — name + rank for humans, uuid in parens.
+    // "AMIT SHARMA" — full name only; the ID when Crewing has no name.
     const crewLabel = (crewUuid: string): string => {
       const info = crewInfo.get(crewUuid);
       if (!info?.name) return crewUuid;
-      const rank = info.presentRank ? ` (${info.presentRank})` : "";
-      return `${info.name}${rank} (${crewUuid})`;
+      return info.name;
     };
 
     const result: SyncResult = {
@@ -941,6 +942,17 @@ export const engagementsService = {
       engagementsRepository.countLedgerLinesByEngagements(engagementUuids),
       engagementsRepository.findFrozenSettlementEngagements(engagementUuids),
     ]);
+    // Task 805: names for crew whose assignment was removed (not in crewInfo).
+    // Read before any write, so a failure behaves exactly like the other pre-write reads.
+    const reconcileCrewInfo = await engagementsRepository.findCrewInfo(
+      Array.from(
+        new Set(
+          vesselEngagements
+            .map((e) => e.crewUuid)
+            .filter((u) => !crewInfo.has(u)),
+        ),
+      ),
+    );
 
     for (const engagement of vesselEngagements) {
       if (engagement.status === "settled" || engagement.status === "cancelled") {
@@ -1075,6 +1087,14 @@ export const engagementsService = {
       auditUserUuid,
     });
 
+    // Task 805 (display only): attach the crew name to reconciled items.
+    for (const item of [...result.updated, ...result.cancelled, ...result.attention]) {
+      const name =
+        crewInfo.get(item.crewUuid)?.name ||
+        reconcileCrewInfo.get(item.crewUuid)?.name;
+      if (name) item.crewName = name;
+    }
+
     return result;
   },
 
@@ -1136,8 +1156,7 @@ export const engagementsService = {
     const crewLabel = (crewUuid: string): string => {
       const info = crewInfo.get(crewUuid);
       if (!info?.name) return crewUuid;
-      const rank = info.presentRank ? ` (${info.presentRank})` : "";
-      return `${info.name}${rank} (${crewUuid})`;
+      return info.name;
     };
 
     await createMissingEngagements({

@@ -541,7 +541,7 @@ export default function ContractDetailPage({
             <ArrowLeft size={18} />
           </Button>
           <div>
-            <h1 className="text-xl font-semibold text-[#0f172a]">
+            <h1 className="text-2xl font-bold text-black">
               Contract — {detail.crewName}
             </h1>
             <p className="text-sm text-muted-foreground">

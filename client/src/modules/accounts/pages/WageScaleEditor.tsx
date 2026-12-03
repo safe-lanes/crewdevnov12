@@ -720,7 +720,7 @@ export default function WageScaleEditor({
           </Button>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-lg font-semibold text-[#16569e]">
+              <h1 className="text-2xl font-bold text-black">
                 {scale.scaleName}
               </h1>
               <StatusBadge status={scale.status} />

@@ -842,12 +842,14 @@ export function useSaveCombinedAccessControlPermissionsV2() {
       permissions,
       companyFormGrants,
       trainingComplianceAllowed,
+      kpiTargetsAllowed,
     }: {
       ruid: string;
       permissions: any[];
       companyFormGrants: CompanyFormGrants;
       trainingComplianceAllowed: boolean;
-    }) => adminApiV2.saveCombinedAccessControlPermissions(ruid, { permissions, companyFormGrants, trainingComplianceAllowed }),
+      kpiTargetsAllowed?: boolean;
+    }) => adminApiV2.saveCombinedAccessControlPermissions(ruid, { permissions, companyFormGrants, trainingComplianceAllowed, kpiTargetsAllowed }),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: [V2_KEY, 'access-control', 'permissions', variables.ruid] });
       queryClient.invalidateQueries({
@@ -856,6 +858,10 @@ export function useSaveCombinedAccessControlPermissionsV2() {
       queryClient.invalidateQueries({
         queryKey: [`/api/v2/admin/access-control/roles/${encodeURIComponent(variables.ruid)}/training-compliance`],
       });
+      queryClient.invalidateQueries({
+        queryKey: [`/api/v2/admin/access-control/roles/${encodeURIComponent(variables.ruid)}/kpi-targets`],
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/v2/admin/kpis'] });
       queryClient.invalidateQueries({ queryKey: ['/api/v2/admin/access-control/state'] });
       queryClient.invalidateQueries({ queryKey: ['/api/v2/admin/access-control/audit'] });
       queryClient.invalidateQueries({ queryKey: ['/api/v2/admin/access-control/my-permissions'] });
