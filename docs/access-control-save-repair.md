@@ -79,7 +79,6 @@ PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 f
 ```
 
 TypeScript then: 212 baseline / 212 current / zero introduced identities.
-New full-run and final-HEAD results will be recorded after this repair.
 
 ## Repair verification
 
@@ -99,11 +98,63 @@ Repair code makes no schema or grant migration. It does not change actor
 authority, management eligibility, allowed Company Forms actions, Training
 readers, attachment routes, Part H behaviour or the approval engine.
 
+## Closing gates for this repair
+
+Normal, unmodified `npm test`, at implementation commit
+`09e05b862da8aa72755bd622028f21eee8a5e9b8`:
+03-Dec-2026 **05:57:00–06:12:03 UTC**. No other Agent workload ran alongside
+it; the main backend remained stopped. No retries, timeout increases,
+serialization changes, guard changes, named-baseline edits, manifest edits or
+ceiling increases.
+
+**3,455 passed / 161 known failed / 67 pending**, 301 files, 3,683 tests.
+The normal npm exit is 1 because the known failing tests remain; both
+closing verifiers exited 0:
+
+```text
+PASS named test baseline: 161 known failures, 67 known pending, 0 unknown failures, 0 unknown pending, 0 unhandled errors.
+PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 failed, 0 skipped, 0 unhandled errors.
+```
+
+TypeScript compared with task-start 63717e34a:
+
+```json
+{"baselineCount":212,"currentCount":212,"introduced":[]}
+```
+
+Zero new diagnostic identities and zero new errors in touched files.
+The closing documentation commit changes no TypeScript source. The F2
+implementation is otherwise complete; this full run also contains its
+Medical, PDF and Doctor Visits browser coverage.
+
+Evidence is under generated-artifacts/access-control-save-repair/:
+full-npm-test.log, full-run-results.json, named-baseline.log,
+company-manifest.log, typescript-comparison.log, focused-after-fix.log.
+Post-final-commit backend PID/start time and signed-in main-preview check
+are recorded in final-runtime.json and main-preview.json in that directory.
+
+Implementation commits, each with its changed files:
+
+1. `31a022d590243e2a7eb3a71eff3bad83605b497c` — reproduced the HTTP failure;
+   changed the integration test and added this report.
+2. `09e05b862da8aa72755bd622028f21eee8a5e9b8` — repaired Save and inherited
+   display; changed the two server writers, AccessControlPage, Admin panels
+   unit test and this report.
+3. Closing documentation commit — added final full-run results to this report.
+   Its actual hash/time are in final-runtime.json, avoiding a self-referential
+   commit hash in the file being committed.
+
 ## Development-data writes
 
-Diagnosis so far: read-only queries and generated evidence only. No
-development role, user, grant or denial was changed. All regression fixture
-mutations run inside the registered isolated test database.
+**Zero development-data writes.** Read-only queries and generated evidence
+only. No development role, user, grant, denial, audit, fixture, crew or medical
+record changed. No migration was added. After the full run, all **296 public
+tables** still matched the pre-repair fingerprints exactly.
+All regression fixture mutations ran inside disposable schemas in the
+registered isolated test database and were torn down. The new HTTP tests
+created local/parent role facts, a trusted test actor, menu changes, an F2
+denial and append-only audit rows within that disposable schema; the schema
+was dropped. No production query was made.
 
 ## Changed files
 
