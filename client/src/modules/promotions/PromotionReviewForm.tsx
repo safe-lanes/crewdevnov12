@@ -33,7 +33,7 @@ type PromotionReviewResponse = PromotionReview & {
 type PromotionDestinationChoice = {
   rankUuid: string | null;
   rank: string;
-  priority: 'primary' | 'secondary' | 'additional';
+  priority: 'primary' | 'secondary';
 };
 type PromotionDestinationResponse = {
   sourceRank: string;

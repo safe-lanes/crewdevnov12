@@ -255,24 +255,11 @@ export const PromotionsTable: React.FC<PromotionsTableProps> = ({
     queryKey: ['/api/v2/admin/promotion-destinations'],
     staleTime: REFERENCE_DATA_STALE_TIME,
   });
-  const { data: additionalPromotionMoves = [] } = useQuery<Array<{
-    moveUuid: string;
-    sourceRankUuid: string;
-    targetRankUuid: string;
-    sourceRank: string;
-    targetRank: string;
-  }>>({
-    queryKey: ['/api/v2/admin/promotion-additional-moves'],
-    staleTime: REFERENCE_DATA_STALE_TIME,
-  });
   const branchTargets = useMemo(() => new Set(
-    [
-      ...destinationMappings.flatMap((mapping) => [mapping.primaryRank, mapping.secondaryRank]),
-      ...additionalPromotionMoves.map((move) => move.targetRank),
-    ]
+    destinationMappings.flatMap((mapping) => [mapping.primaryRank, mapping.secondaryRank]
       .filter((rank): rank is string => !!rank)
-      .map(promotionRankKey),
-  ), [destinationMappings, additionalPromotionMoves]);
+      .map(promotionRankKey)),
+  ), [destinationMappings]);
 
   const { data: formsData = [], isLoading: isLoadingForms, isFetched: isFormsFetched } = useQuery<any[]>({
     queryKey: ['/api/v2/admin/forms'],
@@ -406,6 +393,15 @@ export const PromotionsTable: React.FC<PromotionsTableProps> = ({
       variant: 'destructive',
     });
   }, [toast]);
+
+  const reviewLookup = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const review of promotionReviews) {
+      const key = `${review.crewMemberId}__${review.promotionToRank}`;
+      map.set(key, parseReviewExtras(review));
+    }
+    return map;
+  }, [promotionReviews]);
 
   // Reviews keyed by their stable UUID so historical/executed promotion rows
   // can resolve the exact review even when several share a crew+rank key.
@@ -607,28 +603,19 @@ export const PromotionsTable: React.FC<PromotionsTableProps> = ({
 
       const { nextRank: legacyNextRank } = findNextPromotionRank(normalizedRank, hierarchies);
       const mapping = destinationMappings.find(m => promotionRankKey(m.sourceRank) === promotionRankKey(currentRank));
-      const explicitMoves = additionalPromotionMoves.filter(
-        (move) => promotionRankKey(move.sourceRank) === promotionRankKey(currentRank),
-      );
-      const nextRank = mapping?.primaryRank || legacyNextRank || explicitMoves[0]?.targetRank;
-      const availableTargets = [
-        nextRank,
-        mapping?.primaryRank,
-        mapping?.secondaryRank,
-        ...explicitMoves.map((move) => move.targetRank),
-      ].filter((rank): rank is string => !!rank);
+      const nextRank = mapping?.primaryRank || legacyNextRank;
       const sourceReviews = allReviews.filter((review: any) =>
         review.crewMemberId === crewId && normalizePromotionStatus(review.status) !== 'Completed'
         && (review.sourceRank
           ? promotionRankKey(review.sourceRank) === promotionRankKey(currentRank)
-          : availableTargets.some(rank => promotionRankKey(rank) === promotionRankKey(review.promotionToRank))));
+          : [nextRank, mapping?.secondaryRank].some(rank => rank && promotionRankKey(rank) === promotionRankKey(review.promotionToRank))));
 
       // 1. Active promotion row: the crew's current rank → next rank. Only
       //    emitted when a promotion path exists (skips top-of-ladder ranks).
       let activeReviewUuid: string | null = null;
-      if (mapping || explicitMoves.length || sourceReviews.length || shouldShowInPromotionsTable(normalizedRank, hierarchies)) {
-        const activeReview = sourceReviews.find((r: any) => promotionRankKey(r.promotionToRank) === promotionRankKey(nextRank))
-          || sourceReviews[0];
+      if (mapping || sourceReviews.length || shouldShowInPromotionsTable(normalizedRank, hierarchies)) {
+        const activeReview = sourceReviews.find((r: any) => r.promotionToRank === nextRank)
+          || sourceReviews[0] || reviewLookup.get(`${crewId}__${nextRank}`);
         activeReviewUuid = activeReview?.reviewUuid ?? null;
         if (!isTerminated || normalizePromotionStatus(activeReview?.status) === 'Completed') {
           rows.push(buildRow(crew, currentRank, activeReview?.promotionToRank || nextRank, activeReview));
@@ -677,7 +664,7 @@ export const PromotionsTable: React.FC<PromotionsTableProps> = ({
 
       return rows;
     });
-  }, [crewMembers, hierarchies, destinationMappings, additionalPromotionMoves, branchTargets, normalizeRank, ageRequirementsByRank, checklistConfigByRank, reviewsByUuid, promotionReviews, computeCriteriaStatus, computeParentCriteriaStatus, getVessel]);
+  }, [crewMembers, hierarchies, destinationMappings, branchTargets, normalizeRank, ageRequirementsByRank, checklistConfigByRank, reviewLookup, reviewsByUuid, promotionReviews, computeCriteriaStatus, computeParentCriteriaStatus, getVessel]);
 
   const filteredData = useMemo(() => {
     return promotionData.filter(item => {

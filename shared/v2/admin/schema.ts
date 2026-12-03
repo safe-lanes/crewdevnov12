@@ -151,18 +151,6 @@ export const admPromotionDestinationsV2 = pgTable("adm_promotion_destinations_v2
   distinctRanks: check("promotion_destination_distinct", sql`${table.sourceRankUuid} <> ${table.targetRankUuid}`),
 }));
 
-// Deliberately separate from the acyclic hierarchy and its Primary/Secondary slots.
-export const admPromotionAdditionalMovesV2 = pgTable("adm_promotion_additional_moves_v2", {
-  moveUuid: text("move_uuid").primaryKey(),
-  sourceRankUuid: text("source_rank_uuid").notNull(),
-  targetRankUuid: text("target_rank_uuid").notNull(),
-  ...auditColumns,
-}, (table) => ({
-  activeMove: uniqueIndex("uq_promotion_additional_move").on(table.sourceRankUuid, table.targetRankUuid)
-    .where(sql`COALESCE(${table.isDeleted}, false) = false`),
-  distinctRanks: check("promotion_additional_move_distinct", sql`${table.sourceRankUuid} <> ${table.targetRankUuid}`),
-}));
-
 export const admTrainingMasterV2 = pgTable("adm_training_master_v2", {
   id: serial("id").primaryKey(),
   tmUuid: text("tm_uuid").notNull().unique(),

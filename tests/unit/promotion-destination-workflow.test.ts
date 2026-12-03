@@ -7,7 +7,7 @@ const state = vi.hoisted(() => ({
   pending: Promise.resolve() as Promise<any>,
   txActive: false,
   presentRank: "AB",
-  ledger: null as any, ledgers: new Map<string, any>(), rankWrites: [] as string[],
+  ledger: null as any, rankWrites: [] as string[],
 }));
 const fake = vi.hoisted(() => ({
   repo: {
@@ -42,8 +42,8 @@ const fake = vi.hoisted(() => ({
       try { return await work({
         execute: async () => { state.lockEvents.push("crew-lock"); },
         insert: () => ({ values: (data: any) => ({ onConflictDoNothing: () => ({ returning: async () => {
-          if (state.ledgers.has(data.reviewUuid)) return [];
-          state.ledger = data; state.ledgers.set(data.reviewUuid, data); return [{ id: 1 }];
+          if (state.ledger) return [];
+          state.ledger = data; return [{ id: 1 }];
         } }) }) }),
         update: () => ({ set: (data: any) => ({ where: async () => {
           state.rankWrites.push(data.presentRank); state.presentRank = data.presentRank;
@@ -91,7 +91,7 @@ describe("Destination choices reuse the promotion workflow", () => {
     vi.clearAllMocks();
     state.reviews.clear(); state.children.clear(); state.completed = []; state.lockEvents = []; state.pending = Promise.resolve();
     state.presentRank = "AB";
-    state.ledger = null; state.ledgers.clear(); state.rankWrites = [];
+    state.ledger = null; state.rankWrites = [];
     state.choices = [{ rankUuid: "bosun", rank: "Bosun", priority: "primary" },
       { rankUuid: "pumpman", rank: "Pumpman", priority: "secondary" }];
     service = new PromotionReviewsService();
@@ -283,86 +283,6 @@ describe("Destination choices reuse the promotion workflow", () => {
     expect(state.rankWrites).toEqual([target]);
     expect(fake.seaSplit).toHaveBeenCalledOnce();
     expect(fake.rhSplit).toHaveBeenCalledOnce();
-  });
-  it("creates a new event when returning to a previously completed destination", async () => {
-    state.reviews.set("old-bosun", { ...empty("old-bosun"), status: "completed" });
-    state.children.set("old-bosun", { checklistProgressData: '{"old":"evidence"}' });
-    const historical = structuredClone(state.reviews.get("old-bosun"));
-    const result = await service.createReview({ crewMemberId: "CREW", promotionToRank: "Bosun", status: "draft" });
-    expect(result!.reviewUuid).not.toBe("old-bosun");
-    expect(result).toMatchObject({ sourceRank: "AB", promotionToRank: "Bosun" });
-    expect(state.reviews.get("old-bosun")).toEqual(historical);
-    expect(state.children.get("old-bosun")).toEqual({ checklistProgressData: '{"old":"evidence"}' });
-  });
-  it("does not open a completed review through the legacy active crew/rank lookup", async () => {
-    state.reviews.set("historical", { ...empty("historical"), status: "completed" });
-    expect(await service.getReviewByCrewAndRank("CREW", "Bosun")).toBeNull();
-    state.reviews.set("new", empty("new"));
-    expect(await service.getReviewByCrewAndRank("CREW", "Bosun")).toMatchObject({ reviewUuid: "new" });
-  });
-  it("auto-creates a fresh normal-primary review despite a completed review to that destination", async () => {
-    state.reviews.set("old", { ...empty("old"), status: "completed" });
-    const result = await service.ensurePromotionReviewsForEligibleCrew();
-    expect(result.created).toBe(1);
-    expect(state.reviews.size).toBe(2);
-    expect(state.reviews.get("old").status).toBe("completed");
-  });
-  it("does not auto-create a review from an additional-only choice", async () => {
-    state.choices = [{ rankUuid: "bosun", rank: "Bosun", priority: "additional" }];
-    expect((await service.ensurePromotionReviewsForEligibleCrew()).created).toBe(0);
-    expect(fake.repo.create).not.toHaveBeenCalled();
-  });
-  it("serializes concurrent attempts to create a new repeated-destination event", async () => {
-    state.reviews.set("old", { ...empty("old"), status: "completed" });
-    const results = await Promise.allSettled([
-      service.createReview({ crewMemberId: "CREW", promotionToRank: "Bosun", status: "draft" }),
-      service.createReview({ crewMemberId: "CREW", promotionToRank: "Bosun", status: "draft" }),
-    ]);
-    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
-    expect(results.filter(r => r.status === "rejected")).toHaveLength(1);
-    expect(state.reviews.size).toBe(2);
-    expect(state.reviews.get("old").status).toBe("completed");
-  });
-  it("allows selecting a previously completed target on a fresh empty review", async () => {
-    state.reviews.set("old", { ...empty("old"), status: "completed" });
-    state.reviews.set("new", empty("new", "Pumpman"));
-    const result = await service.updateReview("new", { promotionToRank: "Bosun", expectedPromotionToRank: "Pumpman" });
-    expect(result).toMatchObject({ reviewUuid: "new", promotionToRank: "Bosun" });
-    expect(state.reviews.get("old")).toMatchObject({ status: "completed", promotionToRank: "Bosun" });
-  });
-  it("blocks a stale source review after the crew rank changed", async () => {
-    state.reviews.set("existing", empty());
-    state.presentRank = "Pumpman";
-    await expect(service.updateReview("existing", { partANotes: "wrong period", expectedPromotionToRank: "Bosun" })).rejects.toThrow(/previous source rank/);
-    expect(state.children.size).toBe(0);
-  });
-  it("does not reuse a draft from a different source rank for a new current-source event", async () => {
-    state.reviews.set("old", { ...empty("old"), sourceRank: "Pumpman" });
-    expect(await service.getReviewByCrewAndRank("CREW", "Bosun")).toBeNull();
-    const created = await service.createReview({ crewMemberId: "CREW", promotionToRank: "Bosun" });
-    expect(created).toMatchObject({ sourceRank: "AB", promotionToRank: "Bosun" });
-    expect(created!.reviewUuid).not.toBe("old");
-    expect(state.reviews.get("old").sourceRank).toBe("Pumpman");
-  });
-  it("executes AB → Pumpman → Bosun → Pumpman as three independent idempotent events", async () => {
-    fake.child.findByReviewUuid.mockImplementation(async (id: any) => state.ledgers.get(id));
-    const events = [
-      { reviewUuid: "event-1", sourceRank: "AB", promotionToRank: "Pumpman" },
-      { reviewUuid: "event-2", sourceRank: "Pumpman", promotionToRank: "Bosun" },
-      { reviewUuid: "event-3", sourceRank: "Bosun", promotionToRank: "Pumpman" },
-    ].map(event => ({ ...event, crewMemberId: "CREW", status: "completed", promotionTiming: "prior-joining" }));
-    for (const [index, event] of events.entries()) {
-      await service.applyPromotedRank(event as any, { effectiveDate: `2026-0${index + 1}-10` });
-    }
-    expect(state.rankWrites).toEqual(["Pumpman", "Bosun", "Pumpman"]);
-    expect([...state.ledgers.values()].map(l => [l.fromRank, l.toRank])).toEqual([
-      ["AB", "Pumpman"], ["Pumpman", "Bosun"], ["Bosun", "Pumpman"],
-    ]);
-    expect(state.ledgers.size).toBe(3);
-    for (const event of events) await service.applyPromotedRank(event as any);
-    expect(state.rankWrites).toHaveLength(3);
-    expect(fake.seaSplit).toHaveBeenCalledTimes(3);
-    expect(fake.rhSplit).toHaveBeenCalledTimes(3);
   });
   it.each(["Bosun", "Pumpman"])("exposes only the selected %s destination to Rotation and Vessel Planning", async target => {
     const saved = { ...empty("existing", target), status: "approved", promotionTiming: "prior-joining" };

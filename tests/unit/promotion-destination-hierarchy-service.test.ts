@@ -49,7 +49,7 @@ function setupDb() {
     }),
     select: () => ({
       from: (table: any) => {
-        const result = getTableName(table) === "adm_promotion_additional_moves_v2" ? [] : getTableName(table) === "adm_company_ranks_v2"
+        const result = getTableName(table) === "adm_company_ranks_v2"
           ? mocks.ranks : mocks.state.rows.filter(row => !row.isDeleted);
         return { where: async () => result, then: (resolve: any) => Promise.resolve(result).then(resolve) };
       },

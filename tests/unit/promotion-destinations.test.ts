@@ -93,7 +93,7 @@ describe("Generic source-specific destination resolution", () => {
     service = new PromotionDestinationsService();
     vi.spyOn(service, "catalog").mockResolvedValue(ranks);
     vi.spyOn(service, "rows").mockResolvedValue([]);
-    mocks.db = { select: () => ({ from: () => ({ where: async () => [] }) }) };
+    mocks.db = {};
   });
   it("preserves an unmapped legacy single path", async () => {
     expect((await service.resolve("Able Seaman")).choices).toEqual([

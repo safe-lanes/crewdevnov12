@@ -1,5 +1,4 @@
 import { Router } from "express";
-import { promotionAdditionalMovesController } from "./controllers/promotionAdditionalMovesController";
 import {
   formsController,
   formStructureController,
@@ -108,9 +107,6 @@ router.delete("/available-ranks/:id", availableRanksController.delete);
 router.delete("/available-ranks", availableRanksController.deleteAll);
 
 router.get("/promotion-hierarchies", promotionHierarchiesController.getAll);
-router.get("/promotion-additional-moves", promotionAdditionalMovesController.list);
-router.post("/promotion-additional-moves", requirePermission("Rank Admin", "create"), promotionAdditionalMovesController.create);
-router.delete("/promotion-additional-moves/:moveUuid", requirePermission("Rank Admin", "delete"), promotionAdditionalMovesController.remove);
 router.get("/promotion-destinations", promotionDestinationsController.list);
 router.get("/promotion-destination-ranks", promotionDestinationsController.catalog);
 router.put("/promotion-destinations/:sourceRankUuid", requirePermission("Rank Admin", "edit"), promotionDestinationsController.save);

@@ -25,7 +25,6 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useCompanyRanks } from "@/hooks/useCompanyRanks";
 import type { PromotionHierarchy as PromotionHierarchyDB } from "@shared/schema";
 import { promotionRankKey } from "@shared/promotion-destinations";
-import { AdditionalPromotionMoves } from "@/components/dialogs/AdditionalPromotionMoves";
 
 // Frontend type with parsed rankPath
 interface PromotionHierarchy extends Omit<PromotionHierarchyDB, 'rankPath'> {
@@ -546,8 +545,6 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
               </div>
             )}
           </div>
-
-          <AdditionalPromotionMoves open={open} />
         </div>
 
         <DialogFooter>
