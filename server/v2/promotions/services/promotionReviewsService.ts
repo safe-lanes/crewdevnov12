@@ -16,6 +16,7 @@ import { formsService } from "../../admin/services";
 import { applyAuditUser } from "../../admin/utils/auditUser";
 import type { PromotionReviewV2, PromoSuitabilityV2 } from "../../../../shared/v2/promotions/types";
 import { getDb } from "../../db";
+import { isOpenPromotionReview } from "../../../../shared/promotion-additional-moves";
 import { crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
 import { vesselPlanningV2, type VesselPlanningV2 } from "../../../../shared/v2/vessel/schema";
 import { promoExecutionLedgerV2, promotionReviewsV2, promoChecklistAttachmentsV2 } from "../../../../shared/v2/promotions/schema";
@@ -617,10 +618,6 @@ export class PromotionReviewsService {
         reviewsRepo.findAll(),
       ]);
 
-      const existingKeys = new Set(
-        existingReviews.map(r => `${r.crewMemberId}__${r.promotionToRank}`)
-      );
-
       const reviewsToCreate: { crewMemberId: string; promotionToRank: string }[] = [];
       const destinationCache = new Map<string, Awaited<ReturnType<typeof promotionDestinationsService.resolve>>>();
 
@@ -637,9 +634,8 @@ export class PromotionReviewsService {
         }
         const nextRank = resolved.choices.find(c => c.priority === "primary")?.rank;
         if (!nextRank) continue;
-        const key = `${crew.empNo}__${nextRank}`;
-        if (existingKeys.has(key) || existingReviews.some(r =>
-          r.crewMemberId === crew.empNo && statusRank(r.status) < statusRank("completed") &&
+        if (existingReviews.some(r =>
+          r.crewMemberId === crew.empNo && isOpenPromotionReview(r) &&
           (r.sourceRank ? promotionRankKey(r.sourceRank) === promotionRankKey(currentRank)
             : resolved.choices.some(c => promotionRankKey(c.rank) === promotionRankKey(r.promotionToRank))))) {
           existing++;
@@ -837,7 +833,11 @@ export class PromotionReviewsService {
   }
 
   async getReviewByCrewAndRank(crewMemberId: string, promotionToRank: string) {
-    const review = await reviewsRepo.findByCrewAndRank(crewMemberId, promotionToRank);
+    // This legacy lookup starts/resumes an active event. History opens by UUID.
+    const currentRank = await promotionDestinationsService.crewSource(crewMemberId);
+    const review = (await reviewsRepo.findByCrewMemberId(crewMemberId))
+      .find(r => isOpenPromotionReview(r) && promotionRankKey(r.promotionToRank) === promotionRankKey(promotionToRank) &&
+        (!r.sourceRank || promotionRankKey(r.sourceRank) === promotionRankKey(currentRank)));
     if (!review) return null;
     return this.getReviewByUuid(review.reviewUuid);
   }
@@ -1273,6 +1273,9 @@ export class PromotionReviewsService {
     }
 
     const fromRank = (crew.presentRank ?? "").trim() || null;
+    if (review.sourceRank && promotionRankKey(review.sourceRank) !== promotionRankKey(fromRank || "")) {
+      throw new PromotionGuardError("This review belongs to a previous source rank. The current crew rank changed; do not execute an old review.");
+    }
     const effectiveDate = (opts.effectiveDate ?? review.promotionDate ?? null) || null;
     const actorUuid = opts.actorUuid ?? (review as any).updatedByUuid ?? null;
     const { v4: uuidv4 } = await import("uuid");
@@ -1816,7 +1819,7 @@ export class PromotionReviewsService {
     Object.assign(coreFields, await this.destinationSnapshot(coreFields.crewMemberId, coreFields.promotionToRank));
     const existingReviews = await reviewsRepo.findByCrewMemberId(coreFields.crewMemberId);
     const resolved = await promotionDestinationsService.resolve(coreFields.sourceRank, coreFields.sourceRankUuid);
-    if (existingReviews.some(r => r.status?.toLowerCase() !== "completed" &&
+    if (existingReviews.some(r => isOpenPromotionReview(r) &&
       (r.sourceRank ? promotionRankKey(r.sourceRank) === promotionRankKey(coreFields.sourceRank)
         : resolved.choices.some(c => promotionRankKey(c.rank) === promotionRankKey(r.promotionToRank))))) {
       throw new PromotionGuardError("This crew member already has a review for this promotion. Open the existing review.");
@@ -1893,6 +1896,12 @@ export class PromotionReviewsService {
   async updateReview(reviewUuid: string, data: any) {
     const existing = await reviewsRepo.findByUuid(reviewUuid);
     if (!existing) return null;
+    if (isOpenPromotionReview(existing) && existing.sourceRank) {
+      const currentRank = await promotionDestinationsService.crewSource(existing.crewMemberId);
+      if (promotionRankKey(currentRank) !== promotionRankKey(existing.sourceRank)) {
+        throw new PromotionGuardError("This review belongs to a previous source rank. Reopen the crew member's current promotion review.");
+      }
+    }
     return this.withReviewExecutionLock(data, existing, async executionLock => {
       const afterCommit: Array<() => Promise<void>> = [];
       const review = await this.withCrewWrite(existing.crewMemberId, () => this.updateReviewLocked(reviewUuid, data, afterCommit, executionLock));
@@ -1944,7 +1953,8 @@ export class PromotionReviewsService {
       }
       const reason = destinationChangeReason(await this.getReviewByUuid(reviewUuid));
       if (reason) throw new PromotionGuardError(reason);
-      const duplicate = await reviewsRepo.findByCrewAndRank(existing.crewMemberId, coreFields.promotionToRank);
+      const duplicate = (await reviewsRepo.findByCrewMemberId(existing.crewMemberId))
+        .find(r => isOpenPromotionReview(r) && promotionRankKey(r.promotionToRank) === promotionRankKey(coreFields.promotionToRank));
       if (duplicate && duplicate.reviewUuid !== reviewUuid) {
         throw new PromotionGuardError("A review already exists for this crew and destination. No records were changed.");
       }

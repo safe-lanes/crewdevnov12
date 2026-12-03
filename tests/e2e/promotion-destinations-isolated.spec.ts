@@ -17,12 +17,17 @@ test.beforeEach(async ({ page }) => {
   page.on("requestfailed", req => console.error("Browser request failed:", new URL(req.url()).pathname, req.failure()?.errorText));
 });
 
-async function fixtureApi(page: Page, secondarySaved = false) {
+async function fixtureApi(page: Page, secondarySaved = false, additionalScenario = false) {
   let mappings: any[] = [];
+  let additionalMoves: any[] = additionalScenario ? [{
+    moveUuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", sourceRankUuid: ids[2], targetRankUuid: ids[1],
+    sourceRank: "Pumpman", targetRank: "Bosun",
+  }] : [];
   let hierarchies: any[] = [{ id: 1, groupName: "Ratings", rankPath: ["AB", "Bosun", "Pumpman"],
     rankPriorities: { AB: "primary", Bosun: "primary", Pumpman: "primary" } }];
   let review: any = { id: 1, reviewUuid: "fixture-review", crewMemberId: "FIXTURE", sourceRank: "AB",
     sourceRankUuid: ids[0], targetRankUuid: ids[secondarySaved ? 2 : 1], promotionToRank: secondarySaved ? "Pumpman" : "Bosun", status: "draft" };
+  if (additionalScenario) review = { ...review, sourceRank: "Pumpman", sourceRankUuid: ids[2] };
   const writes: Array<{ method: string; path: string; data: any }> = [];
   // Intercept EVERY API request, including GET reviews (which auto-creates in
   // the real backend). Nothing in these browser tests reaches application data.
@@ -35,7 +40,14 @@ async function fixtureApi(page: Page, secondarySaved = false) {
     if (method !== "GET") {
       const data = req.postDataJSON();
       writes.push({ method, path, data });
-      if (path === "/api/v2/admin/promotion-hierarchies/1") {
+      if (path === "/api/v2/admin/promotion-additional-moves" && method === "POST") {
+        body = { moveUuid: `aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa${additionalMoves.length}`,
+          ...data, sourceRank: catalog.find(r => r.crUuid === data.sourceRankUuid)?.rank,
+          targetRank: catalog.find(r => r.crUuid === data.targetRankUuid)?.rank };
+        additionalMoves.push(body);
+      } else if (path.startsWith("/api/v2/admin/promotion-additional-moves/") && method === "DELETE") {
+        additionalMoves = additionalMoves.filter(m => !path.endsWith(m.moveUuid)); body = { success: true };
+      } else if (path === "/api/v2/admin/promotion-hierarchies/1") {
         hierarchies = [{ ...hierarchies[0], ...data }];
         body = hierarchies[0];
       } else if (path === "/api/v2/promotions/reviews/fixture-review") {
@@ -49,17 +61,19 @@ async function fixtureApi(page: Page, secondarySaved = false) {
     else if (path.includes("/master-data/")) body = { data: [] };
     else if (path.endsWith("/promotion-destination-ranks") || path.endsWith("/company-ranks")) body = catalog;
     else if (path.endsWith("/promotion-destinations")) body = mappings;
+    else if (path.endsWith("/promotion-additional-moves")) body = additionalMoves;
     else if (path.includes("/available-ranks")) body = available;
     else if (path.endsWith("/promotion-hierarchies")) body = hierarchies;
-    else if (path.endsWith("/crew/enriched")) body = [crew];
+    else if (path.endsWith("/crew/enriched")) body = [{ ...crew, presentRank: additionalScenario ? "Pumpman" : "AB" }];
     else if (path === "/api/v2/promotions/reviews") body = [review];
     else if (path.includes("/promotions/reviews/")) body = review;
-    else if (path.includes("/destinations/crew/")) body = { sourceRank: "AB", canChange: true, reason: null,
-      choices: [{ rankUuid: ids[1], rank: "Bosun", priority: "primary" }, { rankUuid: ids[2], rank: "Pumpman", priority: "secondary" }] };
+    else if (path.includes("/destinations/crew/")) body = { sourceRank: additionalScenario ? "Pumpman" : "AB", canChange: true, reason: null,
+      choices: additionalScenario ? [{ rankUuid: ids[1], rank: "Bosun", priority: "additional" }]
+        : [{ rankUuid: ids[1], rank: "Bosun", priority: "primary" }, { rankUuid: ids[2], rank: "Pumpman", priority: "secondary" }] };
     else if (path.endsWith("/forms")) body = [{ id: 10, name: "Promotion Review Form", category: "promotion" }];
     else if (path.endsWith("/rank-groups")) body = groups;
     else if (path.endsWith("/dashboard")) body = {};
-    else if (path.includes("/crew/by-emp-no/")) body = crew;
+    else if (path.includes("/crew/by-emp-no/")) body = { ...crew, presentRank: additionalScenario ? "Pumpman" : "AB" };
     else if (path.endsWith("/promotion-recommendations")) body = { count: 0 };
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   };
@@ -104,6 +118,44 @@ test("admin configures and reopens generic alternatives without touching backend
   for (const rank of ["AB", "Bosun", "Pumpman"]) {
     await expect(page.getByRole("combobox", { name: `${rank} promotion priority` })).toContainText("Select");
   }
+});
+
+test("admin adds and removes explicit directions without changing Primary/Secondary", async ({ page }) => {
+  const fixture = await fixtureApi(page);
+  await page.goto("/admin/rank-admin");
+  await page.getByTestId("button-promotion-hierarchy").click();
+  const panel = page.getByRole("region", { name: "Additional Promotion Moves" });
+  for (const [source, target] of [["Pumpman", "Bosun"], ["Bosun", "Pumpman"]]) {
+    await panel.getByRole("combobox", { name: "Choose source rank" }).click();
+    await page.getByRole("option", { name: source, exact: true }).click();
+    await panel.getByRole("combobox", { name: "Choose destination rank" }).click();
+    await page.getByRole("option", { name: target, exact: true }).click();
+    await panel.getByRole("button", { name: "Add move", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Add move", exact: true }).click();
+    await expect(panel.getByRole("button", { name: `Remove ${source} to ${target}` })).toBeVisible();
+  }
+  expect(fixture.writes).toHaveLength(2);
+  expect(fixture.writes.every(w => w.path === "/api/v2/admin/promotion-additional-moves")).toBe(true);
+  await page.reload();
+  await page.getByTestId("button-promotion-hierarchy").click();
+  await expect(panel.getByRole("button", { name: "Remove Bosun to Pumpman" })).toBeVisible();
+  await page.screenshot({ path: "generated-artifacts/promotion-browser-tests/additional-promotion-moves.png" });
+  await panel.getByRole("button", { name: "Remove Pumpman to Bosun" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove move", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Remove Pumpman to Bosun" })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Remove Bosun to Pumpman" })).toBeVisible();
+});
+
+test("an additional-only review opens by UUID with a rank-only destination", async ({ page }) => {
+  const fixture = await fixtureApi(page, false, true);
+  await page.goto("/promotions?review=fixture-review");
+  await expect(page.getByTestId("select-promotion-destination")).toContainText("Bosun", { timeout: 20000 });
+  await expect(page.getByTestId("select-promotion-destination")).not.toContainText("additional");
+  // The existing module consumes/removes deep-link parameters after opening.
+  // Reopen the same UUID explicitly, as the normal-destination fixture does.
+  await page.goto("/promotions?review=fixture-review");
+  await expect(page.getByTestId("select-promotion-destination")).toContainText("Bosun");
+  expect(fixture.writes).toHaveLength(0);
 });
 
 test("saved secondary review opens by UUID and remains selected on refresh", async ({ page }) => {

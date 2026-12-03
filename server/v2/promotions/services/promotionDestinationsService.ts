@@ -1,7 +1,8 @@
 import { and, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { getDb } from "../../db";
-import { admCompanyRanksV2, admAvailableRanksV2, admPromotionDestinationsV2 } from "../../../../shared/v2/admin/schema";
+import { admCompanyRanksV2, admAvailableRanksV2, admPromotionDestinationsV2, admPromotionAdditionalMovesV2 } from "../../../../shared/v2/admin/schema";
+import { mergeAdditionalPromotionChoices, type AllowedPromotionChoice } from "../../../../shared/promotion-additional-moves";
 import { crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
 import { PromotionHierarchiesRepository } from "../../admin/repositories/promotionHierarchiesRepository";
 import { promotionRankKey } from "../../../../shared/promotion-destinations";
@@ -9,7 +10,7 @@ import { hierarchyEdges, parseHierarchyPath, HierarchyConfigurationError } from 
 
 export class DestinationError extends Error {}
 type Rank = { crUuid: string; rank: string; rankId: string };
-export type DestinationChoice = { rankUuid: string | null; rank: string; priority: "primary" | "secondary" };
+export type DestinationChoice = AllowedPromotionChoice;
 
 export class PromotionDestinationsService {
   private async assertStandaloneSource(source: string, ranks: Rank[]) {
@@ -125,6 +126,26 @@ export class PromotionDestinationsService {
   }
 
   async resolve(sourceRank: string, sourceRankUuid?: string | null): Promise<{
+    sourceRank: string; sourceRankUuid: string | null; choices: DestinationChoice[]; explicit: boolean;
+  }> {
+    const normal = await this.resolveNormal(sourceRank, sourceRankUuid);
+    if (!normal.sourceRankUuid) return normal;
+    const db = getDb();
+    const moves: Array<typeof admPromotionAdditionalMovesV2.$inferSelect> = await db.select().from(admPromotionAdditionalMovesV2).where(and(
+      eq(admPromotionAdditionalMovesV2.sourceRankUuid, normal.sourceRankUuid),
+      sql`COALESCE(${admPromotionAdditionalMovesV2.isDeleted}, false) = false`,
+    ));
+    if (!moves.length) return normal;
+    const ranks = await this.catalog(db);
+    const additional = moves.map(move => {
+      const target = ranks.find(r => r.crUuid === move.targetRankUuid);
+      if (!target) throw new DestinationError("An additional destination rank is unavailable. Correct the configuration before proceeding.");
+      return { rankUuid: target.crUuid, rank: target.rank };
+    });
+    return { ...normal, choices: mergeAdditionalPromotionChoices(normal.choices, additional) };
+  }
+
+  private async resolveNormal(sourceRank: string, sourceRankUuid?: string | null): Promise<{
     sourceRank: string; sourceRankUuid: string | null; choices: DestinationChoice[]; explicit: boolean;
   }> {
     const db = getDb();

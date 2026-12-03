@@ -10,6 +10,7 @@ import type { ReportColumn } from "../../../../shared/v2/reports/types";
 import { dateExpr, dateFilter, fullNameExpr } from "./_shared";
 import { promotionDestinationsService } from "../../promotions/services/promotionDestinationsService";
 import { legacyPromotionSource, promotionRankKey } from "../../../../shared/promotion-destinations";
+import { promotionAdditionalMovesService } from "../../promotions/services/promotionAdditionalMovesService";
 
 const nameExpr = fullNameExpr(crewMembersV2.firstName, crewMembersV2.middleName, crewMembersV2.familyName);
 
@@ -149,8 +150,10 @@ export const promoExecutedReport: ReportHandler<z.infer<typeof promoFilters>> = 
           .where(eq(admPromotionHierarchiesV2.isDeleted, false))
       : [];
     const configurations = needsFallback ? await promotionDestinationsService.configurations() : [];
+    const additionalMoves = needsFallback ? await promotionAdditionalMovesService.configurations() : [];
     const branchTargets = new Set<string>(configurations.flatMap(c =>
       [c.primaryRank, c.secondaryRank].filter((r): r is string => !!r).map(promotionRankKey)));
+    for (const move of additionalMoves) branchTargets.add(promotionRankKey(move.targetRank));
 
     return {
       total,

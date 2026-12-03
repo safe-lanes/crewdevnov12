@@ -20,7 +20,7 @@
 ## Inline hierarchy controls
 - Include the additive `0273_inline_promotion_rank_priorities.sql` metadata column before serving the inline hierarchy backend; release frontend and backend together. The development column was added and the existing migration runner recorded the idempotent migration. No production changes were made.
 - The existing string rank path remains junior-to-senior. A Primary followed by an optional Secondary forms one destination group; both progress to the next higher group, not to each other. An entry-level Secondary, an orphan Secondary and multiple Secondaries in one group are rejected.
-- Each editor rank defaults to Primary unless it has a saved/inferred compatible Secondary. The one hierarchy save atomically writes metadata and changed UUID-based destination slots under the shared configuration lock.
+- Each editor rank defaults to Select (neutral sequential progression), retaining explicit saved priorities. The one hierarchy save atomically writes metadata and changed UUID-based destination slots under the shared configuration lock.
 - All-primary legacy saves do not materialize unnecessary mappings. Changed slots are soft-retired, unchanged mapping UUIDs stay intact, and existing review/evidence records are never rewritten.
 - Existing explicit mappings are checked before edit/delete. Incompatible groups are visibly blocked; standalone sources outside a hierarchy are reported rather than silently hidden. Do not clear mappings to bypass this guard.
 - Direct destination writes cannot modify ranks already managed by inline hierarchy metadata. Use the hierarchy save action. Deleting a hierarchy retires its source mappings atomically; it does not modify old reviews or executed promotions.
@@ -35,6 +35,7 @@
 - PostgreSQL constraints checked using a temporary table in a rolled-back development transaction, never persistent crew fixtures.
 
 ## Recovery boundaries
+- Additional explicit moves are stored separately; see `promotion-additional-moves-regression.md`. Removing a hierarchy does not remove separately configured additional moves.
 - Removing an explicit mapping restores legacy next-rank resolution for that source. Review saved choices and first-submission validity before removing it.
 - The preceding standalone-mapping recovery rule does not apply to inline-managed hierarchies: their stored row priorities remain authoritative when no explicit slot is necessary.
 - Existing review destinations and canonical source snapshots are not cleared when mapping configuration changes.
