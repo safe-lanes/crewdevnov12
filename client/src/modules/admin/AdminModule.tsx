@@ -2222,7 +2222,7 @@ const AdminModuleInner = (): JSX.Element => {
 
   const handleSaveRank = async () => {
     try {
-      // A label change also renames saved rank text across the app (temporary rename step)
+      // A label change shows the new name on every screen (names are read live)
       let renamedAny = false;
 
       // Process deletions first
@@ -2273,7 +2273,7 @@ const AdminModuleInner = (): JSX.Element => {
         }
       }
 
-      // Renamed text appears on many screens: refresh all loaded data
+      // The new name appears on many screens: refresh all loaded data
       if (renamedAny) await rq.invalidateQueries();
 
       // Clear change tracking

@@ -23,8 +23,8 @@ async function prepareRankUpdate(existing: AdmAvailableRankV2, data: Partial<Ins
 }
 
 /**
- * TEMPORARY (Rank ID conversion, removed in Stage 9): a label change also updates saved rank
- * text everywhere and records rename history, in the same transaction as the Rank Master change.
+ * A label change is recorded in rename history in the same transaction as the Rank Master
+ * change (Rank ID conversion, Stage 9: saved rank text is no longer rewritten).
  */
 async function saveRankChanges(
   existing: AdmAvailableRankV2,
@@ -34,11 +34,7 @@ async function saveRankChanges(
   if (changes.label === undefined || changes.label === existing.label || !existing.rankId?.trim()) {
     return availableRanksRepo.updateById(existing.id, audited);
   }
-  const { rank, counts } = await availableRanksRepo.updateByIdWithRename(existing.id, audited, audited.updatedByUuid ?? null);
-  if (counts && Object.keys(counts.refused ?? {}).length > 0) {
-    console.warn(`[rank rename] ${existing.rankId}: some saved rows kept their earlier text (they still match the rank through rename history):`, counts.refused);
-  }
-  return rank;
+  return availableRanksRepo.updateByIdWithRename(existing.id, audited, audited.updatedByUuid ?? null);
 }
 
 export const availableRanksService = {

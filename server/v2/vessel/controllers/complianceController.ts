@@ -5,7 +5,7 @@ import { getDb } from "../../db";
 import { crewSeaService, crewPersonalDetails, crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
 import { vesselPlanningV2 } from "../../../../shared/v2/vessel/schema";
 import { liveCrewMemberColumns, liveRankText } from "../../shared/ranks/liveCrewRankColumns";
-import { liveVesselPlanningColumns } from "../../shared/ranks/liveVesselRankColumns";
+import { liveOilMajorRuleColumns, liveVesselPlanningColumns } from "../../shared/ranks/liveVesselRankColumns";
 import { masterVessels, masterVesselTypes, oilMajorRules as oilMajorRulesTable } from "../../../../shared/schema";
 import { getVesselTankerCategory, seaServiceMatchesTankerCategory, seaServiceIsAnyTanker, type TankerCategory } from "../services/vesselPlanningService";
 
@@ -801,7 +801,7 @@ export const complianceController = {
       const vesselUuid = req.params.vesselUuid;
       
       const db = getDb();
-      const allRules = await db.select().from(oilMajorRulesTable).orderBy(asc(oilMajorRulesTable.oilMajorName));
+      const allRules = await db.select(liveOilMajorRuleColumns).from(oilMajorRulesTable).orderBy(asc(oilMajorRulesTable.oilMajorName));
       if (!allRules || allRules.length === 0) {
         return res.json({
           vesselId: vesselUuid,
@@ -850,7 +850,7 @@ export const complianceController = {
       const { simulatedCrew } = req.body;
       
       const db = getDb();
-      const allRules = await db.select().from(oilMajorRulesTable).orderBy(asc(oilMajorRulesTable.oilMajorName));
+      const allRules = await db.select(liveOilMajorRuleColumns).from(oilMajorRulesTable).orderBy(asc(oilMajorRulesTable.oilMajorName));
       if (!allRules || allRules.length === 0) {
         return res.json({
           vesselId: vesselUuid,
@@ -1085,7 +1085,7 @@ export async function evaluateBatchCompliance(
 
   // 1. Load selected oil major / company rules by name.
   const ruleRows = await db
-    .select()
+    .select(liveOilMajorRuleColumns)
     .from(oilMajorRulesTable)
     .where(
       and(

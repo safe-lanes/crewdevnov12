@@ -247,7 +247,9 @@ export class EngagementsRepository {
     const db = getDb();
     return db
       .select({
-        rank: admCompanyRanksV2.rank,
+        // Rank ID conversion, Stage 9: earlier labels read as the current label, as the
+        // removed rename step would have saved them (unchanged when no rank was renamed).
+        rank: sql<string>`rank_text_current(${admCompanyRanksV2.rank})`,
         rankId: admCompanyRanksV2.rankId,
       })
       .from(admCompanyRanksV2)
@@ -313,8 +315,9 @@ export class EngagementsRepository {
 
   /**
    * crew_uuid -> display name + present rank. presentRank is the current Rank Master name
-   * (for display); savedPresentRank is the rank exactly as saved on the crew record, used
-   * when working out a new engagement's rank so that result is unchanged.
+   * (for display); savedPresentRank is the rank as saved on the crew record (earlier labels
+   * read as the current label), used when working out a new engagement's rank so that
+   * result is unchanged.
    */
   async findCrewInfo(
     crewUuids: string[],
@@ -329,7 +332,9 @@ export class EngagementsRepository {
         middleName: crewMembersV2.middleName,
         familyName: crewMembersV2.familyName,
         presentRank: sql<string | null>`rank_live_text(${crewMembersV2.presentRank}, ${crewMembersV2.presentRankId})`,
-        savedPresentRank: crewMembersV2.presentRank,
+        // Stage 9: as the removed rename step would have saved it (unchanged when no rank
+        // was renamed), so it matches the Company Ranks names above.
+        savedPresentRank: sql<string | null>`rank_text_current(${crewMembersV2.presentRank})`,
       })
       .from(crewMembersV2)
       .where(inArray(crewMembersV2.crewUuid, crewUuids));

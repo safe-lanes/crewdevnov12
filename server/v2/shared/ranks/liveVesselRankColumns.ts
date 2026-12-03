@@ -1,6 +1,7 @@
 import { getTableColumns, sql, type SQL } from "drizzle-orm";
 import { getDb } from "../../db";
 import { vesselPlanningV2 } from "../../../../shared/v2/vessel/schema";
+import { oilMajorRules } from "../../../../shared/schema";
 import {
   rotationArchiveV2,
   rotationDraftRanksV2,
@@ -37,6 +38,16 @@ export const liveRotationDraftRankColumns = {
 export const liveRotationArchiveColumns = {
   ...getTableColumns(rotationArchiveV2),
   rank: live(rotationArchiveV2.rank, rotationArchiveV2.rankCode),
+};
+
+/**
+ * Rank ID conversion, Stage 9: oil major rules read with each rank pair's earlier labels
+ * (from rename history) shown as the rank's current label, as the removed rename step would
+ * have saved them. Rules are returned exactly as saved when no rank has been renamed.
+ */
+export const liveOilMajorRuleColumns = {
+  ...getTableColumns(oilMajorRules),
+  rules: sql<string>`rank_rules_current(${oilMajorRules.rules})`,
 };
 
 /** Live rank name expressions for explicit field lists. */
