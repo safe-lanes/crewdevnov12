@@ -126,7 +126,17 @@ service query timings, not browser or full HTTP latency. Denied HTTP content
 requests return 403 before executing those content queries; the denied-list
 SQL measurement separately exercises its false predicate.
 
-Final normal-run medians and gate quotes will be recorded after the full run.
+Final normal-run medians:
+
+| G state | Complete crew profile | Briefing list SQL |
+| --- | ---: | ---: |
+| Inherited / allowed | 16.61 ms | 2.25 ms |
+| View denied | 9.94 ms | 1.16 ms |
+
+All are well below one second. Raw five-sample sets and dataset counts are in
+`generated-artifacts/crew-g/query-times.json`. Actual denied content endpoints
+return **403 Restricted**, not an empty successful list.
+
 Early focused measurements were under 15 ms for the complete profile and
 under 3 ms for the briefing list in both states, including a concurrent
 compiler check; they are not substituted for the final normal-run evidence.
@@ -141,6 +151,81 @@ the shell's five-minute execution limit; it is **not** closing evidence.
 Closing gates use only the normal, unmodified `npm test`, with no parallel
 Agent workload. No baseline, ceiling, timeout, retry, serialisation or
 database guard setting was changed.
+
+### Final normal-run gates — 03-Dec-2026
+
+The normal, unmodified `npm test` ran alone from **08:10:30 to 08:25:54 UTC**,
+after implementation commit `a51543ecc36916d0f9d0d505d366d6a9e760f253`.
+It reported **3,463 passed, 161 failed and 67 pending** across 303 files.
+Its exit code is 1 because the accepted baseline still contains failures;
+this is not a claim that every test is green.
+
+Exact closing output:
+
+```text
+PASS named test baseline: 161 known failures, 67 known pending, 0 unknown failures, 0 unknown pending, 0 unhandled errors.
+PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 failed, 0 skipped, 0 unhandled errors.
+```
+
+TypeScript comparison against the established 212-diagnostic source baseline:
+
+```json
+{
+  "baselineCount": 212,
+  "currentCount": 212,
+  "introduced": []
+}
+```
+
+The comparison checked implementation commit `a51543ecc`; it used a read-only
+compiler host, not watched-source swaps. The changed-file/error-file
+intersection contains three files with **pre-existing** diagnostics:
+`client/src/modules/admin/hooks/useAdminV2.ts`,
+`client/src/modules/crew-pool/CrewInfoForm_v2.tsx`, and
+`server/v2/crew-pool/services/crewMembersService.ts`.
+New diagnostic identities in touched files: **0**. No ceiling or named
+baseline was changed. Raw full-run results and quoted gate logs are retained
+under `generated-artifacts/crew-g/`.
+
+### Commit and runtime record
+
+1. `0d4ec12d80d03b143e64be7ce48d6c848fe8779e` — 03-Dec-2026
+   **07:23:23 UTC** — staged migration and approved compatibility preflight.
+2. `a51543ecc36916d0f9d0d505d366d6a9e760f253` — 03-Dec-2026
+   **08:09:14 UTC** — complete implementation and regression tests; the
+   49-file implementation inventory is below.
+3. The closing evidence commit changes this report only. Its final hash/time,
+   the actual listening backend PID/start time and signed-in main-preview
+   check time are captured **after that commit** in
+   `generated-artifacts/crew-g/final-runtime.json`.
+
+The main workflow stayed stopped throughout implementation and all gates.
+Closing requires the listening backend's actual UTC start to be strictly
+later than the closing evidence commit, not merely the implementation commit.
+No further commit is made after that runtime check.
+
+### Development write inventory and preview evidence
+
+- Read-only snapshots before activation and after the normal full run cover
+  **296 tables / 17,511 rows**: **zero changed table fingerprints**.
+- No development user, crew member, vessel, assignment, existing source grant,
+  real G denial, frozen form, signature or business attachment was created,
+  changed or removed for this task or its main-preview check.
+- The authorised startup writes are migration **0292**: a new empty
+  `adm_crew_section_overrides` table (with its sequence, indexes and checks)
+  and its migration-ledger entry. No denial is seeded. The final runtime
+  record enumerates the actual before/after table differences.
+- Test setup/data writes, including 10,000 crew and 60,000 G records, were
+  confined to the registered isolated test database and disposable schemas,
+  which were dropped. Normal suites retained only their pre-existing fixture
+  setup/teardown operations. No production database was queried.
+- Signed-in main-preview evidence is read-only: the real G row, its one
+  scope sentence, its inherited source status and the untouched Part B
+  placeholder. Real denial persistence/enforcement is proven by the isolated
+  HTTP test, not by changing a development role.
+- Runtime JSON, the post-start development comparison and preview screenshot
+  are retained under `generated-artifacts/crew-g/`. They are generated after
+  the final commit so checking them does not require another commit/restart.
 
 ### Implementation file inventory
 
