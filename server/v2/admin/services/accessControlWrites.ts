@@ -75,11 +75,11 @@ export async function writeCombinedRoleGrants(req: Request, roleId: string) {
     if (body.recruitmentSectionDenials !== undefined)
       await writeSectionDenials(tx,actor,roleId,body.recruitmentSectionDenials);
     const permissions = await writeMenuDecisions(tx, actor, roleId, body.permissions);
-    const companyFormGrants = await writeActionDecisions(tx, actor, roleId, "company_forms", body.companyFormGrants);
-    await writeActionDecisions(tx, actor, roleId, "training_compliance", { override: body.trainingComplianceAllowed });
+    const companyFormGrants = await writeActionDecisions(tx, actor, roleId, "company_forms", body.companyFormGrants, {allowUnchangedLocal:true});
+    await writeActionDecisions(tx, actor, roleId, "training_compliance", { override: body.trainingComplianceAllowed }, {allowUnchangedLocal:true});
     // Omission by an older client preserves the decision, never revokes it.
     if (body.kpiTargetsAllowed !== undefined)
-      await writeActionDecisions(tx, actor, roleId, "kpi_targets", { set: body.kpiTargetsAllowed });
+      await writeActionDecisions(tx, actor, roleId, "kpi_targets", { set: body.kpiTargetsAllowed }, {allowUnchangedLocal:true});
     return { permissions, companyFormGrants, trainingComplianceAllowed: body.trainingComplianceAllowed,
       ...(body.kpiTargetsAllowed !== undefined ? { kpiTargetsAllowed: body.kpiTargetsAllowed } : {}) };
   });

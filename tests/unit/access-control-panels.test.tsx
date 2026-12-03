@@ -141,6 +141,9 @@ describe("Access Control configure-once panels", () => {
     (mocks.permissions as unknown[]).push({
       id: 1, rauid: "medical-grant", roleId: "reviewer", menuId: "cp-medical",
       canview: view, cancreate: true, canedit: true, candelete: false,
+    }, {
+      id: 2, rauid: "crew-grant", roleId: "reviewer", menuId: "crew",
+      canview: view, cancreate: view, canedit: view, candelete: view,
     });
     try {
       await boot();
@@ -162,11 +165,11 @@ describe("Access Control configure-once panels", () => {
         expect(controls?.length).toBe(5);
         controls?.forEach(control => {
           expect(control).toBeDisabled();
-          expect(control).toHaveAttribute("aria-checked", "false");
+          expect(control).toHaveAttribute("aria-checked", String(view));
           fireEvent.click(control);
         });
       }
-      expect(screen.getAllByText("Not yet configurable — inherits Crew Database.")).toHaveLength(2);
+      expect(screen.getAllByText("Inherits Crew Database. Independent control coming in a later release.")).toHaveLength(2);
       expect(screen.getByTestId("checkbox-terminated-cancreate")).toBeDisabled();
       expect(screen.getByTestId("checkbox-terminated-candelete")).toBeDisabled();
       expect(screen.getByTestId("checkbox-cp-medical-candelete")).toBeDisabled();

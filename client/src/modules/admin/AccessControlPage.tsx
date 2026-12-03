@@ -133,7 +133,7 @@ function DisplayOnlyInfo({ id }: { id: string }) {
           open ? "block" : "hidden group-hover/display-info:block group-focus-within/display-info:block"
         }`}
       >
-        Not yet configurable — inherits Crew Database.
+        Inherits Crew Database. Independent control coming in a later release.
       </span>
     </span>
   );
@@ -310,6 +310,8 @@ export default function AccessControlPage() {
     [menusData],
   );
   const allMenuMuids = useMemo(() => (menusData as MenuItemApi[]).map(m => m.muid), [menusData]);
+  const crewDatabaseMenuId = useMemo(() => (menusData as MenuItemApi[])
+    .find(menu => menu.name.trim().toLowerCase() === "crew database")?.muid, [menusData]);
 
   const selectedRole = useMemo(
     () => (rolesData as RoleApi[]).find(r => r.ruid === selectedRoleUuid),
@@ -493,20 +495,20 @@ export default function AccessControlPage() {
     const isCpFormMenu = CP_FORM_SECTION_MENUS.has(item.name.toLowerCase());
     const isViewOnlyMenu = VIEW_ONLY_SECTION_MENUS.has(item.name.toLowerCase());
     const isTerminatedMenu = item.name.toLowerCase() === "terminated";
-    const perms = localPermissions[item.muid] || {
+    const perms = localPermissions[isDisplayPlaceholder ? crewDatabaseMenuId ?? "" : item.muid] || {
       canview: false,
       cancreate: false,
       canedit: false,
       candelete: false,
     };
-    const allSelected = isDisplayPlaceholder || isDisplayGroup ? false : isOfficeOnlyMedical ? perms.canview : isTerminatedMenu ? perms.canview && perms.canedit : isViewOnlyMenu
+    const allSelected = isDisplayGroup ? false : isOfficeOnlyMedical ? perms.canview : isTerminatedMenu ? perms.canview && perms.canedit : isViewOnlyMenu
       ? perms.canview
       : isLockMenu
         ? perms.canview && perms.cancreate
         : isCpFormMenu
           ? perms.canview && perms.cancreate && perms.canedit
           : perms.canview && perms.cancreate && perms.canedit && perms.candelete;
-    const someSelected = isDisplayPlaceholder || isDisplayGroup || isOfficeOnlyMedical ? false : isTerminatedMenu ? !allSelected && (perms.canview || perms.canedit) : !allSelected && (perms.canview || (!isViewOnlyMenu && (perms.cancreate || (!isLockMenu && (perms.canedit || (!isCpFormMenu && perms.candelete))))));
+    const someSelected = isDisplayGroup || isOfficeOnlyMedical ? false : isTerminatedMenu ? !allSelected && (perms.canview || perms.canedit) : !allSelected && (perms.canview || (!isViewOnlyMenu && (perms.cancreate || (!isLockMenu && (perms.canedit || (!isCpFormMenu && perms.candelete))))));
 
     return (
       <div
@@ -549,7 +551,7 @@ export default function AccessControlPage() {
           </div>
           {!isDisplayGroup && <div className="flex items-center justify-center py-2.5">
             <Checkbox
-              checked={!isDisplayPlaceholder && (allSelected ? true : someSelected ? "indeterminate" : false)}
+              checked={allSelected ? true : someSelected ? "indeterminate" : false}
               disabled={isDisplayPlaceholder || grantControlsDisabled}
                 onCheckedChange={isDisplayPlaceholder ? undefined : () => {
                   if (isOfficeOnlyMedical) {
@@ -570,7 +572,7 @@ export default function AccessControlPage() {
                 className={`flex items-center justify-center py-2.5 ${isDisabledKey ? "opacity-40 cursor-not-allowed" : ""}`}
               >
                 <Checkbox
-                  checked={!isDisplayPlaceholder && perms[key]}
+                  checked={perms[key]}
                   disabled={isDisplayPlaceholder || isDisabledKey || grantControlsDisabled}
                   onCheckedChange={isDisplayPlaceholder || isDisabledKey ? undefined : (checked) =>
                     handlePermissionChange(item.muid, key, !!checked)

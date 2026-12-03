@@ -81,6 +81,24 @@ PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 f
 TypeScript then: 212 baseline / 212 current / zero introduced identities.
 New full-run and final-HEAD results will be recorded after this repair.
 
+## Repair verification
+
+The new real HTTP regression failed before the fix with the same server error
+and HTTP 400 instead of 200. The first draft used happy-dom fetch, which
+blocked the test-only ephemeral HTTP origin under its same-origin policy;
+the harness now uses Node's HTTP client. No product CORS setting changed.
+Both draft results are retained, not presented as a passing product test.
+
+After the fix, the full Access Control authority/transaction integration file
+and Admin panels unit file passed: **129/129 tests**, 03-Dec-2026
+05:50:20 UTC. This includes the new real HTTP persistence and rollback cases,
+the existing parent-only target refusal, manager/recovery safeguards and the
+B/G inherited-allowed and inherited-unavailable displays.
+
+Repair code makes no schema or grant migration. It does not change actor
+authority, management eligibility, allowed Company Forms actions, Training
+readers, attachment routes, Part H behaviour or the approval engine.
+
 ## Development-data writes
 
 Diagnosis so far: read-only queries and generated evidence only. No
@@ -93,6 +111,16 @@ mutations run inside the registered isolated test database.
   Save for a local role and whole-transaction refusal regression.
 * docs/access-control-save-repair.md — cause, commit attribution, partial-write
   proof, coverage explanation, file inventory and closing evidence.
+* server/v2/admin/services/accessControlManagement.ts — permit strictly
+  unchanged optional action decisions for active local targets only when the
+  combined writer requests it; preserve parent checks on actual changes.
+* server/v2/admin/services/accessControlWrites.ts — opt the three submitted
+  optional action groups into that no-write handling inside the same atomic
+  transaction; no partial Save or independently committed operation.
+* client/src/modules/admin/AccessControlPage.tsx — render B/G from Crew
+  Database's actual action values, with disabled controls and exact help text.
+* tests/unit/access-control-panels.test.tsx — verify all five B/G checkbox
+  states match allowed/unavailable Crew Database inheritance and stay disabled.
 
 ## Discuss following point with your Development Team
 

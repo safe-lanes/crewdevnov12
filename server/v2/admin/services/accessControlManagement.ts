@@ -147,9 +147,22 @@ export async function saveActionDecisions(req: Request, roleId: string, resource
 }
 /** Transaction-scoped writer shared by standalone and atomic role saves. */
 export async function writeActionDecisions(tx: any, actor: AuditActor, roleId: string,
-  resource: string, decisions: Record<string, boolean>) {
+  resource: string, decisions: Record<string, boolean>, options: { allowUnchangedLocal?: boolean } = {}) {
     const snapshot = await managementSnapshot(tx);
-    if (!snapshot.grantTargets.some(r => r.ruid === roleId)) throw new AccessControlError("Active eligible parent role not found.", 400);
+    if (!snapshot.grantTargets.some(r => r.ruid === roleId)) {
+      const role = snapshot.roles.find(r => r.ruid === roleId);
+      // The grid submits every optional group, even when only a menu/Medical
+      // permission changed. Preserve unchanged effective decisions, not new
+      // false grant rows. Actual changes still refuse the whole transaction.
+      if (options.allowUnchangedLocal && resource !== "access_control" &&
+        role && !role.parent_owned && role.is_active && !role.is_deleted) {
+        const existing = (await tx.execute(sql`SELECT action,allowed FROM adm_resource_action_grants
+          WHERE role_id=${roleId} AND resource=${resource}`)).rows as {action:string;allowed:boolean}[];
+        if (Object.entries(decisions).every(([action,allowed]) =>
+          allowed === (existing.find(row => row.action===action)?.allowed === true))) return decisions;
+      }
+      throw new AccessControlError("Active eligible parent role not found.", 400);
+    }
     for (const [action, allowed] of Object.entries(decisions)) {
       const existing = (await tx.execute(sql`SELECT allowed FROM adm_resource_action_grants
         WHERE role_id=${roleId} AND resource=${resource} AND action=${action}`)).rows[0];
