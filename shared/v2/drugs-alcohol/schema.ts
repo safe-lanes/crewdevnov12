@@ -63,6 +63,8 @@ export const daPersonnelTestedV2 = pgTable("da_personnel_tested_v2", {
   testRecordUuid: text("test_record_uuid").notNull(),
   crewId: text("crew_id"),
   rank: text("rank"),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  rankCode: text("rank_code"),
   name: text("name"),
   alcoholTestChecked: boolean("alcohol_test_checked").default(false),
   alcoholTestDate: text("alcohol_test_date"),

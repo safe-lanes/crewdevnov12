@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { z } from "zod";
 import { variableTasksService, rankResolutionService } from "../services";
+import { toLiveRankNames } from "../../shared/ranks/liveCrewRankColumns";
 
 const rankAsOfDateQuerySchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
@@ -19,7 +20,9 @@ export const variableTasksController = {
       }
       const { date, crewMemberIds } = parsed.data;
       const ranks = await rankResolutionService.resolveRanksAsOfDate(crewMemberIds, date);
-      res.json(ranks);
+      // Shown as the current Rank Master label (Rank ID conversion, Stage 5).
+      const liveNames = await toLiveRankNames(Object.values(ranks));
+      res.json(Object.fromEntries(Object.entries(ranks).map(([id, name]) => [id, liveNames.get(name) ?? name])));
     } catch (error) {
       console.error("Error resolving ranks as of date:", error);
       res.status(500).json({ error: "Failed to resolve ranks as of date" });
