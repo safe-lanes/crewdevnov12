@@ -2,6 +2,7 @@ import { eq, and, isNotNull, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import { vesselPlanningV2 } from "../../../../shared/v2/vessel/schema";
 import { crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
+import { liveVesselRankText } from "../../shared/ranks/liveVesselRankColumns";
 import { masterVessels } from "../../../../shared/schema";
 
 interface DueCrewFilters {
@@ -36,7 +37,9 @@ export const dueCrewService = {
       .select({
         planUuid: vesselPlanningV2.planUuid,
         vesselUuid: vesselPlanningV2.vesselUuid,
-        rank: vesselPlanningV2.rank,
+        // Rank name as shown now (Rank ID conversion, Stage 4); the filter below compares it
+        // with the names the screen offers, which are also current names.
+        rank: liveVesselRankText.planningRank,
         crewUuid: vesselPlanningV2.crewUuid,
         signOnDate: vesselPlanningV2.signOnDate,
         reliefDue: vesselPlanningV2.reliefDue,

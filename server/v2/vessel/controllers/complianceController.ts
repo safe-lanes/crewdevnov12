@@ -4,6 +4,8 @@ import { aliasedTable } from "drizzle-orm";
 import { getDb } from "../../db";
 import { crewSeaService, crewPersonalDetails, crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
 import { vesselPlanningV2 } from "../../../../shared/v2/vessel/schema";
+import { liveCrewMemberColumns, liveRankText } from "../../shared/ranks/liveCrewRankColumns";
+import { liveVesselPlanningColumns } from "../../shared/ranks/liveVesselRankColumns";
 import { masterVessels, masterVesselTypes, oilMajorRules as oilMajorRulesTable } from "../../../../shared/schema";
 import { getVesselTankerCategory, seaServiceMatchesTankerCategory, seaServiceIsAnyTanker, type TankerCategory } from "../services/vesselPlanningService";
 
@@ -191,7 +193,8 @@ async function getSeaServiceWithVesselTypes(crewUuid: string) {
       isOilTanker: sql<boolean>`COALESCE(${mvtByUuid.oilTanker}, ${mvtByName.oilTanker})`,
       isGasTanker: sql<boolean>`COALESCE(${mvtByUuid.gasTanker}, ${mvtByName.gasTanker})`,
       isChemicalTanker: sql<boolean>`COALESCE(${mvtByUuid.chemicalTanker}, ${mvtByName.chemicalTanker})`,
-      rank: crewSeaService.rank,
+      // Rank name as shown now (Rank ID conversion, Stage 4).
+      rank: liveRankText.crewSeaServiceRank,
       fromDate: crewSeaService.fromDate,
       toDate: crewSeaService.toDate,
       periodMonths: crewSeaService.periodMonths,
@@ -233,7 +236,7 @@ async function getCrewExperienceForMember(
   const db = getDb();
   
   const crew = await db
-    .select()
+    .select(liveCrewMemberColumns)
     .from(crewMembersV2)
     .where(eq(crewMembersV2.crewUuid, crewUuid))
     .limit(1);
@@ -319,7 +322,7 @@ async function getCrewExperienceFromV2(vesselUuid: string): Promise<CrewExperien
   const tankerCategory = await getVesselTankerCategory(vesselUuid);
   
   const planningRecords = await db
-    .select()
+    .select(liveVesselPlanningColumns)
     .from(vesselPlanningV2)
     .where(
       and(
@@ -357,7 +360,7 @@ async function getSimulatedCrewExperience(
   const tankerCategory = await getVesselTankerCategory(vesselUuid);
   
   const planningRecords = await db
-    .select()
+    .select(liveVesselPlanningColumns)
     .from(vesselPlanningV2)
     .where(
       and(
@@ -1121,7 +1124,7 @@ export async function evaluateBatchCompliance(
     const tankerCategory = await getVesselTankerCategory(vesselUuid);
 
     const planning = await db
-      .select()
+      .select(liveVesselPlanningColumns)
       .from(vesselPlanningV2)
       .where(
         and(
