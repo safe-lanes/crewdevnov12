@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { getDb } from "../db";
 import { liveCandidateColumns } from "../shared/ranks/liveCrewRankColumns";
+import { liveSectionSignatureColumns } from "../shared/ranks/liveAppraisalPromotionRankColumns";
 import { crewInterviewSubmissions, frmAnswers, frmFormParts, frmOptions, frmQuestions, frmSectionStates, frmSignatureAttachments, frmSectionSignatures } from "../../../shared/v2/forms-engine/schema";
 import { frmSections } from "../../../shared/v2/forms-engine/schema";
 import { recruitmentCandidatesV2, screeningB6InterviewItems, screeningB6Interviews } from "../../../shared/v2/recruitment/schema";
@@ -40,7 +41,7 @@ export const interviewRepository = {
       db.select().from(frmAnswers).where(and(eq(frmAnswers.submissionUuid, submissionUuid), eq(frmAnswers.isDeleted, false))),
     ]);
     const stateIds = states.map((state: any) => state.sectionStateUuid);
-    const signatures = stateIds.length ? await db.select().from(frmSectionSignatures).where(and(inArray(frmSectionSignatures.sectionStateUuid, stateIds), eq(frmSectionSignatures.isDeleted, false))) : [];
+    const signatures = stateIds.length ? await db.select(liveSectionSignatureColumns).from(frmSectionSignatures).where(and(inArray(frmSectionSignatures.sectionStateUuid, stateIds), eq(frmSectionSignatures.isDeleted, false))) : [];
     const attachmentIds = signatures.map((signature: any) => signature.signatureAttUuid);
     const attachments = attachmentIds.length ? await db.select().from(frmSignatureAttachments).where(and(inArray(frmSignatureAttachments.sigAttUuid, attachmentIds), eq(frmSignatureAttachments.isDeleted, false))) : [];
     const attachmentByUuid = new Map(attachments.map((attachment: any) => [attachment.sigAttUuid, attachment]));
