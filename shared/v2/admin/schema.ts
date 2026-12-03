@@ -1,5 +1,7 @@
 import { foreignKey, pgTable, serial, text, boolean, timestamp, integer, uniqueIndex, date, jsonb, primaryKey, check } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import {createInsertSchema} from "drizzle-zod";
+import {z} from "zod";
 import { frmSubjectStages, frmSubjectTypes } from "../forms-engine/subjectRegistry";
 
 export const auditColumns = {
@@ -300,6 +302,31 @@ export const admRoleAccessAc = pgTable("adm_roleaccess_ac", {
   sortOrder: integer("sort_order").default(0),
   ...auditColumns,
 });
+
+export const admCrewSectionOverrides=pgTable("adm_crew_section_overrides",{
+  id:serial("id").primaryKey(),
+  overrideUuid:text("override_uuid").notNull().unique().default(sql`gen_random_uuid()::text`),
+  roleId:text("role_id").notNull().references(()=>admRoleMasterAc.ruid,{onDelete:"cascade"}),
+  resourceKey:text("resource_key").notNull(),
+  action:text("action").notNull(),
+  decision:text("decision").notNull().default("deny"),
+  ...auditColumns,
+  sortOrder:integer("sort_order").default(0),
+  createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+  updatedAt:timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+  updatedByUuid:text("updated_by_uuid").notNull(),
+},t=>({
+  uniqueDecision:uniqueIndex("adm_crew_section_overrides_role_resource_action").on(t.roleId,t.resourceKey,t.action),
+  resourceCheck:check("crew_section_known_resource",sql`${t.resourceKey}='crew_database.briefing'`),
+  actionCheck:check("crew_section_known_action",sql`${t.action} IN ('view','create','edit','delete')`),
+  decisionCheck:check("crew_section_deny_only",sql`${t.decision}='deny'`),
+}));
+export const insertCrewSectionOverrideSchema=createInsertSchema(admCrewSectionOverrides).omit({
+  id:true,overrideUuid:true,sortOrder:true,createdAt:true,updatedAt:true,createdByUuid:true,
+  updatedByUuid:true,isDeleted:true,isSync:true,
+});
+export type InsertCrewSectionOverride=z.infer<typeof insertCrewSectionOverrideSchema>;
+export type CrewSectionOverride=typeof admCrewSectionOverrides.$inferSelect;
 
 export const admRecruitmentSectionOverrides = pgTable("adm_recruitment_section_overrides", {
   roleId:text("role_id").notNull(), resourceKey:text("resource_key").notNull(),

@@ -25,8 +25,9 @@ authority. Only the Crew Database G3 doorway is narrowed by G View.
 ## Migration and operator checks
 
 Migration 0292 was created on crew_sahil for Crew Database Stage 2.
-It is staged outside the watched directory until preflight passes and
-creates deny-only override storage without seeding grants or denials.
+It was held outside the watched directory until the isolated preflight passed,
+then promoted to `migrations/0292_crew_briefing_overrides.sql`. It creates
+deny-only override storage without seeding grants or denials.
 Rollback cannot reverse the access policy by dropping a table alone:
 deploy matching application code, retain audit history and deliberately
 review any configured denials before removing their storage.

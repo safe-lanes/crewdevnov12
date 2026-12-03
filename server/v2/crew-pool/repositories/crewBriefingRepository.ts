@@ -18,6 +18,7 @@ import type {
   InsertCrewDebriefingAttachment,
 } from "../../../../shared/v2/crew-pool/types";
 import { v4 as uuidv4 } from "uuid";
+import {briefingReadCondition} from "../briefingReadScope";
 
 export type CrewBriefingWithAttachments = CrewBriefing & {
   attachments: CrewBriefingAttachment[];
@@ -37,7 +38,7 @@ export class CrewBriefingRepository {
       .where(
         and(
           eq(crewBriefings.crewUuid, crewUuid),
-          eq(crewBriefings.isDeleted, false)
+          eq(crewBriefings.isDeleted, false),briefingReadCondition()
         )
       );
   }
@@ -68,7 +69,7 @@ export class CrewBriefingRepository {
       .where(
         and(
           eq(crewBriefings.crewUuid, crewUuid),
-          eq(crewBriefings.isDeleted, false)
+          eq(crewBriefings.isDeleted, false),briefingReadCondition()
         )
       )
       .orderBy(asc(crewBriefings.sortOrder), asc(crewBriefings.createdAt));
@@ -107,7 +108,7 @@ export class CrewBriefingRepository {
       .where(
         and(
           eq(crewBriefings.briefingUuid, briefingUuid),
-          eq(crewBriefings.isDeleted, false)
+          eq(crewBriefings.isDeleted, false),briefingReadCondition()
         )
       );
     return results[0];
@@ -179,7 +180,7 @@ export class CrewBriefingRepository {
       .where(
         and(
           eq(crewBriefingAttachments.briefingUuid, briefingUuid),
-          eq(crewBriefingAttachments.isDeleted, false)
+          eq(crewBriefingAttachments.isDeleted, false),briefingReadCondition()
         )
       );
   }
@@ -208,7 +209,7 @@ export class CrewBriefingRepository {
       .where(
         and(
           eq(crewBriefingAttachments.attUuid, attUuid),
-          eq(crewBriefingAttachments.isDeleted, false)
+          eq(crewBriefingAttachments.isDeleted, false),briefingReadCondition()
         )
       );
     return results[0];
@@ -233,7 +234,7 @@ export class CrewBriefingRepository {
       .where(
         and(
           eq(crewDebriefings.crewUuid, crewUuid),
-          eq(crewDebriefings.isDeleted, false)
+          eq(crewDebriefings.isDeleted, false),briefingReadCondition()
         )
       );
   }
@@ -266,7 +267,7 @@ export class CrewBriefingRepository {
       .where(
         and(
           eq(crewDebriefings.crewUuid, crewUuid),
-          eq(crewDebriefings.isDeleted, false)
+          eq(crewDebriefings.isDeleted, false),briefingReadCondition()
         )
       )
       .orderBy(asc(crewDebriefings.sortOrder), asc(crewDebriefings.createdAt));
@@ -305,7 +306,7 @@ export class CrewBriefingRepository {
       .where(
         and(
           eq(crewDebriefings.debriefingUuid, debriefingUuid),
-          eq(crewDebriefings.isDeleted, false)
+          eq(crewDebriefings.isDeleted, false),briefingReadCondition()
         )
       );
     return results[0];
@@ -377,7 +378,7 @@ export class CrewBriefingRepository {
       .where(
         and(
           eq(crewDebriefingAttachments.debriefingUuid, debriefingUuid),
-          eq(crewDebriefingAttachments.isDeleted, false)
+          eq(crewDebriefingAttachments.isDeleted, false),briefingReadCondition()
         )
       );
   }
@@ -406,7 +407,7 @@ export class CrewBriefingRepository {
       .where(
         and(
           eq(crewDebriefingAttachments.attUuid, attUuid),
-          eq(crewDebriefingAttachments.isDeleted, false)
+          eq(crewDebriefingAttachments.isDeleted, false),briefingReadCondition()
         )
       );
     return results[0];

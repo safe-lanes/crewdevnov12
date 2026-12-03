@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiRequest } from "@/lib/queryClient";
+import {useCompanyFormsApiBase} from "@/components/configured-form/CompanyFormsApiBoundary";
 import { companyFormErrorMessage, safeCompanyFormReason } from "@/lib/companyFormErrors";
 import { stageCheckBlocksActions, stageCheckFor, useAssignmentFormRequirements, type AssignmentFormRequirement as Requirement } from "./assignmentFormRequirementsQuery";
 
@@ -47,6 +48,7 @@ export function AssignmentFormRequirements({ subjectRef, stageKey, onOpenSubmiss
   requirementUuid?: string;
 }) {
   const queryClient = useQueryClient();
+  const apiBase=useCompanyFormsApiBase();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [retryingEvent, setRetryingEvent] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -71,7 +73,7 @@ export function AssignmentFormRequirements({ subjectRef, stageKey, onOpenSubmiss
       await beforeStart?.();
       const result = await (await apiRequest(
         "POST",
-        `/api/v2/company-form-submissions/subjects/crew_assignment/${encodeURIComponent(subjectRef)}/requirements/${encodeURIComponent(requirement.requirement_uuid)}/start`,
+        `${apiBase}/subjects/crew_assignment/${encodeURIComponent(subjectRef)}/requirements/${encodeURIComponent(requirement.requirement_uuid)}/start`,
         {},
       )).json() as { submissionUuid?: string };
       if (!result.submissionUuid) throw new Error("The form could not be opened because no submission was returned.");
@@ -90,7 +92,7 @@ export function AssignmentFormRequirements({ subjectRef, stageKey, onOpenSubmiss
     try {
       await apiRequest(
         "POST",
-        `/api/v2/company-form-submissions/subjects/crew_assignment/${encodeURIComponent(subjectRef)}/checks/${encodeURIComponent(eventUuid)}/retry`,
+        `${apiBase}/subjects/crew_assignment/${encodeURIComponent(subjectRef)}/checks/${encodeURIComponent(eventUuid)}/retry`,
         {},
       );
       await queryClient.invalidateQueries({ queryKey });

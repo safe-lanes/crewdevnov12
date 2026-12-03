@@ -1,5 +1,20 @@
 # Crew Database per-part access — read-only assessment
 
+## Part G implementation — approved live-form read narrowing (03-Dec-2026)
+
+G1/G2 live-form reads now require G View, inherited from Crew Database.
+The approved exception to zero losses is **External 4**, with stored Office
+users **Nilesh (18)** and **SDSD Team (19)**: they lose direct live briefing and
+debriefing submission lists, submission details (including recorded answers,
+signatures and history), and creation-resolution reads. Their role has no Crew
+Database View. No grants or stored form originals are changed.
+
+Company Forms keeps its independent operational grants, assignment/vessel scope,
+signing and lifecycle rules. G narrows its Crew Database G3 doorway only. The
+thirteen Ship configurations with Forms View but no Crew Database View and the
+fourteen with Fill in but not both Crew Database Create/Edit retain their
+operational authority. See `crew-briefing-stage-two-release.md` for rollout.
+
 **Assessed HEAD: `3658bb93a2d9b97bc1e0ab95c101a3665d189733`.**
 Prepared 30-Nov-2026. Source inspection only: no product implementation,
 permission changes, migrations, write probes, production queries or test runs.

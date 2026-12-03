@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
+import {useCompanyFormsApiBase,OPERATIONAL_COMPANY_FORMS_API} from "./CompanyFormsApiBoundary";
 import { usePermissions } from "@/contexts/PermissionsContext";
 import { ConfiguredFormRenderer } from "./ConfiguredFormRenderer";
 import { CompanySubmissionRenderer, mapCompanySubmissionForm } from "./companySubmissionContract";
@@ -11,17 +12,18 @@ import { useState } from "react";
 export function RequiredFormDetails({ subjectRef, requirementUuid, onBack }: {
   subjectRef: string; requirementUuid: string; onBack: () => void;
 }) {
+  const apiBase=useCompanyFormsApiBase();
   const { canCompanyFormAction } = usePermissions();
   const [opened, setOpened] = useState<string | null>(null);
   const requirements = useAssignmentFormRequirements(subjectRef);
   const requirement = requirements.data?.requirements.find(r => r.requirement_uuid === requirementUuid);
   const saved = opened ?? requirement?.current_submission_uuid;
   const definition = useQuery({
-    queryKey: ["company-form-pinned-requirement", subjectRef, requirementUuid],
+    queryKey: apiBase===OPERATIONAL_COMPANY_FORMS_API?["company-form-pinned-requirement", subjectRef, requirementUuid]:["company-form-pinned-requirement",subjectRef,requirementUuid,apiBase],
     enabled: canCompanyFormAction("view") && !saved,
     retry: false,
     queryFn: async () => (await (await apiRequest("GET",
-      `/api/v2/company-form-submissions/subjects/crew_assignment/${encodeURIComponent(subjectRef)}/requirements/${encodeURIComponent(requirementUuid)}/definition`))
+      `${apiBase}/subjects/crew_assignment/${encodeURIComponent(subjectRef)}/requirements/${encodeURIComponent(requirementUuid)}/definition`))
       .json()) as CompanyFormSubmissionRenderContract,
   });
   if (!canCompanyFormAction("view")) return <p>Company Forms View permission is required to open this form.</p>;

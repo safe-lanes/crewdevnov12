@@ -9,8 +9,8 @@ vi.mock("../../client/src/contexts/PermissionsContext", () => ({
 }));
 
 vi.mock("../../client/src/components/configured-form/companySubmissionContract", () => ({
-  CompanySubmissionRenderer: ({ submissionUuid, onBack, showSubmissionMetadata }: any) =>
-    <div data-testid="saved-form">{submissionUuid}{showSubmissionMetadata && <span>Profile metadata enabled</span>}<button onClick={onBack}>Saved form back</button></div>,
+  CompanySubmissionRenderer: ({ submissionUuid, onBack, showSubmissionMetadata,requestContext }: any) =>
+    <div data-testid="saved-form" data-scope={requestContext?.crewDatabase?"crew-database":"operational"}>{submissionUuid}{showSubmissionMetadata && <span>Profile metadata enabled</span>}<button onClick={onBack}>Saved form back</button></div>,
 }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
@@ -63,10 +63,12 @@ describe("G3 complete crew Company Form history", () => {
     fireEvent.click(link); expect(open).toHaveBeenLastCalledWith("new");
   });
   it("opens pinned renderer and returns to the same profile home", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => reply(data)));
+    const fetch=vi.fn(async () => reply(data));vi.stubGlobal("fetch",fetch);
     mount(<CrewCompanyFormsHistory crewUuid="crew" />);
     fireEvent.click(await screen.findByTestId("crew-company-forms-open-aboard"));
     await waitFor(() => expect(screen.getByTestId("saved-form").textContent).toContain("aboard"));
+    expect(screen.getByTestId("saved-form").getAttribute("data-scope")).toBe("crew-database");
+    expect(fetch.mock.calls.every((call:any[])=>String(call[0]).includes("/api/v2/crew-pool/company-forms/"))).toBe(true);
     expect(screen.getByText("Profile metadata enabled")).toBeTruthy();
     fireEvent.click(screen.getByTestId("button-close-crew-company-form"));
     await waitFor(() => expect(screen.queryByTestId("saved-form")).toBeNull());

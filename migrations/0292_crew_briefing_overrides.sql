@@ -1,5 +1,5 @@
 -- Created on crew_sahil for Crew Database Stage 2.
--- Held outside the watched migration directory until read-only preflight passes.
+-- Held outside the watched migration directory until read-only preflight passed.
 -- Deny only: no initial grants or denials; existing CP source grants are untouched.
 CREATE TABLE IF NOT EXISTS adm_crew_section_overrides (
   id serial PRIMARY KEY,

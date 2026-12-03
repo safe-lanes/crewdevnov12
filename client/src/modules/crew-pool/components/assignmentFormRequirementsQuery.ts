@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
+import {useCompanyFormsApiBase,OPERATIONAL_COMPANY_FORMS_API} from "@/components/configured-form/CompanyFormsApiBoundary";
 
 export type RequirementHistory = { event: string; recorded_at?: string | null; actor_uuid?: string | null; reason?: string | null };
 export type AssignmentFormRequirement = {
@@ -39,20 +40,21 @@ export type AssignmentFormRequirementsResponse = {
   };
 };
 
-export function assignmentFormRequirementsQuery(subjectRef: string) {
+export function assignmentFormRequirementsQuery(subjectRef: string,apiBase=OPERATIONAL_COMPANY_FORMS_API) {
   return {
-    queryKey: ["assignment-form-requirements", subjectRef] as const,
+    queryKey: apiBase===OPERATIONAL_COMPANY_FORMS_API?["assignment-form-requirements", subjectRef] as const:["assignment-form-requirements",subjectRef,apiBase] as const,
     retry: false as const,
     queryFn: async (): Promise<AssignmentFormRequirementsResponse> => (await apiRequest(
       "GET",
-      `/api/v2/company-form-submissions/subjects/crew_assignment/${encodeURIComponent(subjectRef)}/requirements`,
+      `${apiBase}/subjects/crew_assignment/${encodeURIComponent(subjectRef)}/requirements`,
     )).json(),
   };
 }
 
 export function useAssignmentFormRequirements(subjectRef: string, enabled = Boolean(subjectRef)) {
+  const apiBase=useCompanyFormsApiBase();
   return useQuery<AssignmentFormRequirementsResponse>({
-    ...assignmentFormRequirementsQuery(subjectRef),
+    ...assignmentFormRequirementsQuery(subjectRef,apiBase),
     enabled: enabled && Boolean(subjectRef),
   });
 }

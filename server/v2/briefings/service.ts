@@ -1,4 +1,5 @@
 import { authorizeStandardSignature } from "../shared/standardSignatureAccess";
+import {briefingVisible} from "../crew-pool/briefingReadScope";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { v4 as uuid } from "uuid";
 import { getDb } from "../db";
@@ -130,6 +131,7 @@ export function isMandatoryBriefingAnswerPresent(
 }
 /** The sole parent-read policy. Raw signature reads deliberately use this too. */
 export async function authorizeBriefingRead(req: Request): Promise<void> {
+  if(!briefingVisible())throw new BriefingError("Restricted",403);
   if (!req.user) {
     throw new BriefingError("Office access is required", 403);
   }

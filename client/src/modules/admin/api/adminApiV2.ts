@@ -541,13 +541,21 @@ export const adminApiV2 = {
 
   async saveCombinedAccessControlPermissions(
     ruid: string,
-    payload: { permissions: any[]; companyFormGrants: CompanyFormGrants; trainingComplianceAllowed: boolean; kpiTargetsAllowed?: boolean; recruitmentSectionDenials?: import("@shared/recruitment-section-permissions").SectionDenial[]; medicalSectionDenials?: MedicalDenial[] },
+    payload: { permissions: any[]; companyFormGrants: CompanyFormGrants; trainingComplianceAllowed: boolean; kpiTargetsAllowed?: boolean; recruitmentSectionDenials?: import("@shared/recruitment-section-permissions").SectionDenial[]; medicalSectionDenials?: MedicalDenial[]; briefingSectionDenials?: import("@shared/crew-briefing-permissions").BriefingDenial[] },
   ): Promise<{ permissions: unknown[]; companyFormGrants: CompanyFormGrants; trainingComplianceAllowed: boolean; kpiTargetsAllowed?: boolean }> {
     const res = await apiRequest(
       'PUT',
       `${V2_BASE}/access-control/roles/${encodeURIComponent(ruid)}/combined-permissions`,
       payload,
     );
+    return res.json();
+  },
+  async getBriefingSection(ruid:string):Promise<{
+    source:import("@shared/crew-briefing-permissions").BriefingRights;
+    effective:import("@shared/crew-briefing-permissions").BriefingRights;
+    denies:import("@shared/crew-briefing-permissions").BriefingDenial[];
+  }>{
+    const res=await apiRequest("GET",`${V2_BASE}/access-control/roles/${encodeURIComponent(ruid)}/briefing-section`);
     return res.json();
   },
   async getMedicalSections(ruid: string): Promise<{

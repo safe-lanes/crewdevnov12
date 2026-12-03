@@ -30,6 +30,8 @@ vi.mock("@/modules/admin/AccessAuditHistory", () => ({
 }));
 vi.mock("@/modules/admin/api/adminApiV2", () => ({
   adminApiV2: {
+    getBriefingSection:async()=>({source:{view:false,create:false,edit:false,delete:false},
+      effective:{view:false,create:false,edit:false,delete:false},denies:[]}),
     getRecruitmentSections:async()=>({denies:[]}),
     getMedicalSections:async()=>({
       source:{view:false,create:false,edit:false,delete:false},
@@ -157,7 +159,7 @@ describe("Access Control configure-once panels", () => {
       const clinical = screen.getByTestId("medical-deny-crew_database.medical.clinical-view");
       expect(clinical).toHaveAttribute("aria-checked", String(view));
       expect(clinical.hasAttribute("disabled")).toBe(!view);
-      for (const label of ["B — Seafarer's particulars", "G — Briefing & debriefing"]) {
+      for (const label of ["B — Seafarer's particulars"]) {
         const text = screen.getByText(label, { exact: true });
         const row = text.closest('[data-testid^="permission-row-"]');
         // Locate the entire display row independently of its synthetic UI id.
@@ -169,7 +171,9 @@ describe("Access Control configure-once panels", () => {
           fireEvent.click(control);
         });
       }
-      expect(screen.getAllByText("Inherits Crew Database. Independent control coming in a later release.")).toHaveLength(2);
+      expect(screen.getAllByText("Inherits Crew Database. Independent control coming in a later release.")).toHaveLength(1);
+      expect(screen.getByTestId("briefing-permission-view")).toHaveAttribute("aria-checked",String(view));
+      expect(screen.getByTestId("briefing-permission-view").hasAttribute("disabled")).toBe(!view);
       expect(screen.getByTestId("checkbox-terminated-cancreate")).toBeDisabled();
       expect(screen.getByTestId("checkbox-terminated-candelete")).toBeDisabled();
       expect(screen.getByTestId("checkbox-cp-medical-candelete")).toBeDisabled();
@@ -273,6 +277,7 @@ describe("Access Control configure-once panels", () => {
       kpiTargetsAllowed: true,
       recruitmentSectionDenials:[],
       medicalSectionDenials:[],
+      briefingSectionDenials:[],
     }));
     expect(mocks.refetchForms).toHaveBeenCalled();
     expect(mocks.refetchMenus).toHaveBeenCalled();

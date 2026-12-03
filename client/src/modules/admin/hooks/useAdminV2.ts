@@ -846,6 +846,7 @@ export function useSaveCombinedAccessControlPermissionsV2() {
       kpiTargetsAllowed,
       recruitmentSectionDenials,
       medicalSectionDenials,
+      briefingSectionDenials,
     }: {
       ruid: string;
       permissions: any[];
@@ -854,7 +855,8 @@ export function useSaveCombinedAccessControlPermissionsV2() {
       kpiTargetsAllowed?: boolean;
       recruitmentSectionDenials?: import("@shared/recruitment-section-permissions").SectionDenial[];
       medicalSectionDenials?: MedicalDenial[];
-    }) => adminApiV2.saveCombinedAccessControlPermissions(ruid, { permissions, companyFormGrants, trainingComplianceAllowed, kpiTargetsAllowed,recruitmentSectionDenials, medicalSectionDenials }),
+      briefingSectionDenials?: import("@shared/crew-briefing-permissions").BriefingDenial[];
+    }) => adminApiV2.saveCombinedAccessControlPermissions(ruid, { permissions, companyFormGrants, trainingComplianceAllowed, kpiTargetsAllowed,recruitmentSectionDenials, medicalSectionDenials,briefingSectionDenials }),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: [V2_KEY, 'access-control', 'permissions', variables.ruid] });
       queryClient.invalidateQueries({

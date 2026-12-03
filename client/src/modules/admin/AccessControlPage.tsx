@@ -25,6 +25,8 @@ import { usePermissions } from "@/contexts/PermissionsContext";
 import { adminApiV2 } from "./api/adminApiV2";
 import { RecruitmentSectionPermissionEditor } from "./RecruitmentSectionPermissionEditor";
 import { MedicalSectionPermissionEditor } from "./MedicalSectionPermissionEditor";
+import {BriefingSectionPermissionEditor} from "./BriefingSectionPermissionEditor";
+import {BRIEFING_ACTIONS,type BriefingDenial,type BriefingRights} from "@shared/crew-briefing-permissions";
 import { buildMenuTree, transformCrewPoolDisplayTree } from "./crewPoolPermissionTree";
 import type { MenuItemApi, MenuTreeItem } from "./crewPoolPermissionTree";
 import { TAB_NAMES,type SectionDenial } from "@shared/recruitment-section-permissions";
@@ -169,6 +171,8 @@ export default function AccessControlPage() {
   const [sectionRole,setSectionRole]=useState<string|null>(null);
   const [medicalSectionDenials,setMedicalSectionDenials]=useState<MedicalDenial[]|null>(null);
   const [medicalRole,setMedicalRole]=useState<string|null>(null);
+  const [briefingDenials,setBriefingDenials]=useState<BriefingDenial[]|null>(null);
+  const [briefingRole,setBriefingRole]=useState<string|null>(null);
 
   const { data: menusData = [], isLoading: menusLoading } = useAccessControlMenusV2();
   const { data: rolesData = [], isLoading: rolesLoading } = useAccessControlRolesV2();
@@ -185,6 +189,16 @@ export default function AccessControlPage() {
     enabled:!!selectedRoleUuid&&!!stateQuery.data?.allowed,
     queryFn:()=>adminApiV2.getRecruitmentSections(selectedRoleUuid!),
   });
+  const briefingQuery=useQuery({
+    queryKey:[`/api/v2/admin/access-control/roles/${encodeURIComponent(selectedRoleUuid??"")}/briefing-section`],
+    enabled:!!selectedRoleUuid&&!!stateQuery.data?.allowed,
+    queryFn:()=>adminApiV2.getBriefingSection(selectedRoleUuid!),
+  });
+  useEffect(()=>{
+    if(!isDirty&&briefingQuery.data&&selectedRoleUuid&&briefingRole!==selectedRoleUuid){
+      setBriefingDenials(briefingQuery.data.denies);setBriefingRole(selectedRoleUuid);
+    }
+  },[isDirty,briefingQuery.data,selectedRoleUuid,briefingRole]);
   const medicalSectionsQuery = useQuery<{
     source: MedicalRights;
     denies: MedicalDenial[];
@@ -375,6 +389,8 @@ export default function AccessControlPage() {
     setRoleChangeRequest(null);
     setMedicalSectionDenials(null);
     setMedicalRole(null);
+    setBriefingRole(null);
+    setBriefingDenials(null);
   }, []);
 
   const handleRoleSelect = useCallback((ruid: string) => {
@@ -433,6 +449,7 @@ export default function AccessControlPage() {
   const handleSave = useCallback(async () => {
     if(sectionRole!==selectedRoleUuid||!sectionDenials||sectionQuery.isFetching||sectionQuery.isError)return;
     if (medicalRole !== selectedRoleUuid || !medicalSectionDenials || medicalSectionsQuery.isFetching || medicalSectionsQuery.isError) return;
+    if(briefingRole!==selectedRoleUuid||!briefingDenials||briefingQuery.isFetching||briefingQuery.isError)return;
     if (kpiTargetsRoleUuid !== selectedRoleUuid || !kpiTargetsQuery.data || kpiTargetsQuery.isFetching || kpiTargetsQuery.isError) return;
     if (!selectedRoleUuid || menuPermissionsRoleUuid !== selectedRoleUuid || !companyFormGrants || companyFormGrantsRoleUuid !== selectedRoleUuid ||
       trainingComplianceRoleUuid !== selectedRoleUuid || !trainingComplianceQuery.data ||
@@ -460,6 +477,7 @@ export default function AccessControlPage() {
         kpiTargetsAllowed,
         recruitmentSectionDenials:sectionDenials,
         medicalSectionDenials,
+        briefingSectionDenials:briefingDenials,
       });
     } catch (error) {
       // A transport failure can lose a successful response after commit.
@@ -469,13 +487,14 @@ export default function AccessControlPage() {
       return;
     }
     setIsDirty(false);
+    await briefingQuery.refetch();
     await sectionQuery.refetch();
     await Promise.all([permissionsQuery.refetch(), companyFormsQuery.refetch(), trainingComplianceQuery.refetch(), kpiTargetsQuery.refetch(), medicalSectionsQuery.refetch()]);
     toast({
       title: "Changes Saved",
       description: `Permissions for "${selectedRole?.assignedRole}" have been saved successfully.`,
     });
-  }, [sectionRole,sectionDenials,sectionQuery,medicalRole,medicalSectionDenials,medicalSectionsQuery,selectedRoleUuid, menuPermissionsRoleUuid, companyFormGrants, companyFormGrantsRoleUuid, trainingComplianceRoleUuid,
+  }, [briefingRole,briefingDenials,briefingQuery,sectionRole,sectionDenials,sectionQuery,medicalRole,medicalSectionDenials,medicalSectionsQuery,selectedRoleUuid, menuPermissionsRoleUuid, companyFormGrants, companyFormGrantsRoleUuid, trainingComplianceRoleUuid,
     trainingComplianceAllowed, trainingComplianceQuery, permissionsLoading, permissionsQuery,
     companyFormsQuery, saveCombinedMutation, allMenuMuids, localPermissions, toast, dismiss, selectedRole,
     kpiTargetsRoleUuid, kpiTargetsQuery, kpiTargetsAllowed]);
@@ -483,6 +502,14 @@ export default function AccessControlPage() {
   const renderMenuRow = (item: MenuTreeItem, depth: number = 0) => {
     const isCrewPoolMedical = item.name.trim().toLowerCase() === "cp medical";
     const hasChildren = item.children.length > 0 || isCrewPoolMedical;
+    if(item.displayOnly==="briefing")return <div key={item.muid}>
+      {briefingQuery.isError&&<div role="alert">Unable to verify G permissions. <button onClick={()=>briefingQuery.refetch()}>Retry</button></div>}
+      <BriefingSectionPermissionEditor
+        source={Object.fromEntries(BRIEFING_ACTIONS.map(a=>[a,!!localPermissions[crewDatabaseMenuId??""]?.[`can${a}` as keyof Permission]])) as BriefingRights}
+        denies={briefingDenials??[]} ready={briefingRole===selectedRoleUuid&&briefingDenials!==null&&!briefingQuery.isFetching&&!briefingQuery.isError}
+        disabled={grantControlsDisabled} vessel={["ship","vessel"].includes(selectedRole?.roletype.trim().toLowerCase()??"")}
+        onChange={next=>{setBriefingDenials(next);setIsDirty(true);setCombinedSaveError("");}}/>
+    </div>;
     const isDisplayPlaceholder = item.displayOnly === "placeholder";
     const isDisplayGroup = item.displayOnly === "group";
     const isExpanded = expandedMenus?.has(item.muid) ?? false;
@@ -645,6 +672,7 @@ export default function AccessControlPage() {
   // No group can become dirty before all role-bound drafts are loaded.
   // Otherwise a late response could never initialize the remaining draft.
   const grantControlsDisabled = sectionRole!==selectedRoleUuid||sectionQuery.isFetching||sectionQuery.isError||combinedSavePending || !selectedRoleUuid ||
+    briefingRole!==selectedRoleUuid||!briefingDenials||briefingQuery.isFetching||briefingQuery.isError||
     medicalRole !== selectedRoleUuid || !medicalSectionDenials || medicalSectionsQuery.isFetching || medicalSectionsQuery.isError ||
     kpiTargetsRoleUuid !== selectedRoleUuid || kpiTargetsQuery.isFetching || kpiTargetsQuery.isError ||
     menuPermissionsRoleUuid !== selectedRoleUuid || companyFormGrantsRoleUuid !== selectedRoleUuid ||

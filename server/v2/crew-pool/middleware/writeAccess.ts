@@ -6,11 +6,15 @@ import { requirePermission, type PermissionAction } from "../../../middleware/re
 import { crewWriteFamilies, crewSingletons, crewReadOnlyRequest, vesselClassified } from "../../../../shared/crew-write-policy.mjs";
 import { withCrewWriteDb } from "./writeDbScope";
 import { medicalPayloadGroups, medicalWriteAllowed } from "../medicalWritePermissions";
+import {briefingActionAllowed,isBriefingWrite} from "../briefingReadScope";
 
 export class CrewWriteError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 export async function requireCrewAction(req: Request, menu: string, action: PermissionAction) {
+  if(menu==="Crew Database"&&isBriefingWrite(req)&&
+    (!briefingActionAllowed("view")||!briefingActionAllowed(action)))
+    throw new CrewWriteError(403,"Restricted");
   const role = await resolveRequestRole(req);
   if (!role.ok || vesselClassified(role.role.roleType, role.role.masterUserType))
     throw new CrewWriteError(403, "Crew Database writes are not available to vessel users or unresolved identities.");

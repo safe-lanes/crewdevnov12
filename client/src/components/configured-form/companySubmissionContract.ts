@@ -1,4 +1,5 @@
 import { CompanyPdfActions } from "./CompanyPdfActions";
+import {companyFormsApiBase,useCompanyFormsApiBase,CREW_DATABASE_COMPANY_FORMS_API,OPERATIONAL_COMPANY_FORMS_API} from "./CompanyFormsApiBoundary";
 import { sailUtcTimestamp } from "@shared/v2/forms-engine/displayFormatting";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle } from "lucide-react";
@@ -24,10 +25,10 @@ import {
 } from "./ConfiguredFormRenderer";
 
 export type CompanySubmissionRenderView = CompanyFormSubmissionRenderContract;
-export type CompanySubmissionRequestContext = { crewUuid?: string; planUuid?: string; vesselUuid?: string };
+export type CompanySubmissionRequestContext = { crewUuid?: string; planUuid?: string; vesselUuid?: string;crewDatabase?:boolean };
 function contextSuffix(context?: CompanySubmissionRequestContext): string {
   const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(context ?? {})) if (value) query.set(key, value);
+  for (const key of ["crewUuid","planUuid","vesselUuid"] as const) if (context?.[key]) query.set(key,context[key]!);
   return query.size ? `?${query}` : "";
 }
 
@@ -97,7 +98,7 @@ export function saveCompanySubmissionDraft(
     .catch(() => undefined)
     .then(() => apiRequest(
       "PUT",
-      `/api/v2/company-form-submissions/${encodeURIComponent(submissionUuid)}/sections/${encodeURIComponent(sectionUuid)}/answers${contextSuffix(context)}`,
+      `${companyFormsApiBase(context)}/${encodeURIComponent(submissionUuid)}/sections/${encodeURIComponent(sectionUuid)}/answers${contextSuffix(context)}`,
       {
         answers,
         ...(draft.sectionComment !== undefined ? { sectionComment: draft.sectionComment } : {}),
@@ -370,10 +371,12 @@ function persistedDraftValue(
 export async function fetchCompanySubmissionForm(submissionUuid: string, context?: CompanySubmissionRequestContext): Promise<CompanySubmissionRenderView> {
   const response = await apiRequest(
     "GET",
-    `/api/v2/company-form-submissions/${encodeURIComponent(submissionUuid)}/form${contextSuffix(context)}`,
+    `${companyFormsApiBase(context)}/${encodeURIComponent(submissionUuid)}/form${contextSuffix(context)}`,
   );
   const contract = await response.json() as CompanySubmissionRenderView;
   const suffix = contextSuffix(context);
+  if(context?.crewDatabase)for(const state of contract.states)for(const signature of state.signatures)
+    signature.attachment.rawUrl=signature.attachment.rawUrl.replace(OPERATIONAL_COMPANY_FORMS_API,CREW_DATABASE_COMPANY_FORMS_API);
   if (suffix) for (const state of contract.states) for (const signature of state.signatures) {
     signature.attachment.rawUrl += suffix;
   }
@@ -386,7 +389,7 @@ export function CompanySubmissionRenderer({
   onAnswerChange,
   onAnswerCommentChange,
   showSubmissionMetadata = true,
-  requestContext,
+  requestContext:providedRequestContext,
   entryStage,
 }: {
   submissionUuid: string;
@@ -399,6 +402,9 @@ export function CompanySubmissionRenderer({
   /** Operational popups stay within their stage; G3 deliberately omits this scope. */
   entryStage?: { stageKey: string; submissionUuids: readonly string[] };
 }) {
+  const apiBase=useCompanyFormsApiBase();
+  const requestContext=useMemo(()=>apiBase===CREW_DATABASE_COMPANY_FORMS_API?
+    {...providedRequestContext,crewDatabase:true}:providedRequestContext,[apiBase,providedRequestContext]);
   const [activeSubmissionUuid, setActiveSubmissionUuid] = useState(submissionUuid);
   const queryClient = useQueryClient();
   const originalSubmissionUuid = useRef(submissionUuid);
@@ -599,7 +605,7 @@ export function CompanySubmissionRenderer({
     "div",
     { role: "alert", className: "flex items-start gap-2 text-sm text-destructive" },
     React.createElement(AlertCircle, { className: "mt-0.5 h-4 w-4 shrink-0" }),
-    React.createElement("span", null, companyFormErrorMessage(form.error, "load")),
+    React.createElement("span", null, requestContext?.crewDatabase&&/403/.test(String(form.error))?"Restricted":companyFormErrorMessage(form.error, "load")),
   );
   if (mappingError) {
     return React.createElement(
@@ -774,7 +780,7 @@ export function CompanySubmissionRenderer({
       if (!rendererModel.readOnly) await handleSaveDraft(sectionUuid);
       await apiRequest(
         "POST",
-        `/api/v2/company-form-submissions/${encodeURIComponent(activeSubmissionUuid)}/sections/${encodeURIComponent(sectionUuid)}/submit${contextSuffix(requestContext)}`,
+        `${companyFormsApiBase(requestContext)}/${encodeURIComponent(activeSubmissionUuid)}/sections/${encodeURIComponent(sectionUuid)}/submit${contextSuffix(requestContext)}`,
       );
       await refetchPersistedForm();
     } catch (error) {
@@ -806,7 +812,7 @@ export function CompanySubmissionRenderer({
       if (!rendererModel.readOnly) await handleSaveDraft(sectionUuid);
       await apiRequest(
         "POST",
-        `/api/v2/company-form-submissions/${encodeURIComponent(activeSubmissionUuid)}/sections/${encodeURIComponent(sectionUuid)}/signatures${contextSuffix(requestContext)}`,
+        `${companyFormsApiBase(requestContext)}/${encodeURIComponent(activeSubmissionUuid)}/sections/${encodeURIComponent(sectionUuid)}/signatures${contextSuffix(requestContext)}`,
         {
           signatureType: type,
           method: signatureMethod,
@@ -842,7 +848,7 @@ export function CompanySubmissionRenderer({
     try {
       await apiRequest(
         "DELETE",
-        `/api/v2/company-form-submissions/${encodeURIComponent(activeSubmissionUuid)}/sections/${encodeURIComponent(sectionUuid)}/signatures/${encodeURIComponent(signatureUuid)}${contextSuffix(requestContext)}`,
+        `${companyFormsApiBase(requestContext)}/${encodeURIComponent(activeSubmissionUuid)}/sections/${encodeURIComponent(sectionUuid)}/signatures/${encodeURIComponent(signatureUuid)}${contextSuffix(requestContext)}`,
       );
       await refetchPersistedForm();
     } catch (error) {
@@ -868,7 +874,7 @@ export function CompanySubmissionRenderer({
       }
       await apiRequest(
         "POST",
-        `/api/v2/company-form-submissions/${encodeURIComponent(activeSubmissionUuid)}/void${contextSuffix(requestContext)}`,
+        `${companyFormsApiBase(requestContext)}/${encodeURIComponent(activeSubmissionUuid)}/void${contextSuffix(requestContext)}`,
         { reason: voidReason.trim(), ...(retiredAt ? { retirementConfirmedAt: retiredAt } : {}) },
       );
       setRetirementConfirmation(null);

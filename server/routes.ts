@@ -4,6 +4,7 @@ import { createServer, type Server } from "http";
 import recruitmentV2Routes from "./routes/v2/recruitment";
 import crewPoolV2Routes from "./v2/crew-pool/routes";
 import { medicalReadScope } from "./v2/crew-pool/medicalReadScope";
+import {briefingReadScope} from "./v2/crew-pool/briefingReadScope";
 import { vesselV2Routes } from "./v2/vessel";
 import { rotationV2Routes } from "./v2/rotation";
 import portsV2Routes from "./v2/ports/portsRoutes";
@@ -35,6 +36,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Shared by development and production entry points; auth/tenant resolution
   // run first. Medical projection must not depend on which server starts us.
   app.use(medicalReadScope);
+  app.use(briefingReadScope);
   app.get("/api/dev/personas", developmentPersonas);
   app.post("/api/v2/tenant/init", async (req, res) => {
     try {
@@ -86,6 +88,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/v2/crew-internal", (await import("./v2/crew-internal/routes")).default);
 
   // Mount v2 crew pool routes
+  // A separate, server-gated Crew Database view of the same immutable evidence.
+  // The operational route below keeps its original authority and URL.
+  app.use("/api/v2/crew-pool/company-forms", companyFormSubmissionsRoutes);
   app.use("/api/v2/crew-pool", crewPoolV2Routes);
   
   // Mount v2 vessel routes

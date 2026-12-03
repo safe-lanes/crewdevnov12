@@ -88,6 +88,11 @@ export function presentAccessAudit(row: AccessAuditEntry): { sentence: string; u
         : `updated “${label}”`;
       break;
     case "grant_change": {
+      if(row.resource==="crew_database.briefing"){
+        change=row.after_value==="deny"?`denied “${label}” for ${role}`:
+          `restored inheritance for “${label}” for ${role}`;
+        break;
+      }
       if (row.resource?.startsWith("recruitment.part_b.")) {
         change = row.after_value === "deny"
           ? `denied “${label}” for ${role}`

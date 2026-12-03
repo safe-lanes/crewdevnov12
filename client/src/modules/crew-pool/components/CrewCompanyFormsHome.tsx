@@ -1,6 +1,7 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiRequest } from "@/lib/queryClient";
+import {useCompanyFormsApiBase,OPERATIONAL_COMPANY_FORMS_API} from "@/components/configured-form/CompanyFormsApiBoundary";
 import { companyFormErrorMessage } from "@/lib/companyFormErrors";
 import { sailDate, sailUtcTimestamp } from "@shared/v2/forms-engine/displayFormatting";
 import { AssignmentDimensionInspector } from "./AssignmentDimensionInspector";
@@ -101,24 +102,25 @@ export function CrewCompanyFormsHome({
   onOpenSubmission,
 }: CrewCompanyFormsHomeProps) {
   const queryClient = useQueryClient();
+  const apiBase=useCompanyFormsApiBase();
   const [activePicker, setActivePicker] = useState<string | null>(null);
   const [selectedForms, setSelectedForms] = useState<Record<string, string>>({});
   const [startError, setStartError] = useState<{ subjectRef: string; message: string; permission: boolean } | null>(null);
   const home = useQuery<CompanyFormSubmissionHome>({
-    queryKey: ["crew-company-forms-home", crewUuid],
+    queryKey: apiBase===OPERATIONAL_COMPANY_FORMS_API?["crew-company-forms-home", crewUuid]:["crew-company-forms-home",crewUuid,apiBase],
     enabled: Boolean(crewUuid),
     retry: false,
     queryFn: async () => {
       const response = await apiRequest(
         "GET",
-        `/api/v2/company-form-submissions/subjects/crew_assignment/home/${encodeURIComponent(crewUuid!)}/submissions`,
+        `${apiBase}/subjects/crew_assignment/home/${encodeURIComponent(crewUuid!)}/submissions`,
       );
       return (await response.json()) as CompanyFormSubmissionHome;
     },
   });
   const rawGroupsForChecks = home.data?.groups ?? [];
   const stageCheckQueries = useQueries({
-    queries: rawGroupsForChecks.map((group) => assignmentFormRequirementsQuery(group.subjectRef)),
+    queries: rawGroupsForChecks.map((group) => assignmentFormRequirementsQuery(group.subjectRef,apiBase)),
   });
   const requirementStateBySubject = new Map(rawGroupsForChecks.map((group, index) => [
     group.subjectRef,
@@ -126,13 +128,13 @@ export function CrewCompanyFormsHome({
   ]));
 
   const eligible = useQuery<EligibleSignoffForm[]>({
-    queryKey: ["crew-company-signoff-eligible", crewUuid, activePicker],
+    queryKey: apiBase===OPERATIONAL_COMPANY_FORMS_API?["crew-company-signoff-eligible", crewUuid, activePicker]:["crew-company-signoff-eligible",crewUuid,activePicker,apiBase],
     enabled: Boolean(crewUuid && activePicker),
     retry: false,
     queryFn: async () => {
       const response = await apiRequest(
         "GET",
-        `/api/v2/company-form-submissions/subjects/crew_assignment/${queryString(activePicker!)}/eligible-forms?stageKey=at_sign_off&crewUuid=${queryString(crewUuid!)}`,
+        `${apiBase}/subjects/crew_assignment/${queryString(activePicker!)}/eligible-forms?stageKey=at_sign_off&crewUuid=${queryString(crewUuid!)}`,
       );
       return readForms(await response.json());
     },
@@ -141,7 +143,7 @@ export function CrewCompanyFormsHome({
   const startSignoff = useMutation({
     mutationFn: async ({ subjectRef, form }: { subjectRef: string; form: EligibleSignoffForm }) => {
       if (!crewUuid) throw new Error("Select a crew member before starting a sign-off form.");
-      const base = `/api/v2/company-form-submissions/subjects/crew_assignment/${queryString(subjectRef)}/submissions?crewUuid=${queryString(crewUuid)}`;
+      const base = `${apiBase}/subjects/crew_assignment/${queryString(subjectRef)}/submissions?crewUuid=${queryString(crewUuid)}`;
       const historyResponse = await apiRequest("GET", base);
       const existing = readSubmissions(await historyResponse.json()).find((submission) =>
         submission.status !== "voided" &&
@@ -223,7 +225,7 @@ export function CrewCompanyFormsHome({
             <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-3 text-sm text-rose-900" role="alert">
               <p>
                 {isPermissionError(home.error)
-                  ? "You do not have permission to view these company-form records."
+                  ? apiBase===OPERATIONAL_COMPANY_FORMS_API?"You do not have permission to view these company-form records.":"Restricted"
                   : errorMessage(home.error, "loadHistory")}
               </p>
               <button

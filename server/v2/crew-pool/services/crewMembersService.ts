@@ -85,8 +85,9 @@ interface CrewFullProfile {
   seaService: any[];
   medicals: any[];
   doctorVisits: any[];
-  briefings: any[];
-  debriefings: any[];
+  briefings: any[] | null;
+  debriefings: any[] | null;
+  briefingAccess: "Allowed" | "Restricted";
 }
 
 import {
@@ -108,6 +109,8 @@ function applyAuditUser<T extends object>(data: T, isCreate = false): T & { crea
   
   return result;
 }
+
+import {briefingReadCondition,briefingVisible,briefingReadState} from "../briefingReadScope";
 
 export const crewMembersService = {
   async getAll(filters?: {
@@ -1535,7 +1538,8 @@ export const crewMembersService = {
         .where(
           and(
             eq(crewBriefings.crewUuid, crewUuid),
-            eq(crewBriefings.isDeleted, false)
+            eq(crewBriefings.isDeleted, false),
+            briefingReadCondition()
           )
         )
         .orderBy(asc(crewBriefings.sortOrder), asc(crewBriefings.createdAt)),
@@ -1549,7 +1553,8 @@ export const crewMembersService = {
         .where(
           and(
             eq(crewDebriefings.crewUuid, crewUuid),
-            eq(crewDebriefings.isDeleted, false)
+            eq(crewDebriefings.isDeleted, false),
+            briefingReadCondition()
           )
         )
         .orderBy(asc(crewDebriefings.sortOrder), asc(crewDebriefings.createdAt)),
@@ -1618,8 +1623,9 @@ export const crewMembersService = {
       medicals: medicalsWithAttachments,
       doctorVisits: medicalDoctorVisitsVisible() ? doctorVisitsWithAttachments : null,
       medicalAccess: medicalReadState(),
-      briefings: briefingsWithAttachments,
-      debriefings: debriefingsWithAttachments,
+      briefings: briefingVisible() ? briefingsWithAttachments : null,
+      debriefings: briefingVisible() ? debriefingsWithAttachments : null,
+      briefingAccess: briefingReadState(),
       vesselTypes,
     };
   },

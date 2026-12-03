@@ -30,6 +30,10 @@ import { crewReactivationController } from './controllers/crewReactivationContro
 import { crewNameMatchRouter } from './controllers/crewNameMatchController';
 
 const router = Router();
+router.get("/briefing-permissions", async(req,res)=>{
+  try { res.json(await (await import("./briefingPermissions")).requestBriefingPermissions(req)); }
+  catch { res.status(503).json({error:"Restricted",message:"Part G access could not be verified."}); }
+});
 router.use(medicalClinicalReference);
 router.use(crewWriteAccess);
 router.use(crewAttachmentAccess);

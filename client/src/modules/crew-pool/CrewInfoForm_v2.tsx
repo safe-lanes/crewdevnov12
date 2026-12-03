@@ -84,6 +84,7 @@ import DebriefingLiveSubmissionHost, { debriefingCreationErrorMessage, isPersist
 import { crewPoolApiV2 } from './api/crewPoolApiV2';
 import { fetchCrewMedicalProjection, fetchMyMedicalPermissions, useMyMedicalPermissions } from './hooks/useMyMedicalPermissions';
 import type { CrewMedicalProjection } from './hooks/useMyMedicalPermissions';
+import {useMyBriefingPermissions} from "./hooks/useMyBriefingPermissions";
 import { 
   useCreateCrewV2, 
   useUpdateCrewV2, 
@@ -750,6 +751,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   const crewUuid = crewMember?.crewUuid || crewMember?.id || null;
 
   const myMedicalPermissionsQuery = useMyMedicalPermissions(isOpen);
+  const myBriefingPermissionsQuery=useMyBriefingPermissions(isOpen);
+  const briefingPermissionsReady=!!myBriefingPermissionsQuery.data&&
+    !myBriefingPermissionsQuery.isFetching&&!myBriefingPermissionsQuery.isError;
   const medicalProfileProjectionQuery = useQuery<CrewMedicalProjection>({
     queryKey: ["/api/v2/crew-pool/crew", crewUuid, "medical-projection"],
     queryFn: async () => {
@@ -1127,6 +1131,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   };
 
   const canViewSection = useCallback((sectionId: string): boolean => {
+    if(sectionId==="G")return briefingPermissionsReady&&
+      myBriefingPermissionsQuery.data?.effective.view===true&&
+      medicalProfileProjectionQuery.data?.briefingAccess!=="Restricted";
     if (sectionId === 'H') return ['office', 'sail admin'].includes(userType?.trim().toLowerCase() || '')
       && (canView('Internal Comments') || canView('Internal Actions'));
     if (sectionId === 'F') {
@@ -1144,7 +1151,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     if (!menuName) return true;
     if (permissions.length === 0) return true;
     return canView(menuName);
-  }, [permissions, canView, userType, permissionsLoading, myMedicalPermissionsQuery.data,
+  }, [briefingPermissionsReady,myBriefingPermissionsQuery.data,medicalProfileProjectionQuery.data,permissions, canView, userType, permissionsLoading, myMedicalPermissionsQuery.data,
     medicalPermissionsReady, medicalFitnessView, medicalClinicalView]);
 
   const vesselActor = ['ship', 'vessel'].includes(userType?.trim().toLowerCase() || '');
@@ -1157,6 +1164,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   };
   const sectionWriteRight = (sectionId: string, action: 'create' | 'edit' | 'delete') => {
     if (permissionsLoading || vesselActor) return false;
+    if(sectionId==="G"&&(!briefingPermissionsReady||!myBriefingPermissionsQuery.data?.effective[action]))return false;
     const menuName = sectionMenuMap[sectionId] || 'Crew Database';
     return ({ create: canCreate, edit: canEdit, delete: canDelete })[action](menuName);
   };
@@ -10081,14 +10089,19 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   }, [isOpen, initialSection, highlightDocUuid, highlightVisaUuid]);
 
   if (!isOpen) return null;
+  if((briefingSubmissionUuid||debriefingSubmissionUuid)&&!canViewSection("G"))
+    return <div className="fixed inset-0 z-[100] bg-background p-8"><button onClick={()=>{setBriefingSubmissionUuid(null);setDebriefingSubmissionUuid(null);}}>Back</button>
+      <p data-testid="live-briefing-restricted">{briefingPermissionsReady||myBriefingPermissionsQuery.isError?"Restricted":"Verifying Part G access…"}</p></div>;
   if (briefingSubmissionUuid) {
     return <div className="fixed inset-0 z-[100] overflow-auto bg-background">
-      <BriefingLiveSubmissionHost submissionUuid={briefingSubmissionUuid} onBack={() => setBriefingSubmissionUuid(null)} />
+      <BriefingLiveSubmissionHost submissionUuid={briefingSubmissionUuid} onBack={() => setBriefingSubmissionUuid(null)}
+        crewActionRights={{create:sectionWriteRight("G","create"),edit:sectionWriteRight("G","edit"),delete:sectionWriteRight("G","delete")}}/>
     </div>;
   }
   if (debriefingSubmissionUuid) {
     return <div className="fixed inset-0 z-[100] overflow-auto bg-background">
-      <DebriefingLiveSubmissionHost submissionUuid={debriefingSubmissionUuid} onBack={() => setDebriefingSubmissionUuid(null)} />
+      <DebriefingLiveSubmissionHost submissionUuid={debriefingSubmissionUuid} onBack={() => setDebriefingSubmissionUuid(null)}
+        crewActionRights={{create:sectionWriteRight("G","create"),edit:sectionWriteRight("G","edit"),delete:sectionWriteRight("G","delete")}}/>
     </div>;
   }
 
@@ -10574,6 +10587,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             )}
 
             {/* G - Briefing & De briefing */}
+            {!canViewSection('G')&&<Card className="border bg-gray-50" ref={sectionGRef} data-section="G">
+              <CardContent className="p-4"><h2>Part G — Briefing &amp; debriefing</h2>
+                <p data-testid="briefing-restricted">{briefingPermissionsReady||myBriefingPermissionsQuery.isError?"Restricted":"Verifying Part G access…"}</p>
+              </CardContent>
+            </Card>}
             {canViewSection('G') && (
             <Card className="bg-white border border-gray-200 shadow-sm" ref={sectionGRef} data-section="G">
               <CardContent className="p-3 sm:p-4 lg:p-6">

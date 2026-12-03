@@ -5,6 +5,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { useAppDialog } from "@/hooks/use-app-dialog";
 import { sailDate, sailUtcTimestamp } from "@shared/v2/forms-engine/displayFormatting";
+import {useCompanyFormsApiBase,OPERATIONAL_COMPANY_FORMS_API} from "./CompanyFormsApiBoundary";
 
 type PdfStatus = "disabled" | "pending" | "ready" | "failed" | "unavailable";
 interface HandoverRecord {
@@ -53,16 +54,17 @@ export function CompanyPdfActions({
   onChanged?: () => void;
 }) {
   const queryClient = useQueryClient();
+  const apiBase=useCompanyFormsApiBase();
   const { ask, dialog } = useAppDialog();
   const [working, setWorking] = useState<"retry" | "handover" | "void-notice-handover" | "download" | "print" | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const statusKey = ["company-form-pdf-status", submissionUuid];
+  const statusKey = apiBase===OPERATIONAL_COMPANY_FORMS_API?["company-form-pdf-status", submissionUuid]:["company-form-pdf-status",submissionUuid,apiBase];
   const statusQuery = useQuery({
     queryKey: statusKey,
     queryFn: async () => {
       const response = await apiRequest(
         "GET",
-        `/api/v2/company-form-submissions/${encodeURIComponent(submissionUuid)}/pdf/status`,
+        `${apiBase}/${encodeURIComponent(submissionUuid)}/pdf/status`,
       );
       return await response.json() as CompanyPdfStatus;
     },
@@ -106,7 +108,7 @@ export function CompanyPdfActions({
     try {
       const response = await apiRequest(
         "GET",
-        `/api/v2/company-form-submissions/${encodeURIComponent(submissionUuid)}/pdf`,
+        `${apiBase}/${encodeURIComponent(submissionUuid)}/pdf`,
       );
       const blob = await response.blob();
       const objectUrl = URL.createObjectURL(blob);
@@ -133,7 +135,7 @@ export function CompanyPdfActions({
   const retry = () => runAction("retry", async () => {
     await apiRequest(
       "POST",
-      `/api/v2/company-form-submissions/${encodeURIComponent(submissionUuid)}/pdf/retry`,
+      `${apiBase}/${encodeURIComponent(submissionUuid)}/pdf/retry`,
       {},
     );
   });
@@ -144,7 +146,7 @@ export function CompanyPdfActions({
     return runAction("handover", async () => {
       await apiRequest(
         "POST",
-        `/api/v2/company-form-submissions/${encodeURIComponent(submissionUuid)}/pdf/handover`,
+        `${apiBase}/${encodeURIComponent(submissionUuid)}/pdf/handover`,
         { fileSha256: status.fileSha256 },
       );
     });
@@ -156,7 +158,7 @@ export function CompanyPdfActions({
     return runAction("void-notice-handover", async () => {
       await apiRequest(
         "POST",
-        `/api/v2/company-form-submissions/${encodeURIComponent(submissionUuid)}/pdf/void-notice-handover`,
+        `${apiBase}/${encodeURIComponent(submissionUuid)}/pdf/void-notice-handover`,
         { fileSha256: status.fileSha256 },
       );
     });

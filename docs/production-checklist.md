@@ -1,5 +1,18 @@
 # Crew Database Medical-only Stage 2
 
+## Part G — required before deployment
+
+- Run `scripts/crew-database-production-access-check.mjs` read-only for **each
+  tenant**. Review `officeBriefingReadBypasses` with the client before deployment:
+  G1/G2 live reads no longer accept Office identity without Crew Database View.
+  Review `unresolvedOfficeBriefingReaders` separately; an unresolved stored role
+  is not clearance. Do not automatically grant anything.
+- Migration 0292 adds empty deny-only G overrides; it changes no CP source grant.
+  Check the tenant ledger before applying missing migrations.
+- Confirm G denial blocks Crew Database G1/G2 and G3, including files and frozen
+  PDFs, showing **Restricted**, while operational Company Forms still works under
+  its existing grants. Never rewrite a frozen original to implement a denial.
+
 - Apply missing tenant migrations 0289 and 0290 only after the Medical
   compatibility preflight. See `docs/crew-medical-stage-two-release.md`.
 - Run the read-only Crew Database production access report per tenant and

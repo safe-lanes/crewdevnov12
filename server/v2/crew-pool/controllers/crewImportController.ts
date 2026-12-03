@@ -17,6 +17,7 @@ import { importAttachmentsZip } from "../services/crewAttachmentImportService";
 import { readableImportCrew } from "../middleware/bulkAccess";
 import { CrewWriteError, requireCrewAction } from "../middleware/writeAccess";
 import { medicalWriteAllowed } from "../medicalWritePermissions";
+import {briefingActionAllowed} from "../briefingReadScope";
 import { crewWriteFamilies } from "../../../../shared/crew-write-policy.mjs";
 import { getTableName, sql } from "drizzle-orm";
 import { getDb } from "../../db";
@@ -114,6 +115,8 @@ export const crewImportController = {
         for (const [key, count] of Object.entries(counts)) {
           if (!count) continue;
           const family = key === "seaService" ? "sea-service" : key === "doctorVisits" ? "doctor-visits" : key;
+          if(["briefings","debriefings"].includes(family)&&!briefingActionAllowed("create"))
+            throw new CrewWriteError(403,"Restricted");
           const config = (crewWriteFamilies as Record<string, {menu:string}>)[family];
           await requireCrewAction(req, config?.menu ?? "Crew Database", "create");
           if ((family === "medicals" || family === "doctor-visits") &&
@@ -174,6 +177,10 @@ export const crewImportController = {
       const crews = new Set<string>();
       const authorizeRecord = async (crewUuid: string, table: any, replacing: boolean) => {
         const config = Object.values(crewWriteFamilies).find(f => f.table === getTableName(table));
+        if(config&&["crew_briefings","crew_debriefings"].includes(config.table)&&
+          (!briefingActionAllowed("create")||(replacing&&
+            (!briefingActionAllowed("edit")||!briefingActionAllowed("delete")))))
+          throw new CrewWriteError(403,"Restricted");
         if (!config) throw new CrewWriteError(403, "Unclassified attachment family.");
         await requireCrewAction(req, config.menu, "create");
         if (config.menu === "CP Medical" && !await medicalWriteAllowed(req,

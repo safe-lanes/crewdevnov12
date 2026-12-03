@@ -14,7 +14,7 @@ export interface MenuTreeItem {
   name: string;
   displayName: string | null;
   children: MenuTreeItem[];
-  displayOnly?: "placeholder" | "group";
+  displayOnly?: "placeholder" | "group" | "briefing";
 }
 
 export function buildMenuTree(menus: MenuItemApi[]): MenuTreeItem[] {
@@ -143,7 +143,7 @@ export function transformCrewPoolDisplayTree(tree: MenuTreeItem[]): MenuTreeItem
         ...labelledParts.filter(item => item.displayName?.startsWith("D —")),
         ...labelledParts.filter(item => item.displayName?.startsWith("E —")),
         ...labelledParts.filter(item => item.displayName?.startsWith("F —")),
-        placeholder("G", "Briefing & debriefing"),
+        {...placeholder("G", "Briefing & debriefing"),displayOnly:"briefing"},
         internalGroup,
         ...unknownChildren,
       ];

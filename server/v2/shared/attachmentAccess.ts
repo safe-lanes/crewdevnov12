@@ -4,6 +4,7 @@ import { getDb } from "../db";
 import { requestMedicalPermissions } from "../crew-pool/medicalPermissions";
 import { resolveRequestRole } from "../auth/roleResolutionService";
 import { resolveTrustedVesselScope } from "../company-forms/trustedPrincipalService";
+import {briefingVisible} from "../crew-pool/briefingReadScope";
 
 /** Identifiers below are code-owned, never interpolated from request data. */
 export type AttachmentOwner = {
@@ -92,6 +93,9 @@ export async function authorizeAttachmentMenu(req: Request, menu: string) {
 }
 
 export async function authorizeAttachment(req: Request, owner: AttachmentOwner, uuid: string, parentOnly = false) {
+  if(["crew_briefing_attachments","crew_debriefing_attachments"].includes(owner.table)&&!briefingVisible()){
+    const error=new AttachmentAccessError(403);error.message="Restricted";throw error;
+  }
   if (owner.table === "crew_medical_attachments" || owner.table === "crew_doctor_visits_attachments") {
     const medical = await requestMedicalPermissions(req);
     if (!(owner.table === "crew_doctor_visits_attachments" ? medical.doctorVisits.view : medical.clinical.view))

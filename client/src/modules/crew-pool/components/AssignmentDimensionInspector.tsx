@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiRequest } from "@/lib/queryClient";
+import {useCompanyFormsApiBase,OPERATIONAL_COMPANY_FORMS_API} from "@/components/configured-form/CompanyFormsApiBoundary";
 import { companyFormErrorMessage, safeCompanyFormFactReason } from "@/lib/companyFormErrors";
 import { usePermissions } from "@/contexts/PermissionsContext";
 import type {
@@ -26,17 +27,18 @@ function dimensionValue(dimension: RuleDimensionValue): string {
 }
 
 export function AssignmentDimensionInspector({ subjectRef }: AssignmentDimensionInspectorProps) {
+  const apiBase=useCompanyFormsApiBase();
   const { permissions, userId, roleId } = usePermissions();
   const [open, setOpen] = useState(false);
   const canSeeFacts = Array.isArray(permissions) && permissions.some(p => p.menuName.trim().toLowerCase() === "forms" && p.canview === true);
   const dimensions = useQuery<AssignmentDimensionReport>({
-    queryKey: ["crew-assignment-dimensions", subjectRef, userId, roleId],
+    queryKey: apiBase===OPERATIONAL_COMPANY_FORMS_API?["crew-assignment-dimensions", subjectRef, userId, roleId]:["crew-assignment-dimensions",subjectRef,userId,roleId,apiBase],
     enabled: open && canSeeFacts && Boolean(subjectRef),
     retry: false,
     queryFn: async () => {
       const response = await apiRequest(
         "GET",
-        `/api/v2/company-form-submissions/subjects/crew_assignment/${encodeURIComponent(subjectRef)}/dimensions`,
+        `${apiBase}/subjects/crew_assignment/${encodeURIComponent(subjectRef)}/dimensions`,
       );
       return (await response.json()) as AssignmentDimensionReport;
     },

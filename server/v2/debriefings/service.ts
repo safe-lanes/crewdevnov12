@@ -155,6 +155,8 @@ export function isMandatoryDebriefingAnswerPresent(
 }
 /** The sole parent-read policy. Raw signature reads deliberately use this too. */
 export async function authorizeDebriefingRead(req: Request): Promise<void> {
+  if(!(await import("../crew-pool/briefingReadScope")).briefingVisible())
+    throw new DebriefingError("Restricted",403);
   if (!req.user) {
     throw new DebriefingError("Office access is required", 403);
   }

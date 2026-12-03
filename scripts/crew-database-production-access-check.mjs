@@ -75,6 +75,18 @@ export async function crewDatabaseAccessReport(client) {
         roleId: matches.length === 1 ? matches[0].ruid : null, matches: matches.length,
         vesselWritesClosed: vesselClassified(matches[0]?.roletype, user.user_type) };
     });
+    // Pre-deployment review: the old live-form read check accepted Office
+    // identity alone. Do not assume development's role names exist here.
+    const officeBriefingReadBypasses=roles.filter(role=>role.is_active&&!role.is_deleted).flatMap(role=>{
+      const readers=users.filter(user=>normalize(user.role)===normalize(role.assigned_role)&&normalize(user.user_type)==="office");
+      const parent=grants.filter(g=>g.role_id===role.ruid&&g.resource==="Crew Database");
+      const view=parent.length===1&&parent[0].grant_rows===1&&parent[0].view===true;
+      return readers.length&&!view?[{roleId:role.ruid,role:role.assigned_role,roleType:role.roletype,
+        officeUserIds:readers.map(u=>u.id),officeUserCount:readers.length,crewDatabaseView:false,
+        loses:"Office-only direct reads of G1/G2 live-submission lists, details/recorded history and resolve-creation.",
+        requiredAction:"Review and approve this narrowing with the client before deployment; no grant is changed."}]:[];
+    });
+    const unresolvedOfficeBriefingReaders=actorResolution.filter(a=>normalize(a.userType)==="office"&&a.matches!==1);
     const tables = new Map([
       ["crew_members_v2", "Crew Database"], ["crew_terminations", "CP Dashboard"],
       ["crew_reactivations", "Terminated"], ["crew_vessel_types_applied", "Crew Database"],
@@ -118,9 +130,12 @@ export async function crewDatabaseAccessReport(client) {
     const medicalParts = await crewMedicalAccessReport(client);
     return { readOnly: true, roles, grants, actorResolution, ...impact, writerImpact, auditGaps,
       missingMenus, missingTables, ambiguousGrants, onboardMedical, medicalParts,
+      tenantDatabase:(await rows("SELECT current_database() AS name"))[0].name,
+      officeBriefingReadBypasses,unresolvedOfficeBriefingReaders,
       reviewRequired: medicalParts.rows.some(row => row.medicalDirectReadGapClosed ||
           row.officeDoctorVisitsSourceReview || row.ambiguousSources.length) ||
-        impact.intendedNarrowing.length > 0 || impact.gains.length > 0 ||
+         officeBriefingReadBypasses.length>0||unresolvedOfficeBriefingReaders.length>0||
+         impact.intendedNarrowing.length > 0 || impact.gains.length > 0 ||
         missingMenus.length > 0 || missingTables.length > 0 || ambiguousGrants.length > 0 ||
         auditGaps.length > 0 || actorResolution.some(a => a.matches !== 1) || !onboardMedical.readyForOnboardRecording,
       stopRequired: medicalParts.rows.some(row => row.officeDoctorVisitsSourceReview || row.ambiguousSources.length) ||
@@ -133,7 +148,7 @@ export async function crewDatabaseAccessReport(client) {
         "No role grants are changed. Edit-only Add/Delete losses and all vessel write closures are approved narrowing.",
         "A configured right is not proof of a legitimate historical workflow; unresolved attribution is not clearance.",
         "Missing menus/duplicate grants, unexpected losses and every gain require review before enforcement/release.",
-        "Only the two Medical part rows are implemented in Stage 2. CP source grants are untouched. Review Clinical details access per client; Vessel expiry retains its independent source and can only be narrowed by a Fitness View denial.",
+         "Medical's three leaves and G are independently deny-only. CP source grants are untouched. G narrows Crew Database G3 only, never operational Company Forms. Review every Office briefing-read bypass before release.",
       ] };
   } finally { await client.query("ROLLBACK"); }
 }
