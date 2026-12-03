@@ -311,11 +311,15 @@ export class EngagementsRepository {
 
   // ---- Review screen inputs ---------------------------------------------
 
-  /** crew_uuid -> display name + present rank. */
+  /**
+   * crew_uuid -> display name + present rank. presentRank is the current Rank Master name
+   * (for display); savedPresentRank is the rank exactly as saved on the crew record, used
+   * when working out a new engagement's rank so that result is unchanged.
+   */
   async findCrewInfo(
     crewUuids: string[],
-  ): Promise<Map<string, { name: string; presentRank: string | null }>> {
-    const map = new Map<string, { name: string; presentRank: string | null }>();
+  ): Promise<Map<string, { name: string; presentRank: string | null; savedPresentRank: string | null }>> {
+    const map = new Map<string, { name: string; presentRank: string | null; savedPresentRank: string | null }>();
     if (crewUuids.length === 0) return map;
     const db = getDb();
     const rows = await db
@@ -324,7 +328,8 @@ export class EngagementsRepository {
         firstName: crewMembersV2.firstName,
         middleName: crewMembersV2.middleName,
         familyName: crewMembersV2.familyName,
-        presentRank: crewMembersV2.presentRank,
+        presentRank: sql<string | null>`rank_live_text(${crewMembersV2.presentRank}, ${crewMembersV2.presentRankId})`,
+        savedPresentRank: crewMembersV2.presentRank,
       })
       .from(crewMembersV2)
       .where(inArray(crewMembersV2.crewUuid, crewUuids));
@@ -332,7 +337,11 @@ export class EngagementsRepository {
       const name = [r.firstName, r.middleName, r.familyName]
         .filter(Boolean)
         .join(" ");
-      map.set(r.crewUuid, { name, presentRank: r.presentRank ?? null });
+      map.set(r.crewUuid, {
+        name,
+        presentRank: r.presentRank ?? null,
+        savedPresentRank: r.savedPresentRank ?? null,
+      });
     }
     return map;
   }
