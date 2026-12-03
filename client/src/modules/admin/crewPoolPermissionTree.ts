@@ -117,8 +117,8 @@ export function transformCrewPoolDisplayTree(tree: MenuTreeItem[]): MenuTreeItem
     ]),
   );
   const internalLabels = new Map<string, string>();
-  internalComments.forEach(node => internalLabels.set(node.muid, "H1 — Internal comments"));
-  internalActions.forEach(node => internalLabels.set(node.muid, "H2 — Internal actions"));
+  internalComments.forEach(node => internalLabels.set(node.muid, "H1 — Comments"));
+  internalActions.forEach(node => internalLabels.set(node.muid, "H2 — Actions"));
 
   const rewriteBranch = (node: MenuTreeItem): MenuTreeItem => {
     const rewrittenChildren = node.children

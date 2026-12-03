@@ -4,9 +4,9 @@ import { AccessControlError, appendAudit, type AuditActor } from "./accessContro
 import { MEDICAL_ACTIONS, MEDICAL_PARTS } from "../../../../shared/crew-medical-permissions";
 
 export const medicalDenialsSchema = z.array(z.object({
-  resource: z.enum([MEDICAL_PARTS[0].key, MEDICAL_PARTS[1].key]),
+  resource: z.enum([MEDICAL_PARTS[0].key, MEDICAL_PARTS[1].key, MEDICAL_PARTS[2].key]),
   action: z.enum(MEDICAL_ACTIONS),
-}).strict()).max(8).refine(rows =>
+}).strict()).max(12).refine(rows =>
   new Set(rows.map(row => `${row.resource}:${row.action}`)).size === rows.length);
 
 /** Called in the existing combined Save transaction; never seeds source grants. */

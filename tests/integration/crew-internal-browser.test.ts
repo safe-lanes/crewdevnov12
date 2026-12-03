@@ -233,8 +233,8 @@ it("shows both ordinary permission rows in the existing Access Control grid",asy
   }
   const row=p.getByTestId("permission-row-cp-internal-comments");
   await row.scrollIntoViewIfNeeded();
-  await browserExpect(row).toContainText("H1 — Internal comments");
-  await browserExpect(p.getByTestId("permission-row-cp-internal-actions")).toContainText("H2 — Internal actions");
+  await browserExpect(row).toContainText("H1 — Comments");
+  await browserExpect(p.getByTestId("permission-row-cp-internal-actions")).toContainText("H2 — Actions");
   await p.screenshot({path:`${out}/access-control-rows.png`});
   await ctx.close();
 },60000);

@@ -1,7 +1,7 @@
 import React from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FITNESS_RESOURCE, CLINICAL_RESOURCE, noMedicalRights } from "@shared/crew-medical-permissions";
+import { FITNESS_RESOURCE, CLINICAL_RESOURCE, DOCTOR_VISITS_RESOURCE, noMedicalRights } from "@shared/crew-medical-permissions";
 import type { MedicalDenial, MedicalRights } from "@shared/crew-medical-permissions";
 import { MedicalSectionPermissionEditor } from "../../../../client/src/modules/admin/MedicalSectionPermissionEditor";
 
@@ -127,7 +127,8 @@ describe("MedicalSectionPermissionEditor", () => {
       disabled={false} vesselClassifiedRole={false} onChange={vi.fn()} />);
     expect(screen.queryByTestId("medical-section-heading")).toBeNull();
     expect(screen.queryByText("F — Medical", { exact: true })).toBeNull();
-    for (const resource of [FITNESS_RESOURCE, CLINICAL_RESOURCE]) {
+    expect(screen.getByTestId("medical-f1-group").querySelectorAll('[role="checkbox"]')).toHaveLength(0);
+    for (const resource of [FITNESS_RESOURCE, CLINICAL_RESOURCE, DOCTOR_VISITS_RESOURCE]) {
       const row = screen.getByTestId(`medical-permission-row-${resource}`);
       expect(row.querySelectorAll('[role="checkbox"]')).toHaveLength(5);
       expect(row.querySelectorAll('button[aria-expanded]')).toHaveLength(1);
@@ -136,6 +137,24 @@ describe("MedicalSectionPermissionEditor", () => {
       expect(visibleCopy.textContent).not.toContain("CP Medical");
       expect(visibleCopy.textContent).not.toContain("Inherited");
     }
+  });
+  it("keeps the F2 control independent of F1 Clinical denials", () => {
+    const onChange = vi.fn();
+    render(<MedicalSectionPermissionEditor source={withView()}
+      denies={[{resource:CLINICAL_RESOURCE,action:"view"}]}
+      operationalFitnessSource={false} vesselSummarySource={false}
+      disabled={false} vesselClassifiedRole={false} onChange={onChange} />);
+    const f2 = screen.getByTestId(`medical-deny-${DOCTOR_VISITS_RESOURCE}-view`);
+    expect(f2.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(f2);
+    expect(onChange).toHaveBeenCalledWith([
+      {resource:CLINICAL_RESOURCE,action:"view"},
+      {resource:DOCTOR_VISITS_RESOURCE,action:"view"},
+    ]);
+    fireEvent.click(screen.getByLabelText("About Clinical details permissions"));
+    const info = document.getElementById(screen.getByLabelText("About Clinical details permissions").getAttribute("aria-describedby")!);
+    expect(info?.textContent).not.toMatch(/doctor visits/i);
+    expect(screen.getByLabelText("About F2 — Doctor visits permissions")).toBeTruthy();
   });
 
   it("bulk controls deny and restore only available rights, preserving unrelated denials", () => {

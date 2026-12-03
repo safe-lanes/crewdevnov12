@@ -117,7 +117,7 @@ export const crewImportController = {
           const config = (crewWriteFamilies as Record<string, {menu:string}>)[family];
           await requireCrewAction(req, config?.menu ?? "Crew Database", "create");
           if ((family === "medicals" || family === "doctor-visits") &&
-              !await medicalWriteAllowed(req, ["create"], family === "medicals" ? ["fitness", "clinical"] : ["clinical"]))
+              !await medicalWriteAllowed(req, ["create"], family === "medicals" ? ["fitness", "clinical"] : ["doctorVisits"]))
             throw new CrewWriteError(403, "Restricted: a required Medical import action is denied.");
         }
       });
@@ -177,7 +177,8 @@ export const crewImportController = {
         if (!config) throw new CrewWriteError(403, "Unclassified attachment family.");
         await requireCrewAction(req, config.menu, "create");
         if (config.menu === "CP Medical" && !await medicalWriteAllowed(req,
-          replacing ? ["create", "edit", "delete"] : ["create"], ["clinical"]))
+          replacing ? ["create", "edit", "delete"] : ["create"],
+          [config.table === "crew_doctor_visits" ? "doctorVisits" : "clinical"]))
           throw new CrewWriteError(403, "Restricted: Clinical attachment import is denied.");
         if (replacing) {
           await requireCrewAction(req, config.menu, "edit");

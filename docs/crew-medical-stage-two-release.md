@@ -1,7 +1,9 @@
 # Crew Database Stage 2 — Medical-only release slice
 
-This release introduces only the two Medical narrowing rows. Parts A–E and G
-remain outside the slice; Part H and Approval Workflow are unchanged.
+Part F now has **three Medical narrowing leaf rows**. This supersedes the
+earlier two-row decision: Doctor visits is no longer part of Clinical details.
+Parts A–E and G remain outside the slice; Part H behaviour and Approval Workflow
+are unchanged (H1/H2 display labels are now Comments/Actions).
 
 ## Operator steps
 
@@ -10,13 +12,17 @@ remain outside the slice; Part H and Approval Workflow are unchanged.
      No CP source grant is updated and no denial is seeded.
    - **0290 — Medical storage compatibility check.**
      Refuses missing or unsupported storage instead of silently granting.
-   Both originated on **crew_sahil / Crew Database Stage 2**. Coordinate
+   - **0291 — Separate F2 Doctor visits denials.**
+     Expands deny-only storage and copies each existing Clinical denial,
+     including its action, actor and timestamps, to F2. No CP grant is changed.
+   All originated on **crew_sahil / Crew Database Stage 2**. Coordinate
    numbering if another branch introduced these numbers before merging.
 2. Run the existing read-only `scripts/crew-database-production-access-check.mjs`
    for every production tenant. Review its `medicalParts` section and any
    ambiguous source. The report does not change grants.
-3. Ask each client to review **Clinical details** access. Both Medical rows
-   initially inherit the client's existing **CP Medical** rights.
+3. Ask each client to review **F1 Clinical details** and **F2 Doctor visits**
+   access. All three leaves inherit the client's existing **CP Medical** rights;
+   existing Clinical restrictions on visits are preserved by 0291.
 4. Verify no configured entitlement changes when the override table is empty.
    Stop on any gain or unexpected legitimate loss; do not compensate by
    silently changing existing CP grants.
@@ -35,15 +41,21 @@ No production database was queried during development.
 
 ## What administrators see
 
-Under Crew Database, **F — Medical** is a heading without action cells:
+Under Crew Database, **F — Medical** retains the existing CP Medical controls:
 
-- **Fitness & expiry** — View / Create / Edit / Delete.
-- **Clinical details** — View / Create / Edit / Delete.
+```text
+F — Medical
+  F1 — Pre-joining medicals         [group only; no action controls]
+    Fitness & expiry               [View / Create / Edit / Delete]
+    Clinical details               [View / Create / Edit / Delete]
+  F2 — Doctor visits               [View / Create / Edit / Delete]
+```
 
 Absence of an override means inherit; a stored row can only deny one action.
 The main Save commits menu grants, Medical denials and audit facts together.
-Each cell names its source and displays **Inherited — allowed**,
-**Inherited — unavailable**, or **Denied**. A disabled control states why.
+Checked means allowed, unchecked means denied, and an unavailable action is
+greyed. Each leaf's information icon names its fields and inherited CP Medical
+source and explains unavailable controls. Only one atomic Save is required.
 
 The Vessel crew-list expiry summary is deliberately different: it retains
 **Vessel View plus Vessel Database View**, not CP Medical View. A Fitness
@@ -52,17 +64,18 @@ With no denial, the six roles identified in the compatibility preflight
 retain their existing summary.
 
 Vessel Doctor Visits authority remains independent. Office Doctor Visits
-retains its existing doorway grants and additionally requires Clinical
-details View. Crew Database writes remain unavailable to vessel-classified
+retains its existing doorway grants and additionally requires **F2 Doctor
+visits View**, not F1 Clinical details View. Crew Database writes remain unavailable to vessel-classified
 users; this release does not reopen them.
 
 ## Data and export rules
 
 Fitness owns the F1 identifiers, vessel, examination date, fit-for-duty,
 expiry, ordering and standard audit/sync columns. Clinical owns F1 attachment
-reference, BP, weight, medication and clinic/hospital, every F2 doctor-visit
-field, and both Medical attachment tables. See the exact shared field
-partition; there is no overlap.
+reference, BP, weight, medication and clinic/hospital, plus
+crew_medical_attachments. F2 owns every crew_doctor_visits column, every
+crew_doctor_visits_attachments column and the legacy doctorVisits JSON.
+See docs/crew-medical-f2-report.md for the complete non-overlapping partition.
 
 Clinical-only F1 editing uses an opaque reference, not the withheld
 Fitness-owned record UUID. It remains subject to the same role, action,
@@ -77,11 +90,14 @@ counts or a complete latest-Medical object.
 ## Post-deployment checks
 
 - Sign in through the parent application as representative client roles.
-- With no denials, compare both Medical parts and Vessel crew-list expiry.
+- With no denials, compare all three Medical leaves and Vessel crew-list expiry.
 - Deny Fitness View: check F1, dashboard/expiry indicators, exports and the
   Vessel crew-list summary. Each restricted disclosure must say Restricted.
-- Deny Clinical View: check F1 clinical fields, F2, attachment previews/raw
-  downloads, PDFs/reports and the Office Doctor Visits doorway.
+- Deny Clinical View: check F1 clinical fields and medical files are Restricted,
+  while F2 visits and visit files remain available if F2 permits them.
+- Deny F2 View: check F2, visit attachments/previews/raw downloads, provenance,
+  PDFs/reports and the Office Doctor Visits doorway say Restricted; verify F1
+  Clinical details remains available if its own leaf permits it.
 - Verify an authorised vessel user can still use Doctor Visits independently.
 - Verify mixed forbidden mutations make no record or file change.
 - Change and restore a denial using one Save; verify plain audit wording,
@@ -94,7 +110,7 @@ Use designated fixtures for recording tests, not real crew medical records.
 Do not simply deploy older code while retaining configured denials: older
 code does not enforce them. Do not drop override or audit rows to simulate
 a rollback. An operator must approve a coordinated rollback that preserves
-captured history and accounts for any narrowed access. Neither migration
+captured history and accounts for any narrowed access. None of these migrations
 deletes Medical records or files, changes an existing CP grant, or provides
 a data-loss rollback.
 

@@ -20,12 +20,12 @@ export async function crewMedicalAccessReport(client) {
     const operationalSource = source("Vessel", "view") && source("Vessel Database", "view");
     return { roleId: role.ruid, role: role.assigned_role,
       source: "CP Medical for Crew Database; existing identity, category and subject boundaries still apply",
-      fitness: actions("fitness"), clinical: actions("clinical"),
+      fitness: actions("fitness"), clinical: actions("clinical"), doctorVisits: actions("doctor_visits"),
       vesselCrewList: { source: operationalSource, fitnessViewDenied: denied("fitness", "view"),
         effective: operationalSource ? denied("fitness", "view") ? "Restricted" : "Allowed" : "Unavailable" },
       vesselDoctorVisits: { source: source("Onboard Medical", "view"), independentForVesselActors: true },
-      officeDoctorVisitsClinicalView: !vessel && source("Vessel", "view") &&
-        source("Onboard Medical", "view") && source("CP Medical", "view") && !denied("clinical", "view"),
+      officeDoctorVisitsF2View: !vessel && source("Vessel", "view") &&
+        source("Onboard Medical", "view") && source("CP Medical", "view") && !denied("doctor_visits", "view"),
       medicalDirectReadGapClosed: source("Crew Database", "view") && !source("CP Medical", "view"),
       officeDoctorVisitsSourceReview: !vessel && source("Vessel", "view") &&
         source("Onboard Medical", "view") && !source("CP Medical", "view"),
@@ -33,11 +33,11 @@ export async function crewMedicalAccessReport(client) {
     };
   });
   return { installed, rows, overrides, instructions: [
-    "If storage is not installed, apply 0289 and 0290; no grants or denials are seeded.",
-    "Review Clinical details access with each client; it initially inherits CP Medical.",
+    "Apply missing 0289, 0290 and 0291 in tenant-ledger order; 0291 copies existing Clinical denials to F2 without changing grants.",
+    "Review F1 Clinical details and F2 Doctor visits with each client; both inherit CP Medical independently.",
     "Fitness View denial also narrows the independently authorised Vessel crew-list expiry summary to Restricted.",
-    "Vessel Doctor Visits authority remains independent of CP Medical and both Medical denials.",
-    "Office Doctor Visits needs its existing Vessel/Doctor Visits rights plus Clinical details View.",
+    "Vessel Doctor Visits authority remains independent of CP Medical and all three Medical denials.",
+    "Office Doctor Visits needs its existing Vessel/Doctor Visits rights plus F2 Doctor visits View.",
     "medicalDirectReadGapClosed identifies roles without CP Medical View that could previously make direct Medical reads using only Crew Database View; no CP source grant is changed.",
     "Review ambiguous sources and every unexpected gain or legitimate loss before release.",
   ] };

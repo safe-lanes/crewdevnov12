@@ -555,11 +555,12 @@ export const adminApiV2 = {
     denies: MedicalDenial[];
     fitness: MedicalRights;
     clinical: MedicalRights;
+    doctorVisits: MedicalRights;
     operationalFitnessSource: boolean;
   }> {
     const response = await apiRequest('GET', `${V2_BASE}/access-control/roles/${encodeURIComponent(ruid)}/medical-sections`);
     const data = await response.json();
-    if (!data || !Array.isArray(data.denies) || !data.source || !data.fitness || !data.clinical ||
+    if (!data || !Array.isArray(data.denies) || !data.source || !data.fitness || !data.clinical || !data.doctorVisits ||
       typeof data.operationalFitnessSource !== 'boolean') {
       throw new Error('Medical section permissions could not be loaded.');
     }

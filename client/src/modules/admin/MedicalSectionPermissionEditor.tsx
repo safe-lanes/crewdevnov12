@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Info } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   FITNESS_RESOURCE,
+  DOCTOR_VISITS_RESOURCE,
   MEDICAL_ACTIONS,
   MEDICAL_PARTS,
 } from "@shared/crew-medical-permissions";
@@ -63,7 +64,7 @@ function MedicalRowInfo({
     <span className="group/medical-info relative inline-flex shrink-0">
       <button
         type="button"
-        aria-label={`About ${fitness ? "Fitness & expiry" : "Clinical details"} permissions`}
+        aria-label={`About ${MEDICAL_PARTS.find(part => part.key === resource)!.label} permissions`}
         aria-describedby={tooltipId}
         aria-expanded={open}
         aria-controls={tooltipId}
@@ -85,7 +86,9 @@ function MedicalRowInfo({
         <span className="block">
           {fitness
             ? "Fitness covers fitness status, examination dates/expiry and exam/vessel provenance, inheriting CP Medical permissions."
-            : "Clinical covers blood pressure (BP), weight, medication, clinic/hospital, doctor visits and files, inheriting CP Medical permissions."}
+            : resource === DOCTOR_VISITS_RESOURCE
+              ? "Doctor visits covers every visit field, provenance, history and attachment, including legacy doctorVisits, inheriting CP Medical permissions independently of F1."
+              : "Clinical covers pre-joining attachment references, blood pressure (BP), weight, prescribed medication, clinic/hospital and medical files, inheriting CP Medical permissions."}
         </span>
         {fitness && !source.view && (
           <span className="mt-1 block">
@@ -135,7 +138,7 @@ export function MedicalSectionPermissionEditor({
 
   return (
     <section className="border-b border-gray-200 bg-sky-50/30" data-testid="medical-section-permissions">
-      {MEDICAL_PARTS.map(part => {
+      {MEDICAL_PARTS.map((part, index) => {
         const fitness = part.key === FITNESS_RESOURCE;
         const resource = part.key;
         const actionableActions = MEDICAL_ACTIONS.filter(action =>
@@ -160,8 +163,10 @@ export function MedicalSectionPermissionEditor({
         };
 
         return (
+          <Fragment key={resource}>
+          {index === 0 && <div className="border-b border-gray-200 py-2.5 pl-24 text-xs font-medium text-gray-800 sm:pl-28 sm:text-sm" data-testid="medical-f1-group">F1 — Pre-joining medicals</div>}
           <div key={resource} className={rowGrid} data-testid={`medical-permission-row-${resource}`}>
-            <div className="flex min-w-0 items-center gap-1 py-2.5 pl-24 pr-1 sm:gap-2 sm:pl-28 sm:pr-2">
+            <div className={`flex min-w-0 items-center gap-1 py-2.5 pr-1 sm:gap-2 sm:pr-2 ${resource === DOCTOR_VISITS_RESOURCE ? "pl-24 sm:pl-28" : "pl-28 sm:pl-32"}`}>
               <span
                 className="min-w-0 break-words text-xs font-medium text-gray-800 sm:text-sm"
                 data-testid={`medical-label-${resource}`}
@@ -211,6 +216,7 @@ export function MedicalSectionPermissionEditor({
               );
             })}
           </div>
+          </Fragment>
         );
       })}
     </section>

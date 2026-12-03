@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from "uuid";
 import { employmentAfterReactivationOn } from "./employmentStatusSql";
 import { generateNextCrewEmpNo } from "./crewNumbering";
 import { getDb } from "../../db";
-import { medicalReadColumns, medicalFitnessVisible, medicalClinicalVisible, clinicalReadCondition, anyMedicalReadCondition, medicalAttachmentProjection, medicalReadState } from "../medicalReadScope";
+import { medicalReadColumns, medicalFitnessVisible, medicalClinicalVisible, medicalDoctorVisitsVisible, doctorVisitsReadCondition, anyMedicalReadCondition, medicalAttachmentProjection, medicalReadState } from "../medicalReadScope";
 import { CrewMembersRepository, crewTerminationsRepository } from "../repositories";
 import {
   crewMembersV2,
@@ -70,7 +70,7 @@ interface PaginationMeta {
 }
 
 interface CrewFullProfile {
-  medicalAccess: { fitness: string; clinical: string };
+  medicalAccess: { fitness: string; clinical: string; doctorVisits: string };
   crew: CrewMemberV2;
   personalDetails: CrewPersonalDetails | null;
   address: CrewAddress | null;
@@ -1333,7 +1333,7 @@ export const crewMembersService = {
           and(
             eq(crewDoctorVisits.crewUuid, crewUuid),
             eq(crewDoctorVisits.isDeleted, false)
-            ,clinicalReadCondition()
+            ,doctorVisitsReadCondition()
           )
         )
         .orderBy(asc(crewDoctorVisits.sortOrder), asc(crewDoctorVisits.createdAt)),
@@ -1616,7 +1616,7 @@ export const crewMembersService = {
       trainingCourses: trainingWithAttachments,
       seaService: seaServiceWithAttachments,
       medicals: medicalsWithAttachments,
-      doctorVisits: medicalClinicalVisible() ? doctorVisitsWithAttachments : null,
+      doctorVisits: medicalDoctorVisitsVisible() ? doctorVisitsWithAttachments : null,
       medicalAccess: medicalReadState(),
       briefings: briefingsWithAttachments,
       debriefings: debriefingsWithAttachments,

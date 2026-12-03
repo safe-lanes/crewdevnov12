@@ -25,6 +25,7 @@ export async function roleMedicalPermissions(db: any, roleId: string) {
     source, denies,
     fitness: effectiveMedicalRights(source, denies, MEDICAL_PARTS[0].key),
     clinical: effectiveMedicalRights(source, denies, MEDICAL_PARTS[1].key),
+    doctorVisits: effectiveMedicalRights(source, denies, MEDICAL_PARTS[2].key),
     operationalFitnessSource: single("Vessel")?.canview === true && single("Vessel Database")?.canview === true,
   };
 }
@@ -34,7 +35,7 @@ export async function requestMedicalPermissions(req: Request, db?: any) {
   const { resolveRequestRole } = await import("../auth/roleResolutionService");
   const resolution = await resolveRequestRole(req, db);
   if (!resolution.ok) return {
-    source: noMedicalRights(), fitness: noMedicalRights(), clinical: noMedicalRights(),
+    source: noMedicalRights(), fitness: noMedicalRights(), clinical: noMedicalRights(), doctorVisits: noMedicalRights(),
     denies: [] as MedicalDenial[], operationalFitnessSource: false,
   };
   return roleMedicalPermissions(db, resolution.role.roleId);

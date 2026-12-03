@@ -13,7 +13,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { sql, eq, and, desc } from "drizzle-orm";
 import { inspectTestTarget, prepareTestEnvironment } from "./test-database-guard.mjs";
 import { roleMedicalPermissions } from "../server/v2/crew-pool/medicalPermissions";
-import { withMedicalReadState, medicalReadColumns, medicalAttachmentProjection, anyMedicalReadCondition, operationalFitnessVisible } from "../server/v2/crew-pool/medicalReadScope";
+import { withMedicalReadState, medicalReadColumns, medicalAttachmentProjection, anyMedicalReadCondition, operationalFitnessVisible, doctorVisitsReadCondition } from "../server/v2/crew-pool/medicalReadScope";
 import { crewMembersV2, crewPreJoiningMedicals, crewDoctorVisits } from "../shared/v2/crew-pool/schema";
 import { FITNESS_RESOURCE, CLINICAL_RESOURCE, MEDICAL_ACTIONS } from "../shared/crew-medical-permissions";
 import { readOnboardMedicalList } from "../server/v2/vessel/onboardMedicalRead";
@@ -42,7 +42,7 @@ const schema = `test_medical_stage2_${randomUUID().replaceAll("-", "")}`;
 const admin = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL });
 const pool = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL, options: `-c search_path=${schema}` });
 const db = drizzle(pool);
-const root = "generated-artifacts/medical-stage-two-checks";
+const root = "generated-artifacts/medical-f2";
 await fs.mkdir(root, { recursive: true });
 const result: any = { at: new Date().toISOString(), schema, developmentWrites: 0, productionQueries: 0, roles: [] };
 try {
@@ -50,7 +50,7 @@ try {
   const tables = ["adm_rolemaster_ac", "adm_menumaster_ac", "adm_roleaccess_ac", "crew_members_v2",
     "crew_pre_joining_medicals", "crew_medical_attachments", "crew_doctor_visits", "crew_doctor_visits_attachments", "crew_assignments"];
   for (const table of tables) await pool.query(`CREATE TABLE "${table}" (LIKE public."${table}" INCLUDING ALL)`);
-  for (const n of ["0289_crew_medical_overrides.sql", "0290_crew_medical_override_check.sql"]) {
+  for (const n of ["0289_crew_medical_overrides.sql", "0290_crew_medical_override_check.sql", "0291_crew_medical_doctor_visits.sql"]) {
     const staged = `.local/staged-medical-migrations/${n}`;
     const migration = await fs.readFile(staged).catch(() => fs.readFile(`migrations/${n}`));
     await pool.query(migration.toString());
@@ -76,10 +76,11 @@ try {
     const before = Object.fromEntries(MEDICAL_ACTIONS.map(a => [a, own("CP Medical", a) && (a === "view" || !ship)]));
     const effective = (rights: any) => Object.fromEntries(MEDICAL_ACTIONS.map(a => [a, rights[a] && (a === "view" || !ship)]));
     const summary = own("Vessel", "view") && own("Vessel Database", "view");
-    const after = { fitness: effective(state.fitness), clinical: effective(state.clinical),
+    const after = { fitness: effective(state.fitness), clinical: effective(state.clinical), doctorVisits: effective(state.doctorVisits),
       operationalFitness: withMedicalReadState(state, operationalFitnessVisible) };
     const equal = JSON.stringify(before) === JSON.stringify(after.fitness) &&
-      JSON.stringify(before) === JSON.stringify(after.clinical) && summary === after.operationalFitness;
+      JSON.stringify(before) === JSON.stringify(after.clinical) &&
+      JSON.stringify(before) === JSON.stringify(after.doctorVisits) && summary === after.operationalFitness;
     if (!equal) differences++;
     result.roles.push({ role: r.assigned_role, eligible, before, after, operationalBefore: summary, equal });
   }
@@ -101,9 +102,10 @@ try {
     result.roles.find((x: any) => x.role === r.assigned_role)?.before.view);
   assert.ok(role, "A Medical reader is required for the isolated evidence");
   const state = await roleMedicalPermissions(db, role.ruid);
-  const denied = (group: "fitness" | "clinical") => ({
+  const denied = (group: "fitness" | "clinical" | "doctorVisits") => ({
     ...state, [group]: { ...state[group], view: false },
-    denies: [...state.denies, { resource: group === "fitness" ? FITNESS_RESOURCE : CLINICAL_RESOURCE, action: "view" as const }],
+    denies: [...state.denies, { resource: group === "fitness" ? FITNESS_RESOURCE :
+      group === "clinical" ? CLINICAL_RESOURCE : "crew_database.medical.doctor_visits" as const, action: "view" as const }],
   });
   const readMedical = () => db.select({ ...medicalReadColumns(), attachments: medicalAttachmentProjection() })
     .from(crewPreJoiningMedicals).where(and(eq(crewPreJoiningMedicals.crewUuid, "medical-bench-1"), anyMedicalReadCondition()));
@@ -124,9 +126,10 @@ try {
   result.projections = "PASS: SQL field partition, Clinical-only opaque reference/files, Fitness-only no clinical/files, strict legacy JSON.";
   const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
   result.timings = [];
-  for (const mode of ["inherited", "fitness-denied", "clinical-denied"] as const) {
-    const current = mode === "inherited" ? state : denied(mode === "fitness-denied" ? "fitness" : "clinical");
-    const list: number[] = [], visits: number[] = [];
+  for (const mode of ["inherited", "fitness-denied", "clinical-denied", "doctor-visits-denied"] as const) {
+    const current = mode === "inherited" ? state : denied(mode === "fitness-denied" ? "fitness" :
+      mode === "clinical-denied" ? "clinical" : "doctorVisits");
+    const list: number[] = [], visits: number[] = [], f2: number[] = [];
     for (let i = 0; i < 5; i++) {
       let start = performance.now();
       const rows = await withMedicalReadState(current, () => db.select().from(crewMembersV2)
@@ -134,18 +137,24 @@ try {
       assert.equal(rows.length, 10000);
       list.push(performance.now() - start);
       start = performance.now();
-      if (current.clinical.view) {
+      if (current.doctorVisits.view) {
         const tab = await readOnboardMedicalList(db, "medical-benchmark-vessel");
         assert.equal(tab.crew.length, 100);
         assert.equal(tab.visits.length, 1000);
       }
       visits.push(performance.now() - start);
+      start = performance.now();
+      const f2Rows = await withMedicalReadState(current,() => db.select().from(crewDoctorVisits)
+        .where(doctorVisitsReadCondition()));
+      assert.equal(f2Rows.length,current.doctorVisits.view ? 1000 : 0);
+      f2.push(performance.now()-start);
     }
     result.timings.push({ mode, crewListRows: 10000, doctorVisitRowsAvailable: 1000,
       repetitions: 5, listQueryMedianMs: median(list), visitQueryMedianMs: median(visits),
-      officeVisitQuerySuppressed: !current.clinical.view, listMs: list, visitsMs: visits });
+      crewF2QueryMedianMs:median(f2), crewF2Ms:f2,
+      officeVisitQuerySuppressed: !current.doctorVisits.view, listMs: list, visitsMs: visits });
   }
-  result.timingScope = "Query-only: existing unpaginated core list selection and the actual Doctor Visits tab query function (100 onboard crew / 1000 visits). Office Clinical denial suppresses the tab query entirely. Not full HTTP latency; vessel authority remains independent.";
+  result.timingScope = "Query-only: existing unpaginated core list selection and the actual Doctor Visits tab query function (100 onboard crew / 1000 visits). Office F2 denial suppresses the tab query entirely. Not full HTTP latency; vessel authority remains independent.";
   result.isolatedWrites = { copiedRoleFacts: snapshot.roles.length, copiedGrantFacts: snapshot.grants.length,
     syntheticCrew: 10000, syntheticMedicals: 10000, syntheticVisits: 1000, syntheticAssignments: 100, syntheticAttachments: 1, applicationGrantsChanged: 0 };
 } catch (error) {

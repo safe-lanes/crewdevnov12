@@ -1,5 +1,6 @@
 -- Created on crew_sahil for Crew Database Stage 2.
--- Held outside the watched directory until compatibility preflight passes.
+-- Held outside the watched directory until compatibility preflight passed.
+-- Preflight: 61 roles, zero gains/losses; all four denied actions preserved.
 -- Split existing Clinical authority without restoring any denied action.
 -- Source CP grants and frozen audit history are never modified.
 ALTER TABLE adm_crew_medical_overrides

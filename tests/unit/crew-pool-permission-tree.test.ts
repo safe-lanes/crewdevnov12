@@ -33,8 +33,8 @@ describe("Crew Pool permission tree display hierarchy", () => {
     ]);
     const internal = database.children[7];
     expect(internal.children.map(node => [node.muid, node.name, node.displayName])).toEqual([
-      ["cp-internal-comments", "Internal Comments", "H1 — Internal comments"],
-      ["cp-internal-actions", "Internal Actions", "H2 — Internal actions"],
+      ["cp-internal-comments", "Internal Comments", "H1 — Comments"],
+      ["cp-internal-actions", "Internal Actions", "H2 — Actions"],
     ]);
   });
 

@@ -152,14 +152,14 @@ export async function authorizeCrewWrite(req: Request) {
   const actions = softDeleteActions(req.body, old, action);
   await checks(req, config.menu, actions);
   if (family === "medicals" || family === "doctor-visits") {
-    let groups: Array<"fitness" | "clinical">;
+    let groups: Array<"fitness" | "clinical" | "doctorVisits">;
     try {
-      groups = family === "doctor-visits" || parts[4] === "attachments" ? ["clinical"] :
+      groups = family === "doctor-visits" ? ["doctorVisits"] : parts[4] === "attachments" ? ["clinical"] :
         actions.includes("delete") ? ["fitness", "clinical"] : medicalPayloadGroups(req.body ?? {}, old);
     } catch (error: any) {
       throw new CrewWriteError(400, error.message);
     }
-    if (!groups.length) groups = family === "medicals" ? ["fitness"] : ["clinical"];
+    if (!groups.length) groups = family === "medicals" ? ["fitness"] : ["doctorVisits"];
     if (!await medicalWriteAllowed(req, actions, groups))
       throw new CrewWriteError(403, "Restricted: a required Medical part action is denied.");
   }

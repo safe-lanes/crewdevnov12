@@ -64,7 +64,7 @@ export function OnboardMedical({ vesselUuid }: { vesselUuid: string | null | und
     !officeMedicalPermissionsQuery.isFetching &&
     !officeMedicalPermissionsQuery.isError;
   const officeClinicalAllowed = officeClinicalPermissionsReady &&
-    !!officeMedicalPermissionsQuery.data?.clinical.view;
+    !!officeMedicalPermissionsQuery.data?.doctorVisits.view;
   const mayView = hasOnboardView && (trustedVesselUser || officeClinicalAllowed);
   const mayCreate = trustedVesselUser && !!resourcePermission?.cancreate && canCreate(permissionName);
   const mayEdit = trustedVesselUser && !!resourcePermission?.canedit && canEdit(permissionName);
@@ -84,7 +84,7 @@ export function OnboardMedical({ vesselUuid }: { vesselUuid: string | null | und
     (!officeMedicalPermissionsQuery.data || officeMedicalPermissionsQuery.isLoading || officeMedicalPermissionsQuery.isFetching);
   const officeClinicalRestricted = !trustedVesselUser && hasOnboardView &&
     (officeMedicalPermissionsQuery.isError ||
-      (officeClinicalPermissionsReady && !officeMedicalPermissionsQuery.data?.clinical.view));
+      (officeClinicalPermissionsReady && !officeMedicalPermissionsQuery.data?.doctorVisits.view));
   const serverRestricted = isError && error instanceof Error && /^\s*403\b/.test(error.message);
   const crew = data?.crew || [];
   const visits = data?.visits || [];

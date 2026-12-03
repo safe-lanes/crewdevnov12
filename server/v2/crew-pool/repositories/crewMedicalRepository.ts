@@ -20,7 +20,7 @@ import type {
   InsertCrewDoctorVisitAttachment,
 } from "../../../../shared/v2/crew-pool/types";
 import { v4 as uuidv4 } from "uuid";
-import { medicalReadColumns, medicalFitnessVisible, clinicalReadCondition, anyMedicalReadCondition, medicalAttachmentProjection } from "../medicalReadScope";
+import { medicalReadColumns, medicalFitnessVisible, doctorVisitsReadCondition, anyMedicalReadCondition, medicalAttachmentProjection } from "../medicalReadScope";
 
 export type CrewPreJoiningMedicalWithAttachments = CrewPreJoiningMedical & {
   attachments: CrewMedicalAttachment[];
@@ -211,7 +211,7 @@ export class CrewMedicalRepository {
         and(
           eq(crewDoctorVisits.crewUuid, crewUuid),
           eq(crewDoctorVisits.isDeleted, false)
-          ,clinicalReadCondition()
+          ,doctorVisitsReadCondition()
         )
       );
   }
@@ -227,7 +227,7 @@ export class CrewMedicalRepository {
         and(
           eq(crewDoctorVisits.crewUuid, crewUuid),
           eq(crewDoctorVisits.isDeleted, false)
-          ,clinicalReadCondition()
+          ,doctorVisitsReadCondition()
         )
       )
       .orderBy(asc(crewDoctorVisits.sortOrder), asc(crewDoctorVisits.createdAt));

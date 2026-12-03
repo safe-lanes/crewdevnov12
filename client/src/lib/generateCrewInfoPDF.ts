@@ -160,6 +160,7 @@ export interface CrewInfoFormData {
   medicalAccess?: {
     fitness: "Allowed" | "Restricted";
     clinical: "Allowed" | "Restricted";
+    doctorVisits: "Allowed" | "Restricted";
   };
 }
 
@@ -1031,7 +1032,7 @@ function drawPartF(builder: PDFBuilder, formData: CrewInfoFormData): void {
 
   builder.moveDown(5);
   builder.drawSubsectionHeader('F2. Doctor Visits');
-  if (!clinicalAllowed) {
+  if (formData.medicalAccess?.doctorVisits !== "Allowed") {
     builder.drawText('Doctor visits: Restricted', MARGIN, 9, 'normal', LABEL_COLOR);
     return;
   }

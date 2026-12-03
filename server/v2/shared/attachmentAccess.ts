@@ -92,9 +92,11 @@ export async function authorizeAttachmentMenu(req: Request, menu: string) {
 }
 
 export async function authorizeAttachment(req: Request, owner: AttachmentOwner, uuid: string, parentOnly = false) {
-  if (["crew_medical_attachments", "crew_doctor_visits_attachments"].includes(owner.table) &&
-      !(await requestMedicalPermissions(req)).clinical.view)
-    throw new AttachmentAccessError(403);
+  if (owner.table === "crew_medical_attachments" || owner.table === "crew_doctor_visits_attachments") {
+    const medical = await requestMedicalPermissions(req);
+    if (!(owner.table === "crew_doctor_visits_attachments" ? medical.doctorVisits.view : medical.clinical.view))
+      throw new AttachmentAccessError(403);
+  }
   const db = getDb();
   const column = owner.subjectColumn ?? (owner.subject === "candidate" ? "rec_can_uuid" : "crew_uuid");
   const rows = parentOnly

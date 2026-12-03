@@ -190,6 +190,7 @@ export default function AccessControlPage() {
     denies: MedicalDenial[];
     fitness: MedicalRights;
     clinical: MedicalRights;
+    doctorVisits: MedicalRights;
     operationalFitnessSource: boolean;
   }>({
     queryKey: [`/api/v2/admin/access-control/roles/${encodeURIComponent(selectedRoleUuid ?? "")}/medical-sections`],

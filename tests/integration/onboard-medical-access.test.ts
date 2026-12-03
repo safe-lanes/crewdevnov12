@@ -31,9 +31,10 @@ beforeAll(async () => {
     await pool.query(`CREATE TABLE ${table} (LIKE public.${table} INCLUDING ALL)`);
   await pool.query("INSERT INTO adm_menumaster_ac(muid,name,route) VALUES('vessel-menu','Vessel','/vessel')");
   await pool.query(readFileSync("migrations/0287_vessel_onboard_medical.sql", "utf8"));
+  await pool.query(readFileSync("migrations/0291_crew_medical_doctor_visits.sql", "utf8"));
   await pool.query(`INSERT INTO adm_rolemaster_ac(ruid,assigned_role,roletype)
     VALUES('ship-role','Test Master','Ship'),('office-role','Test Office','Office')`);
-  // The approved Stage 2 Office doorway additionally requires Clinical View.
+  // The approved Stage 2 Office doorway additionally requires F2 View.
   // Vessel authority deliberately does not inherit this CP source.
   await pool.query("INSERT INTO adm_menumaster_ac(muid,name,route) VALUES('medical-menu','CP Medical','/fixture-medical')");
   await pool.query(`INSERT INTO master_vessels(id,vessel_uuid,vessel) VALUES(1,'vessel-a','TEST A'),(2,'vessel-b','TEST B')`);
@@ -113,8 +114,8 @@ it("filters reads in SQL to current own-vessel assignment period and excludes un
 });
 it("narrows the Office Clinical doorway without changing independent vessel authority", async () => {
   await pool.query(`INSERT INTO adm_crew_medical_overrides(role_id,resource_key,action,updated_by_uuid)
-    VALUES('office-role','crew_database.medical.clinical','view','1'),
-      ('ship-role','crew_database.medical.clinical','view','1'),
+    VALUES('office-role','crew_database.medical.doctor_visits','view','1'),
+      ('ship-role','crew_database.medical.doctor_visits','view','1'),
       ('ship-role','crew_database.medical.fitness','view','1')`);
   try {
     expect((await request("", "GET", undefined, 2)).status).toBe(403);

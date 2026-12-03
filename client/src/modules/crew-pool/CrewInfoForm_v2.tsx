@@ -771,9 +771,12 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     (!crewUuid || medicalProfileProjectionQuery.data?.medicalAccess.fitness === "Allowed");
   const medicalClinicalView = medicalDataReady &&
     myMedicalPermissionsQuery.data!.clinical.view &&
+    (!crewUuid || medicalProfileProjectionQuery.data?.medicalAccess.clinical === "Allowed");
+  const medicalDoctorVisitsView = medicalDataReady &&
+    myMedicalPermissionsQuery.data!.doctorVisits.view &&
     (!crewUuid || (
       !!medicalProfileProjectionQuery.data &&
-      medicalProfileProjectionQuery.data?.medicalAccess.clinical === "Allowed" &&
+      medicalProfileProjectionQuery.data?.medicalAccess.doctorVisits === "Allowed" &&
       Array.isArray(medicalProfileProjectionQuery.data.doctorVisits)
     ));
   
@@ -1145,7 +1148,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     medicalPermissionsReady, medicalFitnessView, medicalClinicalView]);
 
   const vesselActor = ['ship', 'vessel'].includes(userType?.trim().toLowerCase() || '');
-  const canMedicalAction = (group: 'fitness' | 'clinical', action: 'view' | 'create' | 'edit' | 'delete') =>
+  const canMedicalAction = (group: 'fitness' | 'clinical' | 'doctorVisits', action: 'view' | 'create' | 'edit' | 'delete') =>
     medicalDataReady && !permissionsLoading && !vesselActor && !isCrewTerminated && !isD3Blocked() &&
     !!myMedicalPermissionsQuery.data?.[group][action];
   const markMedicalGroupDirty = (id: string, group: 'fitness' | 'clinical') => {
@@ -3352,7 +3355,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   // Doctor visit management
   const addDoctorVisit = () => {
     if (isBatchSavingRef.current) return;
-    if (!canMedicalAction('clinical', 'create')) return;
+    if (!canMedicalAction('doctorVisits', 'create')) return;
     setFormData(prev => {
       const newVisit: DoctorVisit = {
         id: getNextId(prev.doctorVisits, 'DRV'),
@@ -3370,7 +3373,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     if (isBatchSavingRef.current) return;
     const visit = formData.doctorVisits.find(item => item.id === id);
     const action = visit?.visitUuid ? 'edit' : 'create';
-    if (!canMedicalAction('clinical', action)) return;
+    if (!canMedicalAction('doctorVisits', action)) return;
     doctorVisitDirtyRef.current.add(id);
     setFormData(prev => ({
       ...prev,
@@ -3383,7 +3386,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   const removeDoctorVisit = (id: string) => {
     if (isBatchSavingRef.current) return;
     const visit = formData.doctorVisits.find(v => v.id === id);
-    if (visit?.visitUuid ? !canMedicalAction('clinical', 'delete') : !canMedicalAction('clinical', 'create')) return;
+    if (visit?.visitUuid ? !canMedicalAction('doctorVisits', 'delete') : !canMedicalAction('doctorVisits', 'create')) return;
     doctorVisitDirtyRef.current.delete(id);
     const visitUuid = (visit as any)?.visitUuid;
     const crewIdentifier = crewMember?.crewUuid || crewMember?.id;
@@ -3571,7 +3574,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   const handleAttachmentClick = (section: typeof attachmentDialog.section, itemId: string, itemName: string) => {
     if (isD3Blocked() || isBatchSavingRef.current) return;
     if ((section === 'preJoiningMedical' || section === 'doctorVisit') &&
-        !canMedicalAction('clinical', 'view')) return;
+        !canMedicalAction(section === 'doctorVisit' ? 'doctorVisits' : 'clinical', 'view')) return;
 
     if (section === 'training') {
       const row = formData.trainingCourses.find(course => course.id === itemId);
@@ -3647,8 +3650,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     if (section === 'preJoiningMedical' || section === 'doctorVisit') {
       const addsFiles = attachments.some(item => !item.attUuid || item.isNew);
       const deletesFiles = attachments.some(item => item.isDeleted && item.attUuid);
-      if ((addsFiles && !canMedicalAction('clinical', 'create')) ||
-          (deletesFiles && !canMedicalAction('clinical', 'delete'))) return;
+      const group = section === 'doctorVisit' ? 'doctorVisits' : 'clinical';
+      if ((addsFiles && !canMedicalAction(group, 'create')) ||
+          (deletesFiles && !canMedicalAction(group, 'delete'))) return;
       if (section === 'preJoiningMedical') markMedicalGroupDirty(itemId, 'clinical');
       else doctorVisitDirtyRef.current.add(itemId);
     }
@@ -7021,13 +7025,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     return `${get("day")}-${get("month")}-${get("year")} ${get("hour")}:${get("minute")} ${get("timeZoneName")}`;
   };
   const renderF2DoctorVisits = () => {
-    const clinicalCreate = canMedicalAction('clinical', 'create') && !isBatchSaving;
-    const visibleVisits = medicalClinicalView ? formData.doctorVisits : [];
+    const clinicalCreate = canMedicalAction('doctorVisits', 'create') && !isBatchSaving;
+    const visibleVisits = medicalDoctorVisitsView ? formData.doctorVisits : [];
     return (
       <div className="mb-6">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-base font-medium" style={{ color: '#16569e' }}>F2. Doctor Visits</h3>
-          {clinicalCreate && medicalClinicalView && (
+          {clinicalCreate && medicalDoctorVisitsView && (
           <Button
             type="button"
             variant="outline"
@@ -7050,7 +7054,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             <div className="h-4 w-36 animate-pulse rounded bg-gray-100" />
             <div className="h-10 animate-pulse rounded bg-gray-100" />
           </div>
-        ) : !medicalClinicalView ? (
+        ) : !medicalDoctorVisitsView ? (
           <p className="mb-2 rounded bg-gray-50 px-3 py-2 text-sm text-gray-600" data-testid="doctor-visits-restricted">Doctor visits: Restricted</p>
         ) : (
         <>
@@ -7069,7 +7073,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 </tr>
               </thead>
               <tbody>
-                {visibleVisits.length === 0 && medicalClinicalView ? (
+                {visibleVisits.length === 0 && medicalDoctorVisitsView ? (
                   <tr>
                     <td colSpan={7} className="p-8 text-center text-sm text-gray-500">
                       No doctor visits recorded.
@@ -7079,7 +7083,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   visibleVisits.map((visit) => {
                     const expanded = expandedDoctorVisits.has(visit.id);
                     const visitEditable = visit.visitUuid
-                      ? canMedicalAction('clinical', 'edit') && !isBatchSaving
+                      ? canMedicalAction('doctorVisits', 'edit') && !isBatchSaving
                       : clinicalCreate;
                     return <React.Fragment key={visit.id}>
                       <tr className="border-t border-gray-200 align-middle">
@@ -7108,11 +7112,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                         <td className="whitespace-nowrap px-2 py-1 sm:px-3">
                           <div className="flex items-center gap-0.5">
                             {visitEditable && <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-gray-500 hover:text-[#16569e]" aria-label={`Edit visit for ${visit.vessel || 'crew member'}`} title="Edit visit — focus first field" data-testid={`button-edit-visit-${visit.id}`} onClick={(event) => { const firstInput = event.currentTarget.closest('tr')?.querySelector<HTMLInputElement>('input'); firstInput?.focus(); firstInput?.select(); }}><Edit className="h-3.5 w-3.5" /></Button>}
-                            {medicalClinicalView && <Button type="button" variant="ghost" size="icon" disabled={isBatchSaving} className="relative h-7 w-7 text-gray-500 hover:text-[#16569e]" aria-label={`Clinical attachments for doctor visit`} title="Clinical attachments" data-testid={`button-attach-visit-${visit.id}`} onClick={() => handleAttachmentClick('doctorVisit', visit.id, visit.vessel || 'Doctor Visit')}>
+                            {medicalDoctorVisitsView && <Button type="button" variant="ghost" size="icon" disabled={isBatchSaving} className="relative h-7 w-7 text-gray-500 hover:text-[#16569e]" aria-label={`Clinical attachments for doctor visit`} title="Clinical attachments" data-testid={`button-attach-visit-${visit.id}`} onClick={() => handleAttachmentClick('doctorVisit', visit.id, visit.vessel || 'Doctor Visit')}>
                               <Paperclip className="h-3.5 w-3.5" />
                               <span className="absolute -right-0.5 -top-0.5 min-w-[14px] rounded-full bg-[#e9f1f8] px-0.5 text-center text-[9px] leading-[14px] text-[#16569e]">{visit.attachments?.length || 0}</span>
                             </Button>}
-                            {canMedicalAction('clinical', 'delete') && !isBatchSaving && <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-[#9c5149] hover:text-[#813f38]" aria-label={`Delete visit for ${visit.vessel || 'crew member'}`} title="Delete visit" data-testid={`button-delete-visit-${visit.id}`} onClick={() => removeDoctorVisit(visit.id)}><Trash2 className="h-3.5 w-3.5" /></Button>}
+                            {canMedicalAction('doctorVisits', 'delete') && !isBatchSaving && <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-[#9c5149] hover:text-[#813f38]" aria-label={`Delete visit for ${visit.vessel || 'crew member'}`} title="Delete visit" data-testid={`button-delete-visit-${visit.id}`} onClick={() => removeDoctorVisit(visit.id)}><Trash2 className="h-3.5 w-3.5" /></Button>}
                           </div>
                         </td>
                       </tr>
@@ -8499,13 +8503,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             return (visit.vessel || visit.port || visit.date || visit.complaint || visit.doctorComments || visit.doctorName || visit.clinicHospital || visit.diagnosis || visit.treatment || visit.followUpDate || hasAttachments);
           }).filter((visit: any) => {
             if (!medicalDataReady || !doctorVisitDirtyRef.current.has(visit.id)) return false;
-            return canMedicalAction("clinical", visit.visitUuid ? "edit" : "create");
+            return canMedicalAction("doctorVisits", visit.visitUuid ? "edit" : "create");
           });
           if (nonEmptyVisits.length > 0) {
             nonEmptyVisits.forEach((visit: any, index: number) => {
               const visitAttachments = visit.attachments || [];
               const capturedNewAttachments = [...visitAttachments.filter((att: any) =>
-                (!att.attUuid || att.isNew) && canMedicalAction('clinical', 'create')
+                (!att.attUuid || att.isNew) && canMedicalAction('doctorVisits', 'create')
               )].map((att: any) => ({
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
@@ -8515,7 +8519,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 fileType: att.type || att.fileType || '',
               }));
               const capturedDeletedAttachments = [...visitAttachments.filter((att: any) =>
-                att.isDeleted && att.attUuid && canMedicalAction('clinical', 'delete')
+                att.isDeleted && att.attUuid && canMedicalAction('doctorVisits', 'delete')
               )];
 
               const visitData: LegacyDoctorVisit = {
@@ -8557,7 +8561,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 }
 
                 const newAtts = capturedNewAttachments.filter(att =>
-                  (!att.attUuid || att.isNew) && canMedicalAction('clinical', 'create')
+                  (!att.attUuid || att.isNew) && canMedicalAction('doctorVisits', 'create')
                 );
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
@@ -8970,11 +8974,14 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         ? freshProfile.doctorVisits
         : [];
       const freshClinicalAllowed = freshMedicalPermissions.clinical.view &&
-        freshProfile.medicalAccess.clinical === "Allowed" &&
+        freshProfile.medicalAccess.clinical === "Allowed";
+      const freshDoctorVisitsAllowed = freshMedicalPermissions.doctorVisits.view &&
+        freshProfile.medicalAccess.doctorVisits === "Allowed" &&
         Array.isArray(freshProfile.doctorVisits);
       pdfFormData.medicalAccess = {
         fitness: freshFitnessAllowed ? "Allowed" : "Restricted",
         clinical: freshClinicalAllowed ? "Allowed" : "Restricted",
+        doctorVisits: freshDoctorVisitsAllowed ? "Allowed" : "Restricted",
       };
       pdfFormData.preJoiningMedicals = freshProfile.medicals.map((medical: any, index: number) => ({
         id: String(index + 1),
@@ -8988,7 +8995,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         anyMedicationPrescribed: freshClinicalAllowed ? medical.anyMedicationPrescribed || "" : "",
         clinicHospital: freshClinicalAllowed ? medical.clinicHospital || "" : "",
       }));
-      pdfFormData.doctorVisits = freshClinicalAllowed
+      pdfFormData.doctorVisits = freshDoctorVisitsAllowed
         ? freshDoctorVisits.map((visit: any, index: number) => ({
             id: String(index + 1),
             vessel: visit.vesselName || visit.vessel || "",
@@ -10950,18 +10957,19 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       {/* File Attachment Dialog */}
       <FileAttachmentDialog
         open={attachmentDialog.open &&
-          (attachmentDialog.section !== 'preJoiningMedical' && attachmentDialog.section !== 'doctorVisit' || medicalClinicalView)}
+          (attachmentDialog.section === 'doctorVisit' ? medicalDoctorVisitsView :
+            attachmentDialog.section !== 'preJoiningMedical' || medicalClinicalView)}
         onOpenChange={(open) => setAttachmentDialog(prev => ({ ...prev, open }))}
         attachments={getAttachmentsForItem()}
         onAttachmentsChange={updateAttachments}
         title="Attachments"
         canAdd={attachmentDialog.section === 'preJoiningMedical' || attachmentDialog.section === 'doctorVisit'
-          ? canMedicalAction('clinical', 'create') && !isBatchSaving
+          ? canMedicalAction(attachmentDialog.section === 'doctorVisit' ? 'doctorVisits' : 'clinical', 'create') && !isBatchSaving
           : canCreateSection(({ document:'C', visa:'C', education:'D', license:'D', training:'D',
           seaService:'E', currentSeaService:'E', externalSeaService:'E', preJoiningMedical:'F',
           doctorVisit:'F', briefing:'G', debriefing:'G' })[attachmentDialog.section])}
         canDelete={attachmentDialog.section === 'preJoiningMedical' || attachmentDialog.section === 'doctorVisit'
-          ? canMedicalAction('clinical', 'delete') && !isBatchSaving
+          ? canMedicalAction(attachmentDialog.section === 'doctorVisit' ? 'doctorVisits' : 'clinical', 'delete') && !isBatchSaving
           : canDeleteSection(({ document:'C', visa:'C', education:'D', license:'D', training:'D',
           seaService:'E', currentSeaService:'E', externalSeaService:'E', preJoiningMedical:'F',
           doctorVisit:'F', briefing:'G', debriefing:'G' })[attachmentDialog.section])}

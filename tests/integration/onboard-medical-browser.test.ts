@@ -43,6 +43,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await browser?.close();
+  await pool.query("DELETE FROM adm_crew_medical_overrides WHERE role_id IN ($1,$2)",[shipRole,officeRole]);
   await pool.query(`DELETE FROM crew_doctor_visits_attachments WHERE visit_uuid IN
     (SELECT visit_uuid FROM crew_doctor_visits WHERE crew_uuid=$1)`, [crew]);
   await pool.query("DELETE FROM crew_doctor_visits WHERE crew_uuid=$1", [crew]);
@@ -53,6 +54,42 @@ afterAll(async () => {
   await pool.query("DELETE FROM adm_rolemaster_ac WHERE ruid IN ($1,$2)", [shipRole,officeRole]);
   await pool.query("DELETE FROM master_vessels WHERE vessel_uuid=$1", [vessel]);
   await pool.end();
+});
+it("enforces F2 independently from F1 Clinical details in both Office screens", async () => {
+  const context = await browser.newContext();
+  try {
+    await context.addInitScript(({officeId,officeRole,officeName}) => {
+      const profile = {personaKey:"crewing-executive",masterUserId:officeId,userId:String(officeId),
+        roleId:officeRole,role:officeName,userType:"Office",myVessels:[]};
+      localStorage.setItem("userProfile",JSON.stringify(profile));
+      localStorage.setItem("devPersona",JSON.stringify(profile));
+    },{officeId,officeRole,officeName});
+    await pool.query(`INSERT INTO adm_crew_medical_overrides(role_id,resource_key,action,updated_by_uuid)
+      VALUES($1,'crew_database.medical.clinical','view','TEST ONLY')`,[officeRole]);
+    const page = await context.newPage();
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith(`/crew/${crew}/profile`) && response.status() === 200),
+      page.goto(`${api()}/crew-pool?crew=${crew}&section=F2`,{waitUntil:"domcontentloaded"}),
+    ]);
+    await browserExpect(page.locator('input[value="TEST ONLY Office visit"]')).toBeVisible();
+    await page.goto(`${api()}/vessel?vessel=${vessel}`,{waitUntil:"domcontentloaded"});
+    await page.getByTestId("tab-onboard-medical").click();
+    await browserExpect(page.getByText("TEST ONLY Office visit",{exact:true})).toBeVisible();
+    await pool.query(`INSERT INTO adm_crew_medical_overrides(role_id,resource_key,action,updated_by_uuid)
+      VALUES($1,'crew_database.medical.doctor_visits','view','TEST ONLY')`,[officeRole]);
+    await page.goto(`${api()}/vessel?vessel=${vessel}`,{waitUntil:"domcontentloaded"});
+    await page.getByTestId("tab-onboard-medical").click();
+    await browserExpect(page.getByTestId("onboard-medical-restricted")).toHaveText("Restricted");
+    await browserExpect(page.getByText("TEST ONLY Office visit",{exact:true})).toHaveCount(0);
+    await page.goto(`${api()}/crew-pool?crew=${crew}&section=F2`,{waitUntil:"domcontentloaded"});
+    await browserExpect(page.getByTestId("doctor-visits-restricted")).toContainText("Restricted");
+    await browserExpect(page.locator('input[value="TEST ONLY Office visit"]')).toHaveCount(0);
+  } finally {
+    await pool.query("DELETE FROM adm_crew_medical_overrides WHERE role_id=$1",[officeRole]);
+    for (const page of context.pages()) await page.evaluate(() => {localStorage.clear();sessionStorage.clear();}).catch(() => {});
+    await context.clearCookies();
+    await context.close();
+  }
 });
 it("uses the developer user switcher for onboard recording and shows the same verified record in Office Part F", async () => {
   const context = await browser.newContext();

@@ -35,6 +35,7 @@ vi.mock("@/modules/admin/api/adminApiV2", () => ({
       source:{view:false,create:false,edit:false,delete:false},
       fitness:{view:false,create:false,edit:false,delete:false},
       clinical:{view:false,create:false,edit:false,delete:false},
+      doctorVisits:{view:false,create:false,edit:false,delete:false},
       denies:[],operationalFitnessSource:false,
     }),
     getAccessControlState: async () => ({ ...mocks.state }),

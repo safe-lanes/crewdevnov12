@@ -11,16 +11,19 @@ export const withMedicalReadState = <T>(state: State, fn: () => T): T => scope.r
 export const currentMedicalAccess = () => scope.getStore();
 export const medicalFitnessVisible = () => scope.getStore()?.fitness.view ?? true;
 export const medicalClinicalVisible = () => scope.getStore()?.clinical.view ?? true;
+export const medicalDoctorVisitsVisible = () => scope.getStore()?.doctorVisits.view ?? true;
 export const operationalFitnessDenied = () => scope.getStore()?.denies.some(d =>
   d.resource === FITNESS_RESOURCE && d.action === "view") ?? false;
 export const operationalFitnessVisible = () => !scope.getStore() ||
   (scope.getStore()!.operationalFitnessSource && !operationalFitnessDenied());
 export const clinicalReadCondition = (): SQL => medicalClinicalVisible() ? sql`true` : sql`false`;
+export const doctorVisitsReadCondition = (): SQL => medicalDoctorVisitsVisible() ? sql`true` : sql`false`;
 export const anyMedicalReadCondition = (): SQL => medicalFitnessVisible() || medicalClinicalVisible() ? sql`true` : sql`false`;
 export function medicalReadState() {
   return {
     fitness: medicalFitnessVisible() ? "Allowed" : "Restricted",
     clinical: medicalClinicalVisible() ? "Allowed" : "Restricted",
+    doctorVisits: medicalDoctorVisitsVisible() ? "Allowed" : "Restricted",
   };
 }
 
@@ -52,7 +55,7 @@ export function legacyMedicalColumns<T extends Parameters<typeof getTableColumns
     ...columns,
     preJoiningMedicals: sql`crew_medical_legacy_projection(${(columns as any).preJoiningMedicals},
       ${medicalFitnessVisible()},${medicalClinicalVisible()})`,
-    doctorVisits: medicalClinicalVisible() ? (columns as any).doctorVisits : sql`NULL`,
+    doctorVisits: medicalDoctorVisitsVisible() ? (columns as any).doctorVisits : sql`NULL`,
   };
 }
 
@@ -66,6 +69,7 @@ export const medicalReadScope: RequestHandler = async (req, res, next) => {
     res.set("Cache-Control", "private, no-store");
     res.set("X-Medical-Fitness", state.fitness.view ? "Allowed" : "Restricted");
     res.set("X-Medical-Clinical", state.clinical.view ? "Allowed" : "Restricted");
+    res.set("X-Medical-Doctor-Visits", state.doctorVisits.view ? "Allowed" : "Restricted");
     scope.run(state, next);
   } catch (error) {
     console.error("[MedicalPermissions] Unable to establish the Medical read boundary", error);

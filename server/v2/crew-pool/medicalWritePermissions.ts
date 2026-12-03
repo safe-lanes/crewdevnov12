@@ -5,7 +5,7 @@ import { requestMedicalPermissions } from "./medicalPermissions";
 
 /** Existing menu/category/ownership checks still run; this only narrows. */
 export async function medicalWriteAllowed(
-  req: Request, actions: MedicalAction[], groups: Array<"fitness" | "clinical">,
+  req: Request, actions: MedicalAction[], groups: Array<"fitness" | "clinical" | "doctorVisits">,
 ) {
   const state = await requestMedicalPermissions(req);
   return groups.every(group => actions.every(action => state[group][action]));

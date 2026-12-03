@@ -7,6 +7,7 @@ export interface MyMedicalPermissions {
   source: MedicalRights;
   fitness: MedicalRights;
   clinical: MedicalRights;
+  doctorVisits: MedicalRights;
   denies: MedicalDenial[];
   operationalFitnessSource: boolean;
 }
@@ -30,7 +31,7 @@ export async function fetchMyMedicalPermissions(): Promise<MyMedicalPermissions>
   const data = await response.json();
   const validRights = (rights: any) => rights &&
     ["view", "create", "edit", "delete"].every(action => typeof rights[action] === "boolean");
-  if (!validRights(data?.source) || !validRights(data?.fitness) || !validRights(data?.clinical) ||
+  if (!validRights(data?.source) || !validRights(data?.fitness) || !validRights(data?.clinical) || !validRights(data?.doctorVisits) ||
       !Array.isArray(data?.denies) || typeof data?.operationalFitnessSource !== "boolean") {
     throw new Error("Medical permissions response is incomplete.");
   }
@@ -38,7 +39,7 @@ export async function fetchMyMedicalPermissions(): Promise<MyMedicalPermissions>
 }
 
 export interface CrewMedicalProjection {
-  medicalAccess: { fitness: "Allowed" | "Restricted"; clinical: "Allowed" | "Restricted" };
+  medicalAccess: { fitness: "Allowed" | "Restricted"; clinical: "Allowed" | "Restricted"; doctorVisits: "Allowed" | "Restricted" };
   medicals: any[];
   doctorVisits: any[] | null;
 }
@@ -54,6 +55,7 @@ export async function fetchCrewMedicalProjection(crewUuid: string): Promise<Crew
   if (!profile?.medicalAccess ||
       !["Allowed", "Restricted"].includes(profile.medicalAccess.fitness) ||
       !["Allowed", "Restricted"].includes(profile.medicalAccess.clinical) ||
+      !["Allowed", "Restricted"].includes(profile.medicalAccess.doctorVisits) ||
       !Array.isArray(profile.medicals) ||
       !(Array.isArray(profile.doctorVisits) || profile.doctorVisits === null)) {
     throw new Error("Medical profile projection is incomplete.");

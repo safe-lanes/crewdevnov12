@@ -9,13 +9,15 @@ import { sql } from "drizzle-orm";
 const holder = vi.hoisted(() => ({ db: null as any, scoped: null as any }));
 vi.mock("@server/v2/db", () => ({ getDb: () => holder.scoped(holder.db) }));
 import { crewWriteDb } from "../../server/v2/crew-pool/middleware/writeDbScope";
-import { medicalReadScope, operationalFitnessVisible } from "../../server/v2/crew-pool/medicalReadScope";
+import { medicalReadScope, operationalFitnessVisible, withMedicalReadState, legacyMedicalColumns } from "../../server/v2/crew-pool/medicalReadScope";
+import { roleMedicalPermissions } from "../../server/v2/crew-pool/medicalPermissions";
+import { pgTable, text } from "drizzle-orm/pg-core";
 import { medicalClinicalReference } from "../../server/v2/crew-pool/medicalClinicalReference";
 import { crewWriteAccess } from "../../server/v2/crew-pool/middleware/writeAccess";
 import { CrewMedicalRepository } from "../../server/v2/crew-pool/repositories/crewMedicalRepository";
 import { crewAttachmentAccess } from "../../server/v2/shared/attachmentAccess";
 import { writeMedicalDenials } from "../../server/v2/admin/services/medicalSectionGrants";
-import { FITNESS_RESOURCE, CLINICAL_RESOURCE } from "../../shared/crew-medical-permissions";
+import { FITNESS_RESOURCE, CLINICAL_RESOURCE, DOCTOR_VISITS_RESOURCE } from "../../shared/crew-medical-permissions";
 import { presentAccessAudit } from "../../shared/v2/admin/accessAuditPresentation";
 
 const schema = `test_medical_parts_${randomUUID().replaceAll("-", "")}`;
@@ -24,6 +26,10 @@ const pool = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL, opti
 let server: any, base: string, effects = 0;
 const actor = { masterUserId: 1, roleId: "office", roleName: "TEST ONLY Medical", userType: "Office", source: "fixture" };
 const repo = new CrewMedicalRepository();
+const legacyFixture = pgTable("test_f2_legacy_projection", {
+  preJoiningMedicals:text("pre_joining_medicals"),
+  doctorVisits:text("doctor_visits"),
+});
 async function request(path: string, method = "GET", body?: any, user = 1) {
   return fetch(`${base}/api/v2/crew-pool${path}`, {
     method, headers: { "Content-Type": "application/json", "x-fixture-user": String(user) },
@@ -42,6 +48,10 @@ beforeAll(async () => {
     await pool.query(`CREATE TABLE "${table}" (LIKE public."${table}" INCLUDING ALL)`);
   await pool.query(await fs.readFile("migrations/0289_crew_medical_overrides.sql", "utf8"));
   await pool.query(await fs.readFile("migrations/0290_crew_medical_override_check.sql", "utf8"));
+  await pool.query(await fs.readFile("migrations/0291_crew_medical_doctor_visits.sql", "utf8"));
+  await pool.query("CREATE TABLE test_f2_legacy_projection(pre_joining_medicals text,doctor_visits text)");
+  await pool.query(`INSERT INTO test_f2_legacy_projection VALUES($1,$2)`,
+    ['[{"bp":"PRIVATE LEGACY BP","expiry":"2027-12-31"}]','[{"reason":"PRIVATE LEGACY VISIT"}]']);
   await pool.query(`INSERT INTO adm_rolemaster_ac(ruid,assigned_role,roletype)
     VALUES('office','TEST ONLY Medical','Office'),('ship','TEST ONLY Vessel','Ship')`);
   await pool.query(`INSERT INTO master_users(id,user_uuid,fullname,user_type,role)
@@ -59,6 +69,10 @@ beforeAll(async () => {
     VALUES('med-a','crew-a','PRIVATE BP','2027-12-31'),('med-b','crew-b','OTHER BP','2027-12-31')`);
   await pool.query(`INSERT INTO crew_medical_attachments(att_uuid,med_uuid,file_name,file_data)
     VALUES('att-a','med-a','PRIVATE FILE.txt','PRIVATE BYTES')`);
+  await pool.query(`INSERT INTO crew_doctor_visits(visit_uuid,crew_uuid,reason)
+    VALUES('visit-a','crew-a','PRIVATE VISIT')`);
+  await pool.query(`INSERT INTO crew_doctor_visits_attachments(att_uuid,visit_uuid,file_name,file_data)
+    VALUES('visit-att-a','visit-a','PRIVATE VISIT.txt','PRIVATE VISIT BYTES')`);
   holder.db = drizzle(pool); holder.scoped = crewWriteDb;
   const app = express();
   app.use(express.json());
@@ -70,6 +84,8 @@ beforeAll(async () => {
   app.use("/api/v2/crew-pool", medicalClinicalReference, crewWriteAccess, crewAttachmentAccess);
   app.get("/api/v2/crew-pool/crew/:crewUuid/medicals", async (req, res) =>
     res.json(await repo.findMedicalsByCrewUuidWithAttachments(req.params.crewUuid)));
+  app.get("/api/v2/crew-pool/crew/:crewUuid/doctor-visits", async (req, res) =>
+    res.json(await repo.findVisitsByCrewUuidWithAttachments(req.params.crewUuid)));
   app.get("/api/v2/crew-pool/operational-expiry", (_req, res) =>
     res.json({ medicalExpiring: operationalFitnessVisible() ? "31-Dec-27" : "Restricted" }));
   app.use(async (req, res) => {
@@ -112,6 +128,67 @@ it("keeps clinical-only files and an opaque handle without exposing Fitness fiel
   expect(rows[0]).toMatchObject({ medUuid: null, expiryDate: null, bp: "PRIVATE BP" });
   expect(rows[0].clinicalRef).toMatch(/^clinical:[a-f0-9]{32}$/);
   expect(rows[0].attachments[0].fileName).toBe("PRIVATE FILE.txt");
+});
+it("denies F2 rows and files without narrowing F1 Clinical details", async () => {
+  await deny(DOCTOR_VISITS_RESOURCE, "view");
+  const visits = await request("/crew/crew-a/doctor-visits");
+  expect(visits.headers.get("x-medical-doctor-visits")).toBe("Restricted");
+  expect(await visits.json()).toEqual([]);
+  expect((await request("/doctor-visits/attachments/visit-att-a/raw")).status).toBe(403);
+  const medicals = await (await request("/crew/crew-a/medicals")).json();
+  expect(medicals[0].bp).toBe("PRIVATE BP");
+  expect((await request("/medical/attachments/att-a/raw")).status).toBe(200);
+});
+it("keeps F2 rows and files available when only F1 Clinical details is denied", async () => {
+  await deny(CLINICAL_RESOURCE, "view");
+  const visits = await (await request("/crew/crew-a/doctor-visits")).json();
+  expect(visits[0].reason).toBe("PRIVATE VISIT");
+  expect(visits[0].attachments[0].fileName).toBe("PRIVATE VISIT.txt");
+  expect((await request("/doctor-visits/attachments/visit-att-a/raw")).status).toBe(200);
+});
+it("checks every F2 matching write action before handler or attachment effects", async () => {
+  for (const [action, method, path, body] of [
+    ["create", "POST", "/crew/crew-a/doctor-visits", { reason: "changed" }],
+    ["edit", "PATCH", "/crew/crew-a/doctor-visits/visit-a", { reason: "changed" }],
+    ["delete", "DELETE", "/crew/crew-a/doctor-visits/visit-a", undefined],
+    ["create", "POST", "/crew/crew-a/doctor-visits/visit-a/attachments", { fileName: "test.txt", fileData: "test" }],
+    ["delete", "DELETE", "/crew/crew-a/doctor-visits/visit-a/attachments/visit-att-a", undefined],
+  ] as const) {
+    await pool.query("DELETE FROM adm_crew_medical_overrides");
+    await deny(DOCTOR_VISITS_RESOURCE, action);
+    const before = effects;
+    expect((await request(path,method,body)).status).toBe(403);
+    expect(effects).toBe(before);
+  }
+});
+it("projects legacy doctorVisits independently in SQL and still rejects unknown F1 properties", async () => {
+  await deny(DOCTOR_VISITS_RESOURCE,"view");
+  let state = await roleMedicalPermissions(holder.db,"office");
+  let rows = await withMedicalReadState(state,() => holder.db.select(legacyMedicalColumns(legacyFixture)).from(legacyFixture));
+  expect(rows[0].doctorVisits).toBeNull();
+  expect(JSON.parse(rows[0].preJoiningMedicals)[0].bp).toBe("PRIVATE LEGACY BP");
+  await pool.query("DELETE FROM adm_crew_medical_overrides");
+  await deny(CLINICAL_RESOURCE,"view");
+  state = await roleMedicalPermissions(holder.db,"office");
+  rows = await withMedicalReadState(state,() => holder.db.select(legacyMedicalColumns(legacyFixture)).from(legacyFixture));
+  expect(JSON.parse(rows[0].doctorVisits)[0].reason).toBe("PRIVATE LEGACY VISIT");
+  expect(JSON.parse(rows[0].preJoiningMedicals)[0].bp).toBeUndefined();
+  await expect(pool.query("SELECT crew_medical_legacy_projection($1,true,true)",
+    ['[{"unexpected":"PRIVATE"}]'])).rejects.toMatchObject({code:"P0001"});
+});
+it("saves all three leaf denials atomically with frozen F2 audit wording", async () => {
+  const denies = [FITNESS_RESOURCE,CLINICAL_RESOURCE,DOCTOR_VISITS_RESOURCE]
+    .map(resource => ({resource,action:"view" as const}));
+  await expect(holder.db.transaction(async (tx: any) => {
+    await writeMedicalDenials(tx,actor,"office",denies);
+    throw new Error("fixture rollback");
+  })).rejects.toThrow("fixture rollback");
+  expect((await pool.query("SELECT * FROM adm_crew_medical_overrides")).rowCount).toBe(0);
+  await holder.db.transaction((tx: any) => writeMedicalDenials(tx,actor,"office",denies));
+  const entries = (await pool.query("SELECT * FROM adm_access_control_audit")).rows;
+  expect(entries).toHaveLength(3);
+  expect(entries.every(e => e.actor_display_name === "TEST ONLY frozen actor")).toBe(true);
+  expect(entries.map(e => presentAccessAudit(e).sentence).join(" ")).toContain("F2 — Doctor visits");
 });
 it("refuses a mixed write and attachment side effect before reaching the handler", async () => {
   await deny(CLINICAL_RESOURCE, "edit");
