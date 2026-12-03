@@ -59,8 +59,49 @@ Complete attachment column sets (the standard audit set is listed explicitly):
   existing vessel-recording/provenance journey.
 * Both PDF partition cases passed: F1 clinical data allowed/F2 denied, and
   F1 clinical denied/F2 allowed. Denied visit content prints Restricted.
-* Full-run named baseline, Company Forms manifest and final TypeScript check
-  are recorded below after completion; not yet claimed here.
+* Normal unmodified `npm test`: **3,453 passed / 161 failed / 67 skipped**,
+  301 suite files. The 161 failures and 67 pending tests match the accepted
+  named inventory exactly; npm's exit 1 is expected for that inventory.
+  No unknown failures, unknown pending tests or unhandled errors.
+* Company Forms: **113 files / 828 tests**, all passed.
+* TypeScript: **212 baseline / 212 current / zero introduced identities**,
+  including zero new diagnostics in touched files.
+
+Normal full run: 03-Dec-2026 **05:09:39–05:24:24 UTC**, implementation commit
+`7b3a50969285adf0fd3ad3dff75031ed9e23e336`. No compiler, benchmark, separate
+browser helper or other Agent workload was launched alongside it. No retry,
+timeout, serialization, named exception, manifest or ceiling was changed.
+The standard isolated suites' pre-existing guard setup/teardown was unchanged.
+
+Exact gate output (both verifier processes exited 0):
+
+```text
+PASS named test baseline: 161 known failures, 67 known pending, 0 unknown failures, 0 unknown pending, 0 unhandled errors.
+PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 failed, 0 skipped, 0 unhandled errors.
+```
+
+```json
+{
+  "baselineCount": 212,
+  "currentCount": 212,
+  "introduced": []
+}
+```
+
+Runtime caveat: the Agent stopped the main workflow before implementation and
+did not issue a start during the full run. On resuming after completion, a
+main development backend was nevertheless observed: PID 3895, start
+**05:15:44 UTC**. Its origin is not established by that observation; do not
+claim that no main server existed throughout the full run. It was stopped
+again. The final explicit main-workflow start and preview checks take place
+after the final evidence commit, with exact commit/PID/start/check times saved
+in generated-artifacts/medical-f2/final-runtime.json.
+
+Evidence files under generated-artifacts/medical-f2/: full-npm-test.log,
+full-run-results.json, full-run-start.txt, full-run-status.txt,
+named-baseline.log, company-manifest.log, final-typescript-comparison.log and
+typescript-comparison.json. No product or test source changed after the
+successful full run; the closing commit records documentation only.
 
 ### Isolated query measurements
 
@@ -170,10 +211,15 @@ generated-artifacts/browser-failures/2026-12-03T05-02-54-281Z-dc1346d9/.
 
 No development users, crew, visits, files, assignments, source grants or deny
 settings were written by the implementation or its evidence scripts.
-After the final commit, normal backend startup will apply 0291 if missing:
-constraint DDL and one schema_migrations ledger entry; zero copied deny rows
-are expected from the empty development override table. This will be checked
-against before/after fingerprints at startup and saved with runtime evidence.
+The observed backend startup applied 0291 at **05:15:49.642474 UTC**:
+constraint DDL and one schema_migrations ledger entry (id 335).
+The override table remains empty, so zero denial rows were copied.
+There is no development visit or fixture creation to remove.
+The exact pre-start business-data fingerprints for that unexpected startup
+were not captured, so do not claim a whole-task table-by-table proof for it.
+Read-only fingerprints of all 296 public tables were captured before the
+final controlled restart; the corresponding after-start comparison and exact
+runtime facts are retained with the final generated evidence.
 The retained main-preview browser only reads and changes local display state;
 it never clicks Save. No production database was queried.
 
@@ -183,6 +229,14 @@ assignments and one medical attachment. The preflight also seeded four
 synthetic old denials and proved their F2 copies. Schemas were dropped.
 Normal test suites use only their registered isolated fixture setup/teardown;
 the additional browser test's denials and identities are cleaned there.
+
+## Commits
+
+* `5f5aec653` — staged migration, stable resource, preflight and initial report.
+* `7b3a50969` — enforced split, migration promotion, grid, exports, tests,
+  compatibility measurements and release instructions.
+* Closing evidence commit — this report's final full-run/TypeScript results
+  and explicit runtime/data-write caveat; no product or test change.
 
 ## Discuss following point with your Development Team
 
