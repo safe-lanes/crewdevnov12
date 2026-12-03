@@ -11,7 +11,7 @@
 // answer.
 
 import { sql, type SQL } from "drizzle-orm";
-import { configuredTableNames } from "./syncConfig";
+import { configuredTableNames, getTableSyncConfig } from "./syncConfig";
 import { retryDelaySeconds, type Queryable } from "./syncRepository";
 import { SyncRequestError } from "./syncService";
 
@@ -19,6 +19,8 @@ export const DEFAULT_PAGE_SIZE = 20;
 export const MAX_PAGE_SIZE = 100;
 export const EXPORT_MAX_ROWS = 5000;
 export const VALUE_MAX_CHARS = 80;
+// The conflict review shows both values side by side, so it keeps more of them.
+export const CONFLICT_VALUE_MAX_CHARS = 200;
 export const ERROR_MAX_CHARS = 300;
 
 export const BATCH_STATUSES = ["started", "completed", "partial", "failed"] as const;
@@ -84,6 +86,8 @@ export interface BatchItem {
   pushed: number;
   pulled: number;
   skipped: number;
+  // Conflicts recorded during this batch (sync_conflict_log).
+  conflicts: number;
   error: string | null;
   startedAt: string | null;
   completedAt: string | null;
@@ -98,7 +102,8 @@ export async function listBatches(
   const total = Number(rowsOf(await db.execute(sql`SELECT count(*)::int AS n FROM sync_batches ${w}`))[0]?.n ?? 0);
   const rows = rowsOf(await db.execute(sql`
     SELECT batch_id, instance_id, vessel_id, status, records_pushed, records_pulled, records_skipped,
-           error_message, started_at, completed_at
+           error_message, started_at, completed_at,
+           (SELECT count(*)::int FROM sync_conflict_log c WHERE c.batch_id = sync_batches.batch_id) AS conflicts
     FROM sync_batches ${w}
     ORDER BY started_at DESC, batch_id ${limitOffset(paging)}
   `));
@@ -110,7 +115,7 @@ export async function listBatches(
       return {
         batchId: String(r.batch_id), instanceId: String(r.instance_id), vesselId: r.vessel_id ?? null,
         status: String(r.status), pushed: Number(r.records_pushed), pulled: Number(r.records_pulled),
-        skipped: Number(r.records_skipped), error: truncate(r.error_message, ERROR_MAX_CHARS),
+        skipped: Number(r.records_skipped), conflicts: Number(r.conflicts ?? 0), error: truncate(r.error_message, ERROR_MAX_CHARS),
         startedAt: iso(r.started_at), completedAt: iso(r.completed_at),
         durationMs: started !== null && done !== null ? Math.max(0, done - started) : null,
       };
@@ -125,6 +130,8 @@ export interface ConflictItem {
   createdAt: string | null;
   table: string;
   rowUuid: string;
+  // A short description of the row (for example its name or month), when it can be found. Best effort.
+  recordLabel: string | null;
   field: string | null;
   localValue: string | null;
   incomingValue: string | null;
@@ -136,14 +143,32 @@ export interface ConflictItem {
   batchId: string | null;
 }
 
+// A day as YYYY-MM-DD (a real date), or nothing.
+function dayFilter(name: string, value: unknown): string | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  const text = String(value);
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(`${text}T00:00:00Z`) : null;
+  if (!d || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== text) {
+    throw new SyncRequestError(400, `${name} must be a date like 2026-12-31.`);
+  }
+  return text;
+}
+
 export async function listConflicts(
-  db: Queryable, paging: Paging, filters: { resolution?: unknown; table?: unknown } = {},
+  db: Queryable, paging: Paging,
+  filters: { resolution?: unknown; table?: unknown; from?: unknown; to?: unknown } = {},
 ): Promise<Page<ConflictItem>> {
   const resolution = oneOf("resolution", filters.resolution, CONFLICT_RESOLUTIONS);
   const table = await tableFilter(db, filters.table);
+  const from = dayFilter("from", filters.from);
+  const to = dayFilter("to", filters.to);
+  if (from && to && from > to) throw new SyncRequestError(400, "from must not be after to.");
   const parts: SQL[] = [];
   if (resolution) parts.push(sql`resolution = ${resolution}`);
   if (table) parts.push(sql`table_name = ${table}`);
+  // Whole days in UTC: from the start of "from" up to the end of "to".
+  if (from) parts.push(sql`created_at >= (${from}::date)::timestamptz`);
+  if (to) parts.push(sql`created_at < ((${to}::date + 1))::timestamptz`);
   const w = where(parts);
   const total = Number(rowsOf(await db.execute(sql`SELECT count(*)::int AS n FROM sync_conflict_log ${w}`))[0]?.n ?? 0);
   const rows = rowsOf(await db.execute(sql`
@@ -152,15 +177,85 @@ export async function listConflicts(
     FROM sync_conflict_log ${w}
     ORDER BY created_at DESC, id DESC ${limitOffset(paging)}
   `));
+  const items: ConflictItem[] = rows.map((r) => ({
+    id: String(r.id), createdAt: iso(r.created_at), table: String(r.table_name), rowUuid: String(r.row_uuid),
+    recordLabel: null,
+    field: r.field_name ?? null, localValue: truncate(r.local_value, CONFLICT_VALUE_MAX_CHARS),
+    incomingValue: truncate(r.incoming_value, CONFLICT_VALUE_MAX_CHARS), localChangedAt: iso(r.local_changed_at),
+    incomingChangedAt: iso(r.incoming_changed_at), resolution: String(r.resolution),
+    sender: r.sender_instance_id ?? null, receiver: String(r.receiver_instance_id), batchId: r.batch_id ?? null,
+  }));
+  await addRecordLabels(db, items);
+  return { total, ...paging, items };
+}
+
+// ------------------------------------------------------- record descriptions
+
+// Columns that tell a person which row it is, in the order they are tried. Up to two are used.
+export const LABEL_FIELDS = [
+  "name", "seafarers_name", "title", "file_name", "nc_reference", "vessel_name", "doctor_name",
+  "month_year", "month_value", "month",
+] as const;
+
+const SAFE_NAME = /^[a-z][a-z0-9_]*$/;
+
+export function labelOf(row: Record<string, unknown>): string | null {
+  const parts: string[] = [];
+  for (const f of LABEL_FIELDS) {
+    const v = row[f];
+    if ((typeof v === "string" || typeof v === "number") && String(v).trim() !== "" && !parts.includes(String(v).trim())) {
+      parts.push(String(v).trim());
+      if (parts.length === 2) break;
+    }
+  }
+  return parts.length ? truncate(parts.join(" · "), 80) : null;
+}
+
+// Looks each conflicting row up once per table (at most one query per table on a page) and
+// describes it. Best effort: a row that is gone, or a table that cannot be read, just has no label.
+export async function addRecordLabels(db: Queryable, items: ConflictItem[]): Promise<void> {
+  const byTable = new Map<string, string[]>();
+  for (const i of items) byTable.set(i.table, [...(byTable.get(i.table) ?? []), i.rowUuid]);
+  for (const [table, uuids] of byTable) {
+    try {
+      const cfg = await getTableSyncConfig(db, table);
+      if (!cfg || !SAFE_NAME.test(table) || !SAFE_NAME.test(cfg.identityColumn)) continue;
+      const found = rowsOf(await db.execute(sql`
+        SELECT * FROM ${sql.raw(`"${table}"`)}
+        WHERE ${sql.raw(`"${cfg.identityColumn}"`)}::text IN (${sql.join([...new Set(uuids)].map((u) => sql`${u}`), sql`, `)})
+      `));
+      const labels = new Map(found.map((r) => [String(r[cfg.identityColumn]), labelOf(r)]));
+      for (const i of items) if (i.table === table) i.recordLabel = labels.get(i.rowUuid) ?? null;
+    } catch {
+      /* no label for this table */
+    }
+  }
+}
+
+// ------------------------------------------------------- conflict summary
+
+export interface ConflictSummary {
+  total: number;
+  last7Days: number;
+  byResolution: Record<string, number>;
+  // Tables that have conflicts, most first. Feeds the table filter of the review page.
+  tables: Array<{ table: string; count: number }>;
+}
+
+export async function conflictSummary(db: Queryable): Promise<ConflictSummary> {
+  const head = rowsOf(await db.execute(sql`
+    SELECT count(*)::int AS total, count(*) FILTER (WHERE created_at >= now() - interval '7 days')::int AS recent
+    FROM sync_conflict_log
+  `))[0] ?? {};
+  const byRes = rowsOf(await db.execute(sql`SELECT resolution, count(*)::int AS n FROM sync_conflict_log GROUP BY resolution`));
+  const byTable = rowsOf(await db.execute(sql`
+    SELECT table_name, count(*)::int AS n FROM sync_conflict_log GROUP BY table_name ORDER BY n DESC, table_name
+  `));
   return {
-    total, ...paging,
-    items: rows.map((r) => ({
-      id: String(r.id), createdAt: iso(r.created_at), table: String(r.table_name), rowUuid: String(r.row_uuid),
-      field: r.field_name ?? null, localValue: truncate(r.local_value, VALUE_MAX_CHARS),
-      incomingValue: truncate(r.incoming_value, VALUE_MAX_CHARS), localChangedAt: iso(r.local_changed_at),
-      incomingChangedAt: iso(r.incoming_changed_at), resolution: String(r.resolution),
-      sender: r.sender_instance_id ?? null, receiver: String(r.receiver_instance_id), batchId: r.batch_id ?? null,
-    })),
+    total: Number(head.total ?? 0),
+    last7Days: Number(head.recent ?? 0),
+    byResolution: Object.fromEntries(byRes.map((r) => [String(r.resolution), Number(r.n)])),
+    tables: byTable.map((r) => ({ table: String(r.table_name), count: Number(r.n) })),
   };
 }
 

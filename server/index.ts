@@ -11,7 +11,9 @@ import { authMiddleware } from "./middleware/authMiddleware";
 import assistantServiceRoutes from "./v2/assistant/serviceRoutes";
 import { crewingAlertEngine } from "./v2/alerts/crewingAlertEngine";
 import { autoSyncScheduler } from "./v2/sync/autoSyncScheduler";
+import { syncPruneScheduler } from "./v2/sync/syncPrune";
 import { initSyncCapture } from "./v2/sync/initSyncCapture";
+import { runBootstrapAtStartup } from "./v2/sync/shipBootstrap";
 import { getBaseDb } from "./v2/db";
 
 const app = express();
@@ -85,6 +87,8 @@ app.use((req, res, next) => {
 
   // Ship-office sync: start recording field changes (SYN-01)
   await initSyncCapture(getBaseDb);
+  // Blank ship: make the first admin named in SHIP_BOOTSTRAP_ADMIN_ID so they can open Sync and import.
+  await runBootstrapAtStartup(getBaseDb() as any, log);
 
   // Assistant live data (service-to-service, stage 2): authenticated by service secret + signed identity in
   // its own service; mounted before the browser-token middlewares (see server/v2/assistant/serviceRoutes.ts)
@@ -136,6 +140,8 @@ app.use((req, res, next) => {
     startDocumentPreparationWorker();
     // Ship-office sync: the automatic timer runs on ships only (the office answers ships).
     void autoSyncScheduler.start().catch((err) => log(`Automatic sync not started: ${err?.message || err}`));
+    // Once a day, on ships and the office: remove old sync bookkeeping that is no longer needed.
+    syncPruneScheduler.start();
   });
 
   // Handle port conflicts explicitly
@@ -158,6 +164,7 @@ app.use((req, res, next) => {
     log(`${signal} received. Shutting down gracefully...`);
     crewingAlertEngine.stop();
     autoSyncScheduler.stop();
+    syncPruneScheduler.stop();
     httpServer.close(async () => {
       log('HTTP server closed.');
       await tenantConnectionManager.closeAll();

@@ -6,11 +6,11 @@ export interface Page<T> { items: T[]; total: number; page: number; pageSize: nu
 
 export interface BatchItem {
   batchId: string; instanceId: string; vesselId: string | null; status: string;
-  pushed: number; pulled: number; skipped: number; error: string | null;
+  pushed: number; pulled: number; skipped: number; conflicts: number; error: string | null;
   startedAt: string | null; completedAt: string | null; durationMs: number | null;
 }
 export interface ConflictItem {
-  id: string; createdAt: string | null; table: string; rowUuid: string; field: string | null;
+  id: string; createdAt: string | null; table: string; rowUuid: string; recordLabel: string | null; field: string | null;
   localValue: string | null; incomingValue: string | null; localChangedAt: string | null;
   incomingChangedAt: string | null; resolution: string; sender: string | null; receiver: string; batchId: string | null;
 }
@@ -144,7 +144,7 @@ export const BATCH_CSV_COLUMNS = [
   { key: "startedAt", label: "Started (UTC)" }, { key: "completedAt", label: "Finished (UTC)" },
   { key: "duration", label: "Duration" }, { key: "instanceId", label: "Instance" }, { key: "vesselId", label: "Vessel" },
   { key: "status", label: "Status" }, { key: "pushed", label: "Sent" }, { key: "pulled", label: "Received" },
-  { key: "skipped", label: "Skipped" }, { key: "error", label: "Error" },
+  { key: "skipped", label: "Skipped" }, { key: "conflicts", label: "Conflicts" }, { key: "error", label: "Error" },
 ];
 export const batchCsvRow = (b: BatchItem): Record<string, unknown> => ({
   ...b, status: batchStatus(b.status, b.startedAt).label, duration: formatDuration(b.durationMs),
@@ -152,6 +152,7 @@ export const batchCsvRow = (b: BatchItem): Record<string, unknown> => ({
 
 export const CONFLICT_CSV_COLUMNS = [
   { key: "createdAt", label: "When (UTC)" }, { key: "tableLabel", label: "Data" }, { key: "rowUuid", label: "Row" },
+  { key: "recordLabel", label: "Row description" },
   { key: "field", label: "Field" }, { key: "localValue", label: "This side" }, { key: "incomingValue", label: "Other side" },
   { key: "localChangedAt", label: "This side changed (UTC)" }, { key: "incomingChangedAt", label: "Other side changed (UTC)" },
   { key: "outcome", label: "What happened" }, { key: "sender", label: "Sent by" },

@@ -24,8 +24,17 @@ export class ShoreError extends Error {
   }
 }
 
+export interface ProbeResult {
+  status: number;
+  body: any;
+  latencyMs: number;
+}
+
 export interface ShoreClient {
   post<T = any>(path: string, body: unknown): Promise<T>;
+  // One GET, no retries, short timeout: for "test connection". Returns the answer whatever the
+  // status; throws ShoreError only when there is no answer (unreachable, timeout).
+  probe(path: string, timeoutMs?: number): Promise<ProbeResult>;
 }
 
 export interface ShoreClientOptions {
@@ -86,6 +95,30 @@ export function createShoreClient(opts: ShoreClientOptions): ShoreClient {
   }
 
   return {
+    async probe(path, probeTimeoutMs = 10_000) {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), probeTimeoutMs);
+      const started = Date.now();
+      try {
+        const res = await doFetch(`${base}${path}`, {
+          method: "GET",
+          headers: { "X-Sync-Instance-Id": opts.instanceId, "X-Sync-Api-Key": opts.apiKey },
+          signal: ctl.signal,
+        });
+        let body: any = null;
+        try { const text = await res.text(); body = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+        return { status: res.status, body, latencyMs: Date.now() - started };
+      } catch (err: any) {
+        const timedOut = err?.name === "AbortError";
+        throw new ShoreError(
+          timedOut ? `no answer within ${Math.round(probeTimeoutMs / 1000)}s` : `cannot reach the office (${err?.cause?.code ?? err?.message ?? err})`,
+          null, false,
+        );
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+
     async post(path, body) {
       const payload = JSON.stringify(body ?? {});
       let last: ShoreError | undefined;

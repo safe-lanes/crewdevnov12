@@ -33,7 +33,7 @@ import {
   markFailedByUuid,
   markSyncedByUuid,
   setShipActive,
-  setShipKeyHash,
+  setShipKey,
   type FailedRow,
   type FieldLogRow,
   type Queryable,
@@ -463,7 +463,7 @@ export async function registerShip(db: Db, input: { instanceId: unknown; vesselU
   if ((((found as any)?.rows ?? found) as unknown[]).length === 0) throw new SyncRequestError(400, "That vessel does not exist.");
   const apiKey = generateApiKey();
   try {
-    await insertShip(db, { instanceId, vesselUuid, apiKeyHash: hashApiKey(apiKey) });
+    await insertShip(db, { instanceId, vesselUuid, apiKeyHash: hashApiKey(apiKey), apiKey });
   } catch (err: any) {
     if ((err?.cause?.code ?? err?.code) === "23505") {
       throw new SyncRequestError(409, "That ship or vessel is already registered.");
@@ -476,7 +476,7 @@ export async function registerShip(db: Db, input: { instanceId: unknown; vesselU
 export async function rotateShipKey(db: Db, instanceIdRaw: string) {
   const instanceId = instanceIdRaw.trim().toUpperCase();
   const apiKey = generateApiKey();
-  if (!(await setShipKeyHash(db, instanceId, hashApiKey(apiKey)))) throw new SyncRequestError(404, "Unknown ship.");
+  if (!(await setShipKey(db, instanceId, apiKey, hashApiKey(apiKey)))) throw new SyncRequestError(404, "Unknown ship.");
   return { instanceId, apiKey };
 }
 

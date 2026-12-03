@@ -417,12 +417,24 @@ const mapShip = (r: any): ShipRow => ({
 
 // The stored hash is read only to check a key; callers get it from here and
 // nowhere else.
-export async function findShipWithHash(
-  db: Queryable,
-  instanceId: string,
-): Promise<(ShipRow & { apiKeyHash: string }) | null> {
+export type ShipWithKey = ShipRow & { apiKeyHash: string; apiKey: string | null };
+
+const mapShipWithKey = (r: any): ShipWithKey => ({
+  ...mapShip(r),
+  apiKeyHash: String(r.api_key_hash),
+  // NULL for a ship registered before migration 0290: only its hash is known.
+  apiKey: r.api_key ? String(r.api_key) : null,
+});
+
+export async function findShipWithHash(db: Queryable, instanceId: string): Promise<ShipWithKey | null> {
   const rows = rowsOf(await db.execute(sql`SELECT * FROM sync_ships WHERE instance_id = ${instanceId}`));
-  return rows.length ? { ...mapShip(rows[0]), apiKeyHash: String(rows[0].api_key_hash) } : null;
+  return rows.length ? mapShipWithKey(rows[0]) : null;
+}
+
+// One ship per vessel (unique index), so the vessel finds its ship.
+export async function findShipByVessel(db: Queryable, vesselUuid: string): Promise<ShipWithKey | null> {
+  const rows = rowsOf(await db.execute(sql`SELECT * FROM sync_ships WHERE vessel_uuid = ${vesselUuid}`));
+  return rows.length ? mapShipWithKey(rows[0]) : null;
 }
 
 export async function listShips(db: Queryable): Promise<ShipRow[]> {
@@ -432,17 +444,18 @@ export async function listShips(db: Queryable): Promise<ShipRow[]> {
 // Throws a unique violation (23505) if the instance or the vessel is already registered.
 export async function insertShip(
   db: Queryable,
-  ship: { instanceId: string; vesselUuid: string; apiKeyHash: string },
+  ship: { instanceId: string; vesselUuid: string; apiKeyHash: string; apiKey: string },
 ): Promise<void> {
   await db.execute(sql`
-    INSERT INTO sync_ships (instance_id, vessel_uuid, api_key_hash)
-    VALUES (${ship.instanceId}, ${ship.vesselUuid}, ${ship.apiKeyHash})
+    INSERT INTO sync_ships (instance_id, vessel_uuid, api_key_hash, api_key)
+    VALUES (${ship.instanceId}, ${ship.vesselUuid}, ${ship.apiKeyHash}, ${ship.apiKey})
   `);
 }
 
-export async function setShipKeyHash(db: Queryable, instanceId: string, apiKeyHash: string): Promise<boolean> {
+// A new key replaces the old one: the hash (checked by the protocol) and the key itself (handed out again in a file).
+export async function setShipKey(db: Queryable, instanceId: string, apiKey: string, apiKeyHash: string): Promise<boolean> {
   const rows = rowsOf(await db.execute(sql`
-    UPDATE sync_ships SET api_key_hash = ${apiKeyHash}, updated_at = now()
+    UPDATE sync_ships SET api_key_hash = ${apiKeyHash}, api_key = ${apiKey}, updated_at = now()
     WHERE instance_id = ${instanceId} RETURNING instance_id
   `));
   return rows.length > 0;

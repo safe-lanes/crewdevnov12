@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Download, Loader2, RefreshCw } from "lucide-react";
 import MainLayout from "@/components/main/MainLayout";
@@ -12,6 +13,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { ShipsAdminTab } from "./ShipsAdminTab";
+import { ConnectToOfficeCard } from "./ConnectToOfficeCard";
+import { BASE, ExportButton, ListState, Mono, Pager, Value, getJson, toneClass, usePaged } from "./SyncParts";
+import { SyncHealthBanner, SyncResultPanel, SyncSettingsCard } from "./SyncDashboardCards";
+import { SyncSubNav } from "./SyncSubNav";
 import { downloadCsv, rowsToCsv, type CsvColumn } from "@/lib/csvExport";
 import {
   INTERVAL_PRESETS, describeSyncResult, intervalText, parseApiError, parseInterval, schedulerSummary,
@@ -19,88 +25,14 @@ import {
 } from "@/lib/syncUi";
 import {
   BATCH_CSV_COLUMNS, CONFLICT_CSV_COLUMNS, FAILED_CSV_COLUMNS, PENDING_CSV_COLUMNS, RESOLUTION_OPTIONS, TABLE_OPTIONS,
-  SHIP_QUIET_DAYS, agoText, batchCsvRow, batchStatus, buildQuery, conflictCsvRow, failedCsvRow, formatDuration, formatUtc, pageCount,
-  pendingCsvRow, resolutionLabel, retryText, shipQuiet, tableLabel,
-  type BatchItem, type ConflictItem, type FailedRowItem, type Page, type PendingLogItem, type ShipItem, type Tone,
+  agoText, batchCsvRow, batchStatus, buildQuery, conflictCsvRow, failedCsvRow, formatDuration, formatUtc, pageCount,
+  pendingCsvRow, resolutionLabel, retryText, tableLabel,
+  type BatchItem, type ConflictItem, type FailedRowItem, type Page, type PendingLogItem, type Tone,
 } from "@/lib/syncHistoryUi";
 
 // Sync history and problems (SYN-13). Read-only: what sync has been doing, and what
 // is stuck. Times are UTC. The office sees ships too; a ship sees its own side.
-const BASE = "/api/v2/sync";
-const PAGE_SIZE = 20;
-type TabId = "history" | "problems" | "conflicts" | "ships";
-
-const toneClass: Record<Tone, string> = {
-  success: "bg-green-100 text-green-800 border-green-200",
-  warning: "bg-amber-100 text-amber-800 border-amber-200",
-  error: "bg-red-100 text-red-800 border-red-200",
-  neutral: "bg-gray-100 text-gray-700 border-gray-200",
-};
-
-async function getJson<T>(path: string, params: Record<string, string | number | undefined>): Promise<T> {
-  const qs = buildQuery(params);
-  return (await apiRequest("GET", `${BASE}${path}${qs ? `?${qs}` : ""}`)).json();
-}
-
-// One server-paged list. Keeps the previous page on screen while the next one loads.
-function usePaged<T>(path: string, filters: Record<string, string | undefined>, page: number, enabled = true) {
-  return useQuery<Page<T>>({
-    queryKey: [BASE, path, filters, page],
-    queryFn: () => getJson<Page<T>>(path, { ...filters, page, pageSize: PAGE_SIZE }),
-    enabled, retry: false, placeholderData: (previous) => previous,
-  });
-}
-
-function ExportButton<T>({ path, filters, columns, mapRow, name, disabled }: {
-  path: string; filters: Record<string, string | undefined>; columns: CsvColumn[];
-  mapRow: (row: T) => Record<string, unknown>; name: string; disabled?: boolean;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const run = async () => {
-    setBusy(true); setError("");
-    try {
-      const all = await getJson<Page<T>>(path, { ...filters, export: 1 });
-      downloadCsv(name, rowsToCsv(columns, all.items.map(mapRow)));
-    } catch (e) {
-      setError(`Could not export: ${parseApiError(e)}`);
-    } finally { setBusy(false); }
-  };
-  return (
-    <div className="flex items-center gap-2">
-      <Button variant="outline" size="sm" onClick={run} disabled={busy || disabled} data-testid={`export-${name}`}>
-        {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}Export CSV
-      </Button>
-      {error && <span className="text-xs text-red-600">{error}</span>}
-    </div>
-  );
-}
-
-function Pager({ data, page, onPage }: { data?: Page<unknown>; page: number; onPage: (p: number) => void }) {
-  const pages = pageCount(data?.total ?? 0, PAGE_SIZE);
-  return (
-    <div className="flex items-center justify-between pt-3 text-sm text-gray-600" data-testid="pager">
-      <span>{data ? `${data.total} item${data.total === 1 ? "" : "s"}` : ""}</span>
-      <div className="flex items-center gap-2">
-        <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</Button>
-        <span>Page {page} of {pages}</span>
-        <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => onPage(page + 1)}>Next</Button>
-      </div>
-    </div>
-  );
-}
-
-function ListState({ q, empty }: { q: { isLoading: boolean; isError: boolean; error: unknown; data?: Page<unknown> }; empty: string }) {
-  if (q.isLoading) return <div className="flex items-center gap-2 py-6 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" />Loading…</div>;
-  if (q.isError) return <div className="py-6 text-sm text-red-600" data-testid="list-error">Could not load this list: {parseApiError(q.error)}</div>;
-  if (q.data && q.data.items.length === 0) return <div className="py-6 text-sm text-gray-500" data-testid="list-empty">{empty}</div>;
-  return null;
-}
-
-const Mono = ({ children, max = 12 }: { children: string | null | undefined; max?: number }) =>
-  <span className="font-mono text-xs" title={children ?? ""}>{children ? (children.length > max ? `${children.slice(0, max)}…` : children) : "—"}</span>;
-const Value = ({ children }: { children: string | null | undefined }) =>
-  <span className="block max-w-[220px] truncate" title={children ?? ""}>{children ?? "—"}</span>;
+type TabId = "history" | "problems" | "ships";
 
 function TableFilter({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
@@ -138,7 +70,7 @@ function HistoryTab() {
         <Table>
           <TableHeader><TableRow>
             <TableHead>Started (UTC)</TableHead><TableHead>Took</TableHead><TableHead>Instance</TableHead><TableHead>Result</TableHead>
-            <TableHead className="text-right">Sent</TableHead><TableHead className="text-right">Received</TableHead><TableHead>Error</TableHead>
+            <TableHead className="text-right">Sent</TableHead><TableHead className="text-right">Received</TableHead><TableHead className="text-right">Conflicts</TableHead><TableHead>Error</TableHead>
           </TableRow></TableHeader>
           <TableBody>
             {q.data.items.map((b) => {
@@ -151,6 +83,7 @@ function HistoryTab() {
                   <TableCell><Badge variant="outline" className={toneClass[s.tone]}>{s.label}</Badge></TableCell>
                   <TableCell className="text-right">{b.pushed}</TableCell>
                   <TableCell className="text-right">{b.pulled}</TableCell>
+                  <TableCell className={`text-right ${b.conflicts > 0 ? "font-semibold text-amber-700" : ""}`} data-testid="batch-conflicts">{b.conflicts}</TableCell>
                   <TableCell className="max-w-[320px] text-xs text-red-700"><Value>{b.error}</Value></TableCell>
                 </TableRow>
               );
@@ -243,87 +176,6 @@ function ProblemsTab({ role }: { role: "ship" | "shore" }) {
   );
 }
 
-function ConflictsTab() {
-  const [resolution, setResolution] = useState("all"), [table, setTable] = useState("all"), [page, setPage] = useState(1);
-  const filters = { resolution: resolution === "all" ? undefined : resolution, table: table === "all" ? undefined : table };
-  const q = usePaged<ConflictItem>("/conflicts", filters, page);
-  return (
-    <div data-testid="tab-conflicts">
-      <p className="pb-3 text-xs text-gray-500">
-        A conflict is a change that arrived while this side had its own change to the same item. Sync settles it by the ownership rules and records what it did here; nothing needs to be resolved by hand.
-      </p>
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
-        <div className="flex flex-wrap gap-2">
-          <Select value={resolution} onValueChange={(v) => { setResolution(v); setPage(1); }}>
-            <SelectTrigger className="w-[320px]" data-testid="filter-resolution"><SelectValue placeholder="All outcomes" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All outcomes</SelectItem>
-              {RESOLUTION_OPTIONS.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          <TableFilter value={table} onChange={(v) => { setTable(v); setPage(1); }} />
-        </div>
-        <ExportButton<ConflictItem> path="/conflicts" filters={filters} columns={CONFLICT_CSV_COLUMNS} mapRow={conflictCsvRow} name="sync-conflicts" disabled={!q.data?.total} />
-      </div>
-      <ListState q={q} empty="No conflicts." />
-      {q.data && q.data.items.length > 0 && (
-        <Table>
-          <TableHeader><TableRow>
-            <TableHead>When (UTC)</TableHead><TableHead>Data</TableHead><TableHead>Field</TableHead><TableHead>This side</TableHead>
-            <TableHead>Other side</TableHead><TableHead>What happened</TableHead>
-          </TableRow></TableHeader>
-          <TableBody>
-            {q.data.items.map((c) => (
-              <TableRow key={c.id} data-testid="conflict-row">
-                <TableCell>{formatUtc(c.createdAt)}</TableCell>
-                <TableCell>{tableLabel(c.table)}<div className="text-xs text-gray-500"><Mono>{c.rowUuid}</Mono></div></TableCell>
-                <TableCell>{c.field ?? "—"}</TableCell>
-                <TableCell><Value>{c.localValue}</Value></TableCell>
-                <TableCell><Value>{c.incomingValue}</Value></TableCell>
-                <TableCell><Badge variant="outline" className={toneClass.neutral}>{resolutionLabel(c.resolution)}</Badge></TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-      <Pager data={q.data} page={page} onPage={setPage} />
-    </div>
-  );
-}
-
-function ShipsTab() {
-  const q = useQuery<{ ships: ShipItem[] }>({ queryKey: [BASE, "/ships"], queryFn: () => getJson("/ships", {}), retry: false });
-  return (
-    <div data-testid="tab-ships">
-      <p className="pb-3 text-xs text-gray-500">Ships registered with this office. A ship that has not called for {SHIP_QUIET_DAYS} days is flagged. Registering a ship or changing its key is done in the sync admin, not here.</p>
-      {q.isLoading && <div className="flex items-center gap-2 py-6 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" />Loading…</div>}
-      {q.isError && <div className="py-6 text-sm text-red-600">Could not load ships: {parseApiError(q.error)}</div>}
-      {q.data && q.data.ships.length === 0 && <div className="py-6 text-sm text-gray-500">No ships registered.</div>}
-      {q.data && q.data.ships.length > 0 && (
-        <Table>
-          <TableHeader><TableRow>
-            <TableHead>Ship</TableHead><TableHead>Vessel</TableHead><TableHead>Active</TableHead><TableHead>Last called</TableHead><TableHead>Registered (UTC)</TableHead>
-          </TableRow></TableHeader>
-          <TableBody>
-            {q.data.ships.map((s) => (
-              <TableRow key={s.instanceId} data-testid="ship-row">
-                <TableCell>{s.instanceId}</TableCell>
-                <TableCell><Mono max={36}>{s.vesselUuid}</Mono></TableCell>
-                <TableCell>{s.isActive ? "Yes" : "No"}</TableCell>
-                <TableCell>
-                  {agoText(s.lastSeenAt)}{" "}
-                  {shipQuiet(s) && <Badge variant="outline" className={toneClass.warning} data-testid="ship-quiet">Quiet</Badge>}
-                </TableCell>
-                <TableCell>{formatUtc(s.createdAt)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-    </div>
-  );
-}
-
 // -------------------------------------------------- automatic sync (ships)
 
 // The two settings of the automatic timer. The server validates and saves them and the
@@ -404,6 +256,7 @@ function Stat({ label, value, tone, onClick, testId }: { label: string; value: R
 export default function SyncHistoryPage() {
   const { toast } = useToast();
   const [tab, setTab] = useState<TabId>("history");
+  const [, navigate] = useLocation();
   const status = useQuery<SyncStatus>({
     queryKey: [BASE, "/status"], queryFn: () => getJson<SyncStatus>("/status", {}), retry: false, refetchInterval: 60_000,
   });
@@ -426,7 +279,10 @@ export default function SyncHistoryPage() {
   if (status.isError || !status.data) {
     return (
       <MainLayout>
-        <div className="p-6 text-sm text-red-600" data-testid="sync-page-error">Sync information is not available: {parseApiError(status.error)}</div>
+        <div className="space-y-2 p-6 text-sm text-red-600" data-testid="sync-page-error">
+          <div>Sync information is not available: {parseApiError(status.error)}</div>
+          <div className="text-gray-600">Is this a new ship that has not been set up yet? A new ship has no users until it imports its provisioning file. <a href="/ship-setup" className="text-blue-700 underline" data-testid="link-ship-setup">Set up this ship</a></div>
+        </div>
       </MainLayout>
     );
   }
@@ -440,7 +296,7 @@ export default function SyncHistoryPage() {
       <div className="space-y-5 pb-8" data-testid="sync-history-page">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900" data-testid="page-title-sync">Sync history and problems</h1>
+            <h1 className="text-2xl font-bold text-gray-900" data-testid="page-title-sync">Sync dashboard</h1>
             <p className="text-sm text-gray-500">{s.instanceId} ({isShip ? "ship" : "office"}). All times are UTC.</p>
           </div>
           {isShip && (
@@ -449,6 +305,7 @@ export default function SyncHistoryPage() {
             </Button>
           )}
         </div>
+        <SyncSubNav />
 
         {!s.clock.ok && (
           <div className="flex items-start gap-2 rounded bg-red-50 p-3 text-sm text-red-700" data-testid="sync-page-clock">
@@ -462,24 +319,36 @@ export default function SyncHistoryPage() {
           <Stat testId="stat-result" label="Last result" tone={lastTone?.tone} value={lastTone ? lastTone.label : "—"} onClick={() => setTab("history")} />
           <Stat testId="stat-waiting" label="Waiting to send" tone={s.pendingLogs > 0 ? "warning" : undefined} value={s.pendingLogs} onClick={() => setTab("problems")} />
           <Stat testId="stat-stuck" label="Cannot be applied yet" tone={s.failedRows.count > 0 ? "warning" : undefined} value={s.failedRows.count} onClick={() => setTab("problems")} />
-          <Stat testId="stat-conflicts" label="Conflicts recorded" value={conflictCount.data?.total ?? "—"} onClick={() => setTab("conflicts")} />
+          <Stat testId="stat-conflicts" label="Conflicts recorded" value={conflictCount.data?.total ?? "—"} onClick={() => navigate("/sync/conflicts")} />
           <Stat testId="stat-clock" label="Clock" tone={s.clock.ok ? undefined : "error"} value={s.clock.ok ? <span className="flex items-center gap-1"><CheckCircle2 className="h-4 w-4 text-green-600" />OK</span> : "Not OK"} />
         </div>
 
+        <SyncHealthBanner />
+
+        {isShip && <ConnectToOfficeCard status={s} />}
+
+        {isShip && (
+          <SyncResultPanel
+            running={run.isPending}
+            result={(run.data ?? s.engine.last) as SyncRunResult | null | undefined}
+            label={run.data ? "Result of this sync" : "Last sync on this ship"}
+          />
+        )}
+
         {isShip && <AutoSyncCard status={s} />}
+
+        <SyncSettingsCard />
 
         <Tabs value={tab} onValueChange={(v) => setTab(v as TabId)}>
           <TabsList>
             <TabsTrigger value="history" data-testid="tab-trigger-history">History</TabsTrigger>
             <TabsTrigger value="problems" data-testid="tab-trigger-problems">Problems</TabsTrigger>
-            <TabsTrigger value="conflicts" data-testid="tab-trigger-conflicts">Conflicts</TabsTrigger>
             {!isShip && <TabsTrigger value="ships" data-testid="tab-trigger-ships">Ships</TabsTrigger>}
           </TabsList>
           <Card className="mt-3"><CardContent className="pt-4">
             <TabsContent value="history" className="mt-0"><HistoryTab /></TabsContent>
             <TabsContent value="problems" className="mt-0"><ProblemsTab role={s.role} /></TabsContent>
-            <TabsContent value="conflicts" className="mt-0"><ConflictsTab /></TabsContent>
-            {!isShip && <TabsContent value="ships" className="mt-0"><ShipsTab /></TabsContent>}
+            {!isShip && <TabsContent value="ships" className="mt-0"><ShipsAdminTab /></TabsContent>}
           </CardContent></Card>
         </Tabs>
       </div>

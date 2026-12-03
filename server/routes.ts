@@ -7,6 +7,7 @@ import { rotationV2Routes } from "./v2/rotation";
 import portsV2Routes from "./v2/ports/portsRoutes";
 import restHoursV2Routes from "./v2/rest-hours/routes";
 import { createSyncAdminRouter, createSyncProtocolRouter } from "./v2/sync/syncRoutes";
+import { createShipSetupRouter } from "./v2/sync/shipSetupRoutes";
 import drugsAlcoholV2Routes from "./v2/drugs-alcohol/routes";
 import { adminV2Routes } from "./v2/admin";
 import mastersV2Routes from "./v2/masters/routes";
@@ -95,6 +96,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // the admin routes need a person with permission and refuse ship users.
   app.use("/api/sync", createSyncProtocolRouter());
   app.use("/api/v2/sync", createSyncAdminRouter());
+  // First-time setup of a blank ship (no login possible yet); refuses once the ship is set up.
+  app.use("/api/ship-setup", createShipSetupRouter());
 
   // Mount v2 drugs & alcohol routes
   app.use("/api/v2/drugs-alcohol", drugsAlcoholV2Routes);

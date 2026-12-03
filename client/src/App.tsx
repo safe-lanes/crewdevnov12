@@ -15,6 +15,10 @@ import { clearTenantData } from "@/lib/tenantStorage";
 
 const AdminRouter = lazy(() => import("./modules/admin/index"));
 const SyncHistoryPage = lazy(() => import("./modules/sync/SyncHistoryPage"));
+const SyncConflictReviewPage = lazy(() => import("./modules/sync/SyncConflictReviewPage"));
+const SyncProvisioningPage = lazy(() => import("./modules/sync/SyncProvisioningPage"));
+const SyncFleetPage = lazy(() => import("./modules/sync/SyncFleetPage"));
+const ShipSetupPage = lazy(() => import("./modules/sync/ShipSetupPage"));
 const MyFilesPage = lazy(() => import("./modules/my-files/MyFilesPage"));
 const AppraisalsRouter = lazy(() => import("./modules/crewing/AppraisalsRouter"));
 const RecruitmentWrapper = lazy(() => import("./modules/recruitment/RecruitmentWrapper").then(m => ({ default: m.RecruitmentWrapper })));
@@ -152,6 +156,15 @@ function AuthenticatedApp() {
                     <ProtectedRoute menuName="Reports" companyFormsReports><ReportsPage /></ProtectedRoute>
                   </Route>
                   {/* Sync history and problems: read-only; the server checks the same 'Sync' permission. */}
+                  <Route path="/sync/conflicts">
+                    <ProtectedRoute menuName="Sync"><SyncConflictReviewPage /></ProtectedRoute>
+                  </Route>
+                  <Route path="/sync/provisioning">
+                    <ProtectedRoute menuName="Sync"><SyncProvisioningPage /></ProtectedRoute>
+                  </Route>
+                  <Route path="/sync/fleet">
+                    <ProtectedRoute menuName="Sync"><SyncFleetPage /></ProtectedRoute>
+                  </Route>
                   <Route path="/sync">
                     <ProtectedRoute menuName="Sync"><SyncHistoryPage /></ProtectedRoute>
                   </Route>
@@ -181,6 +194,10 @@ function AuthenticatedApp() {
 }
 
 function App() {
+  // First-time setup of a blank ship: no users exist yet, so no login and no app shell.
+  if (window.location.pathname === "/ship-setup") {
+    return <Suspense fallback={<TenantLoader />}><ShipSetupPage /></Suspense>;
+  }
   if (isAuthRequired() && !getAuthToken()) {
     redirectToLogin();
     return <TenantLoader />;
