@@ -2,6 +2,7 @@ import { z } from "zod";
 import { and, asc, desc, eq, gt, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { getDb } from "../../db";
+import { liveRhCrewRecordColumns } from "../../shared/ranks/liveRestHoursRankColumns";
 import { rhCrewRecordsV2, rhVesselRecordsV2 } from "../../../../shared/v2/rest-hours/schema";
 import { masterVessels } from "../../../../shared/schema";
 import type { ReportHandler } from "../types";
@@ -192,7 +193,8 @@ export const restHourViolationsReport: ReportHandler<z.infer<typeof violFilters>
       vesselName: masterVessels.vessel,
       monthValue: rhCrewRecordsV2.monthValue,
       name: rhCrewRecordsV2.name,
-      rank: rhCrewRecordsV2.rank,
+      // Rank shown now (Rank ID conversion, Stage 8), as in the date-accurate branch above.
+      rank: liveRhCrewRecordColumns.rank,
       totalViolations: rhCrewRecordsV2.totalViolations,
       totalNCs: rhCrewRecordsV2.totalNCs,
     };
@@ -204,7 +206,7 @@ export const restHourViolationsReport: ReportHandler<z.infer<typeof violFilters>
         vesselName: masterVessels.vessel,
         monthValue: sql<string>`to_char(${monthAsDate}, 'Mon-YYYY')`,
         name: rhCrewRecordsV2.name,
-        rank: rhCrewRecordsV2.rank,
+        rank: liveRhCrewRecordColumns.rank,
         totalViolations: rhCrewRecordsV2.totalViolations,
         totalNCs: rhCrewRecordsV2.totalNCs,
       })
