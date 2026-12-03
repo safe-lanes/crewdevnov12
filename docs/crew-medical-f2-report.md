@@ -101,7 +101,8 @@ Evidence files under generated-artifacts/medical-f2/: full-npm-test.log,
 full-run-results.json, full-run-start.txt, full-run-status.txt,
 named-baseline.log, company-manifest.log, final-typescript-comparison.log and
 typescript-comparison.json. No product or test source changed after the
-successful full run; the closing commit records documentation only.
+successful full run; closing commits record documentation and the read-only
+screenshot driver only.
 
 ### Isolated query measurements
 
@@ -237,7 +238,13 @@ the additional browser test's denials and identities are cleaned there.
   compatibility measurements and release instructions.
 * Closing evidence commit — this report's final full-run/TypeScript results
   and explicit runtime/data-write caveat; no product or test change.
+* Final capture-driver commit — uses keyboard activation to avoid a
+  hover/focus tooltip overlapping the next information icon; no product or
+  automated-test change. The main backend is restarted again after this commit.
 
 ## Discuss following point with your Development Team
 
-None proposed outside the approved slice.
+The existing hover/focus information tooltip can overlap the following row's
+icon until focus/pointer leaves it. Keyboard activation works; main-preview
+field explanations are captured using that path. Consider a later tooltip
+dismissal improvement. No product change for this was included.

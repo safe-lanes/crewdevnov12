@@ -40,12 +40,14 @@ try {
     await pool.locator("..").screenshot({path:`${root}/grid-${key}.png`});
     for (const label of ["Fitness & expiry","Clinical details","F2 — Doctor visits"]) {
       const info = page.getByRole("button",{name:`About ${label} permissions`,exact:true});
-      await info.click();
+      await info.press("Enter");
       await expect(info).toHaveAttribute("aria-expanded","true");
       await page.getByTestId("medical-section-permissions").screenshot({
         path:`${root}/info-${key}-${label.startsWith("F2") ? "visits" : label.startsWith("Fitness") ? "fitness" : "clinical"}.png`,
       });
-      await info.click();
+      await info.press("Enter");
+      await info.press("Tab");
+      await page.mouse.move(0,0);
     }
     records.push({role,doctorVisitsView:await page.getByTestId("medical-deny-crew_database.medical.doctor_visits-view").getAttribute("aria-checked")});
   }
