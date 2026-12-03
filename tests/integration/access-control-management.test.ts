@@ -3,8 +3,10 @@ import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
+import { request as httpRequest } from "node:http";
 import { readFile } from "node:fs/promises";
-import type { Request } from "express";
+import express, { type Request } from "express";
+import { requireTrustedAccessControlAdmin } from "../../server/middleware/requireTrustedAccessControlAdmin";
 import { hasCompanyFormPermission, emptyCompanyFormGrants } from "../../shared/v2/admin/companyFormPermissions";
 import { AUDIT_ACTION_LABELS, liveAuditActionLabel, presentAccessAudit } from "../../shared/v2/admin/accessAuditPresentation";
 const holder = vi.hoisted(() => ({ db: null as any }));
@@ -70,6 +72,8 @@ beforeEach(async () => {
   await pool.query(await readFile("migrations/0276_access_audit_menu_search_parts.sql", "utf8"));
   await pool.query(await readFile("migrations/0277_access_audit_menu_label.sql", "utf8"));
   await pool.query(await readFile("migrations/0281_recruitment_section_permissions.sql","utf8"));
+  for (const migration of ["0289_crew_medical_overrides.sql","0290_crew_medical_override_check.sql","0291_crew_medical_doctor_visits.sql"])
+    await pool.query(await readFile(`migrations/${migration}`,"utf8"));
   const rows = snapshotRows();
   for (let i = 0; i < rows.length; i++) {
     await pool.query("INSERT INTO adm_rolemaster_ac(ruid,assigned_role,roletype,parent_owned) VALUES ($1,$2,$3,true)", [rows[i].ruid, rows[i].role, rows[i].roletype]);
@@ -78,6 +82,63 @@ beforeEach(async () => {
   await pool.query("INSERT INTO adm_menumaster_ac(muid,name,route) VALUES ('crew','Crew Database','/crew'),('admin-menu','Admin','/admin')");
 });
 describe("Access Control real database authority, audit and parent synchronization", () => {
+  async function combinedHttp(body: unknown) {
+    const app = express();
+    app.use(express.json());
+    app.use((request: any,_response,next) => { request.user={id:1,userType:"Office"}; next(); });
+    app.put("/api/v2/admin/access-control/roles/:ruid/combined-permissions",
+      requireTrustedAccessControlAdmin(),accessControlController.saveCombinedPermissions);
+    const server = app.listen(0,"127.0.0.1");
+    await new Promise<void>(resolve => server.once("listening",resolve));
+    try {
+      const address = server.address() as import("node:net").AddressInfo;
+      return await new Promise<{status:number;body:any}>((resolve,reject) => {
+        const request=httpRequest(`http://127.0.0.1:${address.port}/api/v2/admin/access-control/roles/target/combined-permissions`,{
+          method:"PUT",headers:{"Content-Type":"application/json"},
+        },response => {
+          const chunks:Buffer[]=[];
+          response.on("data",chunk => chunks.push(Buffer.from(chunk)));
+          response.on("end",() => {
+            try { resolve({status:response.statusCode!,body:JSON.parse(Buffer.concat(chunks).toString())}); }
+            catch(error) { reject(error); }
+          });
+          response.on("error",reject);
+        });
+        request.on("error",reject);
+        request.end(JSON.stringify(body));
+      });
+    } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+  }
+  const localRoleBody = () => ({
+    permissions:[{menuId:"crew",canview:true,cancreate:false,canedit:false,candelete:false}],
+    companyFormGrants:emptyCompanyFormGrants(),trainingComplianceAllowed:false,kpiTargetsAllowed:false,
+    recruitmentSectionDenials:[],
+    medicalSectionDenials:[{resource:"crew_database.medical.doctor_visits",action:"view"}],
+  });
+  it("persists a local role's real menu and F2 changes through the screen's combined HTTP Save",async () => {
+    await pool.query("UPDATE adm_rolemaster_ac SET parent_owned=false WHERE ruid='target'");
+    const result = await combinedHttp(localRoleBody());
+    expect(result.status).toBe(200);
+    expect((await pool.query("SELECT canview FROM adm_roleaccess_ac WHERE role_id='target' AND menu_id='crew'")).rows)
+      .toEqual([{canview:true}]);
+    expect((await pool.query("SELECT resource_key,action FROM adm_crew_medical_overrides WHERE role_id='target'")).rows)
+      .toEqual([{resource_key:"crew_database.medical.doctor_visits",action:"view"}]);
+    expect((await pool.query("SELECT * FROM adm_resource_action_grants WHERE role_id='target'")).rows).toHaveLength(0);
+    expect((await audit()).some(entry => entry.resource==="menu:crew")).toBe(true);
+    expect((await audit()).some(entry => entry.resource==="crew_database.medical.doctor_visits")).toBe(true);
+  });
+  it("keeps the HTTP Save atomic when a local role actually requests a forbidden parent-only grant",async () => {
+    await pool.query("UPDATE adm_rolemaster_ac SET parent_owned=false WHERE ruid='target'");
+    const body=localRoleBody();
+    body.companyFormGrants.witness=true;
+    const result=await combinedHttp(body);
+    expect(result.status).toBe(400);
+    expect(result.body.message).toBe("Active eligible parent role not found.");
+    expect((await pool.query("SELECT * FROM adm_roleaccess_ac")).rows).toHaveLength(0);
+    expect((await pool.query("SELECT * FROM adm_crew_medical_overrides")).rows).toHaveLength(0);
+    expect((await pool.query("SELECT * FROM adm_resource_action_grants")).rows).toHaveLength(0);
+    expect(await audit()).toHaveLength(0);
+  });
   const combinedBody = () => ({
     permissions: [{ menuId: "crew", canview: true, cancreate: false, canedit: false, candelete: false }],
     companyFormGrants: { ...emptyCompanyFormGrants(), view: true, witness: true },
