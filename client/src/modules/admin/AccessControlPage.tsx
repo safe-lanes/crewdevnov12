@@ -505,6 +505,7 @@ export default function AccessControlPage() {
     if(item.displayOnly==="briefing")return <div key={item.muid}>
       {briefingQuery.isError&&<div role="alert">Unable to verify G permissions. <button onClick={()=>briefingQuery.refetch()}>Retry</button></div>}
       <BriefingSectionPermissionEditor
+        depth={depth}
         source={Object.fromEntries(BRIEFING_ACTIONS.map(a=>[a,!!localPermissions[crewDatabaseMenuId??""]?.[`can${a}` as keyof Permission]])) as BriefingRights}
         denies={briefingDenials??[]} ready={briefingRole===selectedRoleUuid&&briefingDenials!==null&&!briefingQuery.isFetching&&!briefingQuery.isError}
         disabled={grantControlsDisabled} vessel={["ship","vessel"].includes(selectedRole?.roletype.trim().toLowerCase()??"")}
@@ -571,10 +572,10 @@ export default function AccessControlPage() {
             ) : (
               <span className="w-4 shrink-0 sm:w-[20px]" />
             )}
-            <span className="min-w-0 break-words text-xs text-gray-800 font-medium sm:text-sm" data-testid={`text-menu-name-${item.muid}`}>
+            <span className={`min-w-0 break-words text-xs text-gray-800 font-medium sm:text-sm ${isDisplayPlaceholder ? "inline-flex items-center gap-1" : ""}`} data-testid={`text-menu-name-${item.muid}`}>
               {item.displayName || item.name}
+              {isDisplayPlaceholder && <>{" "}<DisplayOnlyInfo id={item.muid} /></>}
             </span>
-            {isDisplayPlaceholder && <DisplayOnlyInfo id={item.muid} />}
           </div>
           {!isDisplayGroup && <div className="flex items-center justify-center py-2.5">
             <Checkbox
@@ -587,7 +588,7 @@ export default function AccessControlPage() {
                     handleSelectAll(item.muid, !allSelected, isLockMenu, isCpFormMenu, isViewOnlyMenu, isTerminatedMenu);
                   }
                 }}
-              className="h-[18px] w-[18px] border-gray-300 data-[state=checked]:bg-[#52baf3] data-[state=checked]:border-[#52baf3] data-[state=indeterminate]:bg-[#52baf3] data-[state=indeterminate]:border-[#52baf3]"
+              className={`h-[18px] w-[18px] border-gray-300 data-[state=checked]:bg-[#52baf3] data-[state=checked]:border-[#52baf3] data-[state=indeterminate]:bg-[#52baf3] data-[state=indeterminate]:border-[#52baf3] ${isDisplayPlaceholder ? "disabled:opacity-100" : ""}`}
               data-testid={`checkbox-select-all-${item.muid}`}
             />
           </div>}
@@ -604,7 +605,7 @@ export default function AccessControlPage() {
                   onCheckedChange={isDisplayPlaceholder || isDisabledKey ? undefined : (checked) =>
                     handlePermissionChange(item.muid, key, !!checked)
                   }
-                  className="h-[18px] w-[18px] border-gray-300 data-[state=checked]:bg-[#52baf3] data-[state=checked]:border-[#52baf3]"
+                  className={`h-[18px] w-[18px] border-gray-300 data-[state=checked]:bg-[#52baf3] data-[state=checked]:border-[#52baf3] ${isDisplayPlaceholder ? "disabled:opacity-100" : ""}`}
                   data-testid={`checkbox-${item.muid}-${key}`}
                 />
               </div>

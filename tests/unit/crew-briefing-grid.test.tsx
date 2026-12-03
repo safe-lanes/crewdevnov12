@@ -11,16 +11,22 @@ describe("G deny-only grid",()=>{
     fireEvent.click(screen.getByTestId("briefing-permission-view"));
     expect(onChange).toHaveBeenCalledWith([{resource:BRIEFING_RESOURCE,action:"view"}]);
     expect(source).toEqual({view:true,create:true,edit:true,delete:true});
-    expect(screen.getAllByText("Inherited — allowed")).toHaveLength(4);
-    expect(screen.getByRole("tooltip",{hidden:true})).toHaveTextContent(BRIEFING_HELP);
+    expect(screen.queryByText("Inherited — allowed")).toBeNull();
+    expect(screen.queryByText("Source: Crew Database.")).toBeNull();
     expect(screen.getAllByRole("button",{name:/About G/})).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button",{name:/About G/}));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(BRIEFING_HELP);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Operational Company Forms authority is separate and is not narrowed by a G denial.");
+    expect(screen.getByTestId("permission-row-crew-briefing").contains(screen.getByRole("tooltip"))).toBe(false);
+    expect(screen.getByTestId("briefing-permission-view")).toHaveClass("h-[18px]","data-[state=checked]:bg-[#52baf3]");
   });
-  it("shows Denied and explains controls blocked by G View",()=>{
+  it("keeps denial and G View blocking in the controls without inline explanations",()=>{
     render(<BriefingSectionPermissionEditor source={{view:true,create:true,edit:true,delete:true}}
       denies={[{resource:BRIEFING_RESOURCE,action:"view"}]} disabled={false} ready vessel={false} onChange={vi.fn()}/>);
-    expect(screen.getByText("Denied")).toBeVisible();
+    expect(screen.getByTestId("briefing-permission-view")).toHaveAttribute("aria-checked","false");
     expect(screen.getByTestId("briefing-permission-create")).toBeDisabled();
-    expect(screen.getAllByText("Source: Crew Database; G View is denied.")).toHaveLength(3);
+    expect(screen.queryByText("Denied")).toBeNull();
+    expect(screen.queryByText("Source: Crew Database; G View is denied.")).toBeNull();
   });
   it("never grants an unavailable source and retains the vessel mutation prohibition",()=>{
     render(<BriefingSectionPermissionEditor source={{view:true,create:true,edit:true,delete:false}}

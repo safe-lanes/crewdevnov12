@@ -10,4 +10,4 @@ export function effectiveBriefingRights(source: BriefingRights, denies: readonly
   return Object.fromEntries(BRIEFING_ACTIONS.map(action =>
     [action, source[action] && !denies.some(d => d.action===action)&&!(action!=="view"&&viewDenied)])) as BriefingRights;
 }
-export const BRIEFING_HELP = "Covers G1/G2 briefing and debriefing records, histories, answers, signatures and files and the Crew Database G3 Company Forms view; Company Forms operational authority is separate, and a G denial narrows the Crew Database view of it only.";
+export const BRIEFING_HELP = "G1/G2 records, history, answers, signatures and files, and the Crew Database G3 doorway inherit Crew Database rights. Operational Company Forms authority is separate and is not narrowed by a G denial.";

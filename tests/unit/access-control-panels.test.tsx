@@ -167,6 +167,7 @@ describe("Access Control configure-once panels", () => {
         expect(controls?.length).toBe(5);
         controls?.forEach(control => {
           expect(control).toBeDisabled();
+          expect(control).toHaveClass("disabled:opacity-100","disabled:cursor-not-allowed");
           expect(control).toHaveAttribute("aria-checked", String(view));
           fireEvent.click(control);
         });
