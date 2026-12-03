@@ -4,6 +4,7 @@ export type MedicalAction = typeof MEDICAL_ACTIONS[number];
 export const MEDICAL_PARTS = [
   { key: "crew_database.medical.fitness", label: "Fitness & expiry" },
   { key: "crew_database.medical.clinical", label: "Clinical details" },
+  { key: "crew_database.medical.doctor_visits", label: "F2 — Doctor visits" },
 ] as const;
 export type MedicalResource = typeof MEDICAL_PARTS[number]["key"];
 export type MedicalDenial = { resource: MedicalResource; action: MedicalAction };
@@ -15,6 +16,7 @@ export function effectiveMedicalRights(source: MedicalRights, denies: readonly M
 }
 export const FITNESS_RESOURCE = MEDICAL_PARTS[0].key;
 export const CLINICAL_RESOURCE = MEDICAL_PARTS[1].key;
+export const DOCTOR_VISITS_RESOURCE = MEDICAL_PARTS[2].key;
 
 // Exact schema partition; converted once to SQL/camel case at each boundary.
 export const FITNESS_COLUMNS = [
