@@ -251,7 +251,8 @@ function liveContractRankLabel(alias: SQL) {
 
 /** Signing is assignment-bound; the mutable crew profile is not its rank authority. */
 async function resolveSigningContractRank(subject: CrewAssignmentSubject, executor: any, raw = false): Promise<string> {
-  const rows = (await executor.execute(sql`SELECT c.contract_rank_uuid,r.name AS rank
+  // Records the current Rank Label (official name when no label is set).
+  const rows = (await executor.execute(sql`SELECT c.contract_rank_uuid,coalesce(nullif(btrim(r.label),''),r.name) AS rank
     FROM crew_assignment_rule_context c
     LEFT JOIN adm_available_ranks_v2 r ON r.ar_uuid=c.contract_rank_uuid AND NOT r.is_deleted
     WHERE c.assign_uuid=${subject.assignUuid} FOR SHARE OF c`)).rows;
