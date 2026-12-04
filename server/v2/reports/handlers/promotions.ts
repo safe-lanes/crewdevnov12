@@ -8,6 +8,8 @@ import { admPromotionHierarchiesV2 } from "../../../../shared/v2/admin/schema";
 import type { ReportHandler } from "../types";
 import type { ReportColumn } from "../../../../shared/v2/reports/types";
 import { dateExpr, dateFilter, fullNameExpr } from "./_shared";
+import { promotionDestinationsService } from "../../promotions/services/promotionDestinationsService";
+import { legacyPromotionSource, promotionRankKey } from "../../../../shared/promotion-destinations";
 
 const nameExpr = fullNameExpr(crewMembersV2.firstName, crewMembersV2.middleName, crewMembersV2.familyName);
 
@@ -115,6 +117,7 @@ export const promoExecutedReport: ReportHandler<z.infer<typeof promoFilters>> = 
         empNo: promotionReviewsV2.crewMemberId,
         name: nameExpr,
         presentRank: promoExecutionLedgerV2.fromRank,
+        sourceRank: promotionReviewsV2.sourceRank,
         promotedRank: promotionReviewsV2.promotionToRank,
         promotionDate: promotionReviewsV2.promotionDate,
         vesselName: vesselNameExpr,
@@ -141,10 +144,13 @@ export const promoExecutedReport: ReportHandler<z.infer<typeof promoFilters>> = 
     );
     const hierarchies = needsFallback
       ? await db
-          .select({ rankPath: admPromotionHierarchiesV2.rankPath })
+          .select({ rankPath: admPromotionHierarchiesV2.rankPath, rankPriorities: admPromotionHierarchiesV2.rankPriorities })
           .from(admPromotionHierarchiesV2)
           .where(eq(admPromotionHierarchiesV2.isDeleted, false))
       : [];
+    const configurations = needsFallback ? await promotionDestinationsService.configurations() : [];
+    const branchTargets = new Set<string>(configurations.flatMap(c =>
+      [c.primaryRank, c.secondaryRank].filter((r): r is string => !!r).map(promotionRankKey)));
 
     return {
       total,
@@ -153,8 +159,9 @@ export const promoExecutedReport: ReportHandler<z.infer<typeof promoFilters>> = 
         name: r.name ?? null,
         presentRank:
           (r.presentRank ?? "").trim() ||
+          (r.sourceRank ?? "").trim() ||
           (needsFallback && (r.promotedRank ?? "").trim()
-            ? previousRankFromHierarchy(r.promotedRank!.trim(), hierarchies)
+            ? legacyPromotionSource(r.promotedRank!.trim(), hierarchies, branchTargets)
             : null),
         promotedRank: r.promotedRank ?? null,
         promotionDate: r.promotionDate ?? null,

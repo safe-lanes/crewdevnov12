@@ -51,6 +51,7 @@ export const insertAdmPromotionHierarchyV2Schema = createInsertSchema(admPromoti
   createdAt: true,
   updatedAt: true,
 }).extend({
+  rankPriorities: z.record(z.enum(["primary", "secondary"])).nullable().optional(),
   rankPath: z.union([
     z.string(),
     z.array(z.string())
