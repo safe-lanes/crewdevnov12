@@ -21,7 +21,7 @@ const sourcePatchSchema = z.object({
 
 router.get("/", async (req: Request, res: Response) => {
   try {
-    const rows = await repo.aggregateAll();
+    const rows = await repo.aggregateAll(req);
     res.json([...rows, ...await complianceNeedRows(req)]);
   } catch (err) {
     console.error("Training needs aggregate error:", err);

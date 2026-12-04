@@ -7,6 +7,8 @@ import { screeningB7TrainingItems } from "../../../shared/v2/recruitment/schema"
 import { apprTrainingFollowupsV2 } from "../../../shared/v2/appraisals/schema";
 import { promoTrainingNeedsV2 } from "../../../shared/v2/promotions/schema";
 import { masterUsers } from "../../../shared/schema";
+import type { Request } from "express";
+import { recruitmentSectionReadScope } from "../recruitment/confidentialityReadScope";
 
 type SourceType = "recruitment" | "appraisal" | "promotion";
 
@@ -79,8 +81,9 @@ export type SourcePatchInput = {
 
 export class TrainingNeedsRepository {
   // ---- Aggregation ----
-  async aggregateAll(): Promise<AggregatedTrainingNeed[]> {
+  async aggregateAll(req: Request): Promise<AggregatedTrainingNeed[]> {
     const db = getDb();
+    const scope = await recruitmentSectionReadScope(req, "recruitment.part_b.b7");
 
     const recruitmentResult = await db.execute(sql`
       SELECT
@@ -91,8 +94,8 @@ export class TrainingNeedsRepository {
         b7i.status,
         b7i.due_date AS target_date,
         b7i.comments,
-        TRIM(CONCAT_WS(' ', rc.first_name, rc.middle_name, rc.family_name)) AS name,
-        rc.present_rank AS rank,
+        CASE WHEN ${scope.partA} THEN TRIM(CONCAT_WS(' ', rc.first_name, rc.middle_name, rc.family_name)) ELSE NULL END AS name,
+        CASE WHEN ${scope.partA} THEN rc.present_rank ELSE NULL END AS rank,
         ov.status AS overlay_status,
         ov.comments AS overlay_comments,
         ov.corresponding_in_db AS overlay_corresponding_in_db
@@ -106,6 +109,7 @@ export class TrainingNeedsRepository {
        AND ov.is_deleted = FALSE
       WHERE b7i.is_deleted = FALSE
         AND rc.status = 'Recruited'
+        AND rc.status = ANY(${sql.param(scope.statuses)}::text[])
     `);
     const recruitmentRows = recruitmentResult.rows as (RawRecruitmentRow & {
       overlay_corresponding_in_db: string | null;
