@@ -11,6 +11,7 @@ import { fileStorageService, MAX_ATTACHMENT_BYTES } from "../shared/fileStorageS
 import { resolveRequestRole } from "../auth/roleResolutionService";
 import { recruitmentCandidatesV2, screeningB6InterviewItems, screeningB6Interviews } from "../../../shared/v2/recruitment/schema";
 import { admRoleMasterAc } from "../../../shared/v2/admin/schema";
+import { recruitmentSectionReadScope } from "../recruitment/confidentialityReadScope";
 
 export class InterviewError extends Error { constructor(message: string, public statusCode: 400|403|404|409 = 400) { super(message); } }
 const valueIsPresent = (v: string | null) => v !== null && v.trim() !== "";
@@ -78,7 +79,8 @@ async function assertOwner(req: Request, section: any) {
 export const interviewService = {
   async resolveCreation(input: { interviewItemUuid: string }, req: Request) {
     await authorizeInterviewRead(req);
-    const row = await interviewRepository.item(input.interviewItemUuid);
+    const scope = await recruitmentSectionReadScope(req, "recruitment.part_b.b6");
+    const row = await interviewRepository.item(input.interviewItemUuid, scope.statuses);
     if (!row) throw new InterviewError("Active B6 interview item not found", 404);
     return resolveInterviewCreationTarget(row.candidate.rankAppliedFor);
   },
@@ -111,11 +113,12 @@ export const interviewService = {
   },
   async read(submissionUuid: string, req: Request) {
     await authorizeInterviewRead(req);
-    const submission = await interviewRepository.submission(submissionUuid); if (!submission) throw new InterviewError("Crew Interview submission not found", 404);
+    const scope = await recruitmentSectionReadScope(req, "recruitment.part_b.b6");
+    const submission = await interviewRepository.readableSubmission(submissionUuid, scope.statuses); if (!submission) throw new InterviewError("Crew Interview submission not found", 404);
     const [tree, data, parts] = await Promise.all([interviewRepository.structure(submission.formVersionUuid), interviewRepository.data(submissionUuid), interviewRepository.parts(submission.formVersionUuid)]);
     if (!parts.length) throw new InterviewError(`Interview version ${submission.formVersionUuid} has no parts; submission cannot be displayed`, 409);
     // B6 is read fresh and never mutated. A deleted/missing B6 item is represented as unavailable.
-    const b6 = submission.interviewItemUuid ? await interviewRepository.item(submission.interviewItemUuid) : null;
+    const b6 = submission.interviewItemUuid ? await interviewRepository.item(submission.interviewItemUuid, scope.statuses, submission.recCanUuid) : null;
     const candidate = b6?.candidate;
     const nationality = candidate?.nationalityUuid ? (await getDb().select({ name: masterNationalities.nationality }).from(masterNationalities).where(eq(masterNationalities.natUuid, candidate.nationalityUuid)).limit(1))[0]?.name ?? null : null;
     const interviewerReference = b6?.item.interviewerUuid ?? null;
@@ -153,7 +156,15 @@ export const interviewService = {
       officer_default: { signer_name: officer?.fullname ?? officer?.displayName ?? (`${officer?.firstname ?? ""} ${officer?.lastname ?? ""}`.trim() || null), signer_rank: officer?.designation ?? null },
       signatures: data.signatures.map((signature: any) => ({ section_signature_uuid: signature.sectionSignatureUuid, section_state_uuid: signature.sectionStateUuid, signature_type: signature.signatureType, sig_att_uuid: signature.signatureAttUuid, signer_name: signature.signerName, signer_rank: signature.signerRank, signed_at: signature.signedAt, signed_by_uuid: signature.signedByUuid, witnessed_by_name:witnessNames.get(signature.signedByUuid) ?? null, signature_method: signature.signatureMethod, file_name: signature.attachment.fileName, file_type: signature.attachment.fileType, file_size: signature.attachment.fileSize })) };
   },
-  async list(recCanUuid: string, req: Request) { await authorizeInterviewRead(req); return (await getDb().select().from(crewInterviewSubmissions).where(and(eq(crewInterviewSubmissions.recCanUuid, recCanUuid), eq(crewInterviewSubmissions.isDeleted, false)))).map((submission:any) => ({ interview_submission_uuid:submission.interviewSubmissionUuid, interview_item_uuid:submission.interviewItemUuid, rec_can_uuid:submission.recCanUuid, form_uuid:submission.formUuid, form_version_uuid:submission.formVersionUuid, status:submission.status, completed_at:submission.completedAt, created_at:submission.createdAt })); },
+  async list(recCanUuid: string, req: Request) {
+    await authorizeInterviewRead(req);
+    const scope = await recruitmentSectionReadScope(req, "recruitment.part_b.b6");
+    return (await interviewRepository.readableList(recCanUuid, scope.statuses)).map((submission:any) => ({
+      interview_submission_uuid:submission.interviewSubmissionUuid, interview_item_uuid:submission.interviewItemUuid,
+      rec_can_uuid:submission.recCanUuid, form_uuid:submission.formUuid, form_version_uuid:submission.formVersionUuid,
+      status:submission.status, completed_at:submission.completedAt, created_at:submission.createdAt,
+    }));
+  },
   async savePartA(uuid: string, input: { interviewCategory: string|null; interviewStage: string|null }, req: Request) {
     await authorizeInterviewRead(req); await getDb().transaction(async (tx: any) => { await writable(tx, uuid); await tx.update(crewInterviewSubmissions).set({ interviewCategory: input.interviewCategory, interviewStage: input.interviewStage, updatedByUuid: String(req.user!.id) }).where(eq(crewInterviewSubmissions.interviewSubmissionUuid, uuid)); }); return input;
   },

@@ -1,23 +1,38 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
+import { interviewCandidatePredicate } from "../recruitment/confidentialityReadScope";
 import { getDb } from "../db";
 import { crewInterviewSubmissions, frmAnswers, frmFormParts, frmOptions, frmQuestions, frmSectionStates, frmSignatureAttachments, frmSectionSignatures } from "../../../shared/v2/forms-engine/schema";
 import { frmSections } from "../../../shared/v2/forms-engine/schema";
 import { recruitmentCandidatesV2, screeningB6InterviewItems, screeningB6Interviews } from "../../../shared/v2/recruitment/schema";
 
 export const interviewRepository = {
-  async item(intUuid: string) {
+  async item(intUuid: string, statuses?: string[], candidateUuid?: string) {
     const rows = await getDb().select({ item: screeningB6InterviewItems, parent: screeningB6Interviews, candidate: recruitmentCandidatesV2 })
       .from(screeningB6InterviewItems)
       .innerJoin(screeningB6Interviews, eq(screeningB6Interviews.b6Uuid, screeningB6InterviewItems.b6Uuid))
       .innerJoin(recruitmentCandidatesV2, eq(recruitmentCandidatesV2.recCanUuid, screeningB6Interviews.recCanUuid))
       .where(and(eq(screeningB6InterviewItems.intUuid, intUuid), eq(screeningB6InterviewItems.isDeleted, false),
-        eq(screeningB6Interviews.isDeleted, false), eq(recruitmentCandidatesV2.isDeleted, false))).limit(1);
+        eq(screeningB6Interviews.isDeleted, false), eq(recruitmentCandidatesV2.isDeleted, false),
+        statuses ? inArray(recruitmentCandidatesV2.status, statuses) : undefined,
+        candidateUuid ? eq(recruitmentCandidatesV2.recCanUuid, candidateUuid) : undefined)).limit(1);
     return rows[0];
   },
   async submission(uuid: string) {
     return (await getDb().select().from(crewInterviewSubmissions).where(and(
       eq(crewInterviewSubmissions.interviewSubmissionUuid, uuid), eq(crewInterviewSubmissions.isDeleted, false),
     )).limit(1))[0];
+  },
+  async readableSubmission(uuid: string, statuses: string[]) {
+    return (await getDb().select().from(crewInterviewSubmissions).where(and(
+      eq(crewInterviewSubmissions.interviewSubmissionUuid, uuid),
+      eq(crewInterviewSubmissions.isDeleted, false), interviewCandidatePredicate(statuses),
+    )).limit(1))[0];
+  },
+  async readableList(candidateUuid: string, statuses: string[]) {
+    return getDb().select().from(crewInterviewSubmissions).where(and(
+      eq(crewInterviewSubmissions.recCanUuid, candidateUuid),
+      eq(crewInterviewSubmissions.isDeleted, false), interviewCandidatePredicate(statuses),
+    ));
   },
   async state(submissionUuid: string, sectionUuid: string) {
     return (await getDb().select().from(frmSectionStates).where(and(eq(frmSectionStates.submissionUuid, submissionUuid),
