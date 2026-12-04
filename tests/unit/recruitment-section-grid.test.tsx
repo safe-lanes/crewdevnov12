@@ -26,12 +26,12 @@ it("enables Part A View and records the same deny-only override as other actions
   }
   expect(screen.queryByRole("group",{name:"Part A — Seafarer’s Particulars view unavailable"})).toBeNull();
 });
-it("restores Part A View inheritance along with the other actions",()=>{
+it("restores only the deliberately selected Part A cell, without a bulk denial-clearing shortcut",()=>{
   const view:SectionDenial={resource:"recruitment.part_a",action:"view"},capture=vi.fn();
   render(<Grid initial={[view,{resource:"recruitment.part_a",action:"edit"}]} capture={capture}/>);
   expect(screen.getAllByText("Denied")).toHaveLength(2);
-  fireEvent.click(screen.getByRole("button",{name:"Use inherited permissions"}));
-  expect(capture).toHaveBeenLastCalledWith([]);
+  fireEvent.click(screen.getByRole("checkbox",{name:"Part A — Seafarer’s Particulars view"}));
+  expect(capture).toHaveBeenLastCalledWith([{resource:"recruitment.part_a",action:"edit"}]);
   expect(screen.queryByRole("button",{name:"Use inherited permissions"})).toBeNull();
   expect(screen.getByRole("checkbox",{name:"Part A — Seafarer’s Particulars view"}).getAttribute("data-state")).toBe("checked");
 });
@@ -48,8 +48,8 @@ it("shows 48 inherited checkboxes including Part A, Part B and Part C",()=>{
   view.focus();expect(document.activeElement).toBe(view);expect(view.getAttribute("data-state")).toBe("checked");
   fireEvent.click(view);expect(view.getAttribute("data-state")).toBe("unchecked");
   expect(screen.getAllByText("Denied")).toHaveLength(1);
-  const clear=screen.getByRole("button",{name:"Use inherited permissions"});
-  expect(clear.hasAttribute("disabled")).toBe(false);fireEvent.click(clear);
+  expect(screen.queryByRole("button",{name:"Use inherited permissions"})).toBeNull();
+  fireEvent.click(view);
   expect(view.getAttribute("data-state")).toBe("checked");
   expect(screen.queryByRole("button",{name:"Use inherited permissions"})).toBeNull();
 });
@@ -90,18 +90,17 @@ it("unticking emits the identical deny-only object and ticking removes only that
   expect(capture).toHaveBeenLastCalledWith([...existing,{resource:"recruitment.part_b.b3",action:"view"}]);
   fireEvent.click(view);expect(capture).toHaveBeenLastCalledWith(existing);
 });
-it("retains an existing denial when the base right is absent and offers explicit row restoration",()=>{
+it("retains an existing denial when the base right is absent, with no bulk restoration shortcut",()=>{
   const capture=vi.fn();render(<Grid missing initial={[{resource:"recruitment.part_b.b3",action:"view"}]} capture={capture}/>);
   expect(screen.getByRole("checkbox",{name:"B3 — Security Checks view"}).hasAttribute("disabled")).toBe(true);
   expect(screen.getByText("Denied")).toBeTruthy();expect(capture).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button",{name:"Use inherited permissions"}));
-  expect(capture).toHaveBeenLastCalledWith([]);
+  expect(screen.queryByRole("button",{name:"Use inherited permissions"})).toBeNull();
+  expect(capture).not.toHaveBeenCalled();
 });
 it("does not allow denied or inherited decisions to change when the parent disables editing",()=>{
   const capture=vi.fn();render(<Grid disabled initial={[{resource:"recruitment.part_b.b3",action:"view"}]} capture={capture}/>);
   fireEvent.click(screen.getByRole("checkbox",{name:"B3 — Security Checks view"}));
-  const restore=screen.getByRole("button",{name:"Use inherited permissions"});
-  expect(restore.hasAttribute("disabled")).toBe(true);fireEvent.click(restore);
+  expect(screen.queryByRole("button",{name:"Use inherited permissions"})).toBeNull();
   expect(capture).not.toHaveBeenCalled();
 });
 it("moves explanation into the Part B information button and uses accessible collapsible groups",async()=>{

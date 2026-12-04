@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   formsError: false, formsFetching: false, refetchForms: vi.fn(), refetchMenus: vi.fn(),
   trainingAllowed: false, trainingError: false,
   kpiAllowed: false, kpiError: false,
+  recruitmentDenials: [] as { resource: string; action: "view" | "create" | "edit" | "delete" }[],
 }));
 vi.mock("@/contexts/PermissionsContext", () => ({ usePermissions: () => ({ accessControlManagement: true }) }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: mocks.toast, dismiss: mocks.dismiss }) }));
@@ -32,7 +33,7 @@ vi.mock("@/modules/admin/api/adminApiV2", () => ({
   adminApiV2: {
     getBriefingSection:async()=>({source:{view:false,create:false,edit:false,delete:false},
       effective:{view:false,create:false,edit:false,delete:false},denies:[]}),
-    getRecruitmentSections:async()=>({denies:[]}),
+    getRecruitmentSections:async()=>({denies:mocks.recruitmentDenials}),
     getMedicalSections:async()=>({
       source:{view:false,create:false,edit:false,delete:false},
       fitness:{view:false,create:false,edit:false,delete:false},
@@ -80,6 +81,7 @@ beforeEach(() => {
   Object.assign(mocks.policy, { blockExpiringDuringContract: false, blockMissingExpiry: false });
   mocks.trainingAllowed = false; mocks.trainingError = false;
   mocks.kpiAllowed = false; mocks.kpiError = false;
+  mocks.recruitmentDenials = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     if (!/^\/api\/v2\/admin\/access-control\/roles\/[^/]+\/kpi-targets$/.test(url))
       throw Error(`Unexpected unmocked request: ${url}`);
@@ -127,6 +129,101 @@ async function review(role = "reviewer") {
   return screen.findByRole("alertdialog");
 }
 describe("Access Control configure-once panels", () => {
+  const withCascadeCatalogue = async (run: () => Promise<void>) => {
+    const original = [...mocks.menus];
+    const definitions = [
+      ["pool", "Crew Pool", null], ["crew", "Crew Database", "pool"],
+      ["medical", "CP Medical", "pool"], ["dashboard", "CP Dashboard", "pool"],
+      ["comments", "Internal Comments", "crew"], ["actions", "Internal Actions", "crew"],
+      ["terminated", "Terminated", "pool"], ["recruitment", "Recruitment", null],
+      ["progress", "In Progress", "recruitment"], ["recruited", "Recruited", "recruitment"],
+      ["waitlist", "Waitlist", "recruitment"], ["rejected", "Rejected", "recruitment"],
+      ["vessel", "Vessel", null], ["vessel-db", "Vessel Database", "vessel"],
+    ] as const;
+    mocks.menus.splice(0, mocks.menus.length, ...definitions.map(([muid, name, parentMenu], id) => ({
+      id, muid, name, parentMenu, displayName: null,
+    })) as typeof mocks.menus);
+    try { await run(); } finally { mocks.menus.splice(0, mocks.menus.length, ...original); }
+  };
+
+  it("cascades collapsed Crew Pool descendants, protects individual choices and leaves other modules unchanged", async () => {
+    await withCascadeCatalogue(async () => {
+      await boot();
+      await waitFor(() => expect(screen.getByTestId("checkbox-pool-cancreate")).toBeEnabled());
+      expect(screen.queryByTestId("checkbox-comments-cancreate")).toBeNull();
+      fireEvent.click(screen.getByTestId("checkbox-pool-cancreate"));
+      fireEvent.click(screen.getByTestId("toggle-menu-crew"));
+      fireEvent.click(screen.getByTestId("toggle-menu-display-only:crew-pool:H"));
+      expect(screen.getByTestId("checkbox-comments-cancreate")).toHaveAttribute("aria-checked", "true");
+      expect(screen.getByTestId("checkbox-comments-canview")).toHaveAttribute("aria-checked", "false");
+      expect(screen.getByTestId("checkbox-terminated-cancreate")).toHaveAttribute("aria-checked", "false");
+      fireEvent.click(screen.getByTestId("checkbox-comments-cancreate"));
+      fireEvent.click(screen.getByTestId("checkbox-pool-cancreate"));
+      fireEvent.click(screen.getByTestId("checkbox-pool-cancreate"));
+      expect(screen.getByTestId("checkbox-comments-cancreate")).toHaveAttribute("aria-checked", "false");
+      expect(screen.getByTestId("checkbox-pool-cancreate")).toHaveAttribute("aria-checked", "true");
+      expect(screen.getByTestId("cascade-marker-crew")).toHaveTextContent("sections changed");
+      fireEvent.click(screen.getByTestId("checkbox-vessel-cancreate"));
+      expect(screen.getByTestId("checkbox-vessel-db-cancreate")).toHaveAttribute("aria-checked", "false");
+      expect(screen.queryByTestId("cascade-reset-vessel")).toBeNull();
+    });
+  });
+
+  it("never clears Recruitment denials by parent tick or Select All; only confirmed Reset sweeps them", async () => {
+    mocks.recruitmentDenials = [
+      { resource: "recruitment.part_b.b7", action: "view" },
+      { resource: "recruitment.part_c.c1", action: "edit" },
+    ];
+    await withCascadeCatalogue(async () => {
+      await boot();
+      await waitFor(() => expect(screen.getByTestId("checkbox-select-all-recruitment")).toBeEnabled());
+      fireEvent.click(screen.getByTestId("checkbox-select-all-recruitment"));
+      const b7 = () => screen.getByRole("checkbox", { name: "B7 — Training Needs view" });
+      expect(b7()).toHaveAttribute("aria-checked", "false");
+      expect(screen.getByRole("checkbox", { name: "C1 — Approval edit" })).toHaveAttribute("aria-checked", "false");
+      fireEvent.click(screen.getByTestId("checkbox-recruited-canedit"));
+      fireEvent.click(screen.getByTestId("checkbox-recruitment-canedit"));
+      fireEvent.click(screen.getByTestId("checkbox-recruitment-canedit"));
+      expect(b7()).toHaveAttribute("aria-checked", "false");
+      expect(screen.getByTestId("checkbox-recruited-canedit")).toHaveAttribute("aria-checked", "false");
+      fireEvent.click(screen.getByTestId("cascade-reset-recruitment"));
+      expect(screen.getByTestId("cascade-reset-confirmation")).toHaveTextContent("View denials apply in every status and output");
+      expect(screen.getByTestId("cascade-reset-confirmation")).toHaveTextContent("recruitment.part_b.b7) — view: clear denial");
+      expect(screen.getByTestId("cascade-reset-confirmation")).toHaveTextContent("recruitment.part_c.c1) — edit: clear denial");
+      fireEvent.click(screen.getByTestId("cascade-reset-cancel"));
+      expect(b7()).toHaveAttribute("aria-checked", "false");
+      fireEvent.click(screen.getByTestId("cascade-reset-recruitment"));
+      fireEvent.click(screen.getByTestId("cascade-reset-confirm"));
+      expect(b7()).toHaveAttribute("aria-checked", "true");
+      expect(screen.getByTestId("checkbox-recruited-canedit")).toHaveAttribute("aria-checked", "true");
+      expect(screen.getByTestId("checkbox-recruitment-canedit")).toHaveAttribute("aria-checked", "true");
+      expect(screen.getByTestId("cascade-marker-recruitment")).toHaveTextContent("All sections match");
+    });
+  });
+
+  it("retains cascade draft/protection after failed Save and discards it only after confirmed role switch", async () => {
+    await withCascadeCatalogue(async () => {
+      await boot();
+      await waitFor(() => expect(screen.getByTestId("checkbox-select-all-recruitment")).toBeEnabled());
+      fireEvent.click(screen.getByTestId("checkbox-select-all-recruitment"));
+      fireEvent.click(screen.getByTestId("checkbox-recruited-canedit"));
+      mocks.saveMenu.mockRejectedValueOnce(new Error("500: fixture refusal"));
+      fireEvent.click(screen.getByTestId("button-save-access-control"));
+      await screen.findByText("None of the permission changes were saved. Please retry.");
+      fireEvent.click(screen.getByTestId("checkbox-recruitment-canedit"));
+      fireEvent.click(screen.getByTestId("checkbox-recruitment-canedit"));
+      expect(screen.getByTestId("checkbox-recruited-canedit")).toHaveAttribute("aria-checked", "false");
+      fireEvent.click(screen.getByTestId("role-item-manager"));
+      fireEvent.click(screen.getByTestId("button-cancel-role-change"));
+      expect(screen.getByTestId("checkbox-recruitment-canedit")).toHaveAttribute("aria-checked", "true");
+      fireEvent.click(screen.getByTestId("role-item-manager"));
+      fireEvent.click(screen.getByTestId("button-confirm-role-change"));
+      await waitFor(() => expect(screen.getByTestId("checkbox-recruitment-canedit")).toBeEnabled());
+      expect(screen.getByTestId("checkbox-recruitment-canedit")).toHaveAttribute("aria-checked", "false");
+      fireEvent.click(screen.getByTestId("checkbox-recruitment-canedit"));
+      expect(screen.getByTestId("checkbox-recruited-canedit")).toHaveAttribute("aria-checked", "true");
+    });
+  });
   it.each([true, false])("restructures Crew Pool without changing resource controls or save keys (Medical View %s)", async view => {
     const originalMenus = [...mocks.menus];
     const definitions = [

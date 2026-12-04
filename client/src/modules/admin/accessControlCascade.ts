@@ -1,7 +1,7 @@
 import type { MenuTreeItem } from "./crewPoolPermissionTree";
 import { BRIEFING_RESOURCE } from "@shared/crew-briefing-permissions";
 import { FITNESS_RESOURCE, MEDICAL_PARTS } from "@shared/crew-medical-permissions";
-import { RECRUITMENT_PERMISSION_ROWS } from "@shared/recruitment-section-permissions";
+import { RECRUITMENT_PERMISSION_ROWS, TAB_NAMES } from "@shared/recruitment-section-permissions";
 
 export const CASCADE_ACTIONS = ["view", "create", "edit", "delete"] as const;
 export type CascadeAction = typeof CASCADE_ACTIONS[number];
@@ -25,6 +25,11 @@ export type CascadeNode = {
 export type CascadeOptions = { vessel: boolean; operationalFitness: boolean };
 export const cascadeCell = (id: string, action: CascadeAction) => `${id}:${action}`;
 const emptyPermission = (): MenuPermission => ({ canview: false, cancreate: false, canedit: false, candelete: false });
+const viewOnlyMenus = new Set([
+  "pm criteria review", "pm approval", "pm execution", "ap seafarer info", "ap start info",
+  "ap competence", "ap behavioural", "ap training needs", "ap summary", "ap office review",
+  "dashboard", "training & ret.", "training", "retention", "kpis",
+]);
 
 /** The DISPLAY tree is authoritative for editor traversal, never catalogue parent links. */
 export function cascadeForest(tree: MenuTreeItem[]): CascadeNode[] {
@@ -53,6 +58,7 @@ export function cascadeForest(tree: MenuTreeItem[]): CascadeNode[] {
       });
     }
     if (name === "recruitment") {
+      node.children = node.children.filter(child => TAB_NAMES.some(tab => tab.toLowerCase() === child.menuName));
       node.children.push({
         id: "cascade-heading:application", label: "Recruitment Application", kind: "heading",
         children: RECRUITMENT_PERMISSION_ROWS.map(part => ({
@@ -74,6 +80,7 @@ export function cascadeAvailable(node: CascadeNode, action: CascadeAction, draft
   if (node.kind === "heading" || node.kind === "mirror") return false;
   if (node.kind === "menu") {
     const name = node.menuName ?? "";
+    if (viewOnlyMenus.has(name) || (name === "onboard medical" && !options.vessel)) return action === "view";
     if (name === "terminated") return action === "view" || action === "edit";
     if (["cp dashboard", "cp travel id documents", "cp training certificates", "cp sea service", "cp medical"].includes(name)) {
       return action !== "delete";
@@ -84,7 +91,8 @@ export function cascadeAvailable(node: CascadeNode, action: CascadeAction, draft
   }
   if (node.kind === "recruitment") {
     const parent = flattenCascade(roots).find(item => item.id === node.source);
-    return !!parent?.children.some(child => child.kind === "menu" && !!draft.menus[child.id]?.[`can${action}`]);
+    return !!parent?.children.some(child => child.kind === "menu" &&
+      TAB_NAMES.some(tab => tab.toLowerCase() === child.menuName) && !!draft.menus[child.id]?.[`can${action}`]);
   }
   const source = !!draft.menus[node.source ?? ""]?.[`can${action}`];
   if (options.vessel && action !== "view") return false;

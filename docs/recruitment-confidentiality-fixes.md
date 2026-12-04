@@ -4,7 +4,12 @@
 
 This implements only the subsequently approved confidentiality slice of plan
 485, against starting commit `ea972bd5bd18cfe73e7b5add58ddcce8e0a81687`.
-**Plan 485 as a whole is not approved or completed.**
+**Decision recorded 04-Dec-2026: Plan 485 is closed and will not be built.**
+The separately approved confidentiality fixes documented here remain in place.
+Parked forms stay editable, section rights apply in every status, and no
+lifecycle command, reopen control or additional C1 restriction is wanted.
+Plan 484's editor-only cascade is approved for Crew Pool and Recruitment only;
+it does not revive the closed permission-model proposal.
 
 No permission model, status movement, parked-form editability, C1 decision
 authority, fallback, history, reconciliation, grant, override or migration

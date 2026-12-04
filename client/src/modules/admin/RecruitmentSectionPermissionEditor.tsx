@@ -29,14 +29,9 @@ function PermissionRow({ section, denies, tabs, disabled, onChange, partA = fals
 }) {
   const inherited = (action: SectionAction) => TAB_NAMES.map(tab => ({ tab, allowed: !!tabs[tab]?.[action] }));
   const isDenied = (action: SectionAction) => denies.some(d => d.resource === section.key && d.action === action);
-  const editableDenial = (denial: SectionDenial) => denial.resource === section.key;
-  const hasDenials = denies.some(editableDenial);
   return <div className={`${grid} min-h-10`} data-testid={`section-permission-row-${section.key}`}>
     <div className="min-w-0 py-1 pl-20 pr-2">
       <span className="block text-xs font-medium leading-4">{section.label}</span>
-      {hasDenials && <button type="button" disabled={disabled}
-        className="block text-left text-[10px] leading-3 text-blue-700 underline disabled:text-gray-400"
-        onClick={() => onChange(denies.filter(denial => !editableDenial(denial)))}>Use inherited permissions</button>}
     </div>
     <div aria-hidden="true" />
     {SECTION_ACTIONS.map(action => {

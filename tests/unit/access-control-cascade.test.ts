@@ -115,4 +115,26 @@ describe("approved Crew Pool and Recruitment editor cascade", () => {
     expect(result.draft.medical).toEqual([{ resource: FITNESS_RESOURCE, action: "edit" }]);
     expect(result.draft.briefing).toEqual([]);
   });
+  it("respects view-only and lock destination masks without erasing unsupported historical bits", () => {
+    const scoped = [{ ...roots[0], children: [
+      { id: "view-only", label: "Training", menuName: "training", kind: "menu" as const, children: [] },
+      { id: "lock", label: "Lock", menuName: "rh lock", kind: "menu" as const, children: [] },
+    ] }];
+    const input = initial();
+    input.menus["view-only"] = { ...rights(), cancreate: true };
+    input.menus.lock = { ...rights(), canedit: true };
+    const result = editCascade(scoped, input, options, "Crew Pool", CASCADE_ACTIONS, true, new Set());
+    expect(result.draft.menus["view-only"]).toEqual({ canview: true, cancreate: true, canedit: false, candelete: false });
+    expect(result.draft.menus.lock).toEqual({ canview: true, cancreate: true, canedit: true, candelete: false });
+  });
+  it("retains a customised Medical denial during cascade but lets deliberate reset overwrite it", () => {
+    const input = initial();
+    input.medical = [{ resource: FITNESS_RESOURCE, action: "view" }];
+    const protectedCells = new Set([cascadeCell(FITNESS_RESOURCE, "view")]);
+    const result = editCascade(roots, input, options, "Crew Pool", ["view"], true, protectedCells);
+    expect(result.draft.medical).toEqual(input.medical);
+    const reset = editCascade(roots, result.draft, options, "Crew Pool", CASCADE_ACTIONS, false, result.protectedCells, true);
+    expect(reset.draft.medical).toEqual([]);
+    expect(reset.protectedCells.has(cascadeCell(FITNESS_RESOURCE, "view"))).toBe(false);
+  });
 });

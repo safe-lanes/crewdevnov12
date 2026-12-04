@@ -28,6 +28,11 @@ import { MedicalSectionPermissionEditor } from "./MedicalSectionPermissionEditor
 import {BriefingSectionPermissionEditor} from "./BriefingSectionPermissionEditor";
 import {BRIEFING_ACTIONS,type BriefingDenial,type BriefingRights} from "@shared/crew-briefing-permissions";
 import { buildMenuTree, transformCrewPoolDisplayTree } from "./crewPoolPermissionTree";
+import { CascadeParentTools } from "./CascadeParentTools";
+import {
+  CASCADE_ACTIONS, cascadeCell, cascadeForest, cascadeMarker, cascadeResetChanges,
+  cascadeValue, editCascade, flattenCascade, type CascadeAction, type CascadeDraft,
+} from "./accessControlCascade";
 import type { MenuItemApi, MenuTreeItem } from "./crewPoolPermissionTree";
 import { TAB_NAMES,type SectionDenial } from "@shared/recruitment-section-permissions";
 import type { MedicalDenial, MedicalRights } from "@shared/crew-medical-permissions";
@@ -173,6 +178,8 @@ export default function AccessControlPage() {
   const [medicalRole,setMedicalRole]=useState<string|null>(null);
   const [briefingDenials,setBriefingDenials]=useState<BriefingDenial[]|null>(null);
   const [briefingRole,setBriefingRole]=useState<string|null>(null);
+  const [protectedCascadeCells, setProtectedCascadeCells] = useState<Set<string>>(new Set());
+  const [resetCascadeId, setResetCascadeId] = useState<string | null>(null);
 
   const { data: menusData = [], isLoading: menusLoading } = useAccessControlMenusV2();
   const { data: rolesData = [], isLoading: rolesLoading } = useAccessControlRolesV2();
@@ -333,6 +340,50 @@ export default function AccessControlPage() {
   );
   const isVesselClassifiedRole = selectedRole?.roletype.trim().toLowerCase() === "ship" ||
     selectedRole?.roletype.trim().toLowerCase() === "vessel";
+  const cascadeRoots = useMemo(() => cascadeForest(menuTree), [menuTree]);
+  const cascadeNodes = useMemo(() => flattenCascade(cascadeRoots), [cascadeRoots]);
+  const cascadeOptions = {
+    vessel: !!isVesselClassifiedRole,
+    operationalFitness: !!medicalSectionsQuery.data?.operationalFitnessSource,
+  };
+  const cascadeDraft: CascadeDraft = {
+    menus: localPermissions, recruitment: sectionDenials ?? [],
+    medical: medicalSectionDenials ?? [], briefing: briefingDenials ?? [],
+  };
+  const applyCascadeDraft = (result: ReturnType<typeof editCascade>) => {
+    setLocalPermissions(result.draft.menus);
+    setSectionDenials(result.draft.recruitment);
+    setMedicalSectionDenials(result.draft.medical as MedicalDenial[]);
+    setBriefingDenials(result.draft.briefing as BriefingDenial[]);
+    setProtectedCascadeCells(result.protectedCells);
+    setIsDirty(true);
+    setCombinedSaveError("");
+  };
+  const editScopedMenu = (id: string, actions: readonly CascadeAction[], checked: boolean) =>
+    applyCascadeDraft(editCascade(cascadeRoots, cascadeDraft, cascadeOptions, id, actions, checked, protectedCascadeCells));
+  const protectSectionEdits = (before: { resource: string; action: CascadeAction }[],
+    after: { resource: string; action: CascadeAction }[]) => {
+    const cells = new Set(protectedCascadeCells);
+    for (const row of [...before, ...after]) {
+      const matches = (item: typeof row) => item.resource === row.resource && item.action === row.action;
+      if (before.some(matches) !== after.some(matches)) cells.add(cascadeCell(row.resource, row.action));
+    }
+    setProtectedCascadeCells(cells);
+  };
+  const resetPreview = resetCascadeId
+    ? editCascade(cascadeRoots, cascadeDraft, cascadeOptions, resetCascadeId, CASCADE_ACTIONS, false, protectedCascadeCells, true)
+    : null;
+  const resetChanges = resetPreview ? cascadeResetChanges(cascadeRoots, cascadeDraft, resetPreview.draft) : [];
+  const recruitmentNode = cascadeNodes.find(node => node.menuName === "recruitment");
+  const databaseNode = cascadeNodes.find(node => node.menuName === "crew database");
+  const poolNode = cascadeNodes.find(node => node.menuName === "crew pool");
+  const recruitmentEmpty = recruitmentNode && localPermissions[recruitmentNode.id]?.canview &&
+    !recruitmentNode.children.some(node => node.kind === "menu" && localPermissions[node.id]?.canview);
+  const databaseEmpty = databaseNode && poolNode && localPermissions[poolNode.id]?.canview &&
+    localPermissions[databaseNode.id]?.canview && !flattenCascade(databaseNode.children).some(node =>
+      node.children.length === 0 && node.kind !== "heading" && node.kind !== "mirror" &&
+      (node.kind !== "medical" || !!localPermissions[node.source ?? ""]?.canview) &&
+      cascadeValue(node, "view", cascadeDraft, cascadeRoots, cascadeOptions));
   const medicalSourceRights = useMemo(() => {
     const cpMenu = (menusData as MenuItemApi[]).find(menu =>
       menu.name.trim().toLowerCase() === "cp medical" ||
@@ -391,6 +442,8 @@ export default function AccessControlPage() {
     setMedicalRole(null);
     setBriefingRole(null);
     setBriefingDenials(null);
+    setProtectedCascadeCells(new Set());
+    setResetCascadeId(null);
   }, []);
 
   const handleRoleSelect = useCallback((ruid: string) => {
@@ -416,6 +469,10 @@ export default function AccessControlPage() {
 
   const handlePermissionChange = useCallback(
     (menuMuid: string, permKey: keyof Permission, checked: boolean) => {
+      if (cascadeNodes.some(node => node.id === menuMuid)) {
+        editScopedMenu(menuMuid, [permKey.slice(3) as CascadeAction], checked);
+        return;
+      }
       setLocalPermissions((prev) => ({
         ...prev,
         [menuMuid]: {
@@ -426,11 +483,15 @@ export default function AccessControlPage() {
       setIsDirty(true);
       setCombinedSaveError("");
     },
-    []
+    [cascadeNodes, cascadeRoots, cascadeDraft, cascadeOptions, protectedCascadeCells]
   );
 
   const handleSelectAll = useCallback(
     (menuMuid: string, checked: boolean, restricted = false, noDelete = false, viewOnly = false, viewAndEditOnly = false) => {
+      if (cascadeNodes.some(node => node.id === menuMuid)) {
+        editScopedMenu(menuMuid, CASCADE_ACTIONS, checked);
+        return;
+      }
       setLocalPermissions((prev) => ({
         ...prev,
         [menuMuid]: {
@@ -443,7 +504,7 @@ export default function AccessControlPage() {
       setIsDirty(true);
       setCombinedSaveError("");
     },
-    []
+    [cascadeNodes, cascadeRoots, cascadeDraft, cascadeOptions, protectedCascadeCells]
   );
 
   const handleSave = useCallback(async () => {
@@ -486,6 +547,7 @@ export default function AccessControlPage() {
         : "Unable to confirm the save. Your edits are kept; retry. All permission groups are saved together, never partly.");
       return;
     }
+    setProtectedCascadeCells(new Set());
     setIsDirty(false);
     await briefingQuery.refetch();
     await sectionQuery.refetch();
@@ -500,6 +562,7 @@ export default function AccessControlPage() {
     kpiTargetsRoleUuid, kpiTargetsQuery, kpiTargetsAllowed]);
 
   const renderMenuRow = (item: MenuTreeItem, depth: number = 0) => {
+    const cascadeNode = cascadeNodes.find(node => node.id === item.muid && node.kind === "menu" && node.children.length > 0);
     const isCrewPoolMedical = item.name.trim().toLowerCase() === "cp medical";
     const hasChildren = item.children.length > 0 || isCrewPoolMedical;
     if(item.displayOnly==="briefing")return <div key={item.muid}>
@@ -509,7 +572,7 @@ export default function AccessControlPage() {
         source={Object.fromEntries(BRIEFING_ACTIONS.map(a=>[a,!!localPermissions[crewDatabaseMenuId??""]?.[`can${a}` as keyof Permission]])) as BriefingRights}
         denies={briefingDenials??[]} ready={briefingRole===selectedRoleUuid&&briefingDenials!==null&&!briefingQuery.isFetching&&!briefingQuery.isError}
         disabled={grantControlsDisabled} vessel={["ship","vessel"].includes(selectedRole?.roletype.trim().toLowerCase()??"")}
-        onChange={next=>{setBriefingDenials(next);setIsDirty(true);setCombinedSaveError("");}}/>
+        onChange={next=>{protectSectionEdits(briefingDenials??[],next);setBriefingDenials(next);setIsDirty(true);setCombinedSaveError("");}}/>
     </div>;
     const isDisplayPlaceholder = item.displayOnly === "placeholder";
     const isDisplayGroup = item.displayOnly === "group";
@@ -572,9 +635,13 @@ export default function AccessControlPage() {
             ) : (
               <span className="w-4 shrink-0 sm:w-[20px]" />
             )}
-            <span className={`min-w-0 break-words text-xs text-gray-800 font-medium sm:text-sm ${isDisplayPlaceholder ? "inline-flex items-center gap-1" : ""}`} data-testid={`text-menu-name-${item.muid}`}>
+            <span className={`min-w-0 text-xs text-gray-800 font-medium sm:text-sm ${cascadeNode ? "inline-flex items-center whitespace-nowrap overflow-x-auto" : "break-words"} ${isDisplayPlaceholder ? "inline-flex items-center gap-1" : ""}`} data-testid={`text-menu-name-${item.muid}`}>
               {item.displayName || item.name}
               {isDisplayPlaceholder && <>{" "}<DisplayOnlyInfo id={item.muid} /></>}
+              {cascadeNode && <CascadeParentTools id={item.muid} label={item.displayName || item.name}
+                recruitment={item.name.trim().toLowerCase() === "recruitment"}
+                marker={cascadeMarker(cascadeNode, cascadeRoots, cascadeDraft, cascadeOptions, protectedCascadeCells)}
+                disabled={grantControlsDisabled} onReset={() => setResetCascadeId(item.muid)} />}
             </span>
           </div>
           {!isDisplayGroup && <div className="flex items-center justify-center py-2.5">
@@ -644,6 +711,7 @@ export default function AccessControlPage() {
                   disabled={grantControlsDisabled}
                   vesselClassifiedRole={!!isVesselClassifiedRole}
                   onChange={next => {
+                    protectSectionEdits(medicalSectionDenials ?? [], next);
                     setMedicalSectionDenials(next);
                     setIsDirty(true);
                     setCombinedSaveError("");
@@ -660,7 +728,7 @@ export default function AccessControlPage() {
                   const grant=menu?localPermissions[menu.muid]:undefined;
                   return [tab,{view:!!grant?.canview,create:!!grant?.cancreate,edit:!!grant?.canedit,delete:!!grant?.candelete}];
                 }))}
-                onChange={next=>{setSectionDenials(next);setIsDirty(true);setCombinedSaveError("");}}/>
+                onChange={next=>{protectSectionEdits(sectionDenials??[],next);setSectionDenials(next);setIsDirty(true);setCombinedSaveError("");}}/>
             )}
           </div>
         )}
@@ -846,6 +914,10 @@ export default function AccessControlPage() {
           </div>
         </ScrollArea>
         </div>
+        {(databaseEmpty || recruitmentEmpty) && <div role="status" className="px-3 py-2 text-xs text-amber-800" data-testid="cascade-empty-warning">
+          {databaseEmpty && <p>No independently selectable sections are selected. Seafarer's particulars still follow Crew Database View.</p>}
+          {recruitmentEmpty && <p>No recruitment tabs are selected. This role can open Recruitment but cannot open a candidate tab.</p>}
+        </div>}
         {combinedSaveError && (
           <p role="alert" className="border-t border-red-200 bg-red-50 px-4 py-2 text-right text-sm text-red-800 sm:text-left">
             {combinedSaveError}
@@ -870,6 +942,29 @@ export default function AccessControlPage() {
       </div>
       </div>
       </div>
+      <AlertDialog open={!!resetCascadeId} onOpenChange={open => { if (!open) setResetCascadeId(null); }}>
+        <AlertDialogContent data-testid="cascade-reset-confirmation">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reset sections to match?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The parent's own actions remain unchanged. The following customised cells will be overwritten.
+              Individual choices in these descendants will no longer be protected.
+              Recruitment section View denials apply in every status and output.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <ul className="max-h-[45vh] overflow-y-auto text-xs" aria-label="Permission changes to confirm">
+            {resetChanges.map(change => <li key={change} className="py-1">{change}</li>)}
+            {resetChanges.length === 0 && <li>No stored permission cells change; session protection will be reset.</li>}
+          </ul>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="cascade-reset-cancel">Keep editing</AlertDialogCancel>
+            <AlertDialogAction data-testid="cascade-reset-confirm" onClick={() => {
+              if (resetPreview) applyCascadeDraft(resetPreview);
+              setResetCascadeId(null);
+            }}>Reset sections to match</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={!!roleChangeRequest} onOpenChange={open => { if (!open) setRoleChangeRequest(null); }}>
         <AlertDialogContent data-testid="unsaved-role-change-confirmation">
           <AlertDialogHeader>
