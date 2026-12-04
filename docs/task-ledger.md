@@ -3,6 +3,7 @@
 | Task | Completion | Verified implementation | Date |
 | --- | --- | --- | --- |
 | #465 | Remaining Recruitment write authorization, including upload-path and alias corrections; full-run manifest and named gates passed | `853adb3756e72eb8c419d73a112a4724a69d7e39` | 2026-11-24 |
+| #484 | Parent cascade editor for Crew Pool and Recruitment only; protected re-ticks, confirmed Reset, no Recruitment denial clearing by ticks; named baseline and full-run manifest passed | `6ccdee126ec69a7ccce2516e89aaf00dc9e45d79` | 2026-12-04 |
 
 This ledger, not the task panel, is the authoritative record of completed work from task #344 onward.
 
