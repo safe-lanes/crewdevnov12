@@ -66,10 +66,6 @@ function titleCaseName(value: string) {
     `${separator}${initial.toLocaleUpperCase()}`);
 }
 
-function sentenceCaseLabel(value: string) {
-  return value.toLocaleLowerCase().replace(/^(\s*[\p{L}\p{N}])/u, match => match.toLocaleUpperCase());
-}
-
 function evidenceText(course: MatrixCourse | undefined, dot: Dot | undefined, check?: MatrixCheck) {
   const items = [
     course?.state,
@@ -464,7 +460,7 @@ export function VesselTrainingMatrix({ vesselUuid }: Props) {
                   <TableHead data-testid="vessel-training-fixed-column" className="sticky left-24 top-0 z-30 w-72 border-r border-white/20 bg-[#52baf3] text-xs text-white">Training</TableHead>
                     {payload.crew.map((crew, index) => (
                       <TableHead key={`${crew.assignmentUuid}-${index}`} className="sticky top-0 z-20 w-[142px] min-w-[142px] max-w-[142px] bg-[#52baf3] px-2 text-center text-white">
-                        <div className="truncate text-xs font-semibold text-white">{sentenceCaseLabel(crew.context.contractRankLabel || "Captured rank not recorded")}</div>
+                        <div className="truncate text-xs font-semibold text-white">{crew.context.contractRankLabel || "Captured rank not recorded"}</div>
                       <button type="button" aria-label={crew.context.crewName || "Crew member"} title={crew.context.crewName || "Crew member"} className="mx-auto mt-0.5 block max-w-full truncate text-center text-[10px] font-medium underline decoration-white/60 underline-offset-2 hover:text-sky-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
                         onClick={() => setSelectedCrewUuid(crew.assignmentUuid)} data-testid={`onboard-training-details-${index}`}>
                         {titleCaseName(crew.context.crewName || "Crew member")}
