@@ -2,7 +2,7 @@ import { eq, and, desc, isNull, sql, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "../../db";
 import { vesselPlanningV2, vesselPlanningAttachmentsV2 } from "../../../../shared/v2/vessel/schema";
-import { crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
+import { crewMembersV2, crewPersonalDetails } from "../../../../shared/v2/crew-pool/schema";
 import { masterPorts, masterNationalities } from "../../../../shared/schema";
 import { admCompanyRanksV2 } from "../../../../shared/v2/admin/schema";
 import type { VesselPlanningV2, InsertVesselPlanningV2, VesselPlanningAttachmentsV2, InsertVesselPlanningAttachmentsV2 } from "../../../../shared/v2/vessel/schema";
@@ -113,6 +113,7 @@ export class VesselPlanningRepository {
         crewMiddleName: crewMembersV2.middleName,
         crewFamilyName: crewMembersV2.familyName,
         crewEmpNo: crewMembersV2.empNo,
+        manningAgent: crewPersonalDetails.manningAgent,
         crewNationalityName: crewNationality.nationality,
         relieverFirstName: relieverCrew.firstName,
         relieverMiddleName: relieverCrew.middleName,
@@ -123,6 +124,7 @@ export class VesselPlanningRepository {
       })
       .from(vesselPlanningV2)
       .leftJoin(crewMembersV2, eq(vesselPlanningV2.crewUuid, crewMembersV2.crewUuid))
+      .leftJoin(crewPersonalDetails, eq(crewMembersV2.crewUuid, crewPersonalDetails.crewUuid))
       .leftJoin(relieverCrew, eq(vesselPlanningV2.relieverCrewUuid, relieverCrew.crewUuid))
       .leftJoin(signOffPort, eq(vesselPlanningV2.signOffPortUuid, signOffPort.portUuid))
       .leftJoin(joiningPort, eq(vesselPlanningV2.joiningPortUuid, joiningPort.portUuid))
@@ -206,6 +208,7 @@ export class VesselPlanningRepository {
           .filter(Boolean)
           .join(' ') || null,
       crewEmpNo: row.crewEmpNo,
+      manningAgent: row.manningAgent || '',
       nationality: row.crewNationalityName || null,
       relieverFirstName: row.relieverFirstName ?? null,
       relieverMiddleName: row.relieverMiddleName ?? null,

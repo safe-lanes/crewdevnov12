@@ -13,6 +13,8 @@ export interface VesselPlanningV2 {
   crewAssignUuid?: string | null;
   crewName?: string;
   crewMemberName?: string | null;
+  /** Current crew personal-details agent, including for archived assignments. */
+  manningAgent?: string | null;
   crewFirstName?: string | null;
   crewMiddleName?: string | null;
   crewFamilyName?: string | null;
