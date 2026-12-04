@@ -54,6 +54,12 @@ const fake = vi.hoisted(() => ({
     select: vi.fn(() => ({ from: () => ({ where: async () => [{ presentRank: state.presentRank, empNo: "CREW", status: "Active" }] }) })),
   },
 }));
+vi.mock("../../server/v2/shared/ranks/liveCrewRankColumns", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../server/v2/shared/ranks/liveCrewRankColumns")>();
+  return { ...actual, toLiveRankNames: vi.fn(async (values: string[]) =>
+    new Map(values.map(value => [value, value === "Old Bosun" ? "Bosun" : value]))) };
+});
+
 vi.mock("../../server/v2/db", () => ({ getDb: () => fake.db }));
 vi.mock("../../server/v2/promotions/repositories", () => Object.fromEntries([
   "PromotionReviewsRepository", "CriteriaStatusRepository", "CesTestsRepository", "CriteriaCommentsRepository",
@@ -108,6 +114,16 @@ describe("Destination choices reuse the promotion workflow", () => {
     vi.spyOn(service as any, "runCompletionHook").mockImplementation(async (review: any) => {
       if (review.status === "completed") state.completed.push({ review, txActive: state.txActive });
     });
+  });
+  it("accepts a renamed saved target while preserving destination validation", async () => {
+    await expect((service as any).assertPromotionGuards({
+      crewMemberId: "CREW", promotionToRank: "Old Bosun",
+      incomingStatus: "submitted", existingStatus: "draft",
+    })).resolves.toBeNull();
+    await expect((service as any).assertPromotionGuards({
+      crewMemberId: "CREW", promotionToRank: "Unconfigured Rank",
+      incomingStatus: "submitted", existingStatus: "draft",
+    })).rejects.toThrow(/not currently allowed/);
   });
   it("switches an empty draft on the same UUID and retains exactly one scalar destination", async () => {
     state.reviews.set("existing", empty());

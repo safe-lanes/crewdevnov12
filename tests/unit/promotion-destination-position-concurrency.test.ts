@@ -8,6 +8,12 @@ const state = vi.hoisted(() => ({
   target: "Pumpman", preReads: 0, releasePreReads: (() => {}) as () => void, preReadBarrier: Promise.resolve(),
 }));
 const boundary = vi.hoisted(() => ({ db: null as any, params: null as any, tableName: null as any }));
+vi.mock("../../server/v2/shared/ranks/liveCrewRankColumns", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../server/v2/shared/ranks/liveCrewRankColumns")>();
+  return { ...actual, toLiveRankNames: vi.fn(async (values: string[]) =>
+    new Map(values.map(value => [value, value === "Old Bosun" ? "Bosun" : value]))) };
+});
+
 vi.mock("../../server/v2/db", async () => {
   const { scopedPromotionDb } = await import("../../server/v2/promotions/promotionDbScope");
   return { getDb: () => scopedPromotionDb(boundary.db) };

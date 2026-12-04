@@ -1,6 +1,7 @@
 import { eq, and, desc } from "drizzle-orm";
 import { getDb } from "../../db";
 import { admVesselRevisionsV2 } from "../../../../shared/v2/admin/schema";
+import { liveVesselRevisionColumns } from "../../shared/ranks/liveRankColumns";
 import type { AdmVesselRevisionV2, InsertAdmVesselRevisionV2 } from "../../../../shared/v2/admin/types";
 import { v4 as uuidv4 } from "uuid";
 
@@ -8,7 +9,7 @@ export class VesselRevisionsRepository {
   async findAll(): Promise<AdmVesselRevisionV2[]> {
     const db = getDb();
     return db
-      .select()
+      .select(liveVesselRevisionColumns)
       .from(admVesselRevisionsV2)
       .where(eq(admVesselRevisionsV2.isDeleted, false))
       .orderBy(desc(admVesselRevisionsV2.createdAt));
@@ -17,7 +18,7 @@ export class VesselRevisionsRepository {
   async findById(id: number): Promise<AdmVesselRevisionV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveVesselRevisionColumns)
       .from(admVesselRevisionsV2)
       .where(and(eq(admVesselRevisionsV2.id, id), eq(admVesselRevisionsV2.isDeleted, false)));
     return results[0];
@@ -26,7 +27,7 @@ export class VesselRevisionsRepository {
   async findByUuid(vrUuid: string): Promise<AdmVesselRevisionV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveVesselRevisionColumns)
       .from(admVesselRevisionsV2)
       .where(and(eq(admVesselRevisionsV2.vrUuid, vrUuid), eq(admVesselRevisionsV2.isDeleted, false)));
     return results[0];
@@ -35,7 +36,7 @@ export class VesselRevisionsRepository {
   async findByVesselId(vesselId: string): Promise<AdmVesselRevisionV2[]> {
     const db = getDb();
     return db
-      .select()
+      .select(liveVesselRevisionColumns)
       .from(admVesselRevisionsV2)
       .where(and(eq(admVesselRevisionsV2.vesselId, vesselId), eq(admVesselRevisionsV2.isDeleted, false)))
       .orderBy(desc(admVesselRevisionsV2.createdAt));
@@ -73,7 +74,7 @@ export class VesselRevisionsRepository {
   async getNextRevision(vesselId: string): Promise<string> {
     const db = getDb();
     const revisions = await db
-      .select()
+      .select(liveVesselRevisionColumns)
       .from(admVesselRevisionsV2)
       .where(and(eq(admVesselRevisionsV2.vesselId, vesselId), eq(admVesselRevisionsV2.isDeleted, false)));
 

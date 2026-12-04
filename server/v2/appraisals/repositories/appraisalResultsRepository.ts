@@ -3,12 +3,13 @@ import { getDb } from "../../db";
 import { appraisalResultsV2 } from "../../../../shared/v2/appraisals/schema";
 import type { AppraisalResultV2, InsertAppraisalResultV2 } from "../../../../shared/v2/appraisals/types";
 import { v4 as uuidv4 } from "uuid";
+import { liveAppraisalResultColumns } from "../../shared/ranks/liveAppraisalPromotionRankColumns";
 
 export class AppraisalResultsRepository {
   async findAll(): Promise<AppraisalResultV2[]> {
     const db = getDb();
     return db
-      .select()
+      .select(liveAppraisalResultColumns)
       .from(appraisalResultsV2)
       .where(eq(appraisalResultsV2.isDeleted, false))
       .orderBy(desc(appraisalResultsV2.createdAt));
@@ -17,7 +18,7 @@ export class AppraisalResultsRepository {
   async findById(id: number): Promise<AppraisalResultV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveAppraisalResultColumns)
       .from(appraisalResultsV2)
       .where(and(eq(appraisalResultsV2.id, id), eq(appraisalResultsV2.isDeleted, false)));
     return results[0];
@@ -26,7 +27,7 @@ export class AppraisalResultsRepository {
   async findByAppraisalUuid(uuid: string): Promise<AppraisalResultV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveAppraisalResultColumns)
       .from(appraisalResultsV2)
       .where(and(eq(appraisalResultsV2.appraisalUuid, uuid), eq(appraisalResultsV2.isDeleted, false)));
     return results[0];
@@ -35,7 +36,7 @@ export class AppraisalResultsRepository {
   async findByCrewMemberId(crewMemberId: string): Promise<AppraisalResultV2[]> {
     const db = getDb();
     return db
-      .select()
+      .select(liveAppraisalResultColumns)
       .from(appraisalResultsV2)
       .where(and(eq(appraisalResultsV2.crewMemberId, crewMemberId), eq(appraisalResultsV2.isDeleted, false)))
       .orderBy(desc(appraisalResultsV2.createdAt));
@@ -49,7 +50,7 @@ export class AppraisalResultsRepository {
     if (crewMemberIds.length === 0) return [];
     const db = getDb();
     return db
-      .select()
+      .select(liveAppraisalResultColumns)
       .from(appraisalResultsV2)
       .where(and(
         inArray(appraisalResultsV2.crewMemberId, crewMemberIds),
@@ -63,7 +64,7 @@ export class AppraisalResultsRepository {
     const results = await db
       .insert(appraisalResultsV2)
       .values({ ...data, appraisalUuid: uuidv4() })
-      .returning();
+      .returning(liveAppraisalResultColumns);
     return results[0];
   }
 
@@ -72,7 +73,7 @@ export class AppraisalResultsRepository {
     const results = await db
       .insert(appraisalResultsV2)
       .values(data)
-      .returning();
+      .returning(liveAppraisalResultColumns);
     return results[0];
   }
 
@@ -82,7 +83,7 @@ export class AppraisalResultsRepository {
       .update(appraisalResultsV2)
       .set({ ...data, updatedAt: new Date() })
       .where(and(eq(appraisalResultsV2.id, id), eq(appraisalResultsV2.isDeleted, false)))
-      .returning();
+      .returning(liveAppraisalResultColumns);
     return results[0];
   }
 
@@ -92,7 +93,7 @@ export class AppraisalResultsRepository {
       .update(appraisalResultsV2)
       .set({ ...data, updatedAt: new Date() })
       .where(and(eq(appraisalResultsV2.appraisalUuid, uuid), eq(appraisalResultsV2.isDeleted, false)))
-      .returning();
+      .returning(liveAppraisalResultColumns);
     return results[0];
   }
 
@@ -102,7 +103,7 @@ export class AppraisalResultsRepository {
       .update(appraisalResultsV2)
       .set({ isDeleted: true, updatedAt: new Date() })
       .where(and(eq(appraisalResultsV2.id, id), eq(appraisalResultsV2.isDeleted, false)))
-      .returning();
+      .returning(liveAppraisalResultColumns);
     return results.length > 0;
   }
 }

@@ -1,5 +1,6 @@
 import { eq, and, desc } from "drizzle-orm";
 import { getDb } from "../../db";
+import { liveCrewTerminationColumns } from "../../shared/ranks/liveCrewRankColumns";
 import { crewTerminations } from "../../../../shared/v2/crew-pool/schema";
 import type {
   CrewTermination,
@@ -23,7 +24,7 @@ export class CrewTerminationsRepository {
   async listByCrew(crewUuid: string): Promise<CrewTermination[]> {
     const db = getDb();
     return db
-      .select()
+      .select(liveCrewTerminationColumns)
       .from(crewTerminations)
       .where(
         and(
@@ -37,7 +38,7 @@ export class CrewTerminationsRepository {
   async listAll(): Promise<CrewTermination[]> {
     const db = getDb();
     return db
-      .select()
+      .select(liveCrewTerminationColumns)
       .from(crewTerminations)
       .where(eq(crewTerminations.isDeleted, false))
       .orderBy(desc(crewTerminations.createdAt));
@@ -48,7 +49,7 @@ export class CrewTerminationsRepository {
   ): Promise<CrewTermination | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveCrewTerminationColumns)
       .from(crewTerminations)
       .where(
         and(

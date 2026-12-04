@@ -28,6 +28,13 @@ import { getBaseRank } from "../../../../shared/crew-mapping";
 import { promotionDestinationsService, DestinationError } from "./promotionDestinationsService";
 import { destinationChangeReason, promotionSubmitted, promotionRankKey } from "../../../../shared/promotion-destinations";
 import { withPromotionDb } from "../promotionDbScope";
+import { liveRankText, toLiveRankNames } from "../../shared/ranks/liveCrewRankColumns";
+import { liveVesselPlanningColumns } from "../../shared/ranks/liveVesselRankColumns";
+import {
+  keepSavedRank,
+  livePromotionReviewColumns,
+  savedPromotionToRankOf,
+} from "../../shared/ranks/liveAppraisalPromotionRankColumns";
 
 export const promotionReviewWritableSchema = z.object({
   crewMemberId: z.string().optional(),
@@ -518,7 +525,7 @@ export class PromotionReviewsService {
     if (empToCrew.size === 0) return result;
 
     const reviews = await db
-      .select()
+      .select(livePromotionReviewColumns)
       .from(promotionReviewsV2)
       .where(
         and(
@@ -553,16 +560,18 @@ export class PromotionReviewsService {
     const db = getDb();
 
     const reviews = await db
-      .select()
+      .select(livePromotionReviewColumns)
       .from(promotionReviewsV2)
       .where(
         or(eq(promotionReviewsV2.isDeleted, false), isNull(promotionReviewsV2.isDeleted)),
       );
 
+    // Matches the target rank as shown now or exactly as saved.
     const matched = reviews.filter(
       (r: any) =>
         isApprovedPriorJoining(r) &&
-        (r.promotionToRank ?? "").trim().toLowerCase() === wanted,
+        ((r.promotionToRank ?? "").trim().toLowerCase() === wanted ||
+          savedPromotionToRankOf(r).trim().toLowerCase() === wanted),
     );
     if (matched.length === 0) return [];
 
@@ -604,7 +613,7 @@ export class PromotionReviewsService {
       const [v2CrewMembers, hierarchies, existingReviews] = await Promise.all([
         db.select({
           empNo: crewMembersV2.empNo,
-          presentRank: crewMembersV2.presentRank,
+          presentRank: liveRankText.crewPresentRank,
           status: crewMembersV2.status,
         })
         .from(crewMembersV2)
@@ -617,8 +626,12 @@ export class PromotionReviewsService {
         reviewsRepo.findAll(),
       ]);
 
+      // A review counts as existing whether its target rank matches as shown now or as saved.
       const existingKeys = new Set(
-        existingReviews.map(r => `${r.crewMemberId}__${r.promotionToRank}`)
+        existingReviews.flatMap(r => [
+          `${r.crewMemberId}__${r.promotionToRank}`,
+          `${r.crewMemberId}__${savedPromotionToRankOf(r)}`,
+        ])
       );
 
       const reviewsToCreate: { crewMemberId: string; promotionToRank: string }[] = [];
@@ -919,7 +932,7 @@ export class PromotionReviewsService {
   private async getActivePlanningRows(vesselUuid: string): Promise<VesselPlanningV2[]> {
     const db = getDb();
     return db
-      .select()
+      .select(liveVesselPlanningColumns)
       .from(vesselPlanningV2)
       .where(
         and(
@@ -935,11 +948,10 @@ export class PromotionReviewsService {
     promotionToRank: string;
     selectedPosition?: string | null;
   }): Promise<OnboardPromotionExecutionContext> {
-    const {
-      crewMemberId,
-      promotionToRank,
-      selectedPosition,
-    } = params;
+    const { crewMemberId, selectedPosition } = params;
+    // Compared with vessel positions as they are shown now (a name saved earlier follows renames).
+    const promotionToRank =
+      (await toLiveRankNames([params.promotionToRank])).get(params.promotionToRank) ?? params.promotionToRank;
     const db = getDb();
     const [crew] = await db
       .select({
@@ -1186,13 +1198,19 @@ export class PromotionReviewsService {
         existingRank < statusRank("submitted") && crewMemberId && promotionToRank) {
       const db = getDb();
       const [crew] = await db
-        .select({ presentRank: crewMembersV2.presentRank })
+        .select({ presentRank: liveRankText.crewPresentRank })
         .from(crewMembersV2)
         .where(eq(crewMembersV2.empNo, crewMemberId));
       const presentRank = crew?.presentRank?.trim();
       if (presentRank) {
         const resolved = await promotionDestinationsService.resolve(presentRank);
-        if (!resolved.choices.some(c => promotionRankKey(c.rank) === promotionRankKey(promotionToRank))) {
+        // Saved targets may still carry a former Rank Master name.
+        const matchesTarget = (target: string) => resolved.choices.some(c =>
+          promotionRankKey(c.rank) === promotionRankKey(target));
+        const liveTargetRank = matchesTarget(promotionToRank)
+          ? promotionToRank
+          : (await toLiveRankNames([promotionToRank])).get(promotionToRank) ?? promotionToRank;
+        if (!matchesTarget(liveTargetRank)) {
           throw new PromotionGuardError(
             `The destination "${promotionToRank}" is not currently allowed for "${presentRank}". Check promotion destination configuration.`
           );
@@ -1248,7 +1266,9 @@ export class PromotionReviewsService {
   ): Promise<void> {
     const reviewUuid = review.reviewUuid;
     const empNo = (review.crewMemberId ?? "").trim();
-    const toRank = (review.promotionToRank ?? "").trim();
+    // The target rank is copied exactly as saved; the name shown now is used only to compare.
+    const toRank = savedPromotionToRankOf(review).trim();
+    const liveToRank = (review.promotionToRank ?? "").trim();
 
     if (!empNo || !toRank) {
       console.warn(
@@ -1309,7 +1329,7 @@ export class PromotionReviewsService {
 
       // Flip the rank only when it actually differs (the present_rank column is
       // the single source of truth read by Crew Pool, Reports, Promotions, etc.).
-      if (fromRank !== toRank) {
+      if (fromRank !== toRank && fromRank !== liveToRank) {
         await tx
           .update(crewMembersV2)
           .set({
@@ -1518,6 +1538,9 @@ export class PromotionReviewsService {
       const ledger = await executionLedgerRepo.findByReviewUuid(review.reviewUuid);
       const fromRank = (ledger?.fromRank ?? "").trim();
       const toRank = (review.promotionToRank ?? "").trim();
+      // Both ranks are compared as they are shown now (either may be saved under an earlier name).
+      const shownNames = await toLiveRankNames([fromRank, toRank]);
+      const sameRank = (shownNames.get(fromRank) ?? fromRank) === (shownNames.get(toRank) ?? toRank);
 
       await this.placePromoteeOnTargetRank(
         review,
@@ -1526,7 +1549,7 @@ export class PromotionReviewsService {
         onboardContext,
       );
 
-      if (fromRank && fromRank !== toRank && onboardContext) {
+      if (fromRank && !sameRank && onboardContext) {
         await this.signOffPromoteeOldRank(
           review,
           onboardContext,
@@ -1977,7 +2000,8 @@ export class PromotionReviewsService {
       const immutableFieldChanged =
         (
           data.promotionToRank !== undefined &&
-          data.promotionToRank !== existing?.promotionToRank
+          data.promotionToRank !== existing?.promotionToRank &&
+          data.promotionToRank !== existing?.savedPromotionToRank
         ) ||
         (
           data.promotionTiming !== undefined &&
@@ -1989,7 +2013,8 @@ export class PromotionReviewsService {
         ) ||
         (
           data.selectedPosition !== undefined &&
-          data.selectedPosition !== existing?.selectedPosition
+          data.selectedPosition !== existing?.selectedPosition &&
+          data.selectedPosition !== existing?.savedSelectedPosition
         );
       if (immutableFieldChanged) {
         throw new PromotionGuardError(
@@ -2061,6 +2086,17 @@ export class PromotionReviewsService {
         coreFields.formVersionUuid = pin.formVersionUuid;
       }
 
+      // Re-saving the names shown now keeps them exactly as saved.
+      if (existing) {
+        if (coreFields.promotionToRank !== undefined) {
+          coreFields.promotionToRank = keepSavedRank(
+            coreFields.promotionToRank, existing.promotionToRank, existing.savedPromotionToRank);
+        }
+        if (coreFields.selectedPosition !== undefined) {
+          coreFields.selectedPosition = keepSavedRank(
+            coreFields.selectedPosition, existing.selectedPosition, existing.savedSelectedPosition);
+        }
+      }
       const review = await reviewsRepo.update(reviewUuid, coreFields);
       if (!review) return null;
 

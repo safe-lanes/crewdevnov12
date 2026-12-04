@@ -5,6 +5,7 @@ import type {
   RhCrewRecordV2,
   InsertRhCrewRecordV2,
 } from "../../../../shared/v2/rest-hours/types";
+import { liveRhCrewRecordColumns } from "../../shared/ranks/liveRestHoursRankColumns";
 import { v4 as uuidv4 } from "uuid";
 
 export class CrewRecordsRepository {
@@ -35,7 +36,7 @@ export class CrewRecordsRepository {
     }
 
     const results = await db
-      .select()
+      .select(liveRhCrewRecordColumns)
       .from(rhCrewRecordsV2)
       .where(and(...conditions))
       .orderBy(desc(rhCrewRecordsV2.createdAt));
@@ -46,7 +47,7 @@ export class CrewRecordsRepository {
   async findByUuid(rhCrewRecordUuid: string): Promise<RhCrewRecordV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveRhCrewRecordColumns)
       .from(rhCrewRecordsV2)
       .where(
         and(
@@ -67,7 +68,7 @@ export class CrewRecordsRepository {
         ...data,
         rhCrewRecordUuid: uuidv4(),
       })
-      .returning();
+      .returning(liveRhCrewRecordColumns);
     return results[0];
   }
 
@@ -80,7 +81,7 @@ export class CrewRecordsRepository {
       .update(rhCrewRecordsV2)
       .set({ ...data, updatedAt: new Date() })
       .where(eq(rhCrewRecordsV2.rhCrewRecordUuid, rhCrewRecordUuid))
-      .returning();
+      .returning(liveRhCrewRecordColumns);
     return results[0];
   }
 

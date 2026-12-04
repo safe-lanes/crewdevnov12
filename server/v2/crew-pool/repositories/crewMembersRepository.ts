@@ -1,4 +1,5 @@
 import { eq, and, desc, like, or, isNull } from "drizzle-orm";
+import { liveCrewMemberColumns } from "../../shared/ranks/liveCrewRankColumns";
 import { getDb } from "../../db";
 import { crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
 import type {
@@ -27,7 +28,7 @@ export class CrewMembersRepository {
     }
 
     let query = db
-      .select()
+      .select(liveCrewMemberColumns)
       .from(crewMembersV2)
       .where(and(...conditions))
       .orderBy(desc(crewMembersV2.createdAt));
@@ -51,7 +52,7 @@ export class CrewMembersRepository {
   async findById(id: number): Promise<CrewMemberV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveCrewMemberColumns)
       .from(crewMembersV2)
       .where(
         and(eq(crewMembersV2.id, id), eq(crewMembersV2.isDeleted, false))
@@ -62,7 +63,7 @@ export class CrewMembersRepository {
   async findByUuid(crewUuid: string): Promise<CrewMemberV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveCrewMemberColumns)
       .from(crewMembersV2)
       .where(
         and(
@@ -76,7 +77,7 @@ export class CrewMembersRepository {
   async findByEmpNo(empNo: string): Promise<CrewMemberV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveCrewMemberColumns)
       .from(crewMembersV2)
       .where(
         and(eq(crewMembersV2.empNo, empNo), eq(crewMembersV2.isDeleted, false))

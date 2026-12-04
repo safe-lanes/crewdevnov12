@@ -1,6 +1,11 @@
 import { eq, and, inArray, asc } from "drizzle-orm";
 import { getDb } from "../../db";
 import {
+  liveCrewBriefingColumns,
+  liveCrewDebriefingColumns,
+  liveRankText,
+} from "../../shared/ranks/liveCrewRankColumns";
+import {
   crewBriefings,
   crewBriefingAttachments,
   crewDebriefings,
@@ -32,7 +37,7 @@ export class CrewBriefingRepository {
   async findBriefingsByCrewUuid(crewUuid: string): Promise<CrewBriefing[]> {
     const db = getDb();
     return db
-      .select()
+      .select(liveCrewBriefingColumns)
       .from(crewBriefings)
       .where(
         and(
@@ -53,7 +58,7 @@ export class CrewBriefingRepository {
         crewUuid: crewBriefings.crewUuid,
         vesselUuid: crewBriefings.vesselUuid,
         vesselName: masterVessels.vessel,
-        joiningRank: crewBriefings.joiningRank,
+        joiningRank: liveRankText.briefingJoiningRank,
         dateSignOn: crewBriefings.dateSignOn,
         sortOrder: crewBriefings.sortOrder,
         createdAt: crewBriefings.createdAt,
@@ -102,7 +107,7 @@ export class CrewBriefingRepository {
   async findBriefingByUuid(briefingUuid: string): Promise<CrewBriefing | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveCrewBriefingColumns)
       .from(crewBriefings)
       .where(
         and(
@@ -228,7 +233,7 @@ export class CrewBriefingRepository {
   async findDebriefingsByCrewUuid(crewUuid: string): Promise<CrewDebriefing[]> {
     const db = getDb();
     return db
-      .select()
+      .select(liveCrewDebriefingColumns)
       .from(crewDebriefings)
       .where(
         and(
@@ -249,7 +254,7 @@ export class CrewBriefingRepository {
         crewUuid: crewDebriefings.crewUuid,
         vesselUuid: crewDebriefings.vesselUuid,
         vesselName: masterVessels.vessel,
-        rankServed: crewDebriefings.rankServed,
+        rankServed: liveRankText.debriefingRankServed,
         dateSignOn: crewDebriefings.dateSignOn,
         dateSignedOff: crewDebriefings.dateSignedOff,
         reasonForSignOff: crewDebriefings.reasonForSignOff,
@@ -300,7 +305,7 @@ export class CrewBriefingRepository {
   async findDebriefingByUuid(debriefingUuid: string): Promise<CrewDebriefing | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveCrewDebriefingColumns)
       .from(crewDebriefings)
       .where(
         and(

@@ -1,6 +1,7 @@
 import { eq, and, desc } from "drizzle-orm";
 import { getDb } from "../../db";
 import { admPromotionHierarchiesV2 } from "../../../../shared/v2/admin/schema";
+import { livePromotionHierarchyColumns } from "../../shared/ranks/liveRankColumns";
 import type { AdmPromotionHierarchyV2, InsertAdmPromotionHierarchyV2 } from "../../../../shared/v2/admin/types";
 import { v4 as uuidv4 } from "uuid";
 
@@ -8,7 +9,7 @@ export class PromotionHierarchiesRepository {
   async findAll(): Promise<AdmPromotionHierarchyV2[]> {
     const db = getDb();
     return db
-      .select()
+      .select(livePromotionHierarchyColumns)
       .from(admPromotionHierarchiesV2)
       .where(eq(admPromotionHierarchiesV2.isDeleted, false))
       .orderBy(desc(admPromotionHierarchiesV2.createdAt));
@@ -17,7 +18,7 @@ export class PromotionHierarchiesRepository {
   async findById(id: number): Promise<AdmPromotionHierarchyV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(livePromotionHierarchyColumns)
       .from(admPromotionHierarchiesV2)
       .where(and(eq(admPromotionHierarchiesV2.id, id), eq(admPromotionHierarchiesV2.isDeleted, false)));
     return results[0];
@@ -26,7 +27,7 @@ export class PromotionHierarchiesRepository {
   async findByUuid(phUuid: string): Promise<AdmPromotionHierarchyV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(livePromotionHierarchyColumns)
       .from(admPromotionHierarchiesV2)
       .where(and(eq(admPromotionHierarchiesV2.phUuid, phUuid), eq(admPromotionHierarchiesV2.isDeleted, false)));
     return results[0];
@@ -37,7 +38,7 @@ export class PromotionHierarchiesRepository {
     const results = await db
       .insert(admPromotionHierarchiesV2)
       .values({ ...data, phUuid: uuidv4() })
-      .returning();
+      .returning(livePromotionHierarchyColumns);
     return results[0];
   }
 
@@ -47,7 +48,7 @@ export class PromotionHierarchiesRepository {
       .update(admPromotionHierarchiesV2)
       .set({ ...data, updatedAt: new Date() })
       .where(and(eq(admPromotionHierarchiesV2.id, id), eq(admPromotionHierarchiesV2.isDeleted, false)))
-      .returning();
+      .returning(livePromotionHierarchyColumns);
     return results[0];
   }
 
@@ -57,7 +58,7 @@ export class PromotionHierarchiesRepository {
       .update(admPromotionHierarchiesV2)
       .set({ ...data, updatedAt: new Date() })
       .where(and(eq(admPromotionHierarchiesV2.phUuid, phUuid), eq(admPromotionHierarchiesV2.isDeleted, false)))
-      .returning();
+      .returning(livePromotionHierarchyColumns);
     return results[0];
   }
 
@@ -67,7 +68,7 @@ export class PromotionHierarchiesRepository {
       .update(admPromotionHierarchiesV2)
       .set({ isDeleted: true, updatedAt: new Date() })
       .where(and(eq(admPromotionHierarchiesV2.id, id), eq(admPromotionHierarchiesV2.isDeleted, false)))
-      .returning();
+      .returning(livePromotionHierarchyColumns);
     return results.length > 0;
   }
 
@@ -77,7 +78,7 @@ export class PromotionHierarchiesRepository {
       .update(admPromotionHierarchiesV2)
       .set({ isDeleted: true, updatedAt: new Date() })
       .where(and(eq(admPromotionHierarchiesV2.phUuid, phUuid), eq(admPromotionHierarchiesV2.isDeleted, false)))
-      .returning();
+      .returning(livePromotionHierarchyColumns);
     return results.length > 0;
   }
 }

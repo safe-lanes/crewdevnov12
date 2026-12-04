@@ -33,7 +33,8 @@ export async function outstandingCompanyForms(req: Request) {
       SELECT a.assign_uuid,
         CASE WHEN NULLIF(a.sign_off_date,'') IS NOT NULL THEN 'Signed off' ELSE a.assignment_type END AS assignment_type,
         concat_ws(' ',nullif(c.first_name,''),nullif(c.middle_name,''),nullif(c.family_name,'')) AS seafarer,
-        CASE WHEN rc.contract_rank_uuid IS NOT NULL THEN coalesce(rc.contract_rank_label,'Not recorded')
+        CASE WHEN rc.contract_rank_uuid IS NOT NULL THEN coalesce(rank_live_text(rc.contract_rank_label,
+            CASE WHEN rc.contract_rank_label<>'' THEN resolve_rank_code(rc.contract_rank_uuid) END),'Not recorded')
           ELSE 'Not recorded' END AS rank,
         coalesce(v.vessel,'Not recorded') AS vessel
       FROM crew_assignments a JOIN crew_members_v2 c ON c.crew_uuid=a.crew_uuid
@@ -90,7 +91,12 @@ export async function outstandingCompanyForms(req: Request) {
     obligation: "obligation", status: "status", assignmentState: "assignment_state",
   })) {
     const value = filters[key as keyof typeof filters];
-    if (value) conditions.push(sql`${sql.identifier(column)} ILIKE ${`%${String(value)}%`}`);
+    if (!value) continue;
+    const pattern = `%${String(value)}%`;
+    // Rank shows the current label; the name captured at assignment still finds the row.
+    if (key === "rank") conditions.push(sql`(rank ILIKE ${pattern} OR EXISTS(SELECT 1 FROM crew_assignment_rule_context rc
+      WHERE rc.assign_uuid=report.subject_ref AND rc.contract_rank_uuid IS NOT NULL AND rc.contract_rank_label ILIKE ${pattern}))`);
+    else conditions.push(sql`${sql.identifier(column)} ILIKE ${pattern}`);
   }
   if (filters.sinceFrom) conditions.push(sql`outstanding_since>=${filters.sinceFrom}::date`);
   if (filters.sinceTo) conditions.push(sql`outstanding_since<${filters.sinceTo}::date+interval '1 day'`);

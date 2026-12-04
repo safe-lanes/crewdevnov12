@@ -10,7 +10,7 @@ export async function complianceNeedRows(req: Request) {
   const vessels = ship ? await resolveTrustedVesselScope(role.masterUserId) ?? [] : null;
   return (await getDb().execute(sql`SELECT s.source,s.suggestion_uuid AS "sourceRefUuid",
     btrim(concat_ws(' ',c.first_name,nullif(c.middle_name,''),c.family_name)) AS name,
-    coalesce(x.contract_rank_label,'Not recorded') AS rank,
+    coalesce(rank_live_text(x.contract_rank_label,CASE WHEN x.contract_rank_label<>'' THEN resolve_rank_code(x.contract_rank_uuid) END),'Not recorded') AS rank,
     s.gap->'course'->>'name' AS training,NULL::text AS "correspondingInDb",
     coalesce(mu.fullname,mu.display_name,s.confirmed_by) AS "identifiedBy",
     s.confirmed_by AS "identifiedByUuid",'Mandatory'::text AS category,

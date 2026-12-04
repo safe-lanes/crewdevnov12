@@ -3,13 +3,14 @@ import { getDb } from "../../db";
 import { apprSeafarerCommentsV2 } from "../../../../shared/v2/appraisals/schema";
 import type { ApprSeafarerCommentV2 } from "../../../../shared/v2/appraisals/types";
 import { v4 as uuidv4 } from "uuid";
+import { keepSavedRank, liveSeafarerCommentColumns } from "../../shared/ranks/liveAppraisalPromotionRankColumns";
 
 export class ApprSeafarerCommentsRepository {
   async findByAppraisalUuids(appraisalUuids: string[]): Promise<Map<string, ApprSeafarerCommentV2[]>> {
     if (appraisalUuids.length === 0) return new Map();
     const db = getDb();
     const rows = await db
-      .select()
+      .select(liveSeafarerCommentColumns)
       .from(apprSeafarerCommentsV2)
       .where(and(
         inArray(apprSeafarerCommentsV2.appraisalUuid, appraisalUuids),
@@ -29,7 +30,7 @@ export class ApprSeafarerCommentsRepository {
     const now = new Date();
 
     const existing = await db
-      .select()
+      .select(liveSeafarerCommentColumns)
       .from(apprSeafarerCommentsV2)
       .where(and(
         eq(apprSeafarerCommentsV2.appraisalUuid, appraisalUuid),
@@ -46,7 +47,8 @@ export class ApprSeafarerCommentsRepository {
           db.update(apprSeafarerCommentsV2)
             .set({
               name: row.name || null,
-              rank: row.rank || null,
+              // Re-saving the name shown now keeps it exactly as saved.
+              rank: keepSavedRank(row.rank || null, existing[i].rank, existing[i].savedRank) || null,
               comment: row.comment || null,
               sortOrder: i,
               updatedByUuid: auditUserUuid || existing[i].updatedByUuid,

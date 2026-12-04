@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { eq, and, or, isNull } from "drizzle-orm";
 import { getDb } from "../../db";
 import { crewAssignments, crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
+import { liveRankText } from "../../shared/ranks/liveCrewRankColumns";
 
 export const crewController = {
   async getOnboardByVessel(req: Request, res: Response) {
@@ -19,7 +20,9 @@ export const crewController = {
           firstName: crewMembersV2.firstName,
           middleName: crewMembersV2.middleName,
           familyName: crewMembersV2.familyName,
-          presentRank: crewMembersV2.presentRank,
+          // Name shown now, and exactly as saved for the signatory match (Rank ID conversion, Stage 5).
+          presentRank: liveRankText.crewPresentRank,
+          savedPresentRank: crewMembersV2.presentRank,
           presentVessel: crewAssignments.vesselUuid,
           signOnDate: crewAssignments.signOnDate,
           assignmentType: crewAssignments.assignmentType,
@@ -45,6 +48,7 @@ export const crewController = {
         middleName: row.middleName || "",
         familyName: row.familyName || "",
         presentRank: row.presentRank || "",
+        savedPresentRank: row.savedPresentRank || "",
         presentVessel: row.presentVessel || "",
         signOnDate: row.signOnDate || "",
         assignmentType: row.assignmentType || "",

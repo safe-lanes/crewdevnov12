@@ -65,7 +65,8 @@ export async function decorateTrainingCompliance(db: ReturnType<typeof getDb>,
         c.crew_uuid AS "crewUuid",
         btrim(concat_ws(' ',nullif(c.first_name,''),nullif(c.middle_name,''),nullif(c.family_name,''))) AS "crewName",
         CASE WHEN x.contract_rank_uuid IS NULL THEN 'Not recorded'
-          ELSE coalesce(nullif(x.contract_rank_label,''),'Not recorded') END AS "contractRankLabel",
+          ELSE coalesce(nullif(rank_live_text(x.contract_rank_label,CASE WHEN x.contract_rank_label<>''
+            THEN resolve_rank_code(x.contract_rank_uuid) END),''),'Not recorded') END AS "contractRankLabel",
         v.vessel AS "vesselName"
         FROM crew_assignments a JOIN crew_members_v2 c ON c.crew_uuid=a.crew_uuid
         JOIN master_vessels v ON v.vessel_uuid=a.vessel_uuid

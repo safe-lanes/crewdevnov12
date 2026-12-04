@@ -6,6 +6,8 @@ import { crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
 import { PromotionHierarchiesRepository } from "../../admin/repositories/promotionHierarchiesRepository";
 import { promotionRankKey } from "../../../../shared/promotion-destinations";
 import { hierarchyEdges, parseHierarchyPath, HierarchyConfigurationError } from "../../../../shared/promotion-hierarchy";
+import { liveCompanyRankColumns } from "../../shared/ranks/liveRankColumns";
+import { liveRankText } from "../../shared/ranks/liveCrewRankColumns";
 
 export class DestinationError extends Error {}
 type Rank = { crUuid: string; rank: string; rankId: string };
@@ -23,7 +25,7 @@ export class PromotionDestinationsService {
   }
   async catalog(db = getDb()): Promise<Rank[]> {
     const [ranks, available] = await Promise.all([
-      db.select().from(admCompanyRanksV2).where(sql`COALESCE(${admCompanyRanksV2.isDeleted}, false) = false`),
+      db.select(liveCompanyRankColumns).from(admCompanyRanksV2).where(sql`COALESCE(${admCompanyRanksV2.isDeleted}, false) = false`),
       db.select().from(admAvailableRanksV2).where(and(
         sql`COALESCE(${admAvailableRanksV2.isDeleted}, false) = false`,
         eq(admAvailableRanksV2.applicableToCompany, true))),
@@ -40,7 +42,7 @@ export class PromotionDestinationsService {
   async configurations() {
     const db = getDb();
     const [rows, ranks] = await Promise.all([this.rows(db),
-      db.select().from(admCompanyRanksV2)]);
+      db.select(liveCompanyRankColumns).from(admCompanyRanksV2)]);
     const names = new Map<string, string>(ranks.map((r: any) => [r.crUuid, r.rank]));
     const sources = [...new Set<string>(rows.map((r: any) => r.sourceRankUuid))];
     return sources.map(sourceRankUuid => {
@@ -183,7 +185,7 @@ export class PromotionDestinationsService {
   }
 
   async crewSource(crewMemberId: string) {
-    const [crew] = await getDb().select({ presentRank: crewMembersV2.presentRank })
+    const [crew] = await getDb().select({ presentRank: liveRankText.crewPresentRank })
       .from(crewMembersV2).where(and(eq(crewMembersV2.empNo, crewMemberId),
         sql`COALESCE(${crewMembersV2.isDeleted}, false) = false`));
     if (!crew?.presentRank) throw new DestinationError("Crew member or current rank is unavailable.");
