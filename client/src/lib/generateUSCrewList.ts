@@ -32,6 +32,7 @@ interface USCrewListData {
 
 function formatDate(dateStr: string | undefined): string {
   if (!dateStr) return '';
+  if (dateStr === 'Restricted') return 'Restricted';
   try {
     const date = new Date(dateStr);
     if (isNaN(date.getTime())) return '';

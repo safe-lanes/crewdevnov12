@@ -5,6 +5,7 @@ import {sql} from "drizzle-orm";
 import {requirePartC} from "../../recruitment/partCAccess";
 import {RecruitmentWriteError} from "../../recruitment/remainingWriteAccess";
 import { CrewWriteError, requireCrewAction } from "../middleware/writeAccess";
+import {personalActionAllowed} from "../personalReadScope";
 import { medicalWriteAllowed } from "../medicalWritePermissions";
 
 export const crewTransferController = {
@@ -21,6 +22,7 @@ export const crewTransferController = {
       if(!candidate)throw new RecruitmentWriteError(403,"This candidate is unavailable.");
       await requirePartC(db,req,candidate,3,["view","edit"]);
       await requireCrewAction(req, "Crew Database", "create");
+      if(!personalActionAllowed("create"))throw new CrewWriteError(403,"Restricted");
 
       const result = await crewTransferService.transferFromRecruitment(
         recCanUuid,

@@ -541,7 +541,7 @@ function evaluateEnglishProficiencyRules(
   for (const rule of ruleArray) {
     if(!personalVisible()) {
       results.push({category:"English Proficiency",label:rule.label||"English proficiency",
-        rankPair:rule.rankPair||"",requiredValue:0,actualValue:"Restricted",unit:"level",status:"Restricted"});
+        rankPair:rule.rankPair||"",requiredValue:parseFloat(rule.value??"")||0,actualValue:"Restricted",unit:"level",status:"Restricted"});
       continue;
     }
     const rankPairStr = rule.rankPair || '';
@@ -1032,7 +1032,7 @@ async function loadCandidateBase(
   const existing = cache.get(crewUuid);
   if (existing) return existing;
   const db = getDb();
-  const [crew] = await db.select().from(crewMembersV2).where(eq(crewMembersV2.crewUuid, crewUuid)).limit(1);
+  const [crew] = await db.select(personalColumns(crewMembersV2)).from(crewMembersV2).where(eq(crewMembersV2.crewUuid, crewUuid)).limit(1);
   if (!crew) return null;
   const seaServices = await getSeaServiceWithVesselTypes(crewUuid);
   const personalDetails = await db
@@ -1112,7 +1112,7 @@ export async function evaluateBatchCompliance(
     }
     return { oilMajorName: r.oilMajorName, rules };
   });
-  if(!personalVisible()&&parsedRules.some(r=>r.rules?.englishProficiencyRules?.length))
+  if(!personalVisible()&&parsedRules.some((r:any)=>r.rules?.englishProficiencyRules?.length))
     throw new Error("Restricted: English-proficiency compliance filtering is unavailable.");
 
   // 2. Build per-vessel context once: vessel type, tanker category, on-board

@@ -85,6 +85,8 @@ import { crewPoolApiV2 } from './api/crewPoolApiV2';
 import { fetchCrewMedicalProjection, fetchMyMedicalPermissions, useMyMedicalPermissions } from './hooks/useMyMedicalPermissions';
 import type { CrewMedicalProjection } from './hooks/useMyMedicalPermissions';
 import {useMyBriefingPermissions} from "./hooks/useMyBriefingPermissions";
+import { fetchMyPersonalPermissions, useMyPersonalPermissions } from "./hooks/useMyPersonalPermissions";
+import { PERSONAL_CORE_FIELDS, PERSONAL_DETAIL_FIELDS, PERSONAL_LEGACY_FIELDS } from "@shared/crew-personal-permissions";
 import { 
   useCreateCrewV2, 
   useUpdateCrewV2, 
@@ -171,6 +173,7 @@ function withAuditUser<T>(data: T): T {
 }
 
 const calculateBMI = (height: string, weight: string): string => {
+  if (height === "Restricted" || weight === "Restricted") return "Restricted";
   const heightInM = parseFloat(height) / 100;
   const weightInKg = parseFloat(weight);
   if (heightInM > 0 && weightInKg > 0) {
@@ -179,6 +182,19 @@ const calculateBMI = (height: string, weight: string): string => {
   }
   return '';
 };
+
+const PERSONAL_FORM_PRIVATE_FIELDS = new Set([
+  ...PERSONAL_CORE_FIELDS, ...PERSONAL_DETAIL_FIELDS, ...PERSONAL_LEGACY_FIELDS,
+  "dob", "age", "height", "weight", "placeOfBirthCountry", "nativeLanguage",
+  "countryOfResidenceUuid", "addressLine1", "addressLine2", "numDependentChildren",
+  "relationship", "telephone", "address",
+]);
+
+function withoutPrivateCrewFields<T extends Record<string, any>>(value: T): T {
+  const safe = { ...value };
+  PERSONAL_FORM_PRIVATE_FIELDS.forEach(field => { delete safe[field]; });
+  return safe;
+}
 
 const V2_QUERY_KEY = '/api/v2/crew-pool';
 
@@ -752,6 +768,14 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
   const myMedicalPermissionsQuery = useMyMedicalPermissions(isOpen);
   const myBriefingPermissionsQuery=useMyBriefingPermissions(isOpen);
+  const myPersonalPermissionsQuery = useMyPersonalPermissions(isOpen);
+  const personalPermissions = myPersonalPermissionsQuery.data?.effective;
+  const personalPermissionsReady = !!personalPermissions && !myPersonalPermissionsQuery.isFetching && !myPersonalPermissionsQuery.isError;
+  const personalCanView = personalPermissionsReady && personalPermissions?.view === true;
+  const personalCanCreate = personalPermissionsReady && personalPermissions?.create === true;
+  const personalCanEdit = personalPermissionsReady && personalPermissions?.edit === true;
+  const personalCanDelete = personalPermissionsReady && personalPermissions?.delete === true;
+  const canWritePersonal = crewUuid ? personalCanEdit : personalCanCreate;
   const briefingPermissionsReady=!!myBriefingPermissionsQuery.data&&
     !myBriefingPermissionsQuery.isFetching&&!myBriefingPermissionsQuery.isError;
   const medicalProfileProjectionQuery = useQuery<CrewMedicalProjection>({
@@ -799,6 +823,12 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   
   // V2: Map full profile data for legacy form compatibility
   const detailedCrewData = v2FullProfile || null;
+  const personalProfileAllowed = (personalCanView && detailedCrewData?.personalAccess !== "Restricted") ||
+    (!crewUuid && personalCanCreate);
+  const privateValue = (value: string | null | undefined) => personalProfileAllowed ? (value || "") : "Restricted";
+  const privateDateValue = (value: string) => value === "Restricted" ? "Restricted" : formatDate(value);
+  const hasPersonalValue = (...values: Array<string | null | undefined>) =>
+    values.some(value => !!value && value.trim() !== "");
   const isDetailedDataLoading = isV2ProfileLoading;
   
   // V2: Dashboard data from V2 API endpoint
@@ -1572,6 +1602,19 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     // G2. De briefing
     debriefings: []
   });
+  const canWriteAddress = personalCanEdit || (personalCanCreate && !hasPersonalValue(
+    formData.countryOfResidence, formData.nearestAirport, formData.residentialAddressLine1,
+    formData.residentialAddressLine2, formData.contactLandline, formData.mobile, formData.email,
+  ));
+  const canWriteFamily = personalCanEdit || (personalCanCreate && !hasPersonalValue(
+    formData.maritalStatus, formData.numberOfDependentChildren, formData.fatherName,
+    formData.motherName, formData.spouseFirstName, formData.spouseMiddleName,
+    formData.spouseFamilyName, formData.spouseDateOfBirth,
+  ));
+  const canWriteNok = personalCanEdit || (personalCanCreate && !hasPersonalValue(
+    formData.nokFirstName, formData.nokMiddleName, formData.nokFamilyName,
+    formData.nokTelephone, formData.nokEmail, formData.nokAddress, formData.nokRelationship,
+  ));
 
   const runSeaServiceOverlapCheck = useCallback(() => {
     const allSeaRows = [
@@ -1996,7 +2039,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           nationality: detailedCrewData.nationality || '',
           presentRank: normalizeRank(detailedCrewData.presentRank || '') || detailedCrewData.presentRank || '',
           dateOfBirth: detailedCrewData.dob || detailedCrewData.dateOfBirth || '',
-          ageInYears: detailedCrewData.age || calculateAge(detailedCrewData.dob || detailedCrewData.dateOfBirth || ''),
+          ageInYears: detailedCrewData.age === "Restricted" || detailedCrewData.dob === "Restricted" ||
+            detailedCrewData.dateOfBirth === "Restricted" ? "Restricted" :
+            detailedCrewData.age || calculateAge(detailedCrewData.dob || detailedCrewData.dateOfBirth || ''),
           placeOfBirthCity: detailedCrewData.placeOfBirthCity || '',
           placeOfBirthCountry: detailedCrewData.placeOfBirthCountry || '',
           heightCm: detailedCrewData.height || detailedCrewData.heightCm || '',
@@ -2038,7 +2083,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           spouseMiddleName: detailedCrewData.spouseMiddleName || '',
           spouseFamilyName: detailedCrewData.spouseFamilyName || '',
           spouseDateOfBirth: detailedCrewData.spouseDateOfBirth || '',
-          children: Array.isArray(detailedCrewData.children) 
+          children: detailedCrewData.children === "Restricted"
+            ? []
+            : Array.isArray(detailedCrewData.children)
             ? detailedCrewData.children 
             : detailedCrewData.children 
               ? JSON.parse(detailedCrewData.children) 
@@ -2435,6 +2482,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
   // Helper function to calculate age from date of birth
   const calculateAge = (dateOfBirth: string) => {
+    if (dateOfBirth === "Restricted") return "Restricted";
     if (!dateOfBirth) return '';
     
     const birthDate = new Date(dateOfBirth);
@@ -3939,14 +3987,14 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                       <div className="mt-3">
                         <div className="text-gray-600 text-xs">Nearest Airport</div>
                         <div className="font-medium" data-testid="text-assignment">
-                          {formData.nearestAirport || '—'}
+                          {personalProfileAllowed ? formData.nearestAirport || '—' : 'Restricted'}
                         </div>
                       </div>
                       
                       <div className="mt-3">
                         <div className="text-gray-600 text-xs">Emergency Contact Name, Relation, Ph:</div>
                         <div className="text-red-600 text-sm font-medium" data-testid="text-emergency-contact">
-                          {formData.nokFirstName && formData.nokRelationship && formData.nokTelephone ? 
+                          {!personalProfileAllowed ? "Restricted" : formData.nokFirstName && formData.nokRelationship && formData.nokTelephone ?
                             `${formData.nokFirstName} ${formData.nokFamilyName || ''}, ${formData.nokRelationship}, ${formData.nokTelephone}`.trim() : 
                             statusData?.emergencyContact ? 
                               `${statusData.emergencyContact.name}, ${statusData.emergencyContact.relation}, ${statusData.emergencyContact.phone}` : 
@@ -4446,12 +4494,14 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   // B1 General Particulars render function
   const renderA11GeneralParticulars = () => {
     const isEditing = editingSections['B1'];
+    const operationalEditing = isEditing && canEditCrewDatabase;
+    const personalEditing = isEditing && canWritePersonal && personalProfileAllowed;
     
     return (
       <div ref={sectionB1Ref} className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-base font-medium" style={{ color: '#16569e' }}>B1 General Particulars</h3>
-          {canEditCrewDatabase && (
+          {(canEditCrewDatabase || personalCanEdit || (!crewUuid && personalCanCreate)) && (
           <Button
             variant="ghost"
             size="sm"
@@ -4468,7 +4518,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           {/* Row 1: First Name | Middle Name | Family Name */}
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">First Name <span className="text-red-500">*</span></Label>
-            {isEditing ? (
+            {operationalEditing ? (
               <Input
                 value={formData.firstName}
                 onChange={(e) => { updateFormData('firstName', e.target.value); if (firstNameError) setFirstNameError(''); }}
@@ -4484,7 +4534,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Middle Name</Label>
-            {isEditing ? (
+            {operationalEditing ? (
               <Input
                 value={formData.middleName}
                 onChange={(e) => updateFormData('middleName', e.target.value)}
@@ -4497,7 +4547,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Family Name</Label>
-            {isEditing ? (
+            {operationalEditing ? (
               <Input
                 value={formData.familyName}
                 onChange={(e) => updateFormData('familyName', e.target.value)}
@@ -4511,7 +4561,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           {/* Row 2: Gender | Rank | Vessel Type */}
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Gender</Label>
-            {isEditing ? (
+            {personalEditing ? (
               <Select value={formData.gender} onValueChange={(value) => updateFormData('gender', value)}>
                 <SelectTrigger className="mt-1" data-testid="select-gender-crew">
                   <SelectValue placeholder="Select gender" />
@@ -4522,13 +4572,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 </SelectContent>
               </Select>
             ) : (
-              <div className="mt-1 text-sm text-gray-900">{formData.gender}</div>
+              <div className="mt-1 text-sm text-gray-900">{privateValue(formData.gender)}</div>
             )}
           </div>
           
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Rank</Label>
-            {isEditing ? (
+            {operationalEditing ? (
               <Select value={formData.presentRank} onValueChange={(value) => updateFormData('presentRank', value)}>
                 <SelectTrigger className="mt-1">
                   <SelectValue placeholder="Select rank" />
@@ -4554,7 +4604,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Vessel Type</Label>
-            {isEditing ? (
+            {operationalEditing ? (
               <div className="mt-1">
                 <div className="flex flex-wrap gap-2 mb-2">
                   {formData.vesselType.map((vesselType) => (
@@ -4616,7 +4666,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           {/* Row 3: Nationality | Date of birth | Age( Years ) */}
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Nationality</Label>
-            {isEditing ? (
+            {operationalEditing ? (
               <Select value={formData.nationality} onValueChange={(value) => updateFormData('nationality', value)}>
                 <SelectTrigger className="mt-1">
                   <SelectValue placeholder="Select nationality" />
@@ -4634,7 +4684,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Date of birth</Label>
-            {isEditing ? (
+            {isEditing && canWritePersonal && personalProfileAllowed ? (
               <RuleAwareDateInput
                 value={formData.dateOfBirth}
                 onChange={(e) => { updateFormData('dateOfBirth', e.target.value); if (dobError) setDobError(''); }}
@@ -4644,14 +4694,14 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 data-testid="input-date-of-birth"
               />
             ) : (
-              <div className="mt-1 text-sm text-gray-900">{formatDate(formData.dateOfBirth)}</div>
+              <div className="mt-1 text-sm text-gray-900">{personalProfileAllowed ? privateDateValue(formData.dateOfBirth) : "Restricted"}</div>
             )}
             {dobError && <p className="text-xs text-red-500 mt-1" data-testid="text-dob-error">{dobError}</p>}
           </div>
           
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Age( Years )</Label>
-            {isEditing ? (
+            {isEditing && canWritePersonal && personalProfileAllowed ? (
               <Input
                 value={formData.ageInYears}
                 onChange={(e) => updateFormData('ageInYears', e.target.value)}
@@ -4660,27 +4710,27 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 readOnly
               />
             ) : (
-              <div className="mt-1 text-sm text-gray-900">{formData.ageInYears}</div>
+              <div className="mt-1 text-sm text-gray-900">{privateValue(formData.ageInYears)}</div>
             )}
           </div>
           
           {/* Row 4: Place of birth( City ) | Place of birth( Country ) | Height( Cm ) */}
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Place of birth( City )</Label>
-            {isEditing ? (
+            {isEditing && canWritePersonal && personalProfileAllowed ? (
               <Input
                 value={formData.placeOfBirthCity}
                 onChange={(e) => updateFormData('placeOfBirthCity', e.target.value)}
                 className="mt-1"
               />
             ) : (
-              <div className="mt-1 text-sm text-gray-900">{formData.placeOfBirthCity}</div>
+              <div className="mt-1 text-sm text-gray-900">{privateValue(formData.placeOfBirthCity)}</div>
             )}
           </div>
           
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Place of birth( Country )</Label>
-            {isEditing ? (
+            {isEditing && canWritePersonal && personalProfileAllowed ? (
               <Select value={formData.placeOfBirthCountry} onValueChange={(value) => updateFormData('placeOfBirthCountry', value)}>
                 <SelectTrigger className="mt-1">
                   <SelectValue placeholder="Select country" />
@@ -4692,13 +4742,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 </SelectContent>
               </Select>
             ) : (
-              <div className="mt-1 text-sm text-gray-900">{formData.placeOfBirthCountry}</div>
+              <div className="mt-1 text-sm text-gray-900">{privateValue(formData.placeOfBirthCountry)}</div>
             )}
           </div>
           
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Height( Cm )</Label>
-            {isEditing ? (
+            {isEditing && canWritePersonal && personalProfileAllowed ? (
               <Input
                 type="number"
                 value={formData.heightCm}
@@ -4709,14 +4759,14 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 placeholder="e.g. 175"
               />
             ) : (
-              <div className="mt-1 text-sm text-gray-900">{formData.heightCm}</div>
+              <div className="mt-1 text-sm text-gray-900">{privateValue(formData.heightCm)}</div>
             )}
           </div>
           
           {/* Row 5: Weight( kg ) | BMI (Auto Generated) | Native Language */}
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Weight( kg )</Label>
-            {isEditing ? (
+            {isEditing && canWritePersonal && personalProfileAllowed ? (
               <Input
                 type="number"
                 value={formData.weightKg}
@@ -4727,13 +4777,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 placeholder="e.g. 75"
               />
             ) : (
-              <div className="mt-1 text-sm text-gray-900">{formData.weightKg}</div>
+              <div className="mt-1 text-sm text-gray-900">{privateValue(formData.weightKg)}</div>
             )}
           </div>
           
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">BMI (Auto Generated)</Label>
-            {isEditing ? (
+            {isEditing && canWritePersonal && personalProfileAllowed ? (
               <Input
                 value={formData.bmi}
                 className="mt-1 bg-gray-50"
@@ -4741,13 +4791,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 readOnly
               />
             ) : (
-              <div className="mt-1 text-sm text-gray-900">{formData.bmi}</div>
+              <div className="mt-1 text-sm text-gray-900">{privateValue(formData.bmi)}</div>
             )}
           </div>
           
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Native Language</Label>
-            {isEditing ? (
+            {isEditing && canWritePersonal && personalProfileAllowed ? (
               <Select value={formData.nativeLanguage} onValueChange={(value) => updateFormData('nativeLanguage', value)}>
                 <SelectTrigger className="mt-1">
                   <SelectValue placeholder="Select native language" />
@@ -4759,14 +4809,14 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 </SelectContent>
               </Select>
             ) : (
-              <div className="mt-1 text-sm text-gray-900">{formData.nativeLanguage}</div>
+              <div className="mt-1 text-sm text-gray-900">{privateValue(formData.nativeLanguage)}</div>
             )}
           </div>
           
           {/* Row 6: Foreign Languages | English Proficiency | Manning Agent */}
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Foreign Languages</Label>
-            {isEditing ? (
+            {isEditing && canWritePersonal && personalProfileAllowed ? (
               <div className="relative">
                 <Select 
                   value="" 
@@ -4829,13 +4879,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 )}
               </div>
             ) : (
-              <div className="mt-1 text-sm text-gray-900">{formData.foreignLanguages}</div>
+              <div className="mt-1 text-sm text-gray-900">{privateValue(formData.foreignLanguages)}</div>
             )}
           </div>
           
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">English Proficiency</Label>
-            {isEditing ? (
+            {isEditing && canWritePersonal && personalProfileAllowed ? (
               <Select value={formData.englishProficiency} onValueChange={(value) => updateFormData('englishProficiency', value)}>
                 <SelectTrigger className="mt-1">
                   <SelectValue placeholder="Select proficiency" />
@@ -4849,13 +4899,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 </SelectContent>
               </Select>
             ) : (
-              <div className="mt-1 text-sm text-gray-900">{formData.englishProficiency}</div>
+              <div className="mt-1 text-sm text-gray-900">{privateValue(formData.englishProficiency)}</div>
             )}
           </div>
           
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Manning Agent</Label>
-            {isEditing ? (
+            {operationalEditing ? (
               <Select value={formData.manningAgent} onValueChange={(value) => updateFormData('manningAgent', value)} disabled={isManningAgentUser}>
                 <SelectTrigger className="mt-1" data-testid="select-manning-agent-crew" disabled={isManningAgentUser}>
                   <SelectValue placeholder="Select manning agent" />
@@ -4880,12 +4930,18 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   // B2 Address & Contact Info render function
   const renderA12AddressContact = () => {
     const isEditing = editingSections['B2'];
+    if (!personalProfileAllowed) return (
+      <div ref={sectionB2Ref} className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
+        <h3 className="mb-4 text-base font-medium" style={{ color: '#16569e' }}>B2 Address &amp; Contact Info</h3>
+        <div className="text-sm text-gray-900" data-testid="personal-address-restricted">Restricted</div>
+      </div>
+    );
     
     return (
       <div ref={sectionB2Ref} className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-base font-medium" style={{ color: '#16569e' }}>B2 Address & Contact Info</h3>
-          {canEditCrewDatabase && (
+          {canWriteAddress && (
           <Button
             variant="ghost"
             size="sm"
@@ -4901,7 +4957,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Country of Residence</Label>
-            {isEditing ? (
+            {isEditing && canWriteAddress ? (
               <Select value={formData.countryOfResidence} onValueChange={(value) => { setFormData(prev => ({ ...prev, countryOfResidence: value, mobile: applyDialingCode(value, prev.mobile) })); if (mobileError) setMobileError(''); }}>
                 <SelectTrigger className="mt-1">
                   <SelectValue placeholder="Select country of residence" />
@@ -4919,7 +4975,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Nearest Airport</Label>
-            {isEditing ? (
+            {isEditing && canWriteAddress ? (
               <Input
                 value={formData.nearestAirport}
                 onChange={(e) => updateFormData('nearestAirport', e.target.value)}
@@ -4932,7 +4988,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Residential Address Line 1</Label>
-            {isEditing ? (
+            {isEditing && canWriteAddress ? (
               <Input
                 value={formData.residentialAddressLine1}
                 onChange={(e) => updateFormData('residentialAddressLine1', e.target.value)}
@@ -4945,7 +5001,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Residential Address Line 2</Label>
-            {isEditing ? (
+            {isEditing && canWriteAddress ? (
               <Input
                 value={formData.residentialAddressLine2}
                 onChange={(e) => updateFormData('residentialAddressLine2', e.target.value)}
@@ -4958,7 +5014,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Contact ( Landline )</Label>
-            {isEditing ? (
+            {isEditing && canWriteAddress ? (
               <Input
                 value={formData.contactLandline}
                 onChange={(e) => updateFormData('contactLandline', e.target.value)}
@@ -4971,7 +5027,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Mobile</Label>
-            {isEditing ? (
+            {isEditing && canWriteAddress ? (
               <Input
                 value={formData.mobile}
                 onChange={(e) => { const normalized = normalizeMobileInput(formData.countryOfResidence, e.target.value); updateFormData('mobile', normalized); if (mobileError) setMobileError(''); }}
@@ -4987,7 +5043,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           
           <div>
             <Label className="text-xs text-gray-500 tracking-wide">Email</Label>
-            {isEditing ? (
+            {isEditing && canWriteAddress ? (
               <Input
                 type="email"
                 value={formData.email}
@@ -5009,12 +5065,20 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   // B3 Family and NOK render function
   const renderA13FamilyNOK = () => {
     const isEditing = editingSections['B3'];
+    const familyEditing = isEditing && canWriteFamily;
+    const nokEditing = isEditing && canWriteNok;
+    if (!personalProfileAllowed) return (
+      <div ref={sectionB3Ref} className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
+        <h3 className="mb-4 text-base font-medium" style={{ color: '#16569e' }}>B3 Family and NOK</h3>
+        <div className="text-sm text-gray-900" data-testid="personal-family-restricted">Restricted</div>
+      </div>
+    );
     
     return (
       <div ref={sectionB3Ref} className="mb-6 border border-[#EAEBEF] rounded-lg p-4">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-base font-medium" style={{ color: '#16569e' }}>B3 Family and NOK</h3>
-          {canEditCrewDatabase && (
+          {(canWriteFamily || personalCanCreate || personalCanDelete) && (
           <Button
             variant="ghost"
             size="sm"
@@ -5032,7 +5096,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <Label className="text-xs text-gray-500 tracking-wide">Marital Status</Label>
-              {isEditing ? (
+              {familyEditing ? (
                 <Select value={formData.maritalStatus} onValueChange={(value) => updateFormData('maritalStatus', value)}>
                   <SelectTrigger className="mt-1">
                     <SelectValue placeholder="Select status" />
@@ -5051,7 +5115,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             
             <div>
               <Label className="text-xs text-gray-500 tracking-wide">No. of Dependant Children</Label>
-              {isEditing ? (
+              {familyEditing ? (
                 <Input
                   value={formData.numberOfDependentChildren}
                   onChange={(e) => updateFormData('numberOfDependentChildren', e.target.value)}
@@ -5064,7 +5128,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             
             <div>
               <Label className="text-xs text-gray-500 tracking-wide">Father's Name</Label>
-              {isEditing ? (
+              {familyEditing ? (
                 <Input
                   value={formData.fatherName}
                   onChange={(e) => updateFormData('fatherName', e.target.value)}
@@ -5077,7 +5141,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             
             <div>
               <Label className="text-xs text-gray-500 tracking-wide">Mother's Name</Label>
-              {isEditing ? (
+              {familyEditing ? (
                 <Input
                   value={formData.motherName}
                   onChange={(e) => updateFormData('motherName', e.target.value)}
@@ -5093,7 +5157,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <Label className="text-xs text-gray-500 tracking-wide">Spouse First Name {formData.maritalStatus === 'Married' && <span className="text-red-500">*</span>}</Label>
-              {isEditing ? (
+              {familyEditing ? (
                 <Input
                   value={formData.spouseFirstName}
                   onChange={(e) => { updateFormData('spouseFirstName', e.target.value); if (spouseFirstNameError) setSpouseFirstNameError(''); if (spouseValidationError) setSpouseValidationError(''); }}
@@ -5109,7 +5173,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             
             <div>
               <Label className="text-xs text-gray-500 tracking-wide">Spouse Middle Name</Label>
-              {isEditing ? (
+              {familyEditing ? (
                 <Input
                   value={formData.spouseMiddleName}
                   onChange={(e) => updateFormData('spouseMiddleName', e.target.value)}
@@ -5122,7 +5186,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             
             <div>
               <Label className="text-xs text-gray-500 tracking-wide">Spouse Family Name {formData.maritalStatus === 'Married' && <span className="text-red-500">*</span>}</Label>
-              {isEditing ? (
+              {familyEditing ? (
                 <Input
                   value={formData.spouseFamilyName}
                   onChange={(e) => { updateFormData('spouseFamilyName', e.target.value); if (spouseFamilyNameError) setSpouseFamilyNameError(''); if (spouseValidationError) setSpouseValidationError(''); }}
@@ -5138,7 +5202,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             
             <div>
               <Label className="text-xs text-gray-500 tracking-wide">Spouse Date of Birth</Label>
-              {isEditing ? (
+              {familyEditing ? (
                 <FormattedDateInput
                   value={formData.spouseDateOfBirth}
                   onChange={(e) => { updateFormData('spouseDateOfBirth', e.target.value); if (spouseDobError) setSpouseDobError(''); if (spouseValidationError) setSpouseValidationError(''); }}
@@ -5148,7 +5212,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   data-testid="input-spouse-dob"
                 />
               ) : (
-                <div className="mt-1 text-sm text-gray-900">{formatDate(formData.spouseDateOfBirth)}</div>
+                <div className="mt-1 text-sm text-gray-900">{privateDateValue(formData.spouseDateOfBirth)}</div>
               )}
               {spouseDobError && <p className="text-xs text-red-500 mt-1" data-testid="text-spouse-dob-error">{spouseDobError}</p>}
             </div>
@@ -5158,7 +5222,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           <div>
             <div className="flex justify-between items-center mb-4">
               <Label className="text-xs text-gray-500 tracking-wide">Children Information</Label>
-              {isEditing && (
+              {isEditing && personalCanCreate && (
                 <Button
                   type="button"
                   variant="outline"
@@ -5183,7 +5247,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                       <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Family Name</th>
                       <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Date of Birth</th>
                       <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Gender</th>
-                      {isEditing && <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Actions</th>}
+                        {isEditing && personalCanDelete && <th className="text-gray-600 text-xs font-normal py-2 px-2 sm:px-4 text-left">Actions</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -5191,7 +5255,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                       <tr key={index} className="border-t">
                         <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">{index + 1}.</td>
                         <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                          {isEditing ? (
+                          {isEditing && (child.childUuid ? personalCanEdit : personalCanCreate) ? (
                             <Input
                               value={child.firstName}
                               onChange={(e) => updateChild(index, 'firstName', e.target.value)}
@@ -5202,7 +5266,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                           )}
                         </td>
                         <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                          {isEditing ? (
+                          {isEditing && (child.childUuid ? personalCanEdit : personalCanCreate) ? (
                             <Input
                               value={child.middleName}
                               onChange={(e) => updateChild(index, 'middleName', e.target.value)}
@@ -5213,7 +5277,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                           )}
                         </td>
                         <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                          {isEditing ? (
+                          {isEditing && (child.childUuid ? personalCanEdit : personalCanCreate) ? (
                             <Input
                               value={child.familyName}
                               onChange={(e) => updateChild(index, 'familyName', e.target.value)}
@@ -5224,7 +5288,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                           )}
                         </td>
                         <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                          {isEditing ? (
+                          {isEditing && (child.childUuid ? personalCanEdit : personalCanCreate) ? (
                             <FormattedDateInput
                               value={child.dateOfBirth}
                               onChange={(e) => updateChild(index, 'dateOfBirth', e.target.value)}
@@ -5232,11 +5296,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                               className="border border-[#EAEBEF] bg-transparent p-0 focus-visible:ring-0 text-[#4f5863] text-[13px] font-normal h-6"
                             />
                           ) : (
-                            formatDate(child.dateOfBirth)
+                            privateDateValue(child.dateOfBirth)
                           )}
                         </td>
                         <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
-                          {isEditing ? (
+                          {isEditing && (child.childUuid ? personalCanEdit : personalCanCreate) ? (
                             <Select value={child.gender} onValueChange={(value) => updateChild(index, 'gender', value)}>
                               <SelectTrigger className="border border-[#EAEBEF] bg-transparent p-0 focus-visible:ring-0 text-[#4f5863] text-[13px] font-normal h-6">
                                 <SelectValue placeholder="Select" />
@@ -5250,7 +5314,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                             child.gender
                           )}
                         </td>
-                        {isEditing && (
+                        {isEditing && personalCanDelete && (
                           <td className="text-[#4f5863] text-[13px] font-normal py-2 px-2 sm:px-4">
                             <div className="flex gap-2 justify-center">
                               <Button
@@ -5277,7 +5341,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <Label className="text-xs text-gray-500 tracking-wide">NOK: First Name</Label>
-              {isEditing ? (
+              {nokEditing ? (
                 <Input
                   value={formData.nokFirstName}
                   onChange={(e) => updateFormData('nokFirstName', e.target.value)}
@@ -5290,7 +5354,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             
             <div>
               <Label className="text-xs text-gray-500 tracking-wide">NOK: Middle Name</Label>
-              {isEditing ? (
+              {nokEditing ? (
                 <Input
                   value={formData.nokMiddleName}
                   onChange={(e) => updateFormData('nokMiddleName', e.target.value)}
@@ -5303,7 +5367,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             
             <div>
               <Label className="text-xs text-gray-500 tracking-wide">NOK: Family Name</Label>
-              {isEditing ? (
+              {nokEditing ? (
                 <Input
                   value={formData.nokFamilyName}
                   onChange={(e) => updateFormData('nokFamilyName', e.target.value)}
@@ -5316,7 +5380,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             
             <div>
               <Label className="text-xs text-gray-500 tracking-wide">NOK: Relationship</Label>
-              {isEditing ? (
+              {nokEditing ? (
                 <Input
                   value={formData.nokRelationship}
                   onChange={(e) => updateFormData('nokRelationship', e.target.value)}
@@ -5329,7 +5393,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             
             <div>
               <Label className="text-xs text-gray-500 tracking-wide">NOK: Telephone</Label>
-              {isEditing ? (
+              {nokEditing ? (
                 <Input
                   value={formData.nokTelephone}
                   onChange={(e) => updateFormData('nokTelephone', e.target.value)}
@@ -5342,7 +5406,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             
             <div>
               <Label className="text-xs text-gray-500 tracking-wide">NOK: Email</Label>
-              {isEditing ? (
+              {nokEditing ? (
                 <Input
                   type="email"
                   value={formData.nokEmail}
@@ -5359,7 +5423,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             
             <div>
               <Label className="text-xs text-gray-500 tracking-wide">NOK: Address</Label>
-              {isEditing ? (
+              {nokEditing ? (
                 <Input
                   value={formData.nokAddress}
                   onChange={(e) => updateFormData('nokAddress', e.target.value)}
@@ -7791,6 +7855,10 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               return;
             }
             const v2Crew = withAuditUser(mapLegacyCrewToV2(dataWithPhoto));
+            if (!personalCanEdit || !personalProfileAllowed) {
+              delete v2Crew.dob;
+              delete v2Crew.gender;
+            }
             delete v2Crew.nextAvailability;
             delete v2Crew.isActive;
             delete v2Crew.status;
@@ -7811,8 +7879,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             crewPool: formData.crewPool,
           };
           nonBatchOps.push(async () => {
-            if (!canEditSection('B') && !canCreateSection('B')) return;
-            const v2Personal = withAuditUser(mapLegacyPersonalDetailsToV2(personalDetailsData));
+            const v2Personal = withAuditUser(mapLegacyPersonalDetailsToV2(
+              personalCanEdit && personalProfileAllowed ? personalDetailsData : {
+                manningAgent:formData.manningAgent,crewPool:formData.crewPool,nextAvailability:formData.nextAvailability,
+              }));
+            if(!canEditCrewDatabase&&!personalCanEdit)return;
             await crewPoolApiV2.savePersonalDetails(crewIdentifier, v2Personal);
           });
           const addressData = {
@@ -7825,7 +7896,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             email: formData.email,
           };
           nonBatchOps.push(async () => {
-            if (!canEditSection('B') && !canCreateSection('B')) return;
+            if (!canWriteAddress || !personalProfileAllowed) return;
             const v2Address = withAuditUser(mapLegacyAddressToV2(addressData));
             await crewPoolApiV2.saveAddress(crewIdentifier, v2Address);
           });
@@ -7840,7 +7911,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             spouseDateOfBirth: formData.spouseDateOfBirth,
           };
           nonBatchOps.push(async () => {
-            if (!canEditSection('B') && !canCreateSection('B')) return;
+            if (!canWriteFamily || !personalProfileAllowed) return;
             const v2Family = withAuditUser(mapLegacyFamilyInfoToV2(familyInfoData));
             await crewPoolApiV2.saveFamilyInfo(crewIdentifier, v2Family);
           });
@@ -7855,7 +7926,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           });
 
           const miscOps: (() => Promise<any>)[] = [];
-          if (canDeleteSection('B') && deletedChildUuids.length > 0) {
+          if (personalCanDelete && deletedChildUuids.length > 0) {
             for (const childUuid of deletedChildUuids) {
               miscOps.push(async () => {
                 try { await crewPoolApiV2.deleteChild(crewIdentifier, childUuid); } catch (e) { /* ignore */ }
@@ -7864,18 +7935,18 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             setDeletedChildUuids([]);
           }
           // Keep only rows with at least one filled field (drops ALL blank rows from save + UI).
-          const nonBlankChildren = (formData.children ?? []).filter((c: any) =>
+          const nonBlankChildren = personalProfileAllowed ? (formData.children ?? []).filter((c: any) =>
             (c.firstName ?? '').trim() || (c.middleName ?? '').trim() ||
             (c.familyName ?? '').trim() || (c.dateOfBirth ?? '').trim() ||
             (c.gender ?? '').trim()
-          );
+          ) : [];
           // Already-saved blank rows (blank but have a childUuid) -> delete from DB so they don't return on reload.
           const blankSavedChildUuids = (formData.children ?? [])
             .filter((c: any) => c.childUuid && !deletedChildUuids.includes(c.childUuid) &&
               !(c.firstName ?? '').trim() && !(c.middleName ?? '').trim() &&
               !(c.familyName ?? '').trim() && !(c.dateOfBirth ?? '').trim() && !(c.gender ?? '').trim())
             .map((c: any) => c.childUuid as string);
-          for (const childUuid of canDeleteSection('B') ? blankSavedChildUuids : []) {
+          for (const childUuid of personalCanDelete ? blankSavedChildUuids : []) {
             miscOps.push(async () => {
               try { await crewPoolApiV2.deleteChild(crewIdentifier, childUuid); } catch (e) { /* ignore */ }
             });
@@ -7896,10 +7967,10 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               };
               miscOps.push(async () => {
                 if (child.childUuid) {
-                  if (!canEditSection('B')) return;
+                  if (!personalCanEdit || !personalProfileAllowed) return;
                   await crewPoolApiV2.updateChild(crewIdentifier, child.childUuid, childData);
                 } else {
-                  if (!canCreateSection('B')) return;
+                  if (!personalCanCreate || !personalProfileAllowed) return;
                   const created = await crewPoolApiV2.createChild(crewIdentifier, childData);
                   if (created?.childUuid) {
                     setFormData(prev => ({
@@ -7924,7 +7995,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             address: formData.nokAddress,
           };
           miscOps.push(async () => {
-            if (!canEditSection('B') && !canCreateSection('B')) return;
+            if (!canWriteNok || !personalProfileAllowed) return;
             await crewPoolApiV2.saveNextOfKin(crewIdentifier, nokData);
           });
 
@@ -8806,7 +8877,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       // Create new crew member - generate ID based on current date
       const newId = new Date().toISOString().slice(0, 10); // YYYY-MM-DD format
       const formDataWithId = { ...dataWithPhoto, id: newId };
-      createCrewMutation.mutate(formDataWithId, defaultsPendingAtSave);
+      createCrewMutation.mutate(personalCanCreate ? formDataWithId : withoutPrivateCrewFields(formDataWithId), defaultsPendingAtSave);
     }
   };
 
@@ -8974,6 +9045,46 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       if (!exportCrewUuid) {
         throw new Error("Save this crew profile before exporting the medical section.");
       }
+      const freshPersonalPermissions = await fetchMyPersonalPermissions();
+      const freshPersonalAllowed = freshPersonalPermissions.effective.view === true &&
+        v2FullProfile?.personalAccess !== "Restricted";
+      pdfFormData.personalAccess = freshPersonalAllowed ? "Allowed" : "Restricted";
+      if (!freshPersonalAllowed) {
+        pdfFormData.gender = "Restricted";
+        pdfFormData.dateOfBirth = "Restricted";
+        pdfFormData.ageInYears = "Restricted";
+        pdfFormData.placeOfBirthCity = "Restricted";
+        pdfFormData.placeOfBirthCountry = "Restricted";
+        pdfFormData.heightCm = "Restricted";
+        pdfFormData.weightKg = "Restricted";
+        pdfFormData.bmi = "Restricted";
+        pdfFormData.nativeLanguage = "Restricted";
+        pdfFormData.foreignLanguages = "Restricted";
+        pdfFormData.englishProficiency = "Restricted";
+        pdfFormData.countryOfResidence = "Restricted";
+        pdfFormData.nearestAirport = "Restricted";
+        pdfFormData.residentialAddressLine1 = "Restricted";
+        pdfFormData.residentialAddressLine2 = "Restricted";
+        pdfFormData.contactLandline = "Restricted";
+        pdfFormData.mobile = "Restricted";
+        pdfFormData.email = "Restricted";
+        pdfFormData.maritalStatus = "Restricted";
+        pdfFormData.numberOfDependentChildren = "Restricted";
+        pdfFormData.fatherName = "Restricted";
+        pdfFormData.motherName = "Restricted";
+        pdfFormData.spouseFirstName = "Restricted";
+        pdfFormData.spouseMiddleName = "Restricted";
+        pdfFormData.spouseFamilyName = "Restricted";
+        pdfFormData.spouseDateOfBirth = "Restricted";
+        pdfFormData.children = [];
+        pdfFormData.nokFirstName = "Restricted";
+        pdfFormData.nokMiddleName = "Restricted";
+        pdfFormData.nokFamilyName = "Restricted";
+        pdfFormData.nokTelephone = "Restricted";
+        pdfFormData.nokEmail = "Restricted";
+        pdfFormData.nokAddress = "Restricted";
+        pdfFormData.nokRelationship = "Restricted";
+      }
       const freshMedicalPermissions = await fetchMyMedicalPermissions();
       const freshProfile = await fetchCrewMedicalProjection(exportCrewUuid);
       const freshFitnessAllowed = freshMedicalPermissions.fitness.view &&
@@ -9014,7 +9125,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           }))
         : [];
 
-      const nokInfoStr = formData.nokFirstName 
+      const nokInfoStr = !freshPersonalAllowed
+        ? "Restricted"
+        : formData.nokFirstName
         ? `${formData.nokFirstName} ${formData.nokFamilyName || ''}, ${formData.nokRelationship || ''}, ${formData.nokTelephone || ''}`.trim()
         : null;
       
@@ -9025,7 +9138,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           joinedDate: statusData.joinedDate || null,
           sailingDue: statusData.sailingDue || null,
           nextAvailability: statusData.nextAvailability || null,
-          nearestAirport: formData.nearestAirport || null,
+          nearestAirport: freshPersonalAllowed ? formData.nearestAirport || null : "Restricted",
           nokInfo: nokInfoStr,
         } : undefined,
         experience: experienceData ? {
@@ -9057,27 +9170,51 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   const handleSectionAutoSave = async (sectionId: string, crewUuidOverride?: string) => {
     if (isCrewTerminated || isD3Blocked()) return;
     if (isBatchSavingRef.current) return;
+    if (sectionId === "B2" && (!canWriteAddress || !personalProfileAllowed)) return;
+    if (sectionId === "B3" && (!personalProfileAllowed ||
+      !(canWriteFamily || canWriteNok || personalCanCreate || personalCanDelete))) return;
     const crewUuid = crewUuidOverride || getEffectiveCrewUuid();
     if (!crewUuid) return;
 
     if (sectionId === 'B1') {
-      const personalDetailsData = {
-        height: formData.heightCm,
-        weight: formData.weightKg,
-        bmi: formData.bmi,
-        dob: formData.dateOfBirth,
-        ageInYears: formData.ageInYears,
-        placeOfBirthCity: formData.placeOfBirthCity,
-        placeOfBirthCountry: formData.placeOfBirthCountry,
-        nativeLanguage: formData.nativeLanguage,
-        foreignLanguages: formData.foreignLanguages,
-        englishProficiency: formData.englishProficiency,
+      const operationalData = {
+        firstName: formData.firstName,
+        middleName: formData.middleName,
+        familyName: formData.familyName,
+        presentRank: formData.presentRank,
+        nationality: formData.nationality,
+        rankAppliedFor: formData.rankAppliedFor,
+        vesselType: formData.vesselType,
         manningAgent: formData.manningAgent,
         crewPool: formData.crewPool,
+        employeeId: formData.employeeId,
+        empNo: (formData as any).empNo,
+        recruitmentDate: formData.recruitmentDate,
+        nextAvailability: formData.nextAvailability,
+        uploadedPhoto: uploadedPhoto || null,
       };
-      updateCrewMutation.mutate({ id: crewUuid, data: { ...formData, uploadedPhoto: uploadedPhoto || null } });
-      savePersonalDetailsMutationV2.mutate({ crewUuid, data: personalDetailsData });
-      if (formData.vesselType && Array.isArray(formData.vesselType) && formData.vesselType.length > 0) {
+      if (canEditCrewDatabase) updateCrewMutation.mutate({ id: crewUuid, data: operationalData });
+      if (canWritePersonal && personalProfileAllowed) {
+        const personalDetailsData = {
+          height: formData.heightCm,
+          weight: formData.weightKg,
+          bmi: formData.bmi,
+          dob: formData.dateOfBirth,
+          gender: formData.gender,
+          ageInYears: formData.ageInYears,
+          placeOfBirthCity: formData.placeOfBirthCity,
+          placeOfBirthCountry: formData.placeOfBirthCountry,
+          nativeLanguage: formData.nativeLanguage,
+          foreignLanguages: formData.foreignLanguages,
+          englishProficiency: formData.englishProficiency,
+        };
+        savePersonalDetailsMutationV2.mutate({ crewUuid, data: personalDetailsData });
+      } else if(canEditCrewDatabase) {
+        savePersonalDetailsMutationV2.mutate({crewUuid,data:{
+          manningAgent:formData.manningAgent,crewPool:formData.crewPool,nextAvailability:formData.nextAvailability,
+        }});
+      }
+      if (canEditCrewDatabase && formData.vesselType && Array.isArray(formData.vesselType) && formData.vesselType.length > 0) {
         saveVesselTypesMutationV2.mutate({ crewUuid, vesselTypeUuids: formData.vesselType });
       }
     } else if (sectionId === 'B2') {
@@ -9104,7 +9241,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         spouseDateOfBirth: formData.spouseDateOfBirth,
       };
       try {
-        await crewPoolApiV2.saveFamilyInfo(crewUuid, mapLegacyFamilyInfoToV2(familyInfoData));
+        if (canWriteFamily) await crewPoolApiV2.saveFamilyInfo(crewUuid, mapLegacyFamilyInfoToV2(familyInfoData));
       } catch (e) {
         console.error('[V2] Failed to save family info:', e);
         b3HasErrors = true;
@@ -9118,7 +9255,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         email: formData.nokEmail,
         address: formData.nokAddress,
       };
-      if (nokData.firstName || nokData.familyName || nokData.telephone || nokData.email) {
+      if (canWriteNok && (nokData.firstName || nokData.familyName || nokData.telephone || nokData.email)) {
         try {
           await crewPoolApiV2.saveNextOfKin(crewUuid, nokData);
         } catch (e) {
@@ -9151,7 +9288,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           !(c.firstName ?? '').trim() && !(c.middleName ?? '').trim() &&
           !(c.familyName ?? '').trim() && !(c.dateOfBirth ?? '').trim() && !(c.gender ?? '').trim())
         .map((c: any) => c.childUuid as string);
-      for (const childUuid of blankSavedChildUuids) {
+      for (const childUuid of personalCanDelete ? blankSavedChildUuids : []) {
         try {
           await crewPoolApiV2.deleteChild(crewUuid, childUuid);
         } catch (e) {
@@ -9173,8 +9310,10 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           };
           try {
             if (child.childUuid) {
+              if (!personalCanEdit) continue;
               await crewPoolApiV2.updateChild(crewUuid, child.childUuid, childData);
             } else {
+              if (!personalCanCreate) continue;
               const created = await crewPoolApiV2.createChild(crewUuid, childData);
               if (created?.childUuid) {
                 setFormData(prev => ({
@@ -9293,12 +9432,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         nationality: formData.nationality || '',
         presentRank: formData.presentRank || '',
         dateOfBirth: formData.dateOfBirth || '',
-        uploadedPhoto: uploadedPhoto || null,
+        uploadedPhoto: uploadedPhoto || undefined,
         recruitmentDate: recruitmentDateOverride || formData.recruitmentDate || undefined,
       };
       
       // Use the same V2 mapping pipeline as the createCrewMutationV2 hook
-      const v2Data = mapLegacyCrewToV2(legacyCrewData);
+      const mappedCrewData = mapLegacyCrewToV2(legacyCrewData);
+      const v2Data = personalCanCreate ? mappedCrewData : withoutPrivateCrewFields(mappedCrewData);
       
       const result = await crewPoolApiV2.createCrew(v2Data);
       const newCrewUuid = result?.crewUuid;
@@ -9327,7 +9467,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           manningAgent: formData.manningAgent,
           crewPool: formData.crewPool,
         };
-        crewPoolApiV2.savePersonalDetails(newCrewUuid, mapLegacyPersonalDetailsToV2(personalDetailsData)).catch(
+        crewPoolApiV2.savePersonalDetails(newCrewUuid, mapLegacyPersonalDetailsToV2(personalCanCreate?personalDetailsData:{
+          manningAgent:formData.manningAgent,crewPool:formData.crewPool,nextAvailability:formData.nextAvailability,
+        })).catch(
           (err) => console.error('[V2] Personal Details auto-save error:', err)
         );
         
@@ -9340,7 +9482,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           mobile: formData.mobile,
           email: formData.email,
         };
-        crewPoolApiV2.saveAddress(newCrewUuid, mapLegacyAddressToV2(addressData)).catch(
+        if (personalCanCreate) crewPoolApiV2.saveAddress(newCrewUuid, mapLegacyAddressToV2(addressData)).catch(
           (err) => console.error('[V2] Address auto-save error:', err)
         );
         
@@ -9354,7 +9496,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           spouseFamilyName: formData.spouseFamilyName,
           spouseDateOfBirth: formData.spouseDateOfBirth,
         };
-        crewPoolApiV2.saveFamilyInfo(newCrewUuid, mapLegacyFamilyInfoToV2(familyInfoData)).catch(
+        if (personalCanCreate) crewPoolApiV2.saveFamilyInfo(newCrewUuid, mapLegacyFamilyInfoToV2(familyInfoData)).catch(
           (err) => console.error('[V2] Family Info auto-save error:', err)
         );
 
@@ -9398,6 +9540,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   // Toggle edit section with auto-save and ensure crew exists (B2/B3 only)
   const toggleEditSection = async (sectionId: 'B1' | 'B2' | 'B3') => {
     if (isCrewTerminated) return;
+    if (sectionId === "B1" && !canEditCrewDatabase && !personalCanEdit && !( !crewUuid && personalCanCreate)) return;
+    if (sectionId === "B2" && !canWriteAddress) return;
+    if (sectionId === "B3" && !(canWriteFamily || canWriteNok || personalCanCreate || personalCanDelete)) return;
     const isCurrentlyEditing = editingSections[sectionId];
     
     // For B2 and B3, validate mandatory fields before allowing edit on new crew
@@ -9912,8 +10057,25 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     const existingUuid = getEffectiveCrewUuid();
     
     if (existingUuid) {
-      // Update existing crew member via V2 API
-      updateCrewMutation.mutate({ id: existingUuid, data: dataWithPhoto });
+      // Keep private particulars out of the operational update request.
+      if (canEditCrewDatabase) {
+        updateCrewMutation.mutate({ id: existingUuid, data: {
+          firstName: formData.firstName,
+          middleName: formData.middleName,
+          familyName: formData.familyName,
+          presentRank: formData.presentRank,
+          nationality: formData.nationality,
+          rankAppliedFor: formData.rankAppliedFor,
+          vesselType: formData.vesselType,
+          manningAgent: formData.manningAgent,
+          crewPool: formData.crewPool,
+          employeeId: formData.employeeId,
+          empNo: (formData as any).empNo,
+          recruitmentDate: formData.recruitmentDate,
+          nextAvailability: formData.nextAvailability,
+          uploadedPhoto: uploadedPhoto || null,
+        } });
+      }
       
       // V2: Also save section data to their respective tables
       // Personal Details (A1.1 fields like height, weight, DOB, languages, etc.)
@@ -9931,7 +10093,10 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         manningAgent: formData.manningAgent,
         crewPool: formData.crewPool,
       };
-      savePersonalDetailsMutationV2.mutate({ crewUuid: existingUuid, data: personalDetailsData }, {
+      if (canEditCrewDatabase || (canWritePersonal && personalProfileAllowed)) savePersonalDetailsMutationV2.mutate({ crewUuid: existingUuid,
+        data: canWritePersonal && personalProfileAllowed ? personalDetailsData : {
+          manningAgent:formData.manningAgent,crewPool:formData.crewPool,nextAvailability:formData.nextAvailability,
+        } }, {
         onError: (err) => console.error('Personal Details Save Error:', err),
         onSuccess: () => {},
       });
@@ -9946,7 +10111,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         mobile: formData.mobile,
         email: formData.email,
       };
-      saveAddressMutationV2.mutate({ crewUuid: existingUuid, data: addressData });
+      if (canWriteAddress && personalProfileAllowed) saveAddressMutationV2.mutate({ crewUuid: existingUuid, data: addressData });
       
       // Family Info (A1.3 fields)
       const familyInfoData = {
@@ -9959,10 +10124,10 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         spouseFamilyName: formData.spouseFamilyName,
         spouseDateOfBirth: formData.spouseDateOfBirth,
       };
-      saveFamilyInfoMutationV2.mutate({ crewUuid: existingUuid, data: familyInfoData });
+      if (canWriteFamily && personalProfileAllowed) saveFamilyInfoMutationV2.mutate({ crewUuid: existingUuid, data: familyInfoData });
     } else {
       // Create new crew member via V2 API
-      createCrewMutation.mutate(dataWithPhoto);
+      createCrewMutation.mutate(personalCanCreate ? dataWithPhoto : withoutPrivateCrewFields(dataWithPhoto));
     }
   };
 
@@ -10507,11 +10672,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                       {sectionControls('B', renderA11GeneralParticulars())}
                     </div>
                     <div>
-                      {sectionControls('B', renderA12AddressContact())}
+                      {renderA12AddressContact()}
                     </div>
                   </div>
                   <div>
-                    {sectionControls('B', renderA13FamilyNOK(), formData.children)}
+                    {renderA13FamilyNOK()}
                   </div>
                 </div>
               </CardContent>

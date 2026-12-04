@@ -27,16 +27,16 @@ interface ComplianceRuleResult {
     label: string;
     rankPair: string;
     requiredValue: number;
-    actualValue: number;
+    actualValue: number | "Restricted";
     unit: string;
-    status: 'pass' | 'fail' | 'not_applicable';
+    status: 'pass' | 'fail' | 'not_applicable' | 'Restricted';
 }
 
 interface ComplianceCheckResult {
     oilMajorName: string;
-    overallStatus: 'green' | 'yellow' | 'red' | 'gray';
+    overallStatus: 'green' | 'yellow' | 'red' | 'gray' | 'Restricted';
     results: ComplianceRuleResult[];
-    summary: {
+    summary: "Restricted" | {
         passed: number;
         failed: number;
         total: number;
@@ -50,7 +50,9 @@ interface OilMajorRule {
     rules: any;
 }
 
-const StatusDot = ({ status }: { status: 'green' | 'yellow' | 'red' | 'gray' | 'pass' | 'fail' | 'not_applicable' }) => {
+type ComplianceStatus = 'green' | 'yellow' | 'red' | 'gray' | 'pass' | 'fail' | 'not_applicable' | 'Restricted';
+const StatusDot = ({ status }: { status: ComplianceStatus }) => {
+    if (status === "Restricted") return <span className="text-xs text-gray-600" data-testid="status-restricted">Restricted</span>;
     const colors = {
         green: 'bg-green-500',
         yellow: 'bg-yellow-500',
@@ -81,8 +83,8 @@ interface GroupedProficiencyResult {
     label: string;
     groupName: string;
     requiredValue: number;
-    worstActualValue: number;
-    overallStatus: 'pass' | 'fail' | 'not_applicable';
+    worstActualValue: number | "Restricted";
+    overallStatus: 'pass' | 'fail' | 'not_applicable' | 'Restricted';
     individualResults: ComplianceRuleResult[];
 }
 
@@ -107,19 +109,26 @@ function groupEnglishProficiencyResults(results: ComplianceRuleResult[]): Groupe
                 label: result.label,
                 groupName: groupName,
                 requiredValue: result.requiredValue,
-                worstActualValue: result.actualValue,
-                overallStatus: result.status,
+                worstActualValue: result.actualValue === "Restricted" || result.status === "Restricted"
+                    ? "Restricted"
+                    : result.actualValue,
+                overallStatus: result.actualValue === "Restricted" || result.status === "Restricted"
+                    ? "Restricted"
+                    : result.status,
                 individualResults: [result]
             });
         } else {
             const existing = groupMap.get(key)!;
             existing.individualResults.push(result);
             
-            if (result.actualValue < existing.worstActualValue) {
+            if (result.actualValue === "Restricted" || result.status === "Restricted") {
+                existing.worstActualValue = "Restricted";
+                existing.overallStatus = "Restricted";
+            } else if (existing.worstActualValue !== "Restricted" && result.actualValue < existing.worstActualValue) {
                 existing.worstActualValue = result.actualValue;
             }
             
-            if (result.status === 'fail') {
+            if (existing.overallStatus !== "Restricted" && result.status === 'fail') {
                 existing.overallStatus = 'fail';
             }
         }
@@ -131,6 +140,12 @@ function groupEnglishProficiencyResults(results: ComplianceRuleResult[]): Groupe
 const PROFICIENCY_LEVELS = ['None', 'Basic', 'Intermediate', 'Fluent', 'Native'];
 
 function formatRequirementValue(req: ComplianceRuleResult): { required: string; actual: string } {
+    if (req.actualValue === "Restricted" || req.status === "Restricted") {
+        const required = req.category === 'English Proficiency'
+            ? (req.requiredValue >= 0 ? (PROFICIENCY_LEVELS[req.requiredValue] || 'Unknown') : 'Unknown')
+            : `${req.requiredValue} ${req.unit}`;
+        return { required, actual: "Restricted" };
+    }
     if (req.category === 'English Proficiency') {
         const requiredLevel = req.requiredValue >= 0 
             ? (PROFICIENCY_LEVELS[req.requiredValue] || 'Unknown')
@@ -288,7 +303,7 @@ export function ComplianceMatrixDialog_v2({
                                                 <TableCell className="py-3 px-4">
                                                     <div className="flex items-center justify-between">
                                                         <span className="text-sm text-gray-700">{major.name}</span>
-                                                        <StatusDot status={major.status as 'green' | 'yellow' | 'red' | 'gray'} />
+                                                        <StatusDot status={major.status as ComplianceStatus} />
                                                     </div>
                                                 </TableCell>
                                             </TableRow>
@@ -305,7 +320,10 @@ export function ComplianceMatrixDialog_v2({
                                 <h3 className="text-sm font-medium text-gray-700" data-testid="text-requirements-for">
                                     Requirements For: {selectedMajor?.name || 'Select an oil major'}
                                 </h3>
-                                {selectedResult && (
+                                {selectedResult && selectedResult.summary === "Restricted" && (
+                                    <span className="text-xs text-gray-600" data-testid="compliance-summary-restricted">Restricted</span>
+                                )}
+                                {selectedResult && selectedResult.summary !== "Restricted" && (
                                     <div className="flex items-center gap-4 text-xs text-gray-500">
                                         <span className="flex items-center gap-1">
                                             <StatusDot status="green" />
@@ -371,7 +389,9 @@ export function ComplianceMatrixDialog_v2({
                                                                     ? (PROFICIENCY_LEVELS[group.requiredValue] || 'Unknown')
                                                                     : 'Unknown';
                                                                 let actualLevel: string;
-                                                                if (group.worstActualValue === -2) {
+                                                                if (group.worstActualValue === "Restricted") {
+                                                                    actualLevel = "Restricted";
+                                                                } else if (group.worstActualValue === -2) {
                                                                     actualLevel = 'N/A';
                                                                 } else if (group.worstActualValue >= 0) {
                                                                     actualLevel = PROFICIENCY_LEVELS[group.worstActualValue] || 'Unknown';
@@ -410,7 +430,9 @@ export function ComplianceMatrixDialog_v2({
                                                                                                     ? (PROFICIENCY_LEVELS[indiv.requiredValue] || 'Unknown')
                                                                                                     : 'Unknown';
                                                                                                 let indivActual: string;
-                                                                                                if (indiv.actualValue === -2) {
+                                                                                                if (indiv.actualValue === "Restricted" || indiv.status === "Restricted") {
+                                                                                                    indivActual = "Restricted";
+                                                                                                } else if (indiv.actualValue === -2) {
                                                                                                     indivActual = 'N/A';
                                                                                                 } else if (indiv.actualValue >= 0) {
                                                                                                     indivActual = PROFICIENCY_LEVELS[indiv.actualValue] || 'Unknown';
@@ -467,7 +489,7 @@ export function ComplianceMatrixDialog_v2({
                                                                         </TableCell>
                                                                         <TableCell className="text-center">
                                                                             <div className="flex justify-center">
-                                                                                <StatusDot status={req.status} />
+                                                                                <StatusDot status={req.actualValue === "Restricted" || req.status === "Restricted" ? "Restricted" : req.status} />
                                                                             </div>
                                                                         </TableCell>
                                                                     </TableRow>

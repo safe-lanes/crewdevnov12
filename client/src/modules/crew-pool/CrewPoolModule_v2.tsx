@@ -31,6 +31,7 @@ import { useRankNormalization } from '@/hooks/useRankNormalization';
 import { useNationalitiesV2, useVesselsV2, useCrewPoolsV2, useManningAgentsWithActiveCrewV2 } from '@/hooks/v2/useMasterDataV2';
 import { useToast } from '@/hooks/use-toast';
 import { useCrewListV2, useDeleteCrewV2, useTerminatedCrewListV2, useReactivatedCrewListV2 } from './hooks/useCrewPoolV2';
+import { useMyPersonalPermissions } from './hooks/useMyPersonalPermissions';
 
 const ReactivationReasonCell = ({ value }: { value?: string | null }) => (
     <TooltipProvider>
@@ -165,6 +166,9 @@ export const CrewPoolModule_v2 = (): JSX.Element => {
 
     // Fetch crew members from V2 API (returns legacy-formatted data via mapper)
     const { data: rawCrewData = [], isLoading: isCrewLoading, error: crewError } = useCrewListV2();
+    const personalPermissionsQuery = useMyPersonalPermissions(true);
+    const canViewPersonalList = personalPermissionsQuery.data?.effective.view === true &&
+        !personalPermissionsQuery.isFetching && !personalPermissionsQuery.isError;
 
     // Normalize and filter crew data for AG Grid
     // - Converts positions (e.g., "OS_1") to actual ranks (e.g., "OS")
@@ -175,6 +179,8 @@ export const CrewPoolModule_v2 = (): JSX.Element => {
         // First normalize the rank data
         let data = rawCrewData.map((crew: any) => ({
             ...crew,
+            dob: canViewPersonalList ? crew.dob : 'Restricted',
+            age: canViewPersonalList ? crew.age : 'Restricted',
             presentRank: normalizeRank(crew.presentRank || '') || crew.presentRank
         }));
         
@@ -220,7 +226,7 @@ export const CrewPoolModule_v2 = (): JSX.Element => {
             
             return matchesName && matchesVessel && matchesRank && matchesNationality && matchesStatus && matchesReliefDue && matchesPool && matchesManningAgent;
         });
-    }, [rawCrewData, normalizeRank, filters]);
+    }, [rawCrewData, normalizeRank, filters, canViewPersonalList]);
 
     const manningAgentOptions = useMemo(() => {
         if (!manningAgentsData || (manningAgentsData as any[]).length === 0) return [];
@@ -358,7 +364,7 @@ export const CrewPoolModule_v2 = (): JSX.Element => {
                     resizable: true,
                     wrapText: true,
                     autoHeight: true,
-                    valueFormatter: (params: any) => formatCompactDate(params.value)
+                    valueFormatter: (params: any) => params.value === 'Restricted' ? 'Restricted' : formatCompactDate(params.value)
                 },
                 {
                     headerName: 'Age',
@@ -372,6 +378,7 @@ export const CrewPoolModule_v2 = (): JSX.Element => {
                     resizable: true,
                     valueGetter: (params: any) => {
                         const val = params.data?.age;
+                        if (val === 'Restricted') return 'Restricted';
                         if (val == null || val === '') return null;
                         const num = Number(val);
                         return isNaN(num) ? null : num;
@@ -1207,8 +1214,8 @@ export const CrewPoolModule_v2 = (): JSX.Element => {
             firstName: c.firstName || '',
             middleName: c.middleName || '',
             familyName: c.familyName || '',
-            dob: c.dob || c.dateOfBirth || '',
-            age: c.age ?? null,
+            dob: canViewPersonalList ? (c.dob || c.dateOfBirth || '') : 'Restricted',
+            age: canViewPersonalList ? (c.age ?? null) : 'Restricted',
             presentRank: c.presentRank || '',
             nationality: c.nationality || '',
             lastVessel: c.lastVessel || '',
@@ -1226,7 +1233,7 @@ export const CrewPoolModule_v2 = (): JSX.Element => {
             crewUuid: c.crewUuid,
             };
         });
-    }, [terminatedCrewData, reactivatedQuery.data, showReactivated]);
+    }, [terminatedCrewData, reactivatedQuery.data, showReactivated, canViewPersonalList]);
 
     const [terminatedFilters, setTerminatedFilters] = useState({
         searchName: "",
@@ -1313,8 +1320,8 @@ export const CrewPoolModule_v2 = (): JSX.Element => {
                     headerClass: 'ag-header-cell-text-wrap'
                 },
                 { headerName: 'Family\nName', field: 'familyName', initialHide: true, width: viewportConfig.isDesktopOrLaptop ? undefined : 95, minWidth: 95, cellStyle: { fontSize: '13px', color: '#4f5863' }, filter: 'agTextColumnFilter', floatingFilter: viewportConfig.showFloatingFilters, sortable: true, resizable: true, headerClass: 'ag-header-cell-text-wrap' },
-                { headerName: 'DOB', field: 'dob', width: viewportConfig.isDesktopOrLaptop ? undefined : 90, minWidth: 90, cellStyle: { fontSize: '13px', color: '#4f5863', lineHeight: '1.2' }, filter: 'agDateColumnFilter', filterParams: { comparator: dateFilterComparator }, floatingFilter: viewportConfig.showFloatingFilters, sortable: true, resizable: true, wrapText: true, autoHeight: true, valueFormatter: (p: any) => formatCompactDate(p.value) },
-                { headerName: 'Age', field: 'age', width: viewportConfig.isDesktopOrLaptop ? undefined : 50, minWidth: 50, cellStyle: { fontSize: '13px', color: '#4f5863' }, filter: 'agNumberColumnFilter', floatingFilter: viewportConfig.showFloatingFilters, sortable: true, resizable: true },
+                { headerName: 'DOB', field: 'dob', width: viewportConfig.isDesktopOrLaptop ? undefined : 90, minWidth: 90, cellStyle: { fontSize: '13px', color: '#4f5863', lineHeight: '1.2' }, filter: 'agDateColumnFilter', filterParams: { comparator: dateFilterComparator }, floatingFilter: viewportConfig.showFloatingFilters, sortable: true, resizable: true, wrapText: true, autoHeight: true, valueFormatter: (p: any) => p.value === 'Restricted' ? 'Restricted' : formatCompactDate(p.value) },
+                { headerName: 'Age', field: 'age', width: viewportConfig.isDesktopOrLaptop ? undefined : 50, minWidth: 50, cellStyle: { fontSize: '13px', color: '#4f5863' }, filter: 'agNumberColumnFilter', floatingFilter: viewportConfig.showFloatingFilters, sortable: true, resizable: true, valueFormatter: (p: any) => p.value === 'Restricted' ? 'Restricted' : p.value },
                 { headerName: 'Rank', field: 'presentRank', width: viewportConfig.isDesktopOrLaptop ? undefined : 100, minWidth: 100, cellStyle: { fontSize: '13px', color: '#4f5863', lineHeight: '1.2' }, filter: 'agSetColumnFilter', floatingFilter: viewportConfig.showFloatingFilters, sortable: true, resizable: true, wrapText: true, autoHeight: true, headerClass: 'ag-header-cell-text-wrap' },
                 { headerName: 'Nation', field: 'nationality', width: viewportConfig.isDesktopOrLaptop ? undefined : 85, minWidth: 85, cellStyle: { fontSize: '13px', color: '#4f5863', lineHeight: '1.2' }, filter: 'agSetColumnFilter', floatingFilter: viewportConfig.showFloatingFilters, sortable: true, resizable: true, wrapText: true, autoHeight: true, headerClass: 'ag-header-cell-text-wrap' },
                 {

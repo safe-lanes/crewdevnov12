@@ -229,3 +229,13 @@ For structured live data, no other stop-rule conflict was found in the source/gr
 ## Discuss following point with your Development Team
 
 No unrelated repairs were made or proposed. The three operational training readers and their attachment routes remain exclusively with the development team; this report does not reopen that work.
+
+## Approved implementation boundary
+
+The subsequent approval resolved the file-ownership question: **B controls live
+structured particulars and every newly generated B-derived export, PDF and
+report. Files and frozen records owned by other workflows keep their existing
+permissions and are not redacted.** The live operational field assignment is
+unchanged. Implementation/release details and the named gap-closure cohort are
+in `docs/crew-database-personal-details-release.md`; the earlier stop in this
+preflight is historical, not a claim of an outstanding file-ownership blocker.

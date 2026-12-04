@@ -25,6 +25,7 @@ import { usePermissions } from "@/contexts/PermissionsContext";
 import { adminApiV2 } from "./api/adminApiV2";
 import { RecruitmentSectionPermissionEditor } from "./RecruitmentSectionPermissionEditor";
 import { MedicalSectionPermissionEditor } from "./MedicalSectionPermissionEditor";
+import { PersonalSectionPermissionEditor } from "./PersonalSectionPermissionEditor";
 import {BriefingSectionPermissionEditor} from "./BriefingSectionPermissionEditor";
 import {BRIEFING_ACTIONS,type BriefingDenial,type BriefingRights} from "@shared/crew-briefing-permissions";
 import { buildMenuTree, transformCrewPoolDisplayTree } from "./crewPoolPermissionTree";
@@ -36,6 +37,7 @@ import {
 import type { MenuItemApi, MenuTreeItem } from "./crewPoolPermissionTree";
 import { TAB_NAMES,type SectionDenial } from "@shared/recruitment-section-permissions";
 import type { MedicalDenial, MedicalRights } from "@shared/crew-medical-permissions";
+import { PERSONAL_ACTIONS, type PersonalDenial, type PersonalRights } from "@shared/crew-personal-permissions";
 import {
   useAccessControlMenusV2,
   useAccessControlRolesV2,
@@ -178,6 +180,8 @@ export default function AccessControlPage() {
   const [medicalRole,setMedicalRole]=useState<string|null>(null);
   const [briefingDenials,setBriefingDenials]=useState<BriefingDenial[]|null>(null);
   const [briefingRole,setBriefingRole]=useState<string|null>(null);
+  const [personalSectionDenials,setPersonalSectionDenials]=useState<PersonalDenial[]|null>(null);
+  const [personalRole,setPersonalRole]=useState<string|null>(null);
   const [protectedCascadeCells, setProtectedCascadeCells] = useState<Set<string>>(new Set());
   const [resetCascadeId, setResetCascadeId] = useState<string | null>(null);
 
@@ -201,6 +205,17 @@ export default function AccessControlPage() {
     enabled:!!selectedRoleUuid&&!!stateQuery.data?.allowed,
     queryFn:()=>adminApiV2.getBriefingSection(selectedRoleUuid!),
   });
+  const personalSectionQuery = useQuery({
+    queryKey: [`/api/v2/admin/access-control/roles/${encodeURIComponent(selectedRoleUuid ?? "")}/personal-section`],
+    enabled: !!selectedRoleUuid && !!stateQuery.data?.allowed,
+    queryFn: () => adminApiV2.getPersonalSection(selectedRoleUuid!),
+  });
+  useEffect(() => {
+    if (!isDirty && personalSectionQuery.data && selectedRoleUuid && personalRole !== selectedRoleUuid) {
+      setPersonalSectionDenials(personalSectionQuery.data.denies);
+      setPersonalRole(selectedRoleUuid);
+    }
+  }, [isDirty, personalSectionQuery.data, selectedRoleUuid, personalRole]);
   useEffect(()=>{
     if(!isDirty&&briefingQuery.data&&selectedRoleUuid&&briefingRole!==selectedRoleUuid){
       setBriefingDenials(briefingQuery.data.denies);setBriefingRole(selectedRoleUuid);
@@ -348,13 +363,14 @@ export default function AccessControlPage() {
   };
   const cascadeDraft: CascadeDraft = {
     menus: localPermissions, recruitment: sectionDenials ?? [],
-    medical: medicalSectionDenials ?? [], briefing: briefingDenials ?? [],
+    medical: medicalSectionDenials ?? [], briefing: briefingDenials ?? [], personal: personalSectionDenials ?? [],
   };
   const applyCascadeDraft = (result: ReturnType<typeof editCascade>) => {
     setLocalPermissions(result.draft.menus);
     setSectionDenials(result.draft.recruitment);
     setMedicalSectionDenials(result.draft.medical as MedicalDenial[]);
     setBriefingDenials(result.draft.briefing as BriefingDenial[]);
+    setPersonalSectionDenials((result.draft.personal ?? []) as PersonalDenial[]);
     setProtectedCascadeCells(result.protectedCells);
     setIsDirty(true);
     setCombinedSaveError("");
@@ -442,6 +458,8 @@ export default function AccessControlPage() {
     setMedicalRole(null);
     setBriefingRole(null);
     setBriefingDenials(null);
+    setPersonalSectionDenials(null);
+    setPersonalRole(null);
     setProtectedCascadeCells(new Set());
     setResetCascadeId(null);
   }, []);
@@ -511,6 +529,7 @@ export default function AccessControlPage() {
     if(sectionRole!==selectedRoleUuid||!sectionDenials||sectionQuery.isFetching||sectionQuery.isError)return;
     if (medicalRole !== selectedRoleUuid || !medicalSectionDenials || medicalSectionsQuery.isFetching || medicalSectionsQuery.isError) return;
     if(briefingRole!==selectedRoleUuid||!briefingDenials||briefingQuery.isFetching||briefingQuery.isError)return;
+    if (personalRole !== selectedRoleUuid || !personalSectionDenials || personalSectionQuery.isFetching || personalSectionQuery.isError) return;
     if (kpiTargetsRoleUuid !== selectedRoleUuid || !kpiTargetsQuery.data || kpiTargetsQuery.isFetching || kpiTargetsQuery.isError) return;
     if (!selectedRoleUuid || menuPermissionsRoleUuid !== selectedRoleUuid || !companyFormGrants || companyFormGrantsRoleUuid !== selectedRoleUuid ||
       trainingComplianceRoleUuid !== selectedRoleUuid || !trainingComplianceQuery.data ||
@@ -539,6 +558,7 @@ export default function AccessControlPage() {
         recruitmentSectionDenials:sectionDenials,
         medicalSectionDenials,
         briefingSectionDenials:briefingDenials,
+        personalSectionDenials,
       });
     } catch (error) {
       // A transport failure can lose a successful response after commit.
@@ -550,13 +570,14 @@ export default function AccessControlPage() {
     setProtectedCascadeCells(new Set());
     setIsDirty(false);
     await briefingQuery.refetch();
+    await personalSectionQuery.refetch();
     await sectionQuery.refetch();
     await Promise.all([permissionsQuery.refetch(), companyFormsQuery.refetch(), trainingComplianceQuery.refetch(), kpiTargetsQuery.refetch(), medicalSectionsQuery.refetch()]);
     toast({
       title: "Changes Saved",
       description: `Permissions for "${selectedRole?.assignedRole}" have been saved successfully.`,
     });
-  }, [briefingRole,briefingDenials,briefingQuery,sectionRole,sectionDenials,sectionQuery,medicalRole,medicalSectionDenials,medicalSectionsQuery,selectedRoleUuid, menuPermissionsRoleUuid, companyFormGrants, companyFormGrantsRoleUuid, trainingComplianceRoleUuid,
+  }, [briefingRole,briefingDenials,briefingQuery,personalRole,personalSectionDenials,personalSectionQuery,sectionRole,sectionDenials,sectionQuery,medicalRole,medicalSectionDenials,medicalSectionsQuery,selectedRoleUuid, menuPermissionsRoleUuid, companyFormGrants, companyFormGrantsRoleUuid, trainingComplianceRoleUuid,
     trainingComplianceAllowed, trainingComplianceQuery, permissionsLoading, permissionsQuery,
     companyFormsQuery, saveCombinedMutation, allMenuMuids, localPermissions, toast, dismiss, selectedRole,
     kpiTargetsRoleUuid, kpiTargetsQuery, kpiTargetsAllowed]);
@@ -573,6 +594,36 @@ export default function AccessControlPage() {
         denies={briefingDenials??[]} ready={briefingRole===selectedRoleUuid&&briefingDenials!==null&&!briefingQuery.isFetching&&!briefingQuery.isError}
         disabled={grantControlsDisabled} vessel={["ship","vessel"].includes(selectedRole?.roletype.trim().toLowerCase()??"")}
         onChange={next=>{protectSectionEdits(briefingDenials??[],next);setBriefingDenials(next);setIsDirty(true);setCombinedSaveError("");}}/>
+    </div>;
+    if (item.displayOnly === "personal") return <div key={item.muid}>
+      {personalSectionQuery.isError ? (
+        <div className="border-b border-gray-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert" data-testid="personal-sections-load-error">
+          <span>Personal section permissions could not be loaded. Existing denials are being preserved; saving is unavailable until they load.</span>
+          <button className="ml-2 underline" onClick={() => personalSectionQuery.refetch()}>Retry</button>
+        </div>
+      ) : personalRole !== selectedRoleUuid || !personalSectionDenials || personalSectionQuery.isLoading || personalSectionQuery.isFetching ? (
+        <div className="space-y-2 border-b border-gray-200 px-4 py-3" role="status" aria-label="Loading Personal section permissions" data-testid="personal-sections-loading">
+          <div className="h-3 w-32 animate-pulse rounded bg-gray-100" />
+          <div className="h-8 animate-pulse rounded bg-gray-100" />
+        </div>
+      ) : (
+        <PersonalSectionPermissionEditor
+          depth={depth}
+          source={Object.fromEntries(PERSONAL_ACTIONS.map(action => [
+            action,!!localPermissions[crewDatabaseMenuId??""]?.[`can${action}` as keyof Permission],
+          ])) as PersonalRights}
+          denies={personalSectionDenials}
+          ready={personalRole === selectedRoleUuid && !personalSectionQuery.isFetching && !personalSectionQuery.isError}
+          disabled={grantControlsDisabled}
+          vessel={!!isVesselClassifiedRole}
+          onChange={next => {
+            protectSectionEdits(personalSectionDenials ?? [], next);
+            setPersonalSectionDenials(next);
+            setIsDirty(true);
+            setCombinedSaveError("");
+          }}
+        />
+      )}
     </div>;
     const isDisplayPlaceholder = item.displayOnly === "placeholder";
     const isDisplayGroup = item.displayOnly === "group";
@@ -742,6 +793,7 @@ export default function AccessControlPage() {
   // Otherwise a late response could never initialize the remaining draft.
   const grantControlsDisabled = sectionRole!==selectedRoleUuid||sectionQuery.isFetching||sectionQuery.isError||combinedSavePending || !selectedRoleUuid ||
     briefingRole!==selectedRoleUuid||!briefingDenials||briefingQuery.isFetching||briefingQuery.isError||
+    personalRole!==selectedRoleUuid||!personalSectionDenials||personalSectionQuery.isFetching||personalSectionQuery.isError||
     medicalRole !== selectedRoleUuid || !medicalSectionDenials || medicalSectionsQuery.isFetching || medicalSectionsQuery.isError ||
     kpiTargetsRoleUuid !== selectedRoleUuid || kpiTargetsQuery.isFetching || kpiTargetsQuery.isError ||
     menuPermissionsRoleUuid !== selectedRoleUuid || companyFormGrantsRoleUuid !== selectedRoleUuid ||

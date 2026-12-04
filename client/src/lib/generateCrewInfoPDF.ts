@@ -162,6 +162,7 @@ export interface CrewInfoFormData {
     clinical: "Allowed" | "Restricted";
     doctorVisits: "Allowed" | "Restricted";
   };
+  personalAccess?: "Allowed" | "Restricted";
 }
 
 export interface DashboardData {
@@ -727,10 +728,10 @@ async function drawPartA(
   builder.drawFieldRow([
     { label: 'Relief Due', value: formatDate(statusData?.sailingDue || undefined) },
     { label: 'Next Availability', value: formatDate(statusData?.nextAvailability || formData.nextAvailability || undefined) },
-    { label: 'Nearest Airport', value: statusData?.nearestAirport || formData.nearestAirport || '' },
+    { label: 'Nearest Airport', value: formData.personalAccess === "Restricted" ? "Restricted" : statusData?.nearestAirport || formData.nearestAirport || '' },
   ]);
   
-  const nokInfo = formData.nokFirstName 
+  const nokInfo = formData.personalAccess === "Restricted" ? "Restricted" : formData.nokFirstName
     ? `${formData.nokFirstName} ${formData.nokFamilyName || ''}, ${formData.nokRelationship || ''}, ${formData.nokTelephone || ''}`.trim()
     : '';
   builder.drawFieldRow([
@@ -754,6 +755,7 @@ async function drawPartA(
 
 
 function drawPartB(builder: PDFBuilder, formData: CrewInfoFormData): void {
+  const privateValue = (value: string) => formData.personalAccess === "Restricted" ? "Restricted" : value;
   builder.drawSectionHeader('PART B - SEAFARER\'S PARTICULARS');
 
   builder.drawSubsectionHeader('B1 General Particulars');
@@ -763,31 +765,39 @@ function drawPartB(builder: PDFBuilder, formData: CrewInfoFormData): void {
     { label: 'Family Name', value: formData.familyName },
   ]);
   builder.drawFieldRow([
-    { label: 'Gender', value: formData.gender },
+    { label: 'Gender', value: privateValue(formData.gender) },
     { label: 'Rank', value: formData.presentRank },
     { label: 'Vessel Type', value: formData.vesselType?.join(', ') || '' },
   ]);
   builder.drawFieldRow([
     { label: 'Nationality', value: formData.nationality },
-    { label: 'Date of birth', value: formatDate(formData.dateOfBirth) },
-    { label: 'Age( Years )', value: formData.ageInYears },
+    { label: 'Date of birth', value: formData.personalAccess === "Restricted" ? "Restricted" : formatDate(formData.dateOfBirth) },
+    { label: 'Age( Years )', value: privateValue(formData.ageInYears) },
   ]);
   builder.drawFieldRow([
-    { label: 'Place of birth( City )', value: formData.placeOfBirthCity },
-    { label: 'Place of birth( Country )', value: formData.placeOfBirthCountry },
-    { label: 'Height( Cm )', value: formData.heightCm },
+    { label: 'Place of birth( City )', value: privateValue(formData.placeOfBirthCity) },
+    { label: 'Place of birth( Country )', value: privateValue(formData.placeOfBirthCountry) },
+    { label: 'Height( Cm )', value: privateValue(formData.heightCm) },
   ]);
   builder.drawFieldRow([
-    { label: 'Weight( kg )', value: formData.weightKg },
-    { label: 'BMI (Auto Generated)', value: formData.bmi },
-    { label: 'Native Language', value: formData.nativeLanguage },
+    { label: 'Weight( kg )', value: privateValue(formData.weightKg) },
+    { label: 'BMI (Auto Generated)', value: privateValue(formData.bmi) },
+    { label: 'Native Language', value: privateValue(formData.nativeLanguage) },
   ]);
   builder.drawFieldRow([
-    { label: 'Foreign Languages', value: formData.foreignLanguages },
-    { label: 'English Proficiency', value: formData.englishProficiency },
+    { label: 'Foreign Languages', value: privateValue(formData.foreignLanguages) },
+    { label: 'English Proficiency', value: privateValue(formData.englishProficiency) },
     { label: 'Manning Agent', value: formData.manningAgent },
   ]);
 
+  if (formData.personalAccess === "Restricted") {
+    builder.drawSubsectionHeader('B2 Address & Contact Info');
+    builder.drawFieldRow([{ label: 'Personal details', value: 'Restricted' }]);
+    builder.drawSubsectionHeader('B3 Family and NOK');
+    builder.drawFieldRow([{ label: 'Personal details', value: 'Restricted' }]);
+    builder.moveDown(LINE_HEIGHT);
+    return;
+  }
   builder.drawSubsectionHeader('B2 Address & Contact Info');
   builder.drawFieldRow([
     { label: 'Country of Residence', value: formData.countryOfResidence },

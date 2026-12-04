@@ -12,6 +12,7 @@ import { recordImportedCompanyService, type ImportSeaServiceOutcome } from "./cr
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { parseDateString } from "../utils/dateUtils";
 import { resolveAssignmentVesselUuid } from "../../crew-pool/services/assignmentVesselValidation";
+import {personalColumns} from "../../crew-pool/personalReadScope";
 
 // ── Module-level concurrency guard for Stage 1 ───────────────────────────────
 // Prevents two simultaneous requests from both running Phase 2 writes for the
@@ -669,7 +670,7 @@ export async function importCrewAssignments(
     // ── Initial data loads (parallel) ────────────────────────────────────────
     const [allCrew, allVessels, allPorts, allCompanyRanks]: [any[], any[], any[], any[]] =
       await Promise.all([
-        db.select().from(crewMembersV2).where(eq(crewMembersV2.isDeleted, false)),
+        db.select(personalColumns(crewMembersV2)).from(crewMembersV2).where(eq(crewMembersV2.isDeleted, false)),
         db.select().from(masterVessels),
         db.select().from(masterPorts).where(eq(masterPorts.isDeleted, false)),
         db.select().from(admCompanyRanksV2).where(eq(admCompanyRanksV2.isDeleted, false)),

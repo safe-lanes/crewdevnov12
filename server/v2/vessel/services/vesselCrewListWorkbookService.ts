@@ -5,6 +5,7 @@ import { admCompanyRanksV2, admAvailableRanksV2 } from "../../../../shared/v2/ad
 import { crewMembersV2, crewSeaService } from "../../../../shared/v2/crew-pool/schema";
 import { and, eq, ilike, inArray, isNull, or } from "drizzle-orm";
 import type { VesselCrewListDoc } from "./vesselCrewListParserService";
+import {personalColumns} from "../../crew-pool/personalReadScope";
 
 function norm(str?: string | null): string {
   return (str || "")
@@ -761,7 +762,7 @@ export async function generateVesselImportWorkbook(docs: VesselCrewListDoc[]): P
     db.select().from(admCompanyRanksV2).where(eq(admCompanyRanksV2.isDeleted, false)),
     db.select().from(admAvailableRanksV2).where(eq(admAvailableRanksV2.isDeleted, false)),
     nameTokenArray.length > 0
-      ? db.select().from(crewMembersV2).where(
+      ? db.select(personalColumns(crewMembersV2)).from(crewMembersV2).where(
           and(
             eq(crewMembersV2.isDeleted, false),
             or(

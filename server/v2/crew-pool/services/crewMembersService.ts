@@ -70,6 +70,7 @@ interface PaginationMeta {
 }
 
 interface CrewFullProfile {
+  personalAccess: "Allowed" | "Restricted";
   medicalAccess: { fitness: string; clinical: string; doctorVisits: string };
   crew: CrewMemberV2;
   personalDetails: CrewPersonalDetails | null;

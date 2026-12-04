@@ -27,7 +27,7 @@ describe("Crew Pool permission tree display hierarchy", () => {
     expect(pool.children.map(node => node.muid)).toEqual(["database", "terminated"]);
     const database = pool.children[0];
     expect(database.children.map(node => node.displayName)).toEqual([
-      "A — Dashboard", "B — Seafarer's particulars", "C — Travel & ID documents",
+      "A — Dashboard", "B — Personal details", "C — Travel & ID documents",
       "D — Training & certificates", "E — Sea service", "F — Medical",
       "G — Briefing & debriefing", "H — Internal comments",
     ]);

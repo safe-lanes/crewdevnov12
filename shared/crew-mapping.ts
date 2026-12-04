@@ -260,6 +260,7 @@ const JSON_FIELDS = [
  * Helper function to calculate age from date of birth
  */
 function calculateAge(dateOfBirth: string | null): string {
+  if (dateOfBirth === "Restricted") return "Restricted";
   if (!dateOfBirth) return '';
   
   const birthDate = new Date(dateOfBirth);

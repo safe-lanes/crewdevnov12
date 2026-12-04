@@ -1,6 +1,7 @@
 import { apiRequest } from '@/lib/queryClient';
 import type { CompanyFormGrants } from '@shared/v2/admin/companyFormPermissions';
 import type { MedicalDenial, MedicalRights } from '@shared/crew-medical-permissions';
+import type { PersonalDenial, PersonalRights } from '@shared/crew-personal-permissions';
 
 const V2_BASE = '/api/v2/admin';
 
@@ -541,7 +542,7 @@ export const adminApiV2 = {
 
   async saveCombinedAccessControlPermissions(
     ruid: string,
-    payload: { permissions: any[]; companyFormGrants: CompanyFormGrants; trainingComplianceAllowed: boolean; kpiTargetsAllowed?: boolean; recruitmentSectionDenials?: import("@shared/recruitment-section-permissions").SectionDenial[]; medicalSectionDenials?: MedicalDenial[]; briefingSectionDenials?: import("@shared/crew-briefing-permissions").BriefingDenial[] },
+    payload: { permissions: any[]; companyFormGrants: CompanyFormGrants; trainingComplianceAllowed: boolean; kpiTargetsAllowed?: boolean; recruitmentSectionDenials?: import("@shared/recruitment-section-permissions").SectionDenial[]; medicalSectionDenials?: MedicalDenial[]; briefingSectionDenials?: import("@shared/crew-briefing-permissions").BriefingDenial[]; personalSectionDenials?: PersonalDenial[] },
   ): Promise<{ permissions: unknown[]; companyFormGrants: CompanyFormGrants; trainingComplianceAllowed: boolean; kpiTargetsAllowed?: boolean }> {
     const res = await apiRequest(
       'PUT',
@@ -557,6 +558,16 @@ export const adminApiV2 = {
   }>{
     const res=await apiRequest("GET",`${V2_BASE}/access-control/roles/${encodeURIComponent(ruid)}/briefing-section`);
     return res.json();
+  },
+  async getPersonalSection(ruid: string): Promise<{
+    source: PersonalRights; denies: PersonalDenial[]; effective: PersonalRights;
+  }> {
+    const response = await apiRequest("GET", `${V2_BASE}/access-control/roles/${encodeURIComponent(ruid)}/personal-section`);
+    const data = await response.json();
+    if (!data?.source || !Array.isArray(data.denies) || !data.effective) {
+      throw new Error("Personal section permissions could not be loaded.");
+    }
+    return data;
   },
   async getMedicalSections(ruid: string): Promise<{
     source: MedicalRights;

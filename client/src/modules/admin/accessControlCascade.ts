@@ -2,6 +2,7 @@ import type { MenuTreeItem } from "./crewPoolPermissionTree";
 import { BRIEFING_RESOURCE } from "@shared/crew-briefing-permissions";
 import { FITNESS_RESOURCE, MEDICAL_PARTS } from "@shared/crew-medical-permissions";
 import { RECRUITMENT_PERMISSION_ROWS, TAB_NAMES } from "@shared/recruitment-section-permissions";
+import { PERSONAL_RESOURCE } from "@shared/crew-personal-permissions";
 
 export const CASCADE_ACTIONS = ["view", "create", "edit", "delete"] as const;
 export type CascadeAction = typeof CASCADE_ACTIONS[number];
@@ -12,8 +13,9 @@ export type CascadeDraft = {
   recruitment: CascadeDenial[];
   medical: CascadeDenial[];
   briefing: CascadeDenial[];
+  personal?: CascadeDenial[];
 };
-type DenialGroup = "recruitment" | "medical" | "briefing";
+type DenialGroup = "recruitment" | "medical" | "briefing" | "personal";
 export type CascadeNode = {
   id: string;
   label: string;
@@ -40,11 +42,15 @@ export function cascadeForest(tree: MenuTreeItem[]): CascadeNode[] {
     const node: CascadeNode = {
       id: item.muid, label: item.displayName || item.name,
       kind: item.displayOnly === "placeholder" ? "mirror" : item.displayOnly === "group" ? "heading" :
-        item.displayOnly === "briefing" ? "briefing" : "menu",
+        item.displayOnly === "briefing" ? "briefing" : item.displayOnly === "personal" ? "personal" : "menu",
       menuName: name, children: item.children.map(convert),
     };
     if (node.kind === "briefing") {
       node.id = BRIEFING_RESOURCE;
+      node.source = database?.muid;
+    }
+    if (node.kind === "personal") {
+      node.id = PERSONAL_RESOURCE;
       node.source = database?.muid;
     }
     if (name === "cp medical") {
@@ -98,6 +104,8 @@ export function cascadeAvailable(node: CascadeNode, action: CascadeAction, draft
   if (options.vessel && action !== "view") return false;
   if (node.kind === "medical") return source ||
     (node.id === FITNESS_RESOURCE && action === "view" && options.operationalFitness);
+  if (node.kind === "personal") return source &&
+    (action === "view" || !draft.personal?.some(item => item.action === "view"));
   return source && (action === "view" || !draft.briefing.some(item => item.action === "view"));
 }
 
@@ -105,19 +113,22 @@ export function cascadeValue(node: CascadeNode, action: CascadeAction, draft: Ca
   roots: CascadeNode[], options: CascadeOptions): boolean {
   if (node.kind === "menu") return !!draft.menus[node.id]?.[`can${action}`];
   if (node.kind === "heading" || node.kind === "mirror") return false;
+  const denials = node.kind === "personal" ? (draft.personal ?? []) : draft[node.kind];
   return cascadeAvailable(node, action, draft, roots, options) &&
-    !draft[node.kind].some(item => item.resource === node.id && item.action === action);
+    !denials.some(item => item.resource === node.id && item.action === action);
 }
 
 function writeCell(node: CascadeNode, action: CascadeAction, value: boolean, draft: CascadeDraft) {
   if (node.kind === "menu") {
     draft.menus[node.id] = { ...(draft.menus[node.id] ?? emptyPermission()), [`can${action}`]: value };
   } else if (node.kind !== "heading" && node.kind !== "mirror") {
-    const rows = draft[node.kind];
+    const rows = node.kind === "personal" ? (draft.personal ?? []) : draft[node.kind];
     const denied = rows.some(item => item.resource === node.id && item.action === action);
     if (denied === !value) return; // Preserve existing order and byte-for-byte no-op drafts.
-    draft[node.kind] = value ? rows.filter(item => !(item.resource === node.id && item.action === action)) :
+    const next = value ? rows.filter(item => !(item.resource === node.id && item.action === action)) :
       [...rows, { resource: node.id, action }];
+    if (node.kind === "personal") draft.personal = next;
+    else draft[node.kind] = next;
   }
 }
 
@@ -128,7 +139,7 @@ export function editCascade(roots: CascadeNode[], input: CascadeDraft, options: 
   const parent = flattenCascade(roots).find(node => node.id === id);
   if (!parent || parent.kind !== "menu") return { draft: input, protectedCells: new Set(protectedCells) };
   const draft: CascadeDraft = { menus: { ...input.menus }, recruitment: [...input.recruitment],
-    medical: [...input.medical], briefing: [...input.briefing] };
+    medical: [...input.medical], briefing: [...input.briefing], ...(input.personal ? { personal: [...input.personal] } : {}) };
   const protection = new Set(protectedCells);
   const parentValues = Object.fromEntries(CASCADE_ACTIONS.map(action =>
     [action, cascadeValue(parent, action, input, roots, options)])) as Record<CascadeAction, boolean>;
@@ -171,10 +182,10 @@ export function cascadeResetChanges(roots: CascadeNode[], draft: CascadeDraft, n
   return flattenCascade(roots).flatMap(node => CASCADE_ACTIONS.flatMap(action => {
     const before = node.kind === "menu" ? !!draft.menus[node.id]?.[`can${action}`] :
       node.kind === "heading" || node.kind === "mirror" ? false :
-        draft[node.kind].some(item => item.resource === node.id && item.action === action);
+        (node.kind === "personal" ? (draft.personal ?? []) : draft[node.kind]).some(item => item.resource === node.id && item.action === action);
     const after = node.kind === "menu" ? !!next.menus[node.id]?.[`can${action}`] :
       node.kind === "heading" || node.kind === "mirror" ? false :
-        next[node.kind].some(item => item.resource === node.id && item.action === action);
+        (node.kind === "personal" ? (next.personal ?? []) : next[node.kind]).some(item => item.resource === node.id && item.action === action);
     return before === after ? [] : [`${node.label} (${node.id}) — ${action}: ${node.kind === "menu"
       ? after ? "select" : "unselect" : after ? "deny" : "clear denial"}`];
   }));

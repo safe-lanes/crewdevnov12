@@ -8,6 +8,8 @@ import {
   type CascadeDraft,
 } from "../client/src/modules/admin/accessControlCascade";
 import { FITNESS_RESOURCE } from "../shared/crew-medical-permissions";
+import {PERSONAL_RESOURCE} from "../shared/crew-personal-permissions";
+import {BRIEFING_RESOURCE} from "../shared/crew-briefing-permissions";
 
 const out = "generated-artifacts/access-control-cascade";
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, options: "-c default_transaction_read_only=on" });
@@ -39,7 +41,8 @@ try {
       const forRole = (items: typeof medical) => items.filter(d => d.role_id === role.ruid)
         .map(({ resource, action }) => ({ resource, action }));
       const draft: CascadeDraft = { menus: permissions, recruitment: forRole(recruitment),
-        medical: forRole(medical), briefing: forRole(briefing) };
+        medical: forRole(medical), briefing: forRole(briefing.filter(d=>d.resource===BRIEFING_RESOURCE)),
+        personal:forRole(briefing.filter(d=>d.resource===PERSONAL_RESOURCE)) };
       const before = JSON.stringify(draft);
       const active = role.is_active && !role.is_deleted;
       const options = { vessel: ["ship", "vessel"].includes(role.roletype?.trim().toLowerCase()),
@@ -54,9 +57,10 @@ try {
               ? menus.filter(m => m.parentMenu === node.source).some(m => permissions[m.muid]?.[`can${action}`])
               : !!permissions[node.source ?? ""]?.[`can${action}`];
             old = (source || (node.id === FITNESS_RESOURCE && action === "view" && options.operationalFitness)) &&
-              !draft[node.kind].some(d => d.resource === node.id && d.action === action);
+              !(node.kind==="personal"?(draft.personal??[]):draft[node.kind]).some(d => d.resource === node.id && d.action === action);
             if (node.kind !== "recruitment" && options.vessel && action !== "view") old = false;
             if (node.kind === "briefing" && action !== "view" && draft.briefing.some(d => d.action === "view")) old = false;
+            if (node.kind === "personal" && action !== "view" && draft.personal?.some(d => d.action === "view")) old = false;
           }
           const next = cascadeValue(node, action, draft, roots, options);
           assert.equal(next, old, `STOP: effective editor action changed at ${node.label} ${action}`);

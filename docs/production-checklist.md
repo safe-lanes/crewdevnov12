@@ -301,3 +301,20 @@ engine constraints.
 - Client-facing note: onboard doctor-visit recording moves from the crew
   record to the new Vessel tab and must be enabled by the client's
   administrator. Office entry remains in Part F.
+
+### Mandatory per-tenant Part B private-particulars review
+
+- Before deploying Crew Database **B — Personal details**, run
+  `node scripts/crew-database-production-access-check.mjs` read-only for each
+  tenant and review `personalPart`, including active roles/stored-user counts
+  lacking Crew Database View and unresolved role groups.
+- Record the legacy collection, vessel export, English-proficiency/compliance
+  and contact-report private-read gap closures individually. Full profile and
+  dashboard aliases already require Crew Database View; do not invent default
+  losses there. See `docs/crew-database-personal-details-release.md`.
+- Apply migration 0293 after 0292. Source grants are unchanged; the B override
+  is deny-only. Test an inherited role and a deliberately denied test role.
+  Verify fixed Restricted family groups without revealing whether rows exist.
+- **B controls live structured particulars and every newly generated B-derived
+  export, PDF and report. Files and frozen records owned by other workflows
+  keep their existing permissions and are not redacted.**

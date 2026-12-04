@@ -123,6 +123,14 @@ describe("Part B real persistence and SQL-side privacy",()=>{
       for(const crew of ["personal-crew-1","personal-crew-2"])
         expect((await call("GET",`/api/v2/crew-pool/crew/${crew}/${suffix}`)).body).toBe("Restricted");
     expect((await call("PATCH","/api/v2/crew-pool/crew/personal-crew-1",{dob:"1981-01-01"})).status).toBe(403);
+    expect((await call("PATCH","/api/v2/crew-pool/crew/personal-crew-1",{dob:"1980-01-02"})).status).toBe(403);
+    expect((await call("DELETE","/api/v2/crew-pool/crew/personal-crew-1")).status).toBe(403);
+    expect((await call("POST","/api/v2/crew-pool/crew",{
+      firstName:"TEST ONLY",familyName:"Refused private creation",empNo:"TEST-PERSONAL-REFUSE",dob:"1981-02-03",
+    })).status).toBe(403);
+    expect((await call("PUT","/api/v2/crew-pool/crew/personal-crew-1/personal",{nextAvailability:"2027-02-01"})).status).toBe(200);
+    expect((await pool.query("SELECT next_availability FROM crew_personal_details WHERE crew_uuid='personal-crew-1'")).rows[0].next_availability)
+      .toBe("2027-02-01");
     expect((await call("PATCH","/api/v2/crew-pool/crew/personal-crew-1",{firstName:"TEST ONLY Operational rename"})).status).toBe(200);
     expect((await pool.query("SELECT dob FROM crew_members_v2 WHERE crew_uuid='personal-crew-1'")).rows[0].dob).toBe("1980-01-02");
     const noSource=await call("GET","/api/v2/crew-pool/crew/personal-crew-1/profile",undefined,81003);

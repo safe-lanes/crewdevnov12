@@ -14,7 +14,7 @@ export interface MenuTreeItem {
   name: string;
   displayName: string | null;
   children: MenuTreeItem[];
-  displayOnly?: "placeholder" | "group" | "briefing";
+  displayOnly?: "placeholder" | "group" | "briefing" | "personal";
 }
 
 export function buildMenuTree(menus: MenuItemApi[]): MenuTreeItem[] {
@@ -74,7 +74,7 @@ function displayLabel(node: MenuTreeItem, label: string): MenuTreeItem {
   return { ...node, displayName: label };
 }
 
-function placeholder(part: "B" | "G", label: string): MenuTreeItem {
+function placeholder(part: "G", label: string): MenuTreeItem {
   return {
     muid: `display-only:crew-pool:${part}`,
     name: label,
@@ -138,7 +138,8 @@ export function transformCrewPoolDisplayTree(tree: MenuTreeItem[]): MenuTreeItem
       };
       const orderedParts: MenuTreeItem[] = [
         ...labelledParts.filter(item => item.displayName?.startsWith("A —")),
-        placeholder("B", "Seafarer's particulars"),
+          { muid: "display-only:crew-pool:B", name: "Personal details",
+            displayName: "B — Personal details", children: [], displayOnly: "personal" },
         ...labelledParts.filter(item => item.displayName?.startsWith("C —")),
         ...labelledParts.filter(item => item.displayName?.startsWith("D —")),
         ...labelledParts.filter(item => item.displayName?.startsWith("E —")),

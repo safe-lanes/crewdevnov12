@@ -16,6 +16,7 @@ import {
 import { importAttachmentsZip } from "../services/crewAttachmentImportService";
 import { readableImportCrew } from "../middleware/bulkAccess";
 import { CrewWriteError, requireCrewAction } from "../middleware/writeAccess";
+import {personalActionAllowed} from "../personalReadScope";
 import { medicalWriteAllowed } from "../medicalWritePermissions";
 import {briefingActionAllowed} from "../briefingReadScope";
 import { crewWriteFamilies } from "../../../../shared/crew-write-policy.mjs";
@@ -114,6 +115,8 @@ export const crewImportController = {
       const result = await executeImport(buffer, async counts => {
         for (const [key, count] of Object.entries(counts)) {
           if (!count) continue;
+          if(["crew","personalDetails","addresses","familyInfo","children","nok"].includes(key)&&!personalActionAllowed("create"))
+            throw new CrewWriteError(403,"Restricted");
           const family = key === "seaService" ? "sea-service" : key === "doctorVisits" ? "doctor-visits" : key;
           if(["briefings","debriefings"].includes(family)&&!briefingActionAllowed("create"))
             throw new CrewWriteError(403,"Restricted");

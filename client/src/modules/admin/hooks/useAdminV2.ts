@@ -847,6 +847,7 @@ export function useSaveCombinedAccessControlPermissionsV2() {
       recruitmentSectionDenials,
       medicalSectionDenials,
       briefingSectionDenials,
+      personalSectionDenials,
     }: {
       ruid: string;
       permissions: any[];
@@ -856,7 +857,8 @@ export function useSaveCombinedAccessControlPermissionsV2() {
       recruitmentSectionDenials?: import("@shared/recruitment-section-permissions").SectionDenial[];
       medicalSectionDenials?: MedicalDenial[];
       briefingSectionDenials?: import("@shared/crew-briefing-permissions").BriefingDenial[];
-    }) => adminApiV2.saveCombinedAccessControlPermissions(ruid, { permissions, companyFormGrants, trainingComplianceAllowed, kpiTargetsAllowed,recruitmentSectionDenials, medicalSectionDenials,briefingSectionDenials }),
+      personalSectionDenials?: import("@shared/crew-personal-permissions").PersonalDenial[];
+    }) => adminApiV2.saveCombinedAccessControlPermissions(ruid, { permissions, companyFormGrants, trainingComplianceAllowed, kpiTargetsAllowed,recruitmentSectionDenials, medicalSectionDenials,briefingSectionDenials,personalSectionDenials }),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: [V2_KEY, 'access-control', 'permissions', variables.ruid] });
       queryClient.invalidateQueries({
@@ -874,6 +876,7 @@ export function useSaveCombinedAccessControlPermissionsV2() {
       queryClient.invalidateQueries({ queryKey: ['/api/v2/admin/access-control/my-permissions'] });
       queryClient.invalidateQueries({queryKey:["recruitment-section-access"]});
       queryClient.invalidateQueries({ queryKey: [`/api/v2/admin/access-control/roles/${encodeURIComponent(variables.ruid)}/medical-sections`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/v2/admin/access-control/roles/${encodeURIComponent(variables.ruid)}/personal-section`] });
       queryClient.invalidateQueries({ queryKey: ['/api/v2/admin/training-compliance/my-permission'] });
     },
   });

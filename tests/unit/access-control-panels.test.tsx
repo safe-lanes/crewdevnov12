@@ -31,6 +31,8 @@ vi.mock("@/modules/admin/AccessAuditHistory", () => ({
 }));
 vi.mock("@/modules/admin/api/adminApiV2", () => ({
   adminApiV2: {
+    getPersonalSection:async()=>({source:{view:false,create:false,edit:false,delete:false},
+      denies:[],effective:{view:false,create:false,edit:false,delete:false}}),
     getBriefingSection:async()=>({source:{view:false,create:false,edit:false,delete:false},
       effective:{view:false,create:false,edit:false,delete:false},denies:[]}),
     getRecruitmentSections:async()=>({denies:mocks.recruitmentDenials}),
@@ -256,20 +258,18 @@ describe("Access Control configure-once panels", () => {
       const clinical = screen.getByTestId("medical-deny-crew_database.medical.clinical-view");
       expect(clinical).toHaveAttribute("aria-checked", String(view));
       expect(clinical.hasAttribute("disabled")).toBe(!view);
-      for (const label of ["B — Seafarer's particulars"]) {
+      for (const label of ["B — Personal details"]) {
         const text = screen.getByText(label, { exact: true });
         const row = text.closest('[data-testid^="permission-row-"]');
         // Locate the entire display row independently of its synthetic UI id.
         const controls = row?.querySelectorAll('[role="checkbox"]');
         expect(controls?.length).toBe(5);
         controls?.forEach(control => {
-          expect(control).toBeDisabled();
-          expect(control).toHaveClass("disabled:opacity-100","disabled:cursor-not-allowed");
+          expect(control.hasAttribute("disabled")).toBe(!view);
           expect(control).toHaveAttribute("aria-checked", String(view));
-          fireEvent.click(control);
         });
       }
-      expect(screen.getAllByText("Inherits Crew Database. Independent control coming in a later release.")).toHaveLength(1);
+      expect(screen.queryAllByText("Inherits Crew Database. Independent control coming in a later release.")).toHaveLength(0);
       expect(screen.getByTestId("briefing-permission-view")).toHaveAttribute("aria-checked",String(view));
       expect(screen.getByTestId("briefing-permission-view").hasAttribute("disabled")).toBe(!view);
       expect(screen.getByTestId("checkbox-terminated-cancreate")).toBeDisabled();
@@ -376,6 +376,7 @@ describe("Access Control configure-once panels", () => {
       recruitmentSectionDenials:[],
       medicalSectionDenials:[],
       briefingSectionDenials:[],
+      personalSectionDenials:[],
     }));
     expect(mocks.refetchForms).toHaveBeenCalled();
     expect(mocks.refetchMenus).toHaveBeenCalled();

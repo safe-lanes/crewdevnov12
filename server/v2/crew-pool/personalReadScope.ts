@@ -27,11 +27,11 @@ export function personalColumns<T extends Parameters<typeof getTableColumns>[0]>
 export const personalDetailColumns=<T extends Parameters<typeof getTableColumns>[0]>(table:T)=>
   personalColumns(table,PERSONAL_DETAIL_FIELDS);
 export function personalLegacyColumns<T extends Parameters<typeof getTableColumns>[0]>(table:T,existing?:any) {
-  const columns=existing??getTableColumns(table);
-  if(personalVisible())return columns;
   const raw=getTableColumns(table);
+  const columns=existing??raw;
+  if(personalVisible())return columns as typeof raw;
   return {...columns,...Object.fromEntries(Object.entries(raw).filter(([key])=>PERSONAL_LEGACY_FIELDS.has(key))
-    .map(([key,column])=>[key,sql`'Restricted'`.as(column.name)]))} as typeof columns;
+    .map(([key,column])=>[key,sql`'Restricted'`.as(column.name)]))} as typeof raw;
 }
 
 export const personalReadScope:RequestHandler=async(req,res,next)=>{
