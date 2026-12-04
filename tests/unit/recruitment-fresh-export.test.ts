@@ -9,20 +9,41 @@ import { join } from "node:path";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const rights = (n: number) => Array.from({ length: n }, () => ({ view: true }));
-it.each(["part-a/access", "screening/access", "part-c/access"])(
-  "refuses rendering if %s is revoked after fetching fresh inputs", async path => {
+it.each([
+  { path: "part-a/access", index: 0 }, { path: "screening/access", index: 5 },
+  { path: "screening/access", index: 6 }, ...[0, 1, 2].map(index => ({ path: "part-c/access", index })),
+])(
+  "refuses rendering if $path index $index is revoked after fetching fresh inputs", async ({ path, index }) => {
     let revoked = false;
     const read = vi.fn(async (p: string) => {
       if (p === "part-a/access") return { view: !(revoked && path === p) };
       if (p === "part-a/export") return { core: { firstName: "fresh" } };
       const r = rights(p.startsWith("screening") ? 8 : 3);
-      if (revoked && p === path) r[0].view = false;
+      if (revoked && p === path) r[index].view = false;
       return { rights: r, sections: {} };
     });
     const bundle = await freshRecruitmentExport(read);
     expect(read).toHaveBeenCalledWith("part-c/export");
     revoked = true;
     await expect(bundle.assertCurrent()).rejects.toThrow("Your access changed");
+  },
+);
+it.each(["In Progress", "Recruited", "Waitlist", "Rejected"])(
+  "does not print cached B6 or B7 content in a denied PDF for %s", async () => {
+    let blob: Blob | undefined;
+    vi.spyOn(URL, "createObjectURL").mockImplementation(value => { blob = value as Blob; return "blob:test"; });
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    vi.stubGlobal("document", { createElement: () => ({ click() {} }), body: { appendChild() {}, removeChild() {} } });
+    await generateRecruitmentPDF({
+      b6Interviews: [{ comments: "B6-PRIVATE-CACHED" }], b7TrainingNeeds: [{ training: "B7-PRIVATE-CACHED" }],
+    } as any, "TEST ONLY", [], false, []);
+    const dir = await mkdtemp(join(tmpdir(), "confidentiality-pdf-"));
+    try {
+      const file = join(dir, "test.pdf");
+      await writeFile(file, Buffer.from(await blob!.arrayBuffer()));
+      const text = execFileSync("pdftotext", [file, "-"], { encoding: "utf8" });
+      expect(text).not.toContain("B6-PRIVATE-CACHED"); expect(text).not.toContain("B7-PRIVATE-CACHED");
+    } finally { await rm(dir, { recursive: true }); }
   },
 );
 it.each(["In Progress", "Recruited", "Waitlist", "Rejected"].flatMap(status =>
