@@ -75,6 +75,7 @@ describe('crew-list table controls', () => {
     openPopover('Columns');
     const agent = screen.getByRole('checkbox', { name: 'Manning Agent' });
     expect(agent.getAttribute('aria-checked')).toBe('false');
+    expect(agent.className).toContain('data-[state=checked]:bg-[#2196f3]');
     fireEvent.click(agent);
     expect(toggle).toHaveBeenCalledWith('manningAgent');
   });
@@ -94,10 +95,13 @@ describe('crew-list table controls', () => {
       filter={{ type: 'values', values: ['Indian', 'British'] }}
       onChange={onChange} /></tr></thead></table>);
     expect(screen.getByRole('button', { name: 'Filter Nationality' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Filter Nationality' }).className).toContain('[&_svg]:size-3');
     openPopover('Filter Nationality');
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'ind' } });
     expect(screen.queryByRole('checkbox', { name: 'British' })).toBeNull();
     expect(screen.getAllByRole('checkbox', { name: 'Indian' })).toHaveLength(1);
+    expect(screen.getByRole('checkbox', { name: 'Indian' }).className).toContain('data-[state=checked]:bg-[#2196f3]');
+    expect(screen.getByRole('button', { name: 'Apply' }).className).toContain('bg-[#2196f3]');
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('checkbox', { name: 'British' }));
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
