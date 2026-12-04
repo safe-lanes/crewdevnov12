@@ -709,7 +709,7 @@ class PDFBuilder {
   }
 }
 
-export async function generateRecruitmentPDF(formData: FormData, candidateName: string, visibleSections: number[],includePartA=true): Promise<void> {
+export async function generateRecruitmentPDF(formData: FormData, candidateName: string, visibleSections: number[],includePartA=true,visiblePartC=[1,2,3]): Promise<void> {
   const pdfDoc = await PDFDocument.create();
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
@@ -722,7 +722,7 @@ export async function generateRecruitmentPDF(formData: FormData, candidateName: 
 
   if(includePartA)await drawPartA(builder, formData);
   drawPartB(builder, formData, visibleSections);
-  drawPartC(builder, formData);
+  if(visiblePartC.length)drawPartC(builder, formData,visiblePartC);
 
   builder.finalizeDocument();
 
@@ -1287,9 +1287,10 @@ function drawPartB(builder: PDFBuilder, formData: FormData, visibleSections: num
 }
 
   }
-function drawPartC(builder: PDFBuilder, formData: FormData): void {
+function drawPartC(builder: PDFBuilder, formData: FormData,visiblePartC:number[]): void {
   builder.drawSectionHeader('PART C - APPROVAL');
 
+  if(visiblePartC.includes(1)){
   builder.drawSubsectionHeader('C.1 Approval');
   builder.drawText('C1.1 Approved?', MARGIN, 9, 'normal');
   builder.moveDown(LINE_HEIGHT + 2);
@@ -1311,6 +1312,8 @@ function drawPartC(builder: PDFBuilder, formData: FormData): void {
   }
   builder.moveDown(LINE_HEIGHT);
 
+  }
+  if(visiblePartC.includes(2)){
   builder.drawSubsectionHeader('C2. Suitable for');
   builder.drawText('C2.1 Vessel type(s):', MARGIN, 9, 'normal');
   builder.moveDown(LINE_HEIGHT);
@@ -1322,6 +1325,8 @@ function drawPartC(builder: PDFBuilder, formData: FormData): void {
   builder.drawText(formData.c2FleetGroups && formData.c2FleetGroups.length > 0 ? formData.c2FleetGroups.join(', ') : '-', MARGIN + 10, 9, 'normal');
   builder.moveDown(LINE_HEIGHT);
 
+  }
+  if(visiblePartC.includes(3)){
   builder.drawSubsectionHeader('C3 Recruited & Assigned to');
   builder.checkPageBreak(40);
   builder.drawText('C3.1 Recruitment confirmed:', MARGIN, 9, 'normal');
@@ -1350,4 +1355,5 @@ function drawPartC(builder: PDFBuilder, formData: FormData): void {
   builder.moveDown(LINE_HEIGHT);
   
   builder.drawSubmissionInfo(formData.c3SubmittedBy, formData.c3SubmittedDate);
+  }
 }

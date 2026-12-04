@@ -43,6 +43,7 @@ import { usePermissions } from '@/contexts/PermissionsContext';
 import { useNationalitiesV2, useVesselTypesV2, useCountriesV2, useLanguagesV2, useUsersV2, useVesselsV2, useFleetGroupsV2, useManningAgentsV2, useTrainingCategoryOptionsV2, withLegacyCategory, useTrainingStatusOptionsV2, withLegacyStatus } from '@/hooks/v2/useMasterDataV2';
 import { generateRecruitmentPDF } from '@/lib/generateRecruitmentPDF';
 import {clearPartA,partAExportPatch} from "./lib/partAExport";
+import {freshRecruitmentExport,partCExportPatch} from "./lib/freshExport";
 import { PART_C_SECTIONS, type SectionAction } from '@shared/recruitment-section-permissions';
 import { formatDate } from '@/utils/format';
 import { applyDialingCode, getDialingCode, normalizeMobileInput, validateMobileNumber } from './countryDialingCodes';
@@ -2917,29 +2918,21 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
         if(!response.ok)throw Error("Your access changed. Reload before exporting.");
         return response.json();
       };
-      const current=await read("part-a/access");
-      const fresh=await screeningCandidateRequest<{sections:Record<string,ScreeningAggregate>}>(recCanUuid,"export");
+      const bundle=await freshRecruitmentExport(read);
+      const current=bundle.partA, fresh=bundle.partB;
       const empty=getInitialFormData();
-      let exportData:any=clearPartA({...displayFormData},empty);
-      if(current.view)exportData={...exportData,...partAExportPatch(await read("part-a/export"))};
+      let exportData:any={...empty,...partCExportPatch(bundle.partC.sections)};
+      if(current.view)exportData={...exportData,...partAExportPatch(bundle.profile)};
       exportData.visas=exportData.visas.map((visa:LocalFormData["visas"][number])=>({...visa,issuingCountry:visaCountryLabel(visa)}));
       const candidateName=current.view?`${exportData.firstName||"Unknown"} ${exportData.familyName||"Candidate"}`:"Candidate";
-      const partCRights=partCAccess.data?.rights;
-      if(!partCRights?.[0].view)exportData.c1Approvers=empty.c1Approvers;
-      if(!partCRights?.[1].view){exportData.c2VesselTypes=[];exportData.c2FleetGroups=[];}
-      if(!partCRights?.[2].view){
-        exportData.c3RecruitmentStatus="";exportData.c3AssignedGroups=[];exportData.c3RecruitmentDate="";
-        exportData.c3SubmittedBy="";exportData.c3SubmittedDate="";
-      }
       for(const key of Object.keys(empty) as Array<keyof LocalFormData>)
         if(/^b[1-8]/.test(key)||key==="selectedApproversForSubmission")exportData[key]=empty[key];
       for(const [section,aggregate] of Object.entries(fresh.sections))
         exportData={...exportData,...screeningFormPatch(Number(section),aggregate,exportData)};
-      // Re-check immediately before rendering so a revoked tab/Part A grant
-      // cannot turn a cached profile into a new PDF.
-      const finalAccess=await read("part-a/access");
-      if(finalAccess.view!==current.view)throw Error("Your access changed. Reload before exporting.");
-      await generateRecruitmentPDF(exportData, candidateName,Object.keys(fresh.sections).map(Number),current.view===true);
+      // Re-check every part immediately before rendering, not cached query rights.
+      await bundle.assertCurrent();
+      await generateRecruitmentPDF(exportData, candidateName,Object.keys(fresh.sections).map(Number),
+        current.view===true,Object.keys(bundle.partC.sections).map(Number));
       toast({
         title: "Export Successful",
         description: `Recruitment form exported as PDF for ${candidateName}`,

@@ -10,6 +10,7 @@ const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
 const role = randomUUID(), actor = randomUUID(), candidate = randomUUID(), b7 = randomUUID(), item = randomUUID();
 const name = `TEST ONLY confidentiality ${role}`;
 const form = randomUUID(), version = randomUUID(), part = randomUUID(), submission = randomUUID();
+const suitability = randomUUID(), decision = randomUUID();
 const statuses = ["Applied", "Recruited", "Waitlisted", "Rejected"];
 let app: express.Express, id: number;
 const get = (path: string) => request(app).get(path);
@@ -26,7 +27,7 @@ beforeAll(async () => {
   [role, ["Recruitment", "In Progress", "Recruited", "Waitlist", "Rejected", "Training"]]);
   await pool.query("INSERT INTO recruitment_candidates_v2(rec_can_uuid,first_name,status) VALUES($1,$2,'Recruited')", [candidate, name]);
   await pool.query("INSERT INTO screening_b7_training(b7_uuid,rec_can_uuid) VALUES($1,$2)", [b7, candidate]);
-  await pool.query("INSERT INTO screening_b7_training_items(train_item_uuid,b7_uuid,training) VALUES($1,$2,$3)", [item, b7, name]);
+  await pool.query("INSERT INTO screening_b7_training_items(train_item_uuid,b7_uuid,training) VALUES($1,$2,$3)", [item, b7, `B7-SECRET-${item}`]);
   const formId = (await pool.query(`INSERT INTO adm_forms_v2(form_uuid,name,category,rank_group,version_no,version_date,is_lock_form)
     VALUES($1,$2,'interview','TEST ONLY','01','04-Dec-2026',false) RETURNING id`, [form, name])).rows[0].id;
   await pool.query(`INSERT INTO adm_form_versions_v2(fv_uuid,form_id,version_no,version_date,status)
@@ -35,10 +36,14 @@ beforeAll(async () => {
     VALUES($1,$2,$3,'B','TEST ONLY frozen interview','configurable')`, [part, form, version]);
   await pool.query(`INSERT INTO crew_interview_submissions(interview_submission_uuid,rec_can_uuid,form_uuid,form_version_uuid)
     VALUES($1,$2,$3,$4)`, [submission, candidate, form, version]);
+  await pool.query("INSERT INTO cand_suitability(suit_uuid,rec_can_uuid) VALUES($1,$2)", [suitability, candidate]);
+  await pool.query(`INSERT INTO cand_recruitment_decision(decision_uuid,rec_can_uuid,submitted_by_uuid)
+    VALUES($1,$2,'TEST ONLY C3 confidential')`, [decision, candidate]);
   const { tenantConnectionManager } = await import("../../server/utils/tenantConnectionManager");
   const { default: training } = await import("../../server/v2/training-needs/routes");
   const { default: recruitment } = await import("../../server/routes/v2/recruitment");
   const { default: interviews } = await import("../../server/v2/interviews/routes");
+  const { default: reports } = await import("../../server/v2/reports/routes");
   app = express(); app.use(express.json());
   const db = drizzle(pool);
   app.use((req, _res, next) => {
@@ -47,6 +52,7 @@ beforeAll(async () => {
   });
   app.use("/training", training); app.use("/recruitment", recruitment);
   app.use("/interviews", interviews);
+  app.use("/reports", reports);
 });
 afterEach(async () => {
   await pool.query("DELETE FROM adm_recruitment_section_overrides WHERE role_id=$1", [role]);
@@ -54,6 +60,8 @@ afterEach(async () => {
   await pool.query("UPDATE recruitment_candidates_v2 SET status='Recruited' WHERE rec_can_uuid=$1", [candidate]);
 });
 afterAll(async () => {
+  await pool.query("DELETE FROM cand_recruitment_decision WHERE decision_uuid=$1", [decision]);
+  await pool.query("DELETE FROM cand_suitability WHERE suit_uuid=$1", [suitability]);
   await pool.query("DELETE FROM crew_interview_submissions WHERE interview_submission_uuid=$1", [submission]);
   await pool.query("DELETE FROM frm_form_parts WHERE form_part_uuid=$1", [part]);
   await pool.query("DELETE FROM adm_form_versions_v2 WHERE fv_uuid=$1", [version]);
@@ -86,7 +94,7 @@ it("preserves recruited-only selection and masks Part A identity in SQL", async 
   await deny("recruitment.part_a");
   const masked = await get("/training");
   expect(masked.status).toBe(200);
-  expect(masked.body.find((r: any) => r.sourceRefUuid === item)).toMatchObject({ name: null, rank: null, training: name });
+  expect(masked.body.find((r: any) => r.sourceRefUuid === item)).toMatchObject({ name: null, rank: null, training: `B7-SECRET-${item}` });
 });
 it("does not expose B7 through Training when the candidate's current tab is hidden", async () => {
   await pool.query(`UPDATE adm_roleaccess_ac a SET canview=false FROM adm_menumaster_ac m
@@ -115,4 +123,39 @@ it("withholds B6 frozen reads when the candidate's current tab is hidden", async
     WHERE a.menu_id=m.muid AND a.role_id=$1 AND m.name='Recruited'`, [role]);
   expect((await get(`/interviews/submissions/${submission}`)).status).toBe(404);
   expect((await get(`/interviews/submissions/candidate/${candidate}`)).body).toEqual([]);
+});
+it.each(statuses.flatMap(status => [1, 2, 3].map(section => ({ status, section }))))(
+  "fresh Part C export and detail omit C$section for $status", async ({ status, section }) => {
+    await pool.query("UPDATE recruitment_candidates_v2 SET status=$1 WHERE rec_can_uuid=$2", [status, candidate]);
+    const path = `/recruitment/candidates/${candidate}`;
+    const before = await get(`${path}/part-c/export`);
+    expect(before.status).toBe(200);
+    expect(before.body.sections).toHaveProperty(String(section));
+    await deny(`recruitment.part_c.c${section}`);
+    const after = await get(`${path}/part-c/export`);
+    expect(after.status).toBe(200);
+    expect(after.headers["cache-control"]).toContain("no-store");
+    expect(after.body.rights[section - 1].view).toBe(false);
+    expect(after.body.sections).not.toHaveProperty(String(section));
+    for (const other of [1, 2, 3].filter(n => n !== section))
+      expect(after.body.sections).toHaveProperty(String(other));
+    expect((await get(`${path}/${["approvals", "suitability", "decision"][section - 1]}`)).status).toBe(403);
+    if (section === 3) expect(JSON.stringify(after.body)).not.toContain("TEST ONLY C3 confidential");
+  },
+);
+it.each(statuses)("keeps section content out of candidate lists and read-like reports in %s", async status => {
+  await pool.query("UPDATE recruitment_candidates_v2 SET status=$1 WHERE rec_can_uuid=$2", [status, candidate]);
+  for (const resource of ["recruitment.part_b.b6", "recruitment.part_b.b7", "recruitment.part_c.c3"]) await deny(resource);
+  const list = await get("/recruitment/candidates");
+  expect(list.status).toBe(200);
+  const own = list.body.find((r: any) => r.recCanUuid === candidate);
+  expect(own).toBeDefined(); // Part A is still legitimately visible.
+  expect(JSON.stringify(own)).not.toMatch(/B7-SECRET|frozen interview|C3 confidential/);
+  for (const reportId of ["rec-recruited", "rec-waitlist", "rec-rejected", "rec-applications-by-source"]) {
+    const report = await request(app).post("/reports/run").send({ reportId, page: 1, pageSize: 100, filters: {} });
+    expect(report.status).toBe(200);
+    expect(JSON.stringify(report.body)).not.toMatch(/B7-SECRET|frozen interview|C3 confidential/);
+    if (reportId !== "rec-applications-by-source")
+      expect(JSON.stringify(report.body.rows)).not.toContain(name);
+  }
 });

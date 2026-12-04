@@ -5,6 +5,7 @@ import {createCandidatePolicy,changeCandidatePolicy} from "../../v2/recruitment/
 import {partAWrite} from "../../v2/recruitment/partAWritePolicy";
 import {partCWrite} from "../../v2/recruitment/partCWritePolicy";
 import {partCRead,partCAccess} from "../../v2/recruitment/partCAccess";
+import {partCExport} from "../../v2/recruitment/partCExport";
 import {c1Write,c1History,c1EligibleUsers,c1NominationPreview} from "../../v2/recruitment/c1DecisionService";
 import {complianceWrite} from "../../v2/recruitment/complianceWriteAccess";
 import { historyHandlers } from "../../v2/recruitment/sectionAggregate";
@@ -325,6 +326,7 @@ router.post("/screening/b8/:b8Uuid/attachments", screeningB8Controller.createAtt
 router.delete("/screening/b8/attachments/:id", screeningB8Controller.deleteAttachment);
 
 router.get("/candidates/:recCanUuid/part-c/access",partCAccess);
+router.get("/candidates/:recCanUuid/part-c/export",partCExport);
 router.get("/candidates/:recCanUuid/approvals", partCRead("approval",approvalsController.getApprovals));
 router.post("/candidates/:recCanUuid/approvals",c1Write("create"));
 router.patch("/approvals/:id",c1Write("update"));
