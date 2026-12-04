@@ -1714,6 +1714,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         const localOnlyDoctorVisits = preserveLocalRows ? prev.doctorVisits.filter((v: any) => !v.visitUuid) : [];
         const localOnlyBriefings = preserveLocalRows ? prev.briefings.filter((b: any) => !b.briefingUuid) : [];
         const localOnlyDebriefings = preserveLocalRows ? prev.debriefings.filter((d: any) => !d.debriefingUuid) : [];
+        const keepOnScreen = (serverRows: any[], prevRows: any[], uuidKey: string) =>
+          preserveLocalRows
+            ? serverRows.map((s: any) => {
+                const p = s?.[uuidKey] ? (prevRows || []).find((r: any) => r?.[uuidKey] === s[uuidKey]) : undefined;
+                return p ? { ...s, ...p } : s;
+              })
+            : serverRows;
 
         const withViewUrl = (items: any[], basePath: string) =>
           (items || []).map((it: any) => ({
@@ -1925,25 +1932,29 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           nokRelationship: detailedCrewData.nokRelationship || '',
           
           // Complex data arrays - merge server data with local-only rows during deletes
-          documents: [...withViewUrl(serverDocs, '/api/v2/crew-pool/documents/attachments'), ...localOnlyDocs],
-          visas: [...withViewUrl(serverVisas, '/api/v2/crew-pool/visas/attachments'), ...localOnlyVisas],
-          education: [...withViewUrl(serverEdu, '/api/v2/crew-pool/education/attachments'), ...localOnlyEdu],
-          licenses: [...withViewUrl(serverLicenses, '/api/v2/crew-pool/licenses/attachments'), ...localOnlyLicenses],
+          documents: [...keepOnScreen(withViewUrl(serverDocs, '/api/v2/crew-pool/documents/attachments'), prev.documents, 'docUuid'), ...localOnlyDocs],
+          visas: [...keepOnScreen(withViewUrl(serverVisas, '/api/v2/crew-pool/visas/attachments'), prev.visas, 'visaUuid'), ...localOnlyVisas],
+          education: [...keepOnScreen(withViewUrl(serverEdu, '/api/v2/crew-pool/education/attachments'), prev.education, 'eduUuid'), ...localOnlyEdu],
+          licenses: [...keepOnScreen(withViewUrl(serverLicenses, '/api/v2/crew-pool/licenses/attachments'), prev.licenses, 'licUuid'), ...localOnlyLicenses],
           trainingCourses: mergeD3LocalRows(
-            withViewUrl(
-              serverTraining,
-              '/api/v2/crew-pool/training/attachments',
+            keepOnScreen(
+              withViewUrl(
+                serverTraining,
+                '/api/v2/crew-pool/training/attachments',
+              ),
+              prev.trainingCourses,
+              'trainUuid',
             ),
             localOnlyTraining,
             d3IdentityMasters,
             session.deletedUuids,
           ),
-          currentCompanySeaService: [...withViewUrl(serverCurrentSS, '/api/v2/crew-pool/sea-service/attachments'), ...localOnlyCurrentSS],
-          externalSeaService: [...withViewUrl(serverExternalSS, '/api/v2/crew-pool/sea-service/attachments'), ...localOnlyExternalSS],
-          preJoiningMedicals: [...withViewUrl(serverMedicals, '/api/v2/crew-pool/medical/attachments'), ...localOnlyMedicals],
-          doctorVisits: [...withViewUrl(serverDoctorVisits, '/api/v2/crew-pool/doctor-visits/attachments'), ...localOnlyDoctorVisits],
-          briefings: [...serverBriefings, ...localOnlyBriefings],
-          debriefings: [...serverDebriefings, ...localOnlyDebriefings],
+          currentCompanySeaService: [...keepOnScreen(withViewUrl(serverCurrentSS, '/api/v2/crew-pool/sea-service/attachments'), prev.currentCompanySeaService, 'seaUuid'), ...localOnlyCurrentSS],
+          externalSeaService: [...keepOnScreen(withViewUrl(serverExternalSS, '/api/v2/crew-pool/sea-service/attachments'), prev.externalSeaService, 'seaUuid'), ...localOnlyExternalSS],
+          preJoiningMedicals: [...keepOnScreen(withViewUrl(serverMedicals, '/api/v2/crew-pool/medical/attachments'), prev.preJoiningMedicals, 'medUuid'), ...localOnlyMedicals],
+          doctorVisits: [...keepOnScreen(withViewUrl(serverDoctorVisits, '/api/v2/crew-pool/doctor-visits/attachments'), prev.doctorVisits, 'visitUuid'), ...localOnlyDoctorVisits],
+          briefings: [...keepOnScreen(serverBriefings, prev.briefings, 'briefingUuid'), ...localOnlyBriefings],
+          debriefings: [...keepOnScreen(serverDebriefings, prev.debriefings, 'debriefingUuid'), ...localOnlyDebriefings],
         };
       });
       
@@ -7659,8 +7670,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       (async () => {
         const batchErrors: string[] = [];
         const uuidUpdates: { section: string; localId: string; uuid: string }[] = [];
-        const isNewCrewSave = !(crewMember?.crewUuid || crewMember?.id);
-        const attachmentUpdates: { section: 'documents' | 'visas'; localId: string; attId: string; attUuid?: string; removed?: boolean }[] = [];
+        const attachmentUpdates: { section: string; localId: string; attId: string; attUuid?: string; removed?: boolean }[] = [];
         try {
 
           const nonBatchOps: (() => Promise<any>)[] = [];
@@ -7800,11 +7810,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
                 for (const att of capturedDeletedAttachments) {
                   await crewPoolApiV2.removeDocumentAttachment(crewIdentifier, savedDocUuid, att.attUuid);
-                  if (isNewCrewSave) attachmentUpdates.push({ section: 'documents', localId: capturedLocalId, attId: att.id, removed: true });
+                  attachmentUpdates.push({ section: 'documents', localId: capturedLocalId, attId: att.id, removed: true });
                 }
                 for (const att of capturedNewAttachments) {
                   const savedAtt = await crewPoolApiV2.addDocumentAttachment(crewIdentifier, savedDocUuid, { fileName: att.name, fileUrl: att.data, fileSize: String(att.size || 0), mimeType: att.type });
-                  if (isNewCrewSave && savedAtt?.attUuid) attachmentUpdates.push({ section: 'documents', localId: capturedLocalId, attId: att.id, attUuid: savedAtt.attUuid });
+                  if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'documents', localId: capturedLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                 }
                 return savedDoc;
               });
@@ -7844,11 +7854,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
                 for (const att of capturedDeletedAttachments) {
                   await crewPoolApiV2.removeVisaAttachment(crewIdentifier, savedVisaUuid, att.attUuid);
-                  if (isNewCrewSave) attachmentUpdates.push({ section: 'visas', localId: capturedVisaLocalId, attId: att.id, removed: true });
+                  attachmentUpdates.push({ section: 'visas', localId: capturedVisaLocalId, attId: att.id, removed: true });
                 }
                 for (const att of capturedNewAttachments) {
                   const savedAtt = await crewPoolApiV2.addVisaAttachment(crewIdentifier, savedVisaUuid, { fileName: att.name, fileUrl: att.data, fileSize: String(att.size || 0), mimeType: att.type });
-                  if (isNewCrewSave && savedAtt?.attUuid) attachmentUpdates.push({ section: 'visas', localId: capturedVisaLocalId, attId: att.id, attUuid: savedAtt.attUuid });
+                  if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'visas', localId: capturedVisaLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                 }
                 return savedVisa;
               });
@@ -7859,6 +7869,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             cleanedFormData.education.forEach((edu: any, index: number) => {
               const eduAttachments = edu.attachments || [];
               const capturedNewAttachments = [...eduAttachments.filter((att: any) => !att.attUuid || att.isNew)].map((att: any) => ({
+                id: att.id,
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
                 fileName: att.name || att.fileName || '',
@@ -7883,6 +7894,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 if (edu.eduUuid) {
                   for (const att of capturedDeletedAttachments) {
                     await crewPoolApiV2.removeEducationAttachment(crewIdentifier, edu.eduUuid, att.attUuid);
+                    attachmentUpdates.push({ section: 'education', localId: capturedEduLocalId, attId: att.id, removed: true });
                   }
                 }
 
@@ -7903,12 +7915,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 const newAtts = capturedNewAttachments.filter(att => !att.attUuid || att.isNew);
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
-                    await crewPoolApiV2.addEducationAttachment(crewIdentifier, entityUuid, {
+                    const savedAtt = await crewPoolApiV2.addEducationAttachment(crewIdentifier, entityUuid, {
                       fileName: att.fileName,
                       fileUrl: att.fileData,
                       fileSize: att.fileSize,
                       mimeType: att.fileType,
                     });
+                    if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'education', localId: capturedEduLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                   }
                 }
                 return savedEdu;
@@ -7920,6 +7933,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             cleanedFormData.licenses.forEach((lic: any, index: number) => {
               const licAttachments = lic.attachments || [];
               const capturedNewAttachments = [...licAttachments.filter((att: any) => !att.attUuid || att.isNew)].map((att: any) => ({
+                id: att.id,
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
                 fileName: att.name || att.fileName || '',
@@ -7950,6 +7964,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 if (lic.licUuid) {
                   for (const att of capturedDeletedAttachments) {
                     await crewPoolApiV2.removeLicenseAttachment(crewIdentifier, lic.licUuid, att.attUuid);
+                    attachmentUpdates.push({ section: 'licenses', localId: capturedLicLocalId, attId: att.id, removed: true });
                   }
                 }
 
@@ -7970,12 +7985,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 const newAtts = capturedNewAttachments.filter(att => !att.attUuid || att.isNew);
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
-                    await crewPoolApiV2.addLicenseAttachment(crewIdentifier, entityUuid, {
+                    const savedAtt = await crewPoolApiV2.addLicenseAttachment(crewIdentifier, entityUuid, {
                       fileName: att.fileName,
                       fileUrl: att.fileData,
                       fileSize: att.fileSize,
                       mimeType: att.fileType,
                     });
+                    if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'licenses', localId: capturedLicLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                   }
                 }
                 return savedLic;
@@ -7989,6 +8005,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             cleanedFormData.trainingCourses.forEach((train: any, index: number) => {
               const trainAttachments = train.attachments || [];
               const capturedNewAttachments = [...trainAttachments.filter((att: any) => !att.attUuid || att.isNew)].map((att: any) => ({
+                id: att.id,
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
                 fileName: att.name || att.fileName || '',
@@ -8023,6 +8040,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 if (train.trainUuid) {
                   for (const att of capturedDeletedAttachments) {
                     await crewPoolApiV2.removeTrainingAttachment(crewIdentifier, train.trainUuid, att.attUuid);
+                    attachmentUpdates.push({ section: 'trainingCourses', localId: capturedTrainLocalId, attId: att.id, removed: true });
                   }
                 }
 
@@ -8043,12 +8061,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 const newAtts = capturedNewAttachments.filter(att => !att.attUuid || att.isNew);
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
-                    await crewPoolApiV2.addTrainingAttachment(crewIdentifier, entityUuid, {
+                    const savedAtt = await crewPoolApiV2.addTrainingAttachment(crewIdentifier, entityUuid, {
                       fileName: att.fileName,
                       fileUrl: att.fileData,
                       fileSize: att.fileSize,
                       mimeType: att.fileType,
                     });
+                    if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'trainingCourses', localId: capturedTrainLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                   }
                 }
                 return savedTrain;
@@ -8060,6 +8079,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             cleanedFormData.currentCompanySeaService.forEach((sea: any, index: number) => {
               const seaAttachments = sea.attachments || [];
               const capturedNewAttachments = [...seaAttachments.filter((att: any) => !att.attUuid || att.isNew)].map((att: any) => ({
+                id: att.id,
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
                 fileName: att.name || att.fileName || '',
@@ -8095,6 +8115,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 if (sea.seaUuid) {
                   for (const att of capturedDeletedAttachments) {
                     await crewPoolApiV2.removeSeaServiceAttachment(crewIdentifier, sea.seaUuid, att.attUuid);
+                    attachmentUpdates.push({ section: 'currentCompanySeaService', localId: capturedCompanySeaLocalId, attId: att.id, removed: true });
                   }
                 }
 
@@ -8124,12 +8145,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 const newAtts = capturedNewAttachments.filter(att => !att.attUuid || att.isNew);
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
-                    await crewPoolApiV2.addSeaServiceAttachment(crewIdentifier, entityUuid, {
+                    const savedAtt = await crewPoolApiV2.addSeaServiceAttachment(crewIdentifier, entityUuid, {
                       fileName: att.fileName,
                       fileUrl: att.fileData,
                       fileSize: att.fileSize,
                       mimeType: att.fileType,
                     });
+                    if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'currentCompanySeaService', localId: capturedCompanySeaLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                   }
                 }
                 return savedSea;
@@ -8141,6 +8163,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             cleanedFormData.externalSeaService.forEach((sea: any, index: number) => {
               const seaAttachments = sea.attachments || [];
               const capturedNewAttachments = [...seaAttachments.filter((att: any) => !att.attUuid || att.isNew)].map((att: any) => ({
+                id: att.id,
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
                 fileName: att.name || att.fileName || '',
@@ -8176,6 +8199,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 if (sea.seaUuid) {
                   for (const att of capturedDeletedAttachments) {
                     await crewPoolApiV2.removeSeaServiceAttachment(crewIdentifier, sea.seaUuid, att.attUuid);
+                    attachmentUpdates.push({ section: 'externalSeaService', localId: capturedExtSeaLocalId, attId: att.id, removed: true });
                   }
                 }
 
@@ -8196,12 +8220,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 const newAtts = capturedNewAttachments.filter(att => !att.attUuid || att.isNew);
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
-                    await crewPoolApiV2.addSeaServiceAttachment(crewIdentifier, entityUuid, {
+                    const savedAtt = await crewPoolApiV2.addSeaServiceAttachment(crewIdentifier, entityUuid, {
                       fileName: att.fileName,
                       fileUrl: att.fileData,
                       fileSize: att.fileSize,
                       mimeType: att.fileType,
                     });
+                    if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'externalSeaService', localId: capturedExtSeaLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                   }
                 }
                 return savedSea;
@@ -8218,6 +8243,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             nonEmptyMedicals.forEach((med: any, index: number) => {
               const medAttachments = med.attachments || [];
               const capturedNewAttachments = [...medAttachments.filter((att: any) => !att.attUuid || att.isNew)].map((att: any) => ({
+                id: att.id,
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
                 fileName: att.name || att.fileName || '',
@@ -8248,6 +8274,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 if (med.medUuid) {
                   for (const att of capturedDeletedAttachments) {
                     await crewPoolApiV2.removeMedicalAttachment(crewIdentifier, med.medUuid, att.attUuid);
+                    attachmentUpdates.push({ section: 'preJoiningMedicals', localId: capturedMedLocalId, attId: att.id, removed: true });
                   }
                 }
 
@@ -8268,12 +8295,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 const newAtts = capturedNewAttachments.filter(att => !att.attUuid || att.isNew);
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
-                    await crewPoolApiV2.addMedicalAttachment(crewIdentifier, entityUuid, {
+                    const savedAtt = await crewPoolApiV2.addMedicalAttachment(crewIdentifier, entityUuid, {
                       fileName: att.fileName,
                       fileUrl: att.fileData,
                       fileSize: att.fileSize,
                       mimeType: att.fileType,
                     });
+                    if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'preJoiningMedicals', localId: capturedMedLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                   }
                 }
                 return savedMed;
@@ -8290,6 +8318,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             nonEmptyVisits.forEach((visit: any, index: number) => {
               const visitAttachments = visit.attachments || [];
               const capturedNewAttachments = [...visitAttachments.filter((att: any) => !att.attUuid || att.isNew)].map((att: any) => ({
+                id: att.id,
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
                 fileName: att.name || att.fileName || '',
@@ -8320,6 +8349,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 if (visit.visitUuid) {
                   for (const att of capturedDeletedAttachments) {
                     await crewPoolApiV2.removeDoctorVisitAttachment(crewIdentifier, visit.visitUuid, att.attUuid);
+                    attachmentUpdates.push({ section: 'doctorVisits', localId: capturedVisitLocalId, attId: att.id, removed: true });
                   }
                 }
 
@@ -8340,12 +8370,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 const newAtts = capturedNewAttachments.filter(att => !att.attUuid || att.isNew);
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
-                    await crewPoolApiV2.addDoctorVisitAttachment(crewIdentifier, entityUuid, {
+                    const savedAtt = await crewPoolApiV2.addDoctorVisitAttachment(crewIdentifier, entityUuid, {
                       fileName: att.fileName,
                       fileUrl: att.fileData,
                       fileSize: att.fileSize,
                       mimeType: att.fileType,
                     });
+                    if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'doctorVisits', localId: capturedVisitLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                   }
                 }
                 return savedVisit;
@@ -8362,6 +8393,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             nonEmptyBriefings.forEach((briefing: any, index: number) => {
               const briefingAttachments = briefing.attachments || [];
               const capturedNewAttachments = [...briefingAttachments.filter((att: any) => !att.attUuid || att.isNew)].map((att: any) => ({
+                id: att.id,
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
                 fileName: att.name || att.fileName || '',
@@ -8386,6 +8418,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 if (briefing.briefingUuid) {
                   for (const att of capturedDeletedAttachments) {
                     await crewPoolApiV2.removeBriefingAttachment(crewIdentifier, briefing.briefingUuid, att.attUuid);
+                    attachmentUpdates.push({ section: 'briefings', localId: capturedBriefingLocalId, attId: att.id, removed: true });
                   }
                 }
 
@@ -8406,12 +8439,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 const newAtts = capturedNewAttachments.filter(att => !att.attUuid || att.isNew);
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
-                    await crewPoolApiV2.addBriefingAttachment(crewIdentifier, entityUuid, {
+                    const savedAtt = await crewPoolApiV2.addBriefingAttachment(crewIdentifier, entityUuid, {
                       fileName: att.fileName,
                       fileUrl: att.fileData,
                       fileSize: att.fileSize,
                       mimeType: att.fileType,
                     });
+                    if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'briefings', localId: capturedBriefingLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                   }
                 }
                 return savedBriefing;
@@ -8428,6 +8462,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             nonEmptyDebriefings.forEach((debriefing: any, index: number) => {
               const debriefingAttachments = debriefing.attachments || [];
               const capturedNewAttachments = [...debriefingAttachments.filter((att: any) => !att.attUuid || att.isNew)].map((att: any) => ({
+                id: att.id,
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
                 fileName: att.name || att.fileName || '',
@@ -8454,6 +8489,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 if (debriefing.debriefingUuid) {
                   for (const att of capturedDeletedAttachments) {
                     await crewPoolApiV2.removeDebriefingAttachment(crewIdentifier, debriefing.debriefingUuid, att.attUuid);
+                    attachmentUpdates.push({ section: 'debriefings', localId: capturedDebriefingLocalId, attId: att.id, removed: true });
                   }
                 }
 
@@ -8474,12 +8510,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 const newAtts = capturedNewAttachments.filter(att => !att.attUuid || att.isNew);
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
-                    await crewPoolApiV2.addDebriefingAttachment(crewIdentifier, entityUuid, {
+                    const savedAtt = await crewPoolApiV2.addDebriefingAttachment(crewIdentifier, entityUuid, {
                       fileName: att.fileName,
                       fileUrl: att.fileData,
                       fileSize: att.fileSize,
                       mimeType: att.fileType,
                     });
+                    if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'debriefings', localId: capturedDebriefingLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                   }
                 }
                 return savedDebriefing;
