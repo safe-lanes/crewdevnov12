@@ -51,6 +51,7 @@ describe('crew-list filter matching', () => {
   });
 
   it('defines aligned current and archived column sets without unauthorized action columns', () => {
+    expect(crewListColumns(false, false, false).find(column => column.id === 'documents')?.type).toBeUndefined();
     const current = crewListColumns(false, false, false).map(column => column.id);
     const archived = crewListColumns(true, true, true).map(column => column.id);
     expect(current).toContain('manningAgent');

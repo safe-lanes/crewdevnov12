@@ -24,7 +24,7 @@ export function crewListColumns(archived: boolean, appraisal: boolean, handover:
     ] : [
       { id: 'relief', label: 'Relief Date', type: 'date' as const, width: 'w-36' },
       { id: 'plannedOff', label: 'Planned S/Off', type: 'date' as const, width: 'w-36' },
-      { id: 'documents', label: 'Doc. Expiring (2m)/Expired', type: 'values' as const, width: 'w-48' },
+      { id: 'documents', label: 'Doc. Expiring (2m)/Expired', width: 'w-48' },
       { id: 'medical', label: 'Medical Expiring', type: 'date' as const, width: 'w-40' },
     ]),
     ...(appraisal ? [{ id: 'appraisal', label: 'Appraisal', width: 'w-24' }] : []),
