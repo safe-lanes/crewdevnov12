@@ -156,13 +156,13 @@ edits, private-write refusal, fixed family Restricted states and report SQL
 projection. Query samples and query plan are retained under
 `generated-artifacts/crew-personal-details/`.
 
-At 10,000 isolated crew, the initial five-sample medians were:
+At 10,000 isolated crew, the normal full run's five-sample medians were:
 
 | Query | Inherited B | B View denied |
 |---|---:|---:|
-| Crew list, 10,000 rows | 286 ms | 251 ms |
-| Crew search | 34 ms | 33 ms |
-| Full profile | 13 ms | 15 ms |
+| Crew list, 10,000 rows | 230.4 ms | 215.6 ms |
+| Crew search | 32.7 ms | 32.4 ms |
+| Full profile | 12.0 ms | 10.5 ms |
 
 These measure real service/SQL work, not browser/network rendering. The normal
 full run also records its own samples. No pagination or index was added.
@@ -172,9 +172,10 @@ post-commit backend start will apply migration 0293 and record its ledger entry;
 the release completion report must distinguish this schema/ledger write from
 user/grant/crew writes and compare the development-data fingerprint.
 
-Closing gate output, the final commit/start evidence and the per-file change
-list are recorded separately when final verification is complete. This document
-does not by itself certify the task closed.
+Closing gate output and the per-file change list are in
+`docs/crew-database-personal-details-completion.md`. The final commit/start and
+main-preview evidence are retained under the generated-artifacts directory;
+an earlier screenshot is not evidence that the final backend was loaded.
 
 ## Tester walkthrough
 
