@@ -59,6 +59,8 @@ export const rotationCrewController = {
       const result = await evaluateBatchCompliance(parsed.data);
       res.json(result);
     } catch (error) {
+      if(error instanceof Error&&error.message.startsWith("Restricted:"))
+        return res.status(403).json({error:"Restricted",message:error.message});
       console.error("Error evaluating batch compliance:", error);
       res.status(500).json({ error: "Failed to evaluate compliance filter" });
     }

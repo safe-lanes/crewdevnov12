@@ -112,6 +112,7 @@ export interface CrewDashboardSummary {
   appraisals: AppraisalSummaryItem[];
 }
 
+import {personalVisible,personalReadCondition,personalDetailColumns} from "../personalReadScope";
 export const dashboardService = {
   async getDashboardSummary(crewUuid: string): Promise<CrewDashboardSummary | null> {
     const db = getDb();
@@ -174,7 +175,7 @@ export const dashboardService = {
           : null,
         nextAvailability: this.formatDate(crew.nextAvailability || personalDetails?.nextAvailability),
         presentAssignment: primaryAssignment?.vesselImo || primaryAssignment?.vesselName || null,
-        emergencyContact: nextOfKin
+        emergencyContact: !personalVisible()?"Restricted" as any:nextOfKin
           ? {
               name: `${nextOfKin.firstName || ""}${
                 nextOfKin.familyName ? " " + nextOfKin.familyName : ""
@@ -282,7 +283,8 @@ export const dashboardService = {
       .where(
         and(
           eq(crewNextOfKin.crewUuid, crewUuid),
-          eq(crewNextOfKin.isDeleted, false)
+            eq(crewNextOfKin.isDeleted, false),
+            personalReadCondition()
         )
       )
       .limit(1);
@@ -293,7 +295,7 @@ export const dashboardService = {
   async getPersonalDetails(crewUuid: string) {
     const db = getDb();
     const result = await db
-      .select()
+      .select(personalDetailColumns(crewPersonalDetails))
       .from(crewPersonalDetails)
       .where(
         and(

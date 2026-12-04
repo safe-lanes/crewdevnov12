@@ -9,6 +9,7 @@ import { accessControlService } from '../../admin/services/accessControlService'
 import { resolveRequestRole } from '../../auth/roleResolutionService';
 import { crewMembersService } from '../services/crewMembersService';
 import { vesselClassified } from '../../../../shared/crew-write-policy.mjs';
+import {personalColumns} from "../personalReadScope";
 
 class ReactivationError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -87,7 +88,7 @@ export const crewReactivationController = {
           notForHire: false,
           updatedAt: now,
           updatedByUuid: actor.userUuid,
-        }).where(eq(crewMembersV2.crewUuid, crewUuid)).returning();
+        }).where(eq(crewMembersV2.crewUuid, crewUuid)).returning(personalColumns(crewMembersV2));
         await tx.insert(crewReactivations).values({
           reactivationUuid: randomUUID(),
           crewUuid,

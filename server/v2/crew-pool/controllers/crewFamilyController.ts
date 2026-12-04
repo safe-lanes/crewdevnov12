@@ -7,9 +7,11 @@ import {
 } from "@shared/v2/crew-pool/types";
 import { z } from "zod";
 
+import {personalVisible} from "../personalReadScope";
 export const crewFamilyController = {
   async getFamilyInfo(req: Request, res: Response) {
     try {
+      if(!personalVisible())return res.json("Restricted");
       const { crewUuid } = req.params;
       const familyInfo = await crewProfileService.getFamilyInfo(crewUuid);
       res.json(familyInfo);
@@ -48,6 +50,7 @@ export const crewFamilyController = {
 
   async getChildren(req: Request, res: Response) {
     try {
+      if(!personalVisible())return res.json("Restricted");
       const { crewUuid } = req.params;
       const children = await crewProfileService.getChildren(crewUuid);
       res.json(children);
@@ -119,6 +122,7 @@ export const crewFamilyController = {
 
   async getNextOfKin(req: Request, res: Response) {
     try {
+      if(!personalVisible())return res.json("Restricted");
       const { crewUuid } = req.params;
       const nextOfKin = await crewProfileService.getNextOfKin(crewUuid);
       res.json(nextOfKin);

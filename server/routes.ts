@@ -4,6 +4,7 @@ import { createServer, type Server } from "http";
 import recruitmentV2Routes from "./routes/v2/recruitment";
 import crewPoolV2Routes from "./v2/crew-pool/routes";
 import { medicalReadScope } from "./v2/crew-pool/medicalReadScope";
+import {personalReadScope,personalReadState} from "./v2/crew-pool/personalReadScope";
 import {briefingReadScope} from "./v2/crew-pool/briefingReadScope";
 import { vesselV2Routes } from "./v2/vessel";
 import { rotationV2Routes } from "./v2/rotation";
@@ -36,6 +37,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Shared by development and production entry points; auth/tenant resolution
   // run first. Medical projection must not depend on which server starts us.
   app.use(medicalReadScope);
+  app.use(personalReadScope);
   app.use(briefingReadScope);
   app.get("/api/dev/personas", developmentPersonas);
   app.post("/api/v2/tenant/init", async (req, res) => {

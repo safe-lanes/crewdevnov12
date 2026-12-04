@@ -7,11 +7,15 @@ import { crewWriteFamilies, crewSingletons, crewReadOnlyRequest, vesselClassifie
 import { withCrewWriteDb } from "./writeDbScope";
 import { medicalPayloadGroups, medicalWriteAllowed } from "../medicalWritePermissions";
 import {briefingActionAllowed,isBriefingWrite} from "../briefingReadScope";
+import {personalActionAllowed} from "../personalReadScope";
+import {changesPrivateParticulars} from "../personalWritePolicy";
 
 export class CrewWriteError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 export async function requireCrewAction(req: Request, menu: string, action: PermissionAction) {
+  if(menu==="Crew Database"&&!personalActionAllowed(action)&&await changesPrivateParticulars(req))
+    throw new CrewWriteError(403,"Restricted: the required Personal details action is denied.");
   if(menu==="Crew Database"&&isBriefingWrite(req)&&
     (!briefingActionAllowed("view")||!briefingActionAllowed(action)))
     throw new CrewWriteError(403,"Restricted");

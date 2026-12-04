@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {briefingDenialsSchema,writeBriefingDenials} from "./briefingSectionGrants";
+import {personalDenialsSchema,writePersonalDenials} from "./personalSectionGrants";
 import { admMenuMasterAc, admRoleMasterAc, admRoleAccessAc } from "../../../../shared/v2/admin/schema";
 import { AccessControlError, appendAudit, managedWrite, writeActionDecisions, type AuditActor } from "./accessControlManagement";
 import { companyFormGrantsSchema } from "./companyFormGrantSchema";
@@ -69,9 +70,12 @@ export async function writeCombinedRoleGrants(req: Request, roleId: string) {
     recruitmentSectionDenials: sectionDenialsSchema.optional(),
     medicalSectionDenials: medicalDenialsSchema.optional(),
     briefingSectionDenials: briefingDenialsSchema.optional(),
+    personalSectionDenials: personalDenialsSchema.optional(),
   }), req.body);
   validateMenuDecisions(body.permissions);
   return managedWrite(req, async (tx, actor) => {
+    if (body.personalSectionDenials !== undefined)
+      await writePersonalDenials(tx,actor,roleId,body.personalSectionDenials);
     if (body.briefingSectionDenials !== undefined)
       await writeBriefingDenials(tx,actor,roleId,body.briefingSectionDenials);
     if (body.medicalSectionDenials !== undefined)

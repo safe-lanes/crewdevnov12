@@ -1,4 +1,4 @@
-import { eq, and, desc, like, or, isNull } from "drizzle-orm";
+import { eq, and, desc, like, or, isNull, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import { crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
 import type {
@@ -7,6 +7,7 @@ import type {
 } from "../../../../shared/v2/crew-pool/types";
 import { v4 as uuidv4 } from "uuid";
 
+import {personalColumns} from "../personalReadScope";
 export class CrewMembersRepository {
   async findAll(filters?: {
     status?: string;
@@ -25,25 +26,19 @@ export class CrewMembersRepository {
     if (filters?.isActive !== undefined) {
       conditions.push(eq(crewMembersV2.isActive, filters.isActive));
     }
+    if(filters?.search)conditions.push(sql`(
+      lower(${crewMembersV2.firstName}) LIKE ${`%${filters.search.toLowerCase()}%`} OR
+      lower(${crewMembersV2.familyName}) LIKE ${`%${filters.search.toLowerCase()}%`} OR
+      lower(${crewMembersV2.empNo}) LIKE ${`%${filters.search.toLowerCase()}%`} OR
+      lower(${crewMembersV2.employeeId}) LIKE ${`%${filters.search.toLowerCase()}%`})`);
 
     let query = db
-      .select()
+      .select(personalColumns(crewMembersV2))
       .from(crewMembersV2)
       .where(and(...conditions))
       .orderBy(desc(crewMembersV2.createdAt));
 
     const results = await query;
-
-    if (filters?.search) {
-      const searchLower = filters.search.toLowerCase();
-      return results.filter(
-        (crew: CrewMemberV2) =>
-          crew.firstName?.toLowerCase().includes(searchLower) ||
-          crew.familyName?.toLowerCase().includes(searchLower) ||
-          crew.empNo?.toLowerCase().includes(searchLower) ||
-          crew.employeeId?.toLowerCase().includes(searchLower)
-      );
-    }
 
     return results;
   }
@@ -51,7 +46,7 @@ export class CrewMembersRepository {
   async findById(id: number): Promise<CrewMemberV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(personalColumns(crewMembersV2))
       .from(crewMembersV2)
       .where(
         and(eq(crewMembersV2.id, id), eq(crewMembersV2.isDeleted, false))
@@ -62,7 +57,7 @@ export class CrewMembersRepository {
   async findByUuid(crewUuid: string): Promise<CrewMemberV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(personalColumns(crewMembersV2))
       .from(crewMembersV2)
       .where(
         and(
@@ -76,7 +71,7 @@ export class CrewMembersRepository {
   async findByEmpNo(empNo: string): Promise<CrewMemberV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(personalColumns(crewMembersV2))
       .from(crewMembersV2)
       .where(
         and(eq(crewMembersV2.empNo, empNo), eq(crewMembersV2.isDeleted, false))
@@ -94,7 +89,7 @@ export class CrewMembersRepository {
         ...data,
         crewUuid: uuidv4(),
       })
-      .returning();
+      .returning(personalColumns(crewMembersV2));
     return results[0];
   }
 
@@ -107,7 +102,7 @@ export class CrewMembersRepository {
       .update(crewMembersV2)
       .set({ ...data, updatedAt: new Date() })
       .where(eq(crewMembersV2.crewUuid, crewUuid))
-      .returning();
+      .returning(personalColumns(crewMembersV2));
     return results[0];
   }
 
@@ -120,7 +115,7 @@ export class CrewMembersRepository {
       .update(crewMembersV2)
       .set({ ...data, updatedAt: new Date() })
       .where(eq(crewMembersV2.id, id))
-      .returning();
+      .returning(personalColumns(crewMembersV2));
     return results[0];
   }
 

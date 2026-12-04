@@ -6,25 +6,26 @@ import { crewSeaService, crewPersonalDetails, crewMembersV2 } from "../../../../
 import { vesselPlanningV2 } from "../../../../shared/v2/vessel/schema";
 import { masterVessels, masterVesselTypes, oilMajorRules as oilMajorRulesTable } from "../../../../shared/schema";
 import { getVesselTankerCategory, seaServiceMatchesTankerCategory, seaServiceIsAnyTanker, type TankerCategory } from "../services/vesselPlanningService";
+import {personalVisible,personalColumns,personalReadCondition} from "../../crew-pool/personalReadScope";
 
 interface ComplianceRuleResult {
   category: string;
   label: string;
   rankPair: string;
   requiredValue: number;
-  actualValue: number;
+  actualValue: number | "Restricted";
   unit: string;
-  status: 'pass' | 'fail' | 'not_applicable';
+  status: 'pass' | 'fail' | 'not_applicable' | 'Restricted';
 }
 
 interface ComplianceCheckResult {
   oilMajorName: string;
-  overallStatus: 'green' | 'yellow' | 'red' | 'gray';
+  overallStatus: 'green' | 'yellow' | 'red' | 'gray' | 'Restricted';
   results: ComplianceRuleResult[];
   summary: {
-    passed: number;
-    failed: number;
-    total: number;
+    passed: number | "Restricted";
+    failed: number | "Restricted";
+    total: number | "Restricted";
   };
 }
 
@@ -233,7 +234,7 @@ async function getCrewExperienceForMember(
   const db = getDb();
   
   const crew = await db
-    .select()
+    .select(personalColumns(crewMembersV2))
     .from(crewMembersV2)
     .where(eq(crewMembersV2.crewUuid, crewUuid))
     .limit(1);
@@ -246,7 +247,7 @@ async function getCrewExperienceForMember(
   const personalDetails = await db
     .select()
     .from(crewPersonalDetails)
-    .where(eq(crewPersonalDetails.crewUuid, crewUuid))
+    .where(and(eq(crewPersonalDetails.crewUuid, crewUuid),personalReadCondition()))
     .limit(1);
   
   const currentRank = normalizeRankName(rank) || crewMember.presentRank || '';
@@ -538,6 +539,11 @@ function evaluateEnglishProficiencyRules(
   const results: ComplianceRuleResult[] = [];
   
   for (const rule of ruleArray) {
+    if(!personalVisible()) {
+      results.push({category:"English Proficiency",label:rule.label||"English proficiency",
+        rankPair:rule.rankPair||"",requiredValue:0,actualValue:"Restricted",unit:"level",status:"Restricted"});
+      continue;
+    }
     const rankPairStr = rule.rankPair || '';
     const requiredLevel = rule.requiredLevel || 'Good';
     const label = rule.label || '';
@@ -786,9 +792,10 @@ function checkComplianceForOilMajor(
   
   return {
     oilMajorName,
-    overallStatus,
+    overallStatus:allResults.some(r=>r.status==="Restricted")?"Restricted":overallStatus,
     results: allResults,
-    summary: { passed, failed, total }
+    summary: allResults.some(r=>r.status==="Restricted")?
+      {passed:"Restricted",failed:"Restricted",total:"Restricted"}:{ passed, failed, total }
   };
 }
 
@@ -1031,7 +1038,7 @@ async function loadCandidateBase(
   const personalDetails = await db
     .select()
     .from(crewPersonalDetails)
-    .where(eq(crewPersonalDetails.crewUuid, crewUuid))
+    .where(and(eq(crewPersonalDetails.crewUuid, crewUuid),personalReadCondition()))
     .limit(1);
   const englishProficiency =
     personalDetails.length && personalDetails[0].englishProficiency
@@ -1105,6 +1112,8 @@ export async function evaluateBatchCompliance(
     }
     return { oilMajorName: r.oilMajorName, rules };
   });
+  if(!personalVisible()&&parsedRules.some(r=>r.rules?.englishProficiencyRules?.length))
+    throw new Error("Restricted: English-proficiency compliance filtering is unavailable.");
 
   // 2. Build per-vessel context once: vessel type, tanker category, on-board
   //    crew experiences (with the target rank slot stripped out), and per-rule

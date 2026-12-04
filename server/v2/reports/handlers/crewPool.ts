@@ -431,6 +431,7 @@ const contactCols: ReportColumn[] = [
   { key: "vesselName", label: "Vessel", type: "text" },
 ];
 
+import {personalVisible} from "../../crew-pool/personalReadScope";
 const mobileExpr = sql<string | null>`(
   SELECT crew_addresses.mobile FROM crew_addresses
   WHERE crew_addresses.crew_uuid = crew_members_v2.crew_uuid
@@ -451,6 +452,14 @@ export const crewContactDetailsReport: ReportHandler<z.infer<typeof contactFilte
   filterSchema: contactFilters,
   async run(filters, ctx) {
     const db = getDb();
+    // The same projected expressions drive output AND sort order. Sorting on
+    // a hidden contact must not reveal the value through relative row order.
+    const mobileExpr=personalVisible()?sql<string | null>`(
+      SELECT mobile FROM crew_addresses WHERE crew_uuid=crew_members_v2.crew_uuid
+      AND is_deleted=FALSE ORDER BY id ASC LIMIT 1)`:sql<string>`'Restricted'`;
+    const emailExpr=personalVisible()?sql<string | null>`(
+      SELECT email FROM crew_addresses WHERE crew_uuid=crew_members_v2.crew_uuid
+      AND is_deleted=FALSE ORDER BY id ASC LIMIT 1)`:sql<string>`'Restricted'`;
     const conds: SQL[] = [
       ...baseCrewConditions(),
       sql`(${crewMembersV2.status} IS NULL OR ${crewMembersV2.status} NOT ILIKE 'Terminated%')`,
@@ -469,8 +478,8 @@ export const crewContactDetailsReport: ReportHandler<z.infer<typeof contactFilte
       empNo: crewMembersV2.empNo,
       name: crewMembersV2.firstName,
       presentRank: crewMembersV2.presentRank,
-      mobile: mobileExpr,
-      email: emailExpr,
+      mobile: personalVisible()?mobileExpr:crewMembersV2.empNo,
+      email: personalVisible()?emailExpr:crewMembersV2.empNo,
       vesselName: currentVesselNameExpr,
     };
     const sortKey = ctx.sort?.key ?? "empNo";

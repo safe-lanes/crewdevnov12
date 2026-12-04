@@ -20,7 +20,9 @@ export function accessControlHandler(fn: (req: Request) => Promise<unknown>) {
     }
   };
 }
+import {rolePersonalPermissions} from "../../crew-pool/personalPermissions";
 export const accessControlController = {
+  getPersonalSection:accessControlHandler(req=>rolePersonalPermissions(getDb(),req.params.ruid)),
   getBriefingSection:accessControlHandler(req=>roleBriefingPermissions(getDb(),req.params.ruid)),
   getMedicalSections: accessControlHandler(req => roleMedicalPermissions(getDb(), req.params.ruid)),
   getRecruitmentSections: accessControlHandler(req=>roleSectionPermissions(getDb(),req.params.ruid)),

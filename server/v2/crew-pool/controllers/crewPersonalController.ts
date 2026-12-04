@@ -6,6 +6,7 @@ import {
 } from "@shared/v2/crew-pool/types";
 import { z } from "zod";
 
+import {personalVisible} from "../personalReadScope";
 export const crewPersonalController = {
   async getPersonalDetails(req: Request, res: Response) {
     try {
@@ -47,6 +48,7 @@ export const crewPersonalController = {
 
   async getAddress(req: Request, res: Response) {
     try {
+      if(!personalVisible())return res.json("Restricted");
       const { crewUuid } = req.params;
       const address = await crewProfileService.getAddress(crewUuid);
       res.json(address);

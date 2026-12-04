@@ -11,6 +11,7 @@ import type {
   InsertCrewAddress,
 } from "../../../../shared/v2/crew-pool/types";
 import { v4 as uuidv4 } from "uuid";
+import {personalDetailColumns} from "../personalReadScope";
 
 export class CrewPersonalRepository {
   // ============ Personal Details ============
@@ -19,7 +20,7 @@ export class CrewPersonalRepository {
   ): Promise<CrewPersonalDetails | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(personalDetailColumns(crewPersonalDetails))
       .from(crewPersonalDetails)
       .where(
         and(
@@ -40,7 +41,7 @@ export class CrewPersonalRepository {
         ...data,
         cpdUuid: uuidv4(),
       })
-      .returning();
+      .returning(personalDetailColumns(crewPersonalDetails));
     return results[0];
   }
 
@@ -53,7 +54,7 @@ export class CrewPersonalRepository {
       .update(crewPersonalDetails)
       .set({ ...data, updatedAt: new Date() })
       .where(eq(crewPersonalDetails.crewUuid, crewUuid))
-      .returning();
+      .returning(personalDetailColumns(crewPersonalDetails));
     return results[0];
   }
 

@@ -111,6 +111,7 @@ function applyAuditUser<T extends object>(data: T, isCreate = false): T & { crea
 }
 
 import {briefingReadCondition,briefingVisible,briefingReadState} from "../briefingReadScope";
+import {personalColumns,personalDetailColumns,personalReadCondition,personalVisible,personalReadState} from "../personalReadScope";
 
 export const crewMembersService = {
   async getAll(filters?: {
@@ -139,6 +140,11 @@ export const crewMembersService = {
     if (filters?.isActive !== undefined) {
       conditions.push(eq(crewMembersV2.isActive, filters.isActive));
     }
+    if(filters?.search) {
+      const term=`%${filters.search}%`;
+      conditions.push(or(ilike(crewMembersV2.firstName,term),ilike(crewMembersV2.familyName,term),
+        ilike(crewMembersV2.empNo,term),ilike(crewMembersV2.employeeId,term)));
+    }
 
     const results = await db
       .select({
@@ -149,8 +155,8 @@ export const crewMembersService = {
         firstName: crewMembersV2.firstName,
         middleName: crewMembersV2.middleName,
         familyName: crewMembersV2.familyName,
-        gender: crewMembersV2.gender,
-        dob: crewMembersV2.dob,
+        gender: personalColumns(crewMembersV2).gender,
+        dob: personalColumns(crewMembersV2).dob,
         nationalityUuid: crewMembersV2.nationalityUuid,
         nationalityName: masterNationalities.nationality,
         presentRank: crewMembersV2.presentRank,
@@ -188,18 +194,7 @@ export const crewMembersService = {
       }
     }
 
-    let enriched = Array.from(uniqueByEmpNo.values());
-
-    if (filters?.search) {
-      const searchLower = filters.search.toLowerCase();
-      enriched = enriched.filter(
-        (crew: any) =>
-          crew.firstName?.toLowerCase().includes(searchLower) ||
-          crew.familyName?.toLowerCase().includes(searchLower) ||
-          crew.empNo?.toLowerCase().includes(searchLower) ||
-          crew.employeeId?.toLowerCase().includes(searchLower)
-      );
-    }
+    const enriched = Array.from(uniqueByEmpNo.values());
 
     // Attach the distinct vessel type names from each crew member's complete
     // sea service history (Section A2). A sea service record's vessel type
@@ -607,7 +602,7 @@ export const crewMembersService = {
 
     const results = await db
       .select({
-        crew: crewMembersV2,
+        crew: personalColumns(crewMembersV2),
         currentVessel: latestAssignment.vesselUuid,
         signOnDate: latestAssignment.signOnDate,
         reliefDue: latestAssignment.reliefDue,
@@ -836,7 +831,7 @@ export const crewMembersService = {
           updatedByUuid: auditUserUuid,
         })
         .where(eq(crewMembersV2.crewUuid, crewUuid))
-        .returning();
+        .returning(personalColumns(crewMembersV2));
 
       return { crew: updatedRows[0], termination };
     });
@@ -856,7 +851,7 @@ export const crewMembersService = {
         ) FROM crew_reactivations r
           WHERE r.is_deleted = false AND r.crew_uuid = ${crewMembersV2.crewUuid}
           ORDER BY r.id DESC LIMIT 1)` } : {}),
-        crew: crewMembersV2,
+        crew: personalColumns(crewMembersV2),
         nationality: masterNationalities.nationality,
         crewPool: crewPersonalDetails.crewPool,
         manningAgent: crewPersonalDetails.manningAgent,
@@ -975,7 +970,7 @@ export const crewMembersService = {
           createdAt: now,
           updatedAt: now,
         })
-        .returning();
+        .returning(personalColumns(crewMembersV2));
 
       if (data.personalDetails) {
         await tx.insert(crewPersonalDetails).values({
@@ -1093,7 +1088,7 @@ export const crewMembersService = {
       .update(crewMembersV2)
       .set(updateData)
       .where(eq(crewMembersV2.crewUuid, crewUuid))
-      .returning();
+      .returning(personalColumns(crewMembersV2));
 
     return updated;
   },
@@ -1107,7 +1102,7 @@ export const crewMembersService = {
     // Get crew with JOINs to resolve master data names
     const [crewResult] = await db
       .select({
-        crew: crewMembersV2,
+        crew: personalColumns(crewMembersV2),
         nationality: masterNationalities.nationality,
         vesselType: masterVesselTypes.vesselType,
       })
@@ -1140,9 +1135,9 @@ export const crewMembersService = {
     // Personal details with country and language resolution
     const personalDetailsResults = await db
       .select({
-        personalDetails: crewPersonalDetails,
-        placeOfBirthCountry: masterCountries.countryName,
-        resolvedNativeLanguage: masterLanguages.languageName,
+        personalDetails: personalDetailColumns(crewPersonalDetails),
+        placeOfBirthCountry: personalVisible()?masterCountries.countryName:sql<string>`'Restricted'`,
+        resolvedNativeLanguage: personalVisible()?masterLanguages.languageName:sql<string>`'Restricted'`,
       })
       .from(crewPersonalDetails)
       .leftJoin(
@@ -1175,7 +1170,8 @@ export const crewMembersService = {
       .where(
         and(
           eq(crewAddresses.crewUuid, crewUuid),
-          eq(crewAddresses.isDeleted, false)
+            eq(crewAddresses.isDeleted, false),
+            personalReadCondition()
         )
       )
       .limit(1);
@@ -1229,7 +1225,8 @@ export const crewMembersService = {
         .where(
           and(
             eq(crewFamilyInfo.crewUuid, crewUuid),
-            eq(crewFamilyInfo.isDeleted, false)
+            eq(crewFamilyInfo.isDeleted, false),
+            personalReadCondition()
           )
         )
         .limit(1),
@@ -1239,7 +1236,8 @@ export const crewMembersService = {
         .where(
           and(
             eq(crewChildren.crewUuid, crewUuid),
-            eq(crewChildren.isDeleted, false)
+            eq(crewChildren.isDeleted, false),
+            personalReadCondition()
           )
         )
         .orderBy(asc(crewChildren.sortOrder), asc(crewChildren.createdAt)),
@@ -1249,7 +1247,8 @@ export const crewMembersService = {
         .where(
           and(
             eq(crewNextOfKin.crewUuid, crewUuid),
-            eq(crewNextOfKin.isDeleted, false)
+            eq(crewNextOfKin.isDeleted, false),
+            personalReadCondition()
           )
         )
         .limit(1),
@@ -1609,11 +1608,12 @@ export const crewMembersService = {
 
     return {
       crew,
+      personalAccess:personalReadState(),
       personalDetails: personalDetails[0] || null,
-      address: address[0] || null,
-      familyInfo: familyInfo[0] || null,
-      children,
-      nextOfKin: nextOfKin[0] || null,
+      address: personalVisible()?address[0] || null:"Restricted" as any,
+      familyInfo: personalVisible()?familyInfo[0] || null:"Restricted" as any,
+      children: personalVisible()?children:"Restricted" as any,
+      nextOfKin: personalVisible()?nextOfKin[0] || null:"Restricted" as any,
       documents: documentsWithAttachments,
       visas: visasWithAttachments,
       education: educationWithAttachments,

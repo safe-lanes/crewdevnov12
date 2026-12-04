@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { crewWriteFamilies, crewWriteMenus, crewSingletons, vesselClassified } from "../shared/crew-write-policy.mjs";
 import { onboardMedicalAccessReport } from "./onboard-medical-access-report.mjs";
 import { crewMedicalAccessReport } from "./crew-medical-access-report.mjs";
+import {crewPersonalAccessReport} from "./crew-personal-access-report.mjs";
 
 const quote = name => {
   if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new Error("Invalid internal identifier");
@@ -128,11 +129,12 @@ export async function crewDatabaseAccessReport(client) {
     const impact = crewGrantImpact(roles, grants);
     const onboardMedical = await onboardMedicalAccessReport(client);
     const medicalParts = await crewMedicalAccessReport(client);
+    const personalPart=crewPersonalAccessReport(roles,grants,users);
     return { readOnly: true, roles, grants, actorResolution, ...impact, writerImpact, auditGaps,
-      missingMenus, missingTables, ambiguousGrants, onboardMedical, medicalParts,
+      missingMenus, missingTables, ambiguousGrants, onboardMedical, medicalParts,personalPart,
       tenantDatabase:(await rows("SELECT current_database() AS name"))[0].name,
       officeBriefingReadBypasses,unresolvedOfficeBriefingReaders,
-      reviewRequired: medicalParts.rows.some(row => row.medicalDirectReadGapClosed ||
+      reviewRequired: personalPart.reviewRequired||medicalParts.rows.some(row => row.medicalDirectReadGapClosed ||
           row.officeDoctorVisitsSourceReview || row.ambiguousSources.length) ||
          officeBriefingReadBypasses.length>0||unresolvedOfficeBriefingReaders.length>0||
          impact.intendedNarrowing.length > 0 || impact.gains.length > 0 ||
