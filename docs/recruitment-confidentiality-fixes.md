@@ -235,9 +235,98 @@ B6/B7 content, and check access changes during export. The PDF renderer is
 status-independent; live status enforcement is proved by the SQL/API tests.
 No guard toggle was added to either new suite.
 
-Full-run gates, final commit/process evidence and final file list are recorded
-below once verification finishes. Targeted checks are not substituted for the
-normal unmodified full run.
+### Normal unmodified full-run gates
+
+Ran `npm test` once for closing verification, with no concurrent compiler or
+other Agent build/benchmark workload. Runtime was 872.47 seconds, starting
+04-Dec-2026 09:09:48 UTC. No retry, timeout or serialisation setting changed.
+No baseline, exception list, manifest or ceiling was edited.
+
+```text
+NORMAL_NPM_TEST_EXIT=1
+PASS named test baseline: 161 known failures, 67 known pending, 0 unknown failures, 0 unknown pending, 0 unhandled errors.
+PASS Company Forms full-run manifest: 113 suite files, 828/828 tests passed, 0 failed, 0 skipped, 0 unhandled errors.
+Test Files  21 failed | 284 passed (305)
+Tests  161 failed | 3512 passed | 67 skipped (3740)
+```
+
+The shell command's gate results do not mean `npm test` exited zero: its exit
+was 1 because the named baseline failures remain. Both required verifiers
+passed against that same normal run, not a filtered or retried run.
+The new integration suite passed **27/27**, and the new fresh-export/PDF suite
+passed **22/22**, in that full run.
+
+Retained full log and machine-readable full results:
+`generated-artifacts/recruitment-confidentiality/full-suite.log` and
+`generated-artifacts/recruitment-confidentiality/full-results.json`.
+
+### TypeScript
+
+Read-only compiler-host comparison to starting commit `ea972bd5b`, completed
+04-Dec-2026 09:09:25 UTC at tested commit
+`178116de54c23a0febaea55dc1877a0a32af7b08`:
+
+```json
+{
+  "baselineCount": 212,
+  "currentCount": 212,
+  "introduced": []
+}
+```
+
+**Zero new diagnostic identities, including in touched files.** The ceiling
+remains 212; unrelated baseline diagnostics were not repaired or reclassified.
+Only this Markdown report changes after these closing checks.
+
+### Commits and every changed file
+
+**`7e67c9ae5` — B7 SQL closure**
+
+* `server/v2/recruitment/confidentialityReadScope.ts` — resolve one trusted
+  Recruitment section read scope and build the interview candidate predicate.
+* `server/v2/training-needs/repository.ts` — SQL-scope the Recruitment B7
+  source and mask Part A identity.
+* `server/v2/training-needs/routes.ts` — pass the actual request to aggregation.
+* `tests/integration/recruitment-confidentiality.test.ts` — isolated
+  confidentiality fixtures and B7 regressions; extended in later steps.
+
+**`03800a239` — B6 SQL read closure**
+
+* `server/v2/interviews/repository.ts` — filtered submission/list/item reads.
+* `server/v2/interviews/service.ts` — use actual-candidate B6 scope for
+  read-like entry points, without rewriting frozen content.
+* `tests/integration/recruitment-confidentiality.test.ts` — B6 status,
+  current-tab and frozen-content regressions.
+
+**`a6a3fd27a` — fresh export inputs and final access checks**
+
+* `server/v2/recruitment/partCExport.ts` — fresh authorised C1–C3 export input.
+* `server/routes/v2/recruitment.ts` — register that read-only export endpoint.
+* `client/src/modules/recruitment/lib/freshExport.ts` — fresh A/B/C loading,
+  final View checks and Part C export mapping.
+* `client/src/modules/recruitment/RecruitmentApplicationForm_v2.tsx` —
+  remove cached form/query content from PDF input.
+* `client/src/lib/generateRecruitmentPDF.ts` — omit denied C subsections.
+* `tests/integration/recruitment-confidentiality.test.ts` — C export,
+  list/detail and read-like report coverage in all statuses.
+* `tests/unit/recruitment-fresh-export.test.ts` — actual PDF-text and
+  mid-export access-revocation checks.
+
+**`178116de5` — reproducible assessment and verification coverage**
+
+* `scripts/measure-recruitment-confidentiality.mjs` — development-only
+  read-only role comparison and historical/current aggregation timings.
+* `tests/unit/recruitment-fresh-export.test.ts` — cover individual C rights
+  changes and withheld B6/B7 PDF content.
+* `docs/recruitment-confidentiality-fixes.md` — scope, owner action,
+  all-role comparison, timings and limitations.
+
+The final documentation-only commit adds the quoted closing results and
+this file inventory to this report. Its hash/time, the later actual listening
+backend PID/start time, and the post-restart preview check are retained in
+`generated-artifacts/recruitment-confidentiality/backend-provenance.json` and
+the completion summary. No backend was started by the Agent during the edit
+steps; the guarded isolated test backend is not the main preview backend.
 
 ## Development-data writes
 
