@@ -741,6 +741,12 @@ export default function AccessControlPage() {
         )}
         {hasChildren && isExpanded && (
           <div>
+            {item.name.trim().toLowerCase() === "recruitment" && (
+              <div className="flex min-h-10 items-center border-b border-gray-200 pl-9 text-sm font-medium"
+                data-testid="recruitment-list-group-heading">
+                Candidate lists this role can open
+              </div>
+            )}
             {item.children.map((child) => renderMenuRow(child, depth + 1))}
             {isCrewPoolMedical && selectedRoleUuid && stateQuery.data?.allowed && (
               medicalSectionsQuery.isError ? (

@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Info } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
-  PART_A_RESOURCE, PART_C_SECTIONS, RECRUITMENT_SECTIONS, SECTION_ACTIONS, TAB_NAMES,
+  PART_A_RESOURCE, PART_C_SECTIONS, RECRUITMENT_PERMISSION_ROWS, RECRUITMENT_SECTIONS, SECTION_ACTIONS, TAB_NAMES,
   type SectionDenial, type SectionAction, type SectionRights,
 } from "@shared/recruitment-section-permissions";
 
@@ -65,13 +65,26 @@ export function RecruitmentSectionPermissionEditor({ denies, tabs, disabled, onC
   const [partOpen, setPartOpen] = useState(true);
   const [partCOpen, setPartCOpen] = useState(true);
   const applicationId = useId(), partId = useId(), partCId = useId();
+  const restrictedCount = new Set(denies
+    .filter(denial => RECRUITMENT_PERMISSION_ROWS.some(section => section.key === denial.resource) &&
+      TAB_NAMES.some(tab => tabs[tab]?.[denial.action]))
+    .map(denial => denial.resource)).size;
   return <TooltipProvider delayDuration={150}>
     <div className="bg-sky-50/30" data-testid="recruitment-section-permissions">
-      <button type="button" aria-expanded={applicationOpen} aria-controls={applicationId} onClick={() => setApplicationOpen(!applicationOpen)}
-        className="flex min-h-10 items-center gap-1 py-2 pl-9 text-sm font-medium">
-        {applicationOpen ? <ChevronDown size={16} className="text-gray-500" /> : <ChevronRight size={16} className="text-gray-500" />}
-        Recruitment Application
-      </button>
+      <div className="flex min-h-10 max-w-full items-center gap-1 overflow-x-auto whitespace-nowrap py-2 pl-9 text-sm font-medium">
+        <button type="button" aria-expanded={applicationOpen} aria-controls={applicationId} onClick={() => setApplicationOpen(!applicationOpen)}
+          className="flex items-center gap-1 whitespace-nowrap">
+          {applicationOpen ? <ChevronDown size={16} className="text-gray-500" /> : <ChevronRight size={16} className="text-gray-500" />}
+          Application sections — shared across all statuses
+        </button>
+        {" "}
+        <PermissionHint trigger={<button type="button" aria-label="About shared application section permissions"><Info size={14} /></button>}>
+          These rights apply to application sections in every candidate status. A denial here applies on every tab and in every export, PDF and report.
+        </PermissionHint>
+        {restrictedCount > 0 && <span className="ml-1 text-[10px] font-normal text-gray-600" data-testid="recruitment-section-restriction-marker">
+          {restrictedCount} {restrictedCount === 1 ? "section" : "sections"} restricted
+        </span>}
+      </div>
       {applicationOpen && <div id={applicationId}>
         <PermissionRow section={{ key: PART_A_RESOURCE, label: "Part A — Seafarer’s Particulars" }} denies={denies} tabs={tabs} disabled={disabled} onChange={onChange} partA />
         <div>

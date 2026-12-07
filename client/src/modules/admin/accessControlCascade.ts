@@ -64,13 +64,21 @@ export function cascadeForest(tree: MenuTreeItem[]): CascadeNode[] {
       });
     }
     if (name === "recruitment") {
-      node.children = node.children.filter(child => TAB_NAMES.some(tab => tab.toLowerCase() === child.menuName));
-      node.children.push({
-        id: "cascade-heading:application", label: "Recruitment Application", kind: "heading",
+      const candidateLists = node.children.filter(child =>
+        TAB_NAMES.some(tab => tab.toLowerCase() === child.menuName));
+      node.children = [{
+        id: "cascade-heading:recruitment-lists",
+        label: "Candidate lists this role can open",
+        kind: "heading",
+        children: candidateLists,
+      }, {
+        id: "cascade-heading:recruitment-sections",
+        label: "Application sections — shared across all statuses",
+        kind: "heading",
         children: RECRUITMENT_PERMISSION_ROWS.map(part => ({
           id: part.key, label: part.label, kind: "recruitment", source: item.muid, children: [],
         })),
-      });
+      }];
     }
     return node;
   };
@@ -97,8 +105,8 @@ export function cascadeAvailable(node: CascadeNode, action: CascadeAction, draft
   }
   if (node.kind === "recruitment") {
     const parent = flattenCascade(roots).find(item => item.id === node.source);
-    return !!parent?.children.some(child => child.kind === "menu" &&
-      TAB_NAMES.some(tab => tab.toLowerCase() === child.menuName) && !!draft.menus[child.id]?.[`can${action}`]);
+    return !!(parent && flattenCascade(parent.children).some(child => child.kind === "menu" &&
+      TAB_NAMES.some(tab => tab.toLowerCase() === child.menuName) && !!draft.menus[child.id]?.[`can${action}`]));
   }
   const source = !!draft.menus[node.source ?? ""]?.[`can${action}`];
   if (options.vessel && action !== "view") return false;
@@ -169,6 +177,15 @@ export function editCascade(roots: CascadeNode[], input: CascadeDraft, options: 
 export function cascadeMarker(parent: CascadeNode, roots: CascadeNode[], draft: CascadeDraft,
   options: CascadeOptions, protection: ReadonlySet<string>) {
   const expected = editCascade(roots, draft, options, parent.id, CASCADE_ACTIONS, false, new Set(), true).draft;
+  if (parent.menuName === "recruitment") {
+    const lists = parent.children.find(child => child.id === "cascade-heading:recruitment-lists")?.children ?? [];
+    const changed = lists.filter(branch => flattenCascade([branch]).some(node => CASCADE_ACTIONS.some(action =>
+      cascadeAvailable(node, action, expected, roots, options) && (
+        protection.has(cascadeCell(node.id, action)) ||
+        cascadeValue(node, action, draft, roots, options) !== cascadeValue(node, action, expected, roots, options)
+      )))).length;
+    return changed ? `${changed} of ${lists.length} lists changed` : "All lists match";
+  }
   const changed = parent.children.filter(branch => flattenCascade([branch]).some(node => CASCADE_ACTIONS.some(action =>
     cascadeAvailable(node, action, expected, roots, options) && (
       protection.has(cascadeCell(node.id, action)) ||

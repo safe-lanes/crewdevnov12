@@ -179,10 +179,14 @@ describe("Access Control configure-once panels", () => {
     await withCascadeCatalogue(async () => {
       await boot();
       await waitFor(() => expect(screen.getByTestId("checkbox-select-all-recruitment")).toBeEnabled());
+      expect(screen.queryByTestId("recruitment-section-restriction-marker")).toBeNull();
       fireEvent.click(screen.getByTestId("checkbox-select-all-recruitment"));
       const b7 = () => screen.getByRole("checkbox", { name: "B7 — Training Needs view" });
       expect(b7()).toHaveAttribute("aria-checked", "false");
       expect(screen.getByRole("checkbox", { name: "C1 — Approval edit" })).toHaveAttribute("aria-checked", "false");
+      expect(screen.getByTestId("recruitment-list-group-heading")).toHaveTextContent("Candidate lists this role can open");
+      expect(screen.getByRole("button", { name: "Application sections — shared across all statuses" })).toBeVisible();
+      expect(screen.getByTestId("recruitment-section-restriction-marker")).toHaveTextContent("2 sections restricted");
       fireEvent.click(screen.getByTestId("checkbox-recruited-canedit"));
       fireEvent.click(screen.getByTestId("checkbox-recruitment-canedit"));
       fireEvent.click(screen.getByTestId("checkbox-recruitment-canedit"));
@@ -199,7 +203,7 @@ describe("Access Control configure-once panels", () => {
       expect(b7()).toHaveAttribute("aria-checked", "true");
       expect(screen.getByTestId("checkbox-recruited-canedit")).toHaveAttribute("aria-checked", "true");
       expect(screen.getByTestId("checkbox-recruitment-canedit")).toHaveAttribute("aria-checked", "true");
-      expect(screen.getByTestId("cascade-marker-recruitment")).toHaveTextContent("All sections match");
+      expect(screen.getByTestId("cascade-marker-recruitment")).toHaveTextContent("All lists match");
     });
   });
 

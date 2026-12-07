@@ -5,7 +5,7 @@ import {
   type CascadeDraft, type MenuPermission,
 } from "../../client/src/modules/admin/accessControlCascade";
 import { FITNESS_RESOURCE } from "../../shared/crew-medical-permissions";
-import { RECRUITMENT_PERMISSION_ROWS } from "../../shared/recruitment-section-permissions";
+import { RECRUITMENT_PERMISSION_ROWS, TAB_NAMES } from "../../shared/recruitment-section-permissions";
 
 const names = ["Crew Pool", "Crew Database", "CP Dashboard", "CP Medical", "Internal Comments",
   "Internal Actions", "Terminated", "Recruitment", "In Progress", "Recruited", "Waitlist", "Rejected", "Vessel"];
@@ -30,6 +30,15 @@ describe("approved Crew Pool and Recruitment editor cascade", () => {
     expect(nodes.some(n => n.id === "Vessel")).toBe(false);
     expect(nodes.filter(n => n.kind === "medical")).toHaveLength(3);
     expect(nodes.filter(n => n.kind === "recruitment")).toHaveLength(12);
+    const recruitment = nodes.find(node => node.menuName === "recruitment");
+    expect(recruitment?.children.map(child => child.label)).toEqual([
+      "Candidate lists this role can open",
+      "Application sections — shared across all statuses",
+    ]);
+    expect(recruitment?.children[0].children.map(child => child.label)).toEqual([
+      "In Progress", "Recruited", "Waitlist", "Rejected",
+    ]);
+    expect(recruitment?.children[1].children.map(child => child.id)).toEqual(RECRUITMENT_PERMISSION_ROWS.map(row => row.key));
     expect(nodes.some(n => n.label === "H — Internal comments" && n.kind === "heading")).toBe(true);
     expect(JSON.stringify(tree)).toBe(before);
   });
@@ -86,8 +95,27 @@ describe("approved Crew Pool and Recruitment editor cascade", () => {
     const input = initial();
     input.recruitment = RECRUITMENT_PERMISSION_ROWS.flatMap(row => CASCADE_ACTIONS.map(a => ({ resource: row.key, action: a })));
     const before = JSON.stringify(input.recruitment);
-    expect(JSON.stringify(edit(input, "Recruitment", action).draft.recruitment)).toBe(before);
-    expect(JSON.stringify(editCascade(roots, input, options, "Recruitment", CASCADE_ACTIONS, true, new Set()).draft.recruitment)).toBe(before);
+    const result = edit(input, "Recruitment", action).draft;
+    expect(JSON.stringify(result.recruitment)).toBe(before);
+    expect(Object.entries(input.menus)
+      .filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(result.menus[key]))
+      .map(([key]) => key).sort()).toEqual(["Recruitment", ...TAB_NAMES].sort());
+    const selectAll = editCascade(roots, input, options, "Recruitment", CASCADE_ACTIONS, true, new Set()).draft;
+    expect(JSON.stringify(selectAll.recruitment)).toBe(before);
+    expect(Object.entries(input.menus)
+      .filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(selectAll.menus[key]))
+      .map(([key]) => key).sort()).toEqual(["Recruitment", ...TAB_NAMES].sort());
+  });
+  it("counts only the four candidate lists in the Recruitment parent marker", () => {
+    const input = initial();
+    input.menus.Recruitment.canview = true;
+    input.menus["In Progress"].canview = true;
+    input.menus.Recruited.canview = true;
+    input.recruitment = [{ resource: RECRUITMENT_PERMISSION_ROWS[0].key, action: "view" }];
+    expect(cascadeMarker(roots[1], roots, input, options, new Set())).toBe("2 of 4 lists changed");
+
+    for (const tab of ["In Progress", "Recruited", "Waitlist", "Rejected"]) input.menus[tab].canview = true;
+    expect(cascadeMarker(roots[1], roots, input, options, new Set())).toBe("All lists match");
   });
   it("reset previews every cleared Recruitment resource/action, leaves parent unchanged and clears protection", () => {
     let input = editCascade(roots, initial(), options, "Recruitment", CASCADE_ACTIONS, true, new Set()).draft;
