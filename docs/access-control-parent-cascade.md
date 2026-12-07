@@ -33,9 +33,13 @@ recorded in `recruitment-confidentiality-fixes.md`.
   Cancel makes no change. Failed Save retains draft and protection; successful
   atomic Save and confirmed role discard clear session protection.
 * Parent markers count immediate displayed child branches, including nested
-  content behind a heading, not hidden catalogue siblings. They read
-  “All sections match” or “N of M sections changed”. Protected edits count as
-  changed for the session even if their values happen to match.
+  content behind a heading, not hidden catalogue siblings. General parent
+  markers read “All sections match” or “N of M sections changed”. Protected
+  edits count as changed for the session even if their values happen to match.
+  The Recruitment parent counts only its four candidate-list grants and reads
+  “All lists match” or “N of 4 lists changed”. Its shared Application sections
+  heading separately shows “N sections restricted” only when an effective
+  section denial exists; that heading has no permission controls.
 * Existing row padding, checkbox sizes and grid columns remain unchanged.
   Markers and Reset stay single-line inside the label cell; explanation is in
   the parent's single information icon immediately after its label.
