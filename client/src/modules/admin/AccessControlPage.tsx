@@ -394,7 +394,8 @@ export default function AccessControlPage() {
   const databaseNode = cascadeNodes.find(node => node.menuName === "crew database");
   const poolNode = cascadeNodes.find(node => node.menuName === "crew pool");
   const recruitmentEmpty = recruitmentNode && localPermissions[recruitmentNode.id]?.canview &&
-    !recruitmentNode.children.some(node => node.kind === "menu" && localPermissions[node.id]?.canview);
+    !flattenCascade(recruitmentNode.children).some(node => node.kind === "menu" &&
+      TAB_NAMES.some(tab => tab.toLowerCase() === node.menuName) && localPermissions[node.id]?.canview);
   const databaseEmpty = databaseNode && poolNode && localPermissions[poolNode.id]?.canview &&
     localPermissions[databaseNode.id]?.canview && !flattenCascade(databaseNode.children).some(node =>
       node.children.length === 0 && node.kind !== "heading" && node.kind !== "mirror" &&

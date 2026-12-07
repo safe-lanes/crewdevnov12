@@ -181,6 +181,7 @@ describe("Access Control configure-once panels", () => {
       await waitFor(() => expect(screen.getByTestId("checkbox-select-all-recruitment")).toBeEnabled());
       expect(screen.queryByTestId("recruitment-section-restriction-marker")).toBeNull();
       fireEvent.click(screen.getByTestId("checkbox-select-all-recruitment"));
+      expect(screen.queryByText("No recruitment tabs are selected. This role can open Recruitment but cannot open a candidate tab.")).toBeNull();
       const b7 = () => screen.getByRole("checkbox", { name: "B7 — Training Needs view" });
       expect(b7()).toHaveAttribute("aria-checked", "false");
       expect(screen.getByRole("checkbox", { name: "C1 — Approval edit" })).toHaveAttribute("aria-checked", "false");
