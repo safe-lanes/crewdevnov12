@@ -3,7 +3,7 @@ import { useSearch } from "wouter";
 import { usePermissions } from '@/contexts/PermissionsContext';
 import { NoAccessPage } from '@/components/ProtectedRoute';
 import { useQueryClient } from '@tanstack/react-query';
-import { FilterIcon, PlusIcon, EditIcon, Search as SearchIcon } from 'lucide-react';
+import { FilterIcon, PlusIcon, EditIcon, Search as SearchIcon, Download as DownloadIcon } from 'lucide-react';
 import { ColDef, GridReadyEvent, GridApi, ICellRendererParams } from 'ag-grid-community';
 import { useViewport, getViewportConfig } from '@/hooks/useViewport';
 import { format, parseISO, isValid } from 'date-fns';
@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { CrewInfoForm_v2 } from './CrewInfoForm_v2';
+import { CrewExportDialog } from './CrewExportDialog';
 import { useVesselLookup } from '@/hooks/useVesselLookup';
 import { useCompanyRanks } from '@/hooks/useCompanyRanks';
 import { useRankNormalization } from '@/hooks/useRankNormalization';
@@ -94,6 +95,8 @@ export const CrewPoolModule_v2 = (): JSX.Element => {
     const [gridApi, setGridApi] = useState<GridApi | null>(null);
     const [isCrewInfoFormOpen, setIsCrewInfoFormOpen] = useState(false);
     const [selectedCrewMember, setSelectedCrewMember] = useState<any | null>(null);
+    const [isExportOpen, setIsExportOpen] = useState(false);
+    const [exportRows, setExportRows] = useState<any[]>([]);
     const viewport = useViewport();
     const viewportConfig = getViewportConfig(viewport);
     
@@ -620,6 +623,15 @@ export const CrewPoolModule_v2 = (): JSX.Element => {
         setGridApi(params.api);
         // Note: responsive behavior is handled by AgGridTable component
     }, []);
+
+    // Export starts from exactly the crew on screen: top filters + column filters, all pages, screen order.
+    const openExportDialog = useCallback(() => {
+        if (!gridApi || gridApi.isDestroyed()) return;
+        const rows: any[] = [];
+        gridApi.forEachNodeAfterFilterAndSort((node) => { if (node.data) rows.push(node.data); });
+        setExportRows(rows);
+        setIsExportOpen(true);
+    }, [gridApi]);
 
     // Track whether the currently open Crew Info form was opened via the
     // dashboard drill-down deep-link. Held in a ref (not on the row object)
@@ -1591,6 +1603,19 @@ export const CrewPoolModule_v2 = (): JSX.Element => {
                             <FilterIcon className="h-4 w-4" />
                             Filters
                         </Button>
+                        {selectedCrewPoolPage === "crew-database" && (permissions.length === 0 || canView("Crew Database")) && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-2 bg-white dark:bg-gray-800 text-[#0f172a] dark:text-white border-gray-300 dark:border-gray-600"
+                            onClick={openExportDialog}
+                            disabled={!gridApi || isCrewLoading}
+                            data-testid="button-export-crew"
+                        >
+                            <DownloadIcon className="h-4 w-4" />
+                            Export
+                        </Button>
+                        )}
                         {selectedCrewPoolPage === "crew-database" && (permissions.length === 0 || canCreate("Crew Database")) && (
                         <>
                         <Button
@@ -1623,6 +1648,14 @@ export const CrewPoolModule_v2 = (): JSX.Element => {
                 initialSection={deepLinkSection}
                 highlightDocUuid={deepLinkDoc}
                 highlightVisaUuid={deepLinkVisa}
+            />
+
+            <CrewExportDialog
+                open={isExportOpen}
+                onOpenChange={setIsExportOpen}
+                crewRows={exportRows}
+                rankOrder={rankOptions.map(o => o.value)}
+                getVesselName={getVesselName}
             />
 
 

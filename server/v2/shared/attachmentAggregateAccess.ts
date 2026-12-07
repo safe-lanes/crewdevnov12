@@ -9,6 +9,12 @@ export const crewAggregateAttachmentAccess = attachmentGuard(async req => {
   if (ship) scopeAttachmentJson(req.res!, row => authorizeAttachmentSubject(req, "Crew Database", row.crewUuid));
 });
 
+// Export details: same rule as the Crew Database list (menu view right; ship users only get their crew).
+export const crewExportAccess = attachmentGuard(async req => {
+  const { ship } = await authorizeAttachmentMenu(req, "Crew Database");
+  if (ship) scopeAttachmentJson(req.res!, row => authorizeAttachmentSubject(req, "Crew Database", row.crewUuid));
+});
+
 export const recruitmentAggregateAttachmentAccess = attachmentGuard(async req => {
   if (!["GET", "HEAD"].includes(req.method)) return;
   const { ship } = await authorizeAttachmentMenu(req, "Recruitment");

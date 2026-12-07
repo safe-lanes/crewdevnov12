@@ -748,6 +748,54 @@ export const crewMembersService = {
     };
   },
 
+  /** Read-only: details the Crew Database list does not carry, for the Export pop-up. */
+  async getExportDetails(crewUuids: string[]) {
+    if (crewUuids.length === 0) return [];
+    const db = getDb();
+    const [personalRows, addressRows, vesselTypeRows] = await Promise.all([
+      db.select({
+          crewUuid: crewPersonalDetails.crewUuid,
+          city: crewPersonalDetails.placeOfBirthCity,
+          country: masterCountries.countryName,
+        })
+        .from(crewPersonalDetails)
+        .leftJoin(masterCountries, eq(crewPersonalDetails.placeOfBirthCountryUuid, masterCountries.countryUuid))
+        .where(and(inArray(crewPersonalDetails.crewUuid, crewUuids), eq(crewPersonalDetails.isDeleted, false)))
+        .orderBy(asc(crewPersonalDetails.id)),
+      db.select({ crewUuid: crewAddresses.crewUuid, mobile: crewAddresses.mobile, email: crewAddresses.email })
+        .from(crewAddresses)
+        .where(and(inArray(crewAddresses.crewUuid, crewUuids), eq(crewAddresses.isDeleted, false)))
+        .orderBy(asc(crewAddresses.id)),
+      db.select({ crewUuid: crewVesselTypesApplied.crewUuid, vesselType: masterVesselTypes.vesselType, savedValue: crewVesselTypesApplied.vesselTypeUuid })
+        .from(crewVesselTypesApplied)
+        .leftJoin(masterVesselTypes, eq(crewVesselTypesApplied.vesselTypeUuid, masterVesselTypes.vtUuid))
+        .where(and(inArray(crewVesselTypesApplied.crewUuid, crewUuids), eq(crewVesselTypesApplied.isDeleted, false)))
+        .orderBy(asc(crewVesselTypesApplied.sortOrder), asc(crewVesselTypesApplied.id)),
+    ]);
+    const personal = new Map<string, { city: string | null; country: string | null }>();
+    personalRows.forEach((r: { crewUuid: string; city: string | null; country: string | null }) => { if (!personal.has(r.crewUuid)) personal.set(r.crewUuid, r); });
+    const address = new Map<string, { mobile: string | null; email: string | null }>();
+    addressRows.forEach((r: { crewUuid: string; mobile: string | null; email: string | null }) => { if (!address.has(r.crewUuid)) address.set(r.crewUuid, r); });
+    const vesselTypes = new Map<string, string[]>();
+    vesselTypeRows.forEach((r: { crewUuid: string; vesselType: string | null; savedValue: string | null }) => {
+      // Same display rule as the crew form: master name, else the saved value.
+      const name = r.vesselType || r.savedValue;
+      if (!name) return;
+      vesselTypes.set(r.crewUuid, [...(vesselTypes.get(r.crewUuid) || []), name]);
+    });
+    return crewUuids.map(crewUuid => {
+      const p = personal.get(crewUuid);
+      const a = address.get(crewUuid);
+      return {
+        crewUuid,
+        placeOfBirth: [p?.city, p?.country].map(v => (v ?? "").trim()).filter(Boolean).join(", "),
+        mobile: a?.mobile || "",
+        email: a?.email || "",
+        vesselTypes: vesselTypes.get(crewUuid) || [],
+      };
+    });
+  },
+
   /**
    * Calculate crew status based on active flag and vessel assignment
    * Rules:
