@@ -307,10 +307,13 @@ describe("Access Control configure-once panels", () => {
       }
       expect(screen.getByTestId("checkbox-onboard-medical-canview")).toBeEnabled();
       expect(screen.getByTestId("checkbox-select-all-onboard-medical")).toBeEnabled();
-      const wrapper = screen.getByLabelText(/Doctor Visits\. Office roles/);
-      expect(wrapper).toHaveAttribute("tabindex", "0");
-      expect(document.getElementById(wrapper.getAttribute("aria-describedby")!))
-        .toHaveTextContent("Office roles");
+      const row = screen.getByTestId("permission-row-onboard-medical");
+      const help = within(row).getByRole("button", { name: "About Doctor Visits permissions" });
+      expect(row.firstElementChild?.contains(help)).toBe(true);
+      fireEvent.click(help);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "Office roles may view Doctor Visits and open or download attachments. Create, Edit and Delete remain vessel-only.",
+      );
       fireEvent.click(screen.getByTestId("checkbox-select-all-onboard-medical"));
       expect(screen.getByTestId("checkbox-onboard-medical-canview")).not.toBeChecked();
       for (const action of ["cancreate","canedit","candelete"])
@@ -442,6 +445,8 @@ describe("Access Control configure-once panels", () => {
   it("explains the deployment override on hover and tap and has no separate save control", async () => {
     await boot();
     const help = screen.getByRole("button", { name: "Help: Override deployment block" });
+    const row = screen.getByTestId("training-compliance-permissions");
+    expect(row.firstElementChild?.contains(help)).toBe(true);
     const explanation = "Lets this role approve a deployment that training rules would otherwise block — for example a seafarer missing a mandatory certificate.";
     fireEvent.pointerMove(help, { pointerType: "mouse" });
     expect(await screen.findByRole("tooltip")).toHaveTextContent(explanation);

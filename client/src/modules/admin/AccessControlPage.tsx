@@ -1,5 +1,5 @@
 import { CompanyDocumentBranding } from "@/components/admin/CompanyDocumentBranding";
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useState, useCallback, useEffect, useMemo, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -20,7 +20,7 @@ import { useToast } from "@/hooks/use-toast";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { CompanyFormsPermissionEditor } from "./CompanyFormsPermissionEditor";
 import type { CompanyFormGrants } from "@shared/v2/admin/companyFormPermissions";
-import { TrainingCompliancePermissionRow, TrainingCompliancePolicyDialog } from "@/modules/vessel/components/TrainingComplianceAccessEditors";
+import { TrainingCompliancePermissionRow, TrainingCompliancePermissionInfo, TrainingCompliancePolicyDialog } from "@/modules/vessel/components/TrainingComplianceAccessEditors";
 import { usePermissions } from "@/contexts/PermissionsContext";
 import { adminApiV2 } from "./api/adminApiV2";
 import { RecruitmentSectionPermissionEditor } from "./RecruitmentSectionPermissionEditor";
@@ -143,6 +143,39 @@ function DisplayOnlyInfo({ id }: { id: string }) {
         }`}
       >
         Inherits Crew Database. Independent control coming in a later release.
+      </span>
+    </span>
+  );
+}
+
+function GridRowInfo({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const tooltipId = `grid-row-info-${id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+
+  return (
+    <span className="group/grid-row-info relative inline-flex shrink-0">
+      <button
+        type="button"
+        aria-label={`About ${label} permissions`}
+        aria-describedby={tooltipId}
+        aria-expanded={open}
+        aria-controls={tooltipId}
+        onClick={() => setOpen(value => !value)}
+        onKeyDown={event => {
+          if (event.key === "Escape") setOpen(false);
+        }}
+        className="inline-flex h-5 w-5 items-center justify-center rounded-full text-gray-500 outline-none transition-colors hover:bg-sky-100 hover:text-sky-800 focus-visible:ring-2 focus-visible:ring-sky-600"
+      >
+        <Info aria-hidden="true" className="h-3.5 w-3.5" />
+      </button>
+      <span
+        id={tooltipId}
+        role="tooltip"
+        className={`absolute left-0 top-full z-30 mt-1 w-[min(22rem,85vw)] rounded border border-gray-300 bg-white px-3 py-2 text-left text-[11px] font-normal leading-4 text-gray-700 shadow-lg ${
+          open ? "block" : "hidden group-hover/grid-row-info:block group-focus-within/grid-row-info:block"
+        }`}
+      >
+        {children}
       </span>
     </span>
   );
@@ -654,13 +687,7 @@ export default function AccessControlPage() {
     const someSelected = isDisplayGroup || isOfficeOnlyMedical ? false : isTerminatedMenu ? !allSelected && (perms.canview || perms.canedit) : !allSelected && (perms.canview || (!isViewOnlyMenu && (perms.cancreate || (!isLockMenu && (perms.canedit || (!isCpFormMenu && perms.candelete))))));
 
     return (
-      <div
-        key={item.muid}
-        className={isOfficeOnlyMedical ? "group/medical-row relative" : undefined}
-        tabIndex={isOfficeOnlyMedical ? 0 : undefined}
-        aria-label={isOfficeOnlyMedical ? "Doctor Visits. Office roles may view records; changes remain vessel-only." : undefined}
-        aria-describedby={isOfficeOnlyMedical ? `medical-row-tooltip-${item.muid}` : undefined}
-      >
+      <div key={item.muid}>
         <div
           className={`grid grid-cols-[minmax(0,1fr)_repeat(5,minmax(32px,80px))] items-center border-b border-gray-200 ${
                 isOfficeOnlyMedical ? "bg-gray-50" : (
@@ -687,9 +714,12 @@ export default function AccessControlPage() {
             ) : (
               <span className="w-4 shrink-0 sm:w-[20px]" />
             )}
-            <span className={`min-w-0 text-xs text-gray-800 font-medium sm:text-sm ${cascadeNode ? "inline-flex items-center whitespace-nowrap overflow-x-auto" : "break-words"} ${isDisplayPlaceholder ? "inline-flex items-center gap-1" : ""}`} data-testid={`text-menu-name-${item.muid}`}>
+            <span className={`min-w-0 text-xs text-gray-800 font-medium sm:text-sm ${cascadeNode ? "inline-flex items-center whitespace-nowrap overflow-x-auto" : "break-words"} ${isDisplayPlaceholder || isOfficeOnlyMedical ? "inline-flex items-center" : ""}`} data-testid={`text-menu-name-${item.muid}`}>
               {item.displayName || item.name}
               {isDisplayPlaceholder && <>{" "}<DisplayOnlyInfo id={item.muid} /></>}
+              {isOfficeOnlyMedical && <>{" "}<GridRowInfo id={item.muid} label={item.displayName || item.name}>
+                Office roles may view Doctor Visits and open or download attachments. Create, Edit and Delete remain vessel-only.
+              </GridRowInfo></>}
               {cascadeNode && <CascadeParentTools id={item.muid} label={item.displayName || item.name}
                 recruitment={item.name.trim().toLowerCase() === "recruitment"}
                 marker={cascadeMarker(cascadeNode, cascadeRoots, cascadeDraft, cascadeOptions, protectedCascadeCells)}
@@ -731,15 +761,6 @@ export default function AccessControlPage() {
             );
           })}
         </div>
-        {isOfficeOnlyMedical && (
-          <span
-            id={`medical-row-tooltip-${item.muid}`}
-            role="tooltip"
-            className="pointer-events-none absolute right-2 top-0 z-20 hidden max-w-[min(22rem,90vw)] rounded bg-gray-900 px-2 py-1 text-[11px] leading-snug text-white shadow-md group-hover/medical-row:block group-focus/medical-row:block"
-          >
-            Office roles may view Doctor Visits and open or download attachments. Create, Edit and Delete remain vessel-only.
-          </span>
-        )}
         {hasChildren && isExpanded && (
           <div>
             {item.name.trim().toLowerCase() === "recruitment" && (
@@ -925,7 +946,9 @@ export default function AccessControlPage() {
             className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_repeat(5,minmax(32px,80px))] items-center border-b border-gray-200 bg-sky-50/70"
             data-testid="training-compliance-permissions"
           >
-            <div className="px-4 py-2.5 text-sm font-semibold text-gray-800">Override deployment block</div>
+            <div className="flex items-center px-4 py-2.5 text-sm font-semibold text-gray-800">
+              Override deployment block{" "}<TrainingCompliancePermissionInfo />
+            </div>
             <div aria-hidden="true" />
             {trainingComplianceQuery.isLoading ||
               (trainingComplianceRoleUuid !== selectedRoleUuid &&

@@ -10,7 +10,6 @@ import {
 type Props = { denies: SectionDenial[]; tabs: Record<string, SectionRights>; disabled: boolean; onChange: (next: SectionDenial[]) => void };
 const grid = "grid grid-cols-[minmax(0,1fr)_repeat(5,minmax(32px,80px))] items-center border-b border-gray-200";
 const checkboxStyle = "h-[18px] w-[18px] border-gray-300 data-[state=checked]:bg-[#52baf3] data-[state=checked]:border-[#52baf3]";
-const missingRight = "This role does not have this right on Recruitment.";
 
 function PermissionHint({ trigger, children }: { trigger: ReactElement; children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -29,32 +28,39 @@ function PermissionRow({ section, denies, tabs, disabled, onChange, partA = fals
 }) {
   const inherited = (action: SectionAction) => TAB_NAMES.map(tab => ({ tab, allowed: !!tabs[tab]?.[action] }));
   const isDenied = (action: SectionAction) => denies.some(d => d.resource === section.key && d.action === action);
+  const deniedActions = SECTION_ACTIONS.filter(isDenied);
+  const differingActions = SECTION_ACTIONS.flatMap(action => {
+    const rights = inherited(action);
+    const differs = rights.some(tab => tab.allowed !== rights[0].allowed);
+    return differs && !isDenied(action) ? [{ action, rights }] : [];
+  });
+  const actionNames = deniedActions.map(action => action[0].toUpperCase() + action.slice(1));
+  const deniedSentence = actionNames.length === 1
+    ? `Denied action: ${actionNames[0]}.`
+    : `Denied actions: ${actionNames.slice(0, -1).join(", ")} and ${actionNames.at(-1)}.`;
   return <div className={`${grid} min-h-10`} data-testid={`section-permission-row-${section.key}`}>
-    <div className="min-w-0 py-1 pl-20 pr-2">
-      <span className="block text-xs font-medium leading-4">{section.label}</span>
+    <div className="flex min-w-0 items-center gap-1 py-1 pl-20 pr-2">
+      <span className="min-w-0 text-xs font-medium leading-4">{section.label}</span>
+      {(deniedActions.length > 0 || differingActions.length > 0) &&
+        <PermissionHint trigger={<button type="button" aria-label={`About ${section.label} permissions`}
+          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-gray-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500">
+          <Info size={14} aria-hidden="true" />
+        </button>}>
+          {deniedActions.length > 0 && <div>{deniedSentence}</div>}
+          {differingActions.map(({ action, rights }) =>
+            <div key={action}>{action[0].toUpperCase() + action.slice(1)}: {rights
+              .map(tab => `${tab.tab}: Inherited: ${tab.allowed ? "Allowed" : "Denied"}`).join("; ")}</div>)}
+        </PermissionHint>}
     </div>
     <div aria-hidden="true" />
     {SECTION_ACTIONS.map(action => {
-      const inheritedRights = inherited(action);
-      const same = inheritedRights.every(tab => tab.allowed === inheritedRights[0].allowed);
-      const available = inheritedRights.some(tab => tab.allowed);
+      const available = inherited(action).some(tab => tab.allowed);
       const denied = isDenied(action);
-      const checkbox = <Checkbox aria-label={`${section.label} ${action}`} disabled={disabled || !available}
-        checked={available && !denied} className={`${checkboxStyle} ${!available ? "bg-gray-100" : ""}`}
-        onCheckedChange={checked => onChange([...denies.filter(d => !(d.resource === section.key && d.action === action)),
-          ...(checked ? [] : [{ resource: section.key, action }])])} />;
-      return <div key={action} className="flex min-w-0 flex-col items-center justify-center py-1">
-        <div className="flex items-center justify-center gap-1">
-          {available ? checkbox : <PermissionHint trigger={<span tabIndex={0} role="group"
-            aria-label={`${section.label} ${action} unavailable`} className="inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500">{checkbox}</span>}>
-            {missingRight}
-          </PermissionHint>}
-          {!same && <PermissionHint trigger={<button type="button" aria-label={`${section.label} ${action} by tab`}
-            className="rounded text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"><Info size={12} /></button>}>
-            {inheritedRights.map(tab => <div key={tab.tab}>{tab.tab}: {denied ? "Denied" : `Inherited: ${tab.allowed ? "Allowed" : "Denied"}`}</div>)}
-          </PermissionHint>}
-        </div>
-        {denied && <span className="text-[10px] leading-3 text-gray-700">Denied</span>}
+      return <div key={action} className="flex min-w-0 items-center justify-center py-1">
+        <Checkbox aria-label={`${section.label} ${action}`} disabled={disabled || !available}
+          checked={available && !denied} className={`${checkboxStyle} ${!available ? "bg-gray-100" : ""}`}
+          onCheckedChange={checked => onChange([...denies.filter(d => !(d.resource === section.key && d.action === action)),
+            ...(checked ? [] : [{ resource: section.key, action }])])} />
       </div>;
     })}
   </div>;
@@ -109,10 +115,10 @@ export function RecruitmentSectionPermissionEditor({ denies, tabs, disabled, onC
             </button>
             <PermissionHint trigger={<button type="button" aria-label="About Part C section permissions"><Info size={14} /></button>}>
               C1 Create, Edit and Delete manage the approver list only. The assigned person decides with C1 View; administrators do not get permission to make another person’s decision.
+              {" "}C1 list management is separate from decision authority. C2 and C3 permissions apply only to their own sections.
             </PermissionHint>
           </div>
           {partCOpen && <div id={partCId}>
-            <p className="mb-2 pl-20 pr-3 text-xs text-gray-600">C1 list management is separate from decision authority. C2 and C3 permissions apply only to their own sections.</p>
             {PART_C_SECTIONS.map(section => <PermissionRow key={section.key} section={section} denies={denies} tabs={tabs} disabled={disabled} onChange={onChange} />)}
           </div>}
         </div>

@@ -1,6 +1,6 @@
 import React,{useState} from "react";
 import {afterEach,it,expect,vi} from "vitest";
-import {render,screen,fireEvent,cleanup,act} from "@testing-library/react";
+import {render,screen,fireEvent,cleanup,within} from "@testing-library/react";
 import {Trash2} from "lucide-react";
 import {RecruitmentSectionPermissionEditor} from "../../client/src/modules/admin/RecruitmentSectionPermissionEditor";
 import {ScreeningSectionAccess} from "../../client/src/modules/recruitment/components/ScreeningSectionAccess";
@@ -29,7 +29,10 @@ it("enables Part A View and records the same deny-only override as other actions
 it("restores only the deliberately selected Part A cell, without a bulk denial-clearing shortcut",()=>{
   const view:SectionDenial={resource:"recruitment.part_a",action:"view"},capture=vi.fn();
   render(<Grid initial={[view,{resource:"recruitment.part_a",action:"edit"}]} capture={capture}/>);
-  expect(screen.getAllByText("Denied")).toHaveLength(2);
+  expect(screen.queryByText("Denied")).toBeNull();
+  const info=screen.getByRole("button",{name:"About Part A — Seafarer’s Particulars permissions"});
+  fireEvent.click(info);
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Denied actions: View and Edit.");
   fireEvent.click(screen.getByRole("checkbox",{name:"Part A — Seafarer’s Particulars view"}));
   expect(capture).toHaveBeenLastCalledWith([{resource:"recruitment.part_a",action:"edit"}]);
   expect(screen.queryByRole("button",{name:"Use inherited permissions"})).toBeNull();
@@ -47,25 +50,33 @@ it("shows 48 inherited checkboxes including Part A, Part B and Part C",()=>{
   const view=screen.getByRole("checkbox",{name:"B3 — Security Checks view"});
   view.focus();expect(document.activeElement).toBe(view);expect(view.getAttribute("data-state")).toBe("checked");
   fireEvent.click(view);expect(view.getAttribute("data-state")).toBe("unchecked");
-  expect(screen.getAllByText("Denied")).toHaveLength(1);
+  expect(screen.queryByText("Denied")).toBeNull();
+  expect(screen.getByRole("button",{name:"About B3 — Security Checks permissions"})).toBeTruthy();
   expect(screen.queryByRole("button",{name:"Use inherited permissions"})).toBeNull();
   fireEvent.click(view);
   expect(view.getAttribute("data-state")).toBe("checked");
+  expect(screen.queryByRole("button",{name:"About B3 — Security Checks permissions"})).toBeNull();
   expect(screen.queryByRole("button",{name:"Use inherited permissions"})).toBeNull();
 });
-it("offers a keyboard/tap accessible per-tab hint only where inheritance differs",async()=>{
-  render(<Grid different/>);expect(screen.getAllByRole("button",{name:/by tab$/})).toHaveLength(36);
-  fireEvent.keyDown(screen.getByRole("button",{name:"B1 — Initial Screening create by tab"}),{key:"Enter"});
-  expect((await screen.findByRole("tooltip")).textContent).toContain("Rejected: Inherited: Denied");
+it("puts inherited differences in one keyboard/tap accessible row hint",async()=>{
+  render(<Grid different/>);
+  const rows=screen.getAllByTestId(/^section-permission-row-/);
+  expect(rows.filter(row=>within(row).queryByRole("button",{name:/^About .* permissions$/}))).toHaveLength(12);
+  const info=screen.getByRole("button",{name:"About B1 — Initial Screening permissions"});
+  expect(screen.getByTestId("section-permission-row-recruitment.part_b.b1").firstElementChild?.contains(info)).toBe(true);
+  fireEvent.keyDown(info,{key:"Enter"});
+  const hint=await screen.findByRole("tooltip");
+  expect(hint.textContent).toContain("Create: In Progress: Inherited: Allowed");
+  expect(hint.textContent).toContain("Rejected: Inherited: Denied");
+  expect(screen.queryByRole("button",{name:/by tab$/})).toBeNull();
 });
-it("greys unavailable actions and explains them without creating an override",async()=>{
+it("greys unavailable actions without per-cell tooltips or creating an override",()=>{
   const capture=vi.fn();render(<Grid missing capture={capture}/>);
   for(const box of screen.getAllByRole("checkbox")){
     expect(box.hasAttribute("disabled")).toBe(true);expect(box.getAttribute("data-state")).toBe("unchecked");
   }
-  const hint=screen.getByRole("group",{name:"B3 — Security Checks view unavailable"});
-  act(()=>hint.focus());expect(document.activeElement).toBe(hint);fireEvent.click(hint);
-  expect((await screen.findByRole("tooltip")).textContent).toContain("This role does not have this right on Recruitment.");
+  expect(screen.queryByRole("group",{name:/unavailable$/})).toBeNull();
+  expect(screen.queryByRole("button",{name:/About B3 — Security Checks permissions/})).toBeNull();
   expect(capture).not.toHaveBeenCalled();expect(screen.queryByText("Denied")).toBeNull();
 });
 it("greys Create/Delete when those tab rights are absent even with View and Edit",()=>{
@@ -93,7 +104,11 @@ it("unticking emits the identical deny-only object and ticking removes only that
 it("retains an existing denial when the base right is absent, with no bulk restoration shortcut",()=>{
   const capture=vi.fn();render(<Grid missing initial={[{resource:"recruitment.part_b.b3",action:"view"}]} capture={capture}/>);
   expect(screen.getByRole("checkbox",{name:"B3 — Security Checks view"}).hasAttribute("disabled")).toBe(true);
-  expect(screen.getByText("Denied")).toBeTruthy();expect(capture).not.toHaveBeenCalled();
+  expect(screen.queryByText("Denied")).toBeNull();
+  const info=screen.getByRole("button",{name:"About B3 — Security Checks permissions"});
+  fireEvent.click(info);
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Denied action: View.");
+  expect(capture).not.toHaveBeenCalled();
   expect(screen.queryByRole("button",{name:"Use inherited permissions"})).toBeNull();
   expect(capture).not.toHaveBeenCalled();
 });
@@ -115,6 +130,16 @@ it("moves explanation into the Part B information button and uses accessible col
   expect(group.getAttribute("aria-expanded")).toBe("false");
   expect(screen.getAllByRole("checkbox")).toHaveLength(16);fireEvent.click(group);
   expect(screen.getAllByRole("checkbox")).toHaveLength(48);expect(capture).not.toHaveBeenCalled();
+});
+it("moves the Part C inline explanation into its heading info button",async()=>{
+  render(<Grid/>);
+  const explanation="C1 list management is separate from decision authority. C2 and C3 permissions apply only to their own sections.";
+  expect(screen.queryByText(explanation)).toBeNull();
+  const info=screen.getByRole("button",{name:"About Part C section permissions"});
+  fireEvent.click(info);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(explanation);
+  const partCRows=screen.getByTestId("section-permission-row-recruitment.part_c.c1").parentElement;
+  expect(partCRows?.firstElementChild).toBe(screen.getByTestId("section-permission-row-recruitment.part_c.c1"));
 });
 it("hides forbidden contents, and preserves view actions while mutating controls are read-only",()=>{
   const{rerender}=render(<ScreeningSectionAccess section={1} rights={{view:false,create:true,edit:true,delete:true}} ready retry={()=>{}}>

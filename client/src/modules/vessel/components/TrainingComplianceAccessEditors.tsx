@@ -41,9 +41,7 @@ export function TrainingCompliancePermissionRow({
   onChange: (allowed: boolean) => void;
   disabled?: boolean;
 }) {
-  const helpId = "training-deployment-override-help";
   return (
-    <TooltipProvider delayDuration={250}>
     <div className="col-span-4 flex min-h-[58px] items-center justify-center gap-2 px-3 py-2.5" data-testid="training-compliance-permission-action">
       <Checkbox
         checked={allowed}
@@ -53,6 +51,14 @@ export function TrainingCompliancePermissionRow({
         data-testid="training-compliance-permission-checkbox"
         className="h-[18px] w-[18px] shrink-0 border-gray-300 data-[state=checked]:border-[#52baf3] data-[state=checked]:bg-[#52baf3]"
       />
+    </div>
+  );
+}
+
+export function TrainingCompliancePermissionInfo() {
+  const helpId = "training-deployment-override-help";
+  return (
+    <TooltipProvider delayDuration={250}>
       <Popover>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -74,7 +80,6 @@ export function TrainingCompliancePermissionRow({
           {TRAINING_OVERRIDE_HELP}
         </PopoverContent>
       </Popover>
-    </div>
     </TooltipProvider>
   );
 }
