@@ -1,5 +1,6 @@
 import { eq, and, inArray, asc } from "drizzle-orm";
 import { getDb } from "../../db";
+import { travelIdReadCondition } from "../travelIdReadScope";
 import { certificateUpdateFields } from "../utils/certificateOwnership";
 import {
   crewDocuments,
@@ -26,7 +27,8 @@ export class CrewDocumentsRepository {
       .where(
         and(
           eq(crewDocuments.crewUuid, crewUuid),
-          eq(crewDocuments.isDeleted, false)
+          eq(crewDocuments.isDeleted, false),
+          travelIdReadCondition()
         )
       );
   }
@@ -41,7 +43,8 @@ export class CrewDocumentsRepository {
       .where(
         and(
           eq(crewDocuments.crewUuid, crewUuid),
-          eq(crewDocuments.isDeleted, false)
+          eq(crewDocuments.isDeleted, false),
+          travelIdReadCondition()
         )
       )
       .orderBy(asc(crewDocuments.sortOrder), asc(crewDocuments.createdAt));

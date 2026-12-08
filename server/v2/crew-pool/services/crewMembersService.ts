@@ -78,8 +78,9 @@ interface CrewFullProfile {
   familyInfo: CrewFamilyInfo | null;
   children: CrewChild[];
   nextOfKin: CrewNextOfKin | null;
-  documents: any[];
-  visas: any[];
+  documents: any[] | "Restricted";
+  visas: any[] | "Restricted";
+  travelIdAccess?: "Allowed" | "Restricted";
   education: any[];
   licenses: any[];
   trainingCourses: any[];
@@ -113,6 +114,7 @@ function applyAuditUser<T extends object>(data: T, isCreate = false): T & { crea
 
 import {briefingReadCondition,briefingVisible,briefingReadState} from "../briefingReadScope";
 import {personalColumns,personalDetailColumns,personalReadCondition,personalVisible,personalReadState} from "../personalReadScope";
+import {travelIdReadCondition,travelIdVisible,travelIdReadState} from "../travelIdReadScope";
 
 export const crewMembersService = {
   async getAll(filters?: {
@@ -1259,7 +1261,8 @@ export const crewMembersService = {
         .where(
           and(
             eq(crewDocuments.crewUuid, crewUuid),
-            eq(crewDocuments.isDeleted, false)
+            eq(crewDocuments.isDeleted, false),
+            travelIdReadCondition()
           )
         )
         .orderBy(asc(crewDocuments.sortOrder), asc(crewDocuments.createdAt)),
@@ -1273,7 +1276,8 @@ export const crewMembersService = {
         .where(
           and(
             eq(crewVisas.crewUuid, crewUuid),
-            eq(crewVisas.isDeleted, false)
+            eq(crewVisas.isDeleted, false),
+            travelIdReadCondition()
           )
         )
         .orderBy(asc(crewVisas.sortOrder), asc(crewVisas.createdAt)),
@@ -1615,8 +1619,9 @@ export const crewMembersService = {
       familyInfo: personalVisible()?familyInfo[0] || null:"Restricted" as any,
       children: personalVisible()?children:"Restricted" as any,
       nextOfKin: personalVisible()?nextOfKin[0] || null:"Restricted" as any,
-      documents: documentsWithAttachments,
-      visas: visasWithAttachments,
+      documents: travelIdVisible() ? documentsWithAttachments : "Restricted" as any,
+      visas: travelIdVisible() ? visasWithAttachments : "Restricted" as any,
+      travelIdAccess: travelIdReadState(),
       education: educationWithAttachments,
       licenses: licensesWithAttachments,
       trainingCourses: trainingWithAttachments,

@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { travelIdVisible } from "../travelIdReadScope";
 import { CertificateOwnershipError, certificateUpdateFields } from "../utils/certificateOwnership";
 import { crewDocumentsService } from "../services";
 import { insertCrewDocumentSchema } from "@shared/v2/crew-pool/types";
@@ -62,6 +63,7 @@ async function persistIncoming(
 
 export const crewDocumentsController = {
   async getAll(req: Request, res: Response) {
+    if (!travelIdVisible()) return res.status(403).json({ error: "Restricted" });
     try {
       const { crewUuid } = req.params;
       const documents = await crewDocumentsService.getAll(crewUuid);

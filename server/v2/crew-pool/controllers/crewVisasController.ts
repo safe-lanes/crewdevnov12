@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { travelIdVisible } from "../travelIdReadScope";
 import { CertificateOwnershipError, certificateUpdateFields } from "../utils/certificateOwnership";
 import { crewVisasService } from "../services";
 import { insertCrewVisaSchema } from "@shared/v2/crew-pool/types";
@@ -49,6 +50,7 @@ async function persistIncoming(
 
 export const crewVisasController = {
   async getAll(req: Request, res: Response) {
+    if (!travelIdVisible()) return res.status(403).json({ error: "Restricted" });
     try {
       const { crewUuid } = req.params;
       const visas = await crewVisasService.getAll(crewUuid);
@@ -62,6 +64,7 @@ export const crewVisasController = {
   },
 
   async getExpiring(req: Request, res: Response) {
+    if (!travelIdVisible()) return res.status(403).json({ error: "Restricted" });
     try {
       const { crewUuid } = req.params;
       const { withinDays } = req.query;
