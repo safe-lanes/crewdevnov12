@@ -22,7 +22,7 @@ from app.models.schemas import (
 from app.services.ai_mapper import DEFAULT_AI_MODEL, ai_is_configured, analyze_and_build_profile
 from app.services.exporter import convert_and_export
 from app.services.inspector import inspect_file
-from app.services.sail_template_parser import parse_sail_template
+from app.services.sail_template_parser import parse_sail_master_csv, parse_sail_template
 from app.services.sample_generator import SAMPLE_DIR, ensure_sample_files
 
 UPLOAD_DIR = Path("generated_artifacts/uploads")
@@ -85,6 +85,28 @@ def api_save_masters(client_id: str, masters: ClientMasterPack) -> ClientMasterP
     if not store.get_client(client_id):
         raise HTTPException(status_code=404, detail="Client not found")
     return store.save_client_masters(client_id, masters)
+
+
+@app.post("/api/clients/{client_id}/upload-master-csv/{category}")
+async def api_upload_master_csv(client_id: str, category: str, file: UploadFile = File(...)) -> Dict[str, object]:
+    allowed = {"vessels", "ranks", "nationalities", "trainings", "licenses", "manning_agents"}
+    if category not in allowed:
+        raise HTTPException(status_code=400, detail=f"Invalid master category: {category}")
+    masters = store.get_client_masters(client_id)
+    if masters is None:
+        raise HTTPException(status_code=404, detail="Client not found")
+    filename = file.filename or f"{category}.csv"
+    if not filename.lower().endswith(".csv"):
+        raise HTTPException(status_code=400, detail="Master import file must be a .csv file")
+
+    store.TEMPLATES_DIR.mkdir(parents=True, exist_ok=True)
+    dest = store.TEMPLATES_DIR / f"{client_id}_{category}_{Path(filename).name}"
+    dest.write_bytes(await file.read())
+
+    items = parse_sail_master_csv(dest, category)
+    setattr(masters, category, items)
+    store.save_client_masters(client_id, masters)
+    return {"category": category, "imported_count": len(items), "masters": masters}
 
 
 @app.post("/api/clients/{client_id}/upload-sail-template")

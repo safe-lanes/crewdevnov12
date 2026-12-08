@@ -15,13 +15,17 @@ from app.models.schemas import (
     ConversionResult,
     MasterItem,
 )
-from app.services.sail_template_parser import parse_sail_template
+from app.services.sail_template_parser import parse_sail_master_csv, parse_sail_template
 
 DATA_DIR = Path("data")
 DB_PATH = DATA_DIR / "converter.db"
 TEMPLATES_DIR = Path("data/templates")
 SUPERECO_ATTACHED = Path("attached_assets/SAIL_Crew_Import_Template_SuperEco_1796711365296.xlsx")
 SUPERECO_LOCAL = Path("sample_data/SAIL_Crew_Import_Template_SuperEco.xlsx")
+SUPERECO_LIC_ATTACHED = Path("attached_assets/master_licenses_dce_1796713360598.csv")
+SUPERECO_LIC_LOCAL = Path("sample_data/supereco_licenses_master.csv")
+SUPERECO_TRN_ATTACHED = Path("attached_assets/adm_training_master_v2_1796713360599.csv")
+SUPERECO_TRN_LOCAL = Path("sample_data/supereco_training_master.csv")
 
 
 def _utc_now() -> str:
@@ -190,18 +194,29 @@ def seed_default_clients() -> None:
 
         # Always ensure SuperEco real SAIL template client exists if template file is present
         supereco_exists = conn.execute("SELECT 1 FROM clients WHERE id = 'client-supereco'").fetchone()
+        if SUPERECO_LIC_ATTACHED.exists() and not SUPERECO_LIC_LOCAL.exists():
+            SUPERECO_LIC_LOCAL.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(SUPERECO_LIC_ATTACHED, SUPERECO_LIC_LOCAL)
+        if SUPERECO_TRN_ATTACHED.exists() and not SUPERECO_TRN_LOCAL.exists():
+            SUPERECO_TRN_LOCAL.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(SUPERECO_TRN_ATTACHED, SUPERECO_TRN_LOCAL)
+
         if not supereco_exists:
             if SUPERECO_ATTACHED.exists() and not SUPERECO_LOCAL.exists():
                 SUPERECO_LOCAL.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(SUPERECO_ATTACHED, SUPERECO_LOCAL)
             if SUPERECO_LOCAL.exists():
                 parsed_masters, _ = parse_sail_template(SUPERECO_LOCAL)
+                if SUPERECO_LIC_LOCAL.exists():
+                    parsed_masters.licenses = parse_sail_master_csv(SUPERECO_LIC_LOCAL, "licenses")
+                if SUPERECO_TRN_LOCAL.exists():
+                    parsed_masters.trainings = parse_sail_master_csv(SUPERECO_TRN_LOCAL, "trainings")
                 conn.execute(
                     "INSERT INTO clients (id, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
                     (
                         "client-supereco",
                         "SuperEco (Real SAIL Template)",
-                        "Loaded directly from SAIL_Crew_Import_Template_SuperEco.xlsx (Page 1 masters auto-imported)",
+                        "Loaded from SAIL_Crew_Import_Template_SuperEco.xlsx + real License/DCE & Training master CSVs",
                         now,
                         now,
                     ),
@@ -214,6 +229,25 @@ def seed_default_clients() -> None:
                     "INSERT INTO client_templates (client_id, filename, file_path, updated_at) VALUES (?, ?, ?, ?)",
                     ("client-supereco", SUPERECO_LOCAL.name, str(SUPERECO_LOCAL), now),
                 )
+        else:
+            # If SuperEco already existed with 0 trainings/licenses, auto-populate from CSVs
+            row = conn.execute(
+                "SELECT masters_json FROM client_masters WHERE client_id = 'client-supereco'"
+            ).fetchone()
+            if row:
+                cur = ClientMasterPack.model_validate_json(row["masters_json"])
+                changed = False
+                if not cur.licenses and SUPERECO_LIC_LOCAL.exists():
+                    cur.licenses = parse_sail_master_csv(SUPERECO_LIC_LOCAL, "licenses")
+                    changed = True
+                if not cur.trainings and SUPERECO_TRN_LOCAL.exists():
+                    cur.trainings = parse_sail_master_csv(SUPERECO_TRN_LOCAL, "trainings")
+                    changed = True
+                if changed:
+                    conn.execute(
+                        "UPDATE client_masters SET masters_json = ?, updated_at = ? WHERE client_id = 'client-supereco'",
+                        (cur.model_dump_json(), now),
+                    )
 
         existing_dummy = conn.execute("SELECT 1 FROM clients WHERE id = 'client-oceanic'").fetchone()
         if existing_dummy:

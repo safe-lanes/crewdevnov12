@@ -215,6 +215,29 @@ function removeMasterItem(idx) {
   renderMasterTable();
 }
 
+async function uploadMasterCsv() {
+  const input = document.getElementById("master-csv-input");
+  if (!input.files.length) return;
+  const cat = state.activeMasterTab;
+  const fd = new FormData();
+  fd.append("file", input.files[0]);
+  try {
+    showBanner(`Importing ${cat} master CSV...`, "info");
+    const res = await api(`/api/clients/${state.selectedClientId}/upload-master-csv/${cat}`, {
+      method: "POST",
+      body: fd,
+    });
+    input.value = "";
+    state.masters = res.masters;
+    renderMasterTabs();
+    renderMasterTable();
+    showBanner(`Imported ${res.imported_count} ${cat} master items from CSV.`, "ok");
+  } catch (err) {
+    input.value = "";
+    showBanner(`CSV import failed: ${err.message}`, "warn");
+  }
+}
+
 async function saveMasters() {
   try {
     state.masters = await api(`/api/clients/${state.selectedClientId}/masters`, {

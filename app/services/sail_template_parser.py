@@ -1,11 +1,83 @@
 from __future__ import annotations
 
+import csv
+import re
 from pathlib import Path
 from typing import Dict, List, Tuple
 from openpyxl import load_workbook
 
 from app.models.schemas import ClientMasterPack, MasterItem
 from app.services.transforms import clean_str
+
+
+def _is_truthy(val: str, default: bool = False) -> bool:
+    v = clean_str(val).lower()
+    if not v or v == "null":
+        return default
+    return v in ("true", "1", "yes", "t", "y")
+
+
+def _clean_nullable(val: str) -> str:
+    v = clean_str(val)
+    return "" if v.lower() in ("null", "none", "n/a") else v
+
+
+def _extract_paren_abbrevs(name: str) -> List[str]:
+    return [m.strip() for m in re.findall(r"\(([A-Za-z0-9/\-]{2,12})\)", name) if m.strip()]
+
+
+def parse_sail_master_csv(csv_path: Path, category: str) -> List[MasterItem]:
+    """
+    Parses SAIL master CSV exports:
+    - master_licenses_dce (entry_id, name, short_code, description, officer_matrix_label, is_active, is_deleted)
+    - adm_training_master_v2 (training_id, training_name, training_label, requirement_reference, is_deleted)
+    - Generic CSVs with (code, name, aliases)
+    """
+    items: List[MasterItem] = []
+    seen_codes = set()
+    with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            if _is_truthy(row.get("is_deleted", ""), default=False):
+                continue
+            if "is_active" in row and not _is_truthy(row.get("is_active", "True"), default=True):
+                continue
+
+            if "entry_id" in row or category == "licenses":
+                code = _clean_nullable(row.get("entry_id") or row.get("code") or "")
+                name = _clean_nullable(row.get("name") or row.get("license_name") or "")
+                raw_aliases = [
+                    _clean_nullable(row.get("short_code", "")),
+                    _clean_nullable(row.get("officer_matrix_label", "")),
+                    _clean_nullable(row.get("description", "")),
+                ]
+            elif "training_id" in row or category == "trainings":
+                code = _clean_nullable(row.get("training_id") or row.get("code") or "")
+                name = _clean_nullable(row.get("training_name") or row.get("name") or "")
+                raw_aliases = [
+                    _clean_nullable(row.get("training_label", "")),
+                    _clean_nullable(row.get("requirement_reference", "")),
+                ]
+            else:
+                code = _clean_nullable(row.get("code") or row.get("id") or "")
+                name = _clean_nullable(row.get("name") or "")
+                raw_aliases = [a.strip() for a in _clean_nullable(row.get("aliases", "")).split(",") if a.strip()]
+
+            if not name:
+                continue
+            if not code:
+                code = name
+            if code in seen_codes:
+                continue
+            seen_codes.add(code)
+
+            aliases: List[str] = []
+            for a in [*raw_aliases, *_extract_paren_abbrevs(name)]:
+                if a and a.lower() != name.lower() and a.lower() != code.lower() and a not in aliases:
+                    aliases.append(a)
+
+            items.append(MasterItem(code=code, name=name, aliases=aliases))
+    return items
 
 
 # Maps column headers in SAIL's "Instructions & Reference" sheet to ClientMasterPack fields

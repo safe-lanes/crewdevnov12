@@ -87,9 +87,13 @@
 
         <div class="row" style="margin-bottom:12px;">
           <input type="text" id="add-master-code" placeholder="SAIL Code (e.g. VSL-04)" style="width:160px;" />
-          <input type="text" id="add-master-name" placeholder="Official SAIL Name" style="width:240px;" />
-          <input type="text" id="add-master-aliases" placeholder="Aliases (comma-separated)" style="flex:1;min-width:200px;" />
-          <button class="btn btn-secondary btn-sm" onclick="addMasterItem()">+ Add Master Item</button>
+          <input type="text" id="add-master-name" placeholder="Official SAIL Name" style="width:220px;" />
+          <input type="text" id="add-master-aliases" placeholder="Aliases (comma-separated)" style="flex:1;min-width:160px;" />
+          <button class="btn btn-secondary btn-sm" onclick="addMasterItem()">+ Add Item</button>
+          <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+            Import CSV
+            <input type="file" id="master-csv-input" accept=".csv" style="display:none;" onchange="uploadMasterCsv()" />
+          </label>
           <button class="btn btn-success btn-sm" onclick="saveMasters()">Save Masters</button>
         </div>
 

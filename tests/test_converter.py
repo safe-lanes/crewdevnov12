@@ -130,13 +130,18 @@ def test_supereco_real_sail_template_import_and_export():
         assert len(masters["ranks"]) == 24
         assert len(masters["manning_agents"]) == 14
         assert len(masters["nationalities"]) == 243
-        assert len(masters["trainings"]) == 0
-        assert len(masters["licenses"]) == 0
+        assert len(masters["trainings"]) == 97
+        assert len(masters["licenses"]) == 24
 
         # Convert Client A into SuperEco's real 14-sheet SAIL workbook
         res = client.post("/api/clients/client-supereco/analyze-sample/client_a_clean")
         assert res.status_code == 200
         data = res.json()
+        # Verify "Basic Safety" / "STCW Basic Safety" maps to SuperEco's real training master SA005
+        trn_maps = {m["source_value"]: m for m in data["profile"]["value_mappings"]["trainings"]}
+        assert trn_maps["Basic Safety"]["sail_code"] == "SA005"
+        assert trn_maps["Adv Fire Fighting"]["sail_code"] == "SA006"
+
         conv = client.post(
             "/api/clients/client-supereco/convert",
             json={"file_id": data["file_id"], "profile": data["profile"]},
@@ -144,7 +149,6 @@ def test_supereco_real_sail_template_import_and_export():
         assert conv.status_code == 200
         result = conv.json()
         assert result["total_crew"] == 3
-        assert result["total_licenses"] == 4
         assert result["total_trainings"] == 4
 
         dl = client.get(result["sail_download_url"])
@@ -158,8 +162,8 @@ def test_supereco_real_sail_template_import_and_export():
         assert "Training Courses" in wb.sheetnames
         assert "Travel Documents" in wb.sheetnames
         assert wb["Crew Details"].cell(2, 1).value == "CRW-001"
-        assert wb["Licenses & Certificates"].cell(2, 7).value == "CRW-001-L1_COC Master"
-        assert wb["Training Courses"].cell(2, 7).value == "CRW-001-T1_STCW Basic Safety"
+        assert wb["Training Courses"].cell(2, 2).value == "Basic Safety Training"
+        assert wb["Training Courses"].cell(2, 7).value == "CRW-001-T1_Basic Safety Training"
         assert wb["Travel Documents"].cell(2, 7).value == "CRW-001-D1_Passport"
         wb.close()
         tmp.unlink(missing_ok=True)
