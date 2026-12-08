@@ -4052,6 +4052,15 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   <>
                     {/* Travel Docs - linked to C1 */}
                     {(() => {
+                      const partCRestricted = !canViewSection('C') || detailedCrewData?.travelIdAccess === "Restricted";
+                      if (partCRestricted) {
+                        return (
+                          <div className="flex items-center justify-between" data-testid="doc-travel-docs">
+                            <span className="text-sm">Travel Docs:</span>
+                            <span className="text-xs text-gray-500" data-testid="status-travel-docs">Restricted</span>
+                          </div>
+                        );
+                      }
                       const analysis = analyzeExpiryStatus(formData.documents, 'document');
                       return (
                         <div className="flex items-center justify-between" data-testid="doc-travel-docs">
@@ -4079,6 +4088,15 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                     
                     {/* Visas - linked to C2 */}
                     {(() => {
+                      const partCRestricted = !canViewSection('C') || detailedCrewData?.travelIdAccess === "Restricted";
+                      if (partCRestricted) {
+                        return (
+                          <div className="flex items-center justify-between" data-testid="doc-visas">
+                            <span className="text-sm">Visas:</span>
+                            <span className="text-xs text-gray-500" data-testid="status-visas">Restricted</span>
+                          </div>
+                        );
+                      }
                       const analysis = analyzeExpiryStatus(formData.visas, 'issuingCountry');
                       return (
                         <div className="flex items-center justify-between" data-testid="doc-visas">
