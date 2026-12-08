@@ -62,8 +62,6 @@ async function init() {
     }
 
     await loadClients();
-    state.samples = await api("/api/samples");
-    renderSamples();
   } catch (err) {
     showBanner(`Startup error: ${err.message}`, "warn");
   }

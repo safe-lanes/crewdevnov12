@@ -129,19 +129,18 @@
       <div class="card">
         <div class="between">
           <div>
-            <h2>2. Upload Client Spreadsheet or Try a Sample</h2>
-            <p class="muted">Active client: <strong id="step2-client-name"></strong>. The File Inspector &amp; Mapper will discover sheets, header rows, columns, and unique trainings/licenses automatically.</p>
+            <h2>2. Upload Crew Spreadsheets</h2>
+            <p class="muted">Active client: <strong id="step2-client-name"></strong>. Upload either multiple individual seafarer files or a single combined multi-crew Excel file.</p>
           </div>
           <button class="btn btn-secondary" onclick="goStep(1)">&larr; Change Client</button>
         </div>
 
         <div class="upload-box mt-16" style="border-color:#0284c7;background:#f0f9ff;">
-          <p style="margin:0 0 6px;font-weight:700;color:#0369a1;">SuperEco Multi-Crew Batch Upload (1..N Seafarer_Code_*.xlsx files &rarr; 1 Combined SAIL Workbook)</p>
-          <p class="muted" style="margin:0 0 10px;">Auto-routes Certificates across Licenses, Trainings, Travel Docs &amp; Visas, resolves Fleet IMOs to Sea Service History, fixes typos/NULLs, and preserves CERT/SERVICE Attachment Refs.</p>
+          <p style="margin:0 0 6px;font-weight:700;color:#0369a1;">SuperEco Multi-Crew Upload (1 combined file or multiple Seafarer_Code_*.xlsx files &rarr; 1 SAIL Workbook)</p>
+          <p class="muted" style="margin:0 0 10px;">Auto-routes Certificates across Licenses, Trainings, Travel Docs &amp; Visas, resolves Company &amp; External IMOs to Sea Service History, calculates Company-only Date of Recruitment, and clears dummy template rows.</p>
           <input type="file" id="supereco-batch-input" accept=".xlsx" multiple />
           <div class="row mt-12" style="justify-content:center;">
-            <button class="btn btn-primary" onclick="uploadSuperEcoBatch()">Analyze Selected SuperEco Files</button>
-            <button class="btn btn-success" onclick="analyzeSuperEcoSampleBatch()">Test SuperEco Real Batch (5212 + 7725)</button>
+            <button class="btn btn-primary" onclick="uploadSuperEcoBatch()">Analyze Selected Files</button>
           </div>
         </div>
 
@@ -152,10 +151,6 @@
             <button class="btn btn-secondary" id="btn-upload-analyze" onclick="uploadAndAnalyze()">Inspect &amp; Map Single File</button>
           </div>
         </div>
-
-        <h3>Or Test Immediately with Built-in Dummy Client Datasets</h3>
-        <p class="muted">Each sample simulates a different real-world client layout (clean tabs, messy banner headers + combined Full Name, or wide expiry matrix).</p>
-        <div id="sample-grid" class="sample-grid"></div>
       </div>
     </section>
 
