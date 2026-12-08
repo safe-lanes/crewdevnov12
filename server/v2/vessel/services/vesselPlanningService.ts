@@ -16,7 +16,6 @@ import { resolveVesselTypeUuid } from "../../crew-pool/services/masterDataResolv
 import { fileStorageService } from "../../shared/fileStorageService.js";
 import { decodeStoredFile } from "../../shared/serveAttachmentHelper.js";
 import { operationalFitnessVisible } from "../../crew-pool/medicalReadScope";
-import {personalVisible,personalReadCondition,personalColumns,personalDetailColumns} from "../../crew-pool/personalReadScope";
 
 /**
  * Delete the on-disk file backing an attachment, if any. Legacy rows may carry
@@ -897,14 +896,13 @@ async function getCertificationsV2(crewUuid: string | null, department: 'deck' |
  * Get English proficiency from V2 crew_personal_details table
  */
 async function getEnglishProficiencyV2(crewUuid: string | null): Promise<string> {
-  if(!personalVisible())return "Restricted";
   if (!crewUuid) return '';
   
   const db = getDb();
   
   try {
     const details = await db
-      .select(personalDetailColumns(crewPersonalDetails))
+      .select({ englishProficiency: crewPersonalDetails.englishProficiency })
       .from(crewPersonalDetails)
       .where(and(
         eq(crewPersonalDetails.crewUuid, crewUuid),
@@ -2223,8 +2221,8 @@ export const vesselPlanningService = {
         firstName: crewMembersV2.firstName,
         middleName: crewMembersV2.middleName,
         familyName: crewMembersV2.familyName,
-        gender: personalColumns(crewMembersV2).gender,
-        dob: personalColumns(crewMembersV2).dob,
+        gender: crewMembersV2.gender,
+        dob: crewMembersV2.dob,
         nationality: masterNationalities.nationality,
       })
       .from(vesselPlanningV2)
@@ -2342,7 +2340,7 @@ export const vesselPlanningService = {
       updatedAt: Date | null;
     };
     const placeCountry = aliasedTable(masterCountries, "place_country");
-    const personalRows: PersonalRow[] = crewUuids.length === 0 || !personalVisible() ? [] : await db
+    const personalRows: PersonalRow[] = crewUuids.length === 0 ? [] : await db
       .select({
         crewUuid: crewPersonalDetails.crewUuid,
         placeOfBirthCity: crewPersonalDetails.placeOfBirthCity,
@@ -2443,7 +2441,7 @@ export const vesselPlanningService = {
 
     // 7. Assemble crew payload — strip rank suffix (`MASTER_2` → `MASTER`).
     const crewMembers = planningRows.map((r) => {
-      const placeOfBirth = !personalVisible()?"Restricted":r.crewUuid ? (placeByCrew.get(r.crewUuid) || "") : "";
+      const placeOfBirth = r.crewUuid ? (placeByCrew.get(r.crewUuid) || "") : "";
       const docs: DocEntry[] = r.crewUuid ? docsByCrew.get(r.crewUuid) || [] : [];
       return {
         id: r.crewUuid || "",

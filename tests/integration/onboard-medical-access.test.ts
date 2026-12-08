@@ -112,13 +112,13 @@ it("filters reads in SQL to current own-vessel assignment period and excludes un
   expect((await request("/crew/crew-a/visits/old-visit")).status).toBe(404);
   expect((await fetch(`${base}/vessel-b/onboard-medical`, { headers: { "x-user": "1" } })).status).toBe(403);
 });
-it("narrows the Office Clinical doorway without changing independent vessel authority", async () => {
+it("keeps Office and vessel Doctor Visits governed by Onboard Medical View independently of Crew Database F2 denials", async () => {
   await pool.query(`INSERT INTO adm_crew_medical_overrides(role_id,resource_key,action,updated_by_uuid)
     VALUES('office-role','crew_database.medical.doctor_visits','view','1'),
       ('ship-role','crew_database.medical.doctor_visits','view','1'),
       ('ship-role','crew_database.medical.fitness','view','1')`);
   try {
-    expect((await request("", "GET", undefined, 2)).status).toBe(403);
+    expect((await request("", "GET", undefined, 2)).status).toBe(200);
     expect((await request("", "GET", undefined, 1)).status).toBe(200);
   } finally { await pool.query("DELETE FROM adm_crew_medical_overrides"); }
 });

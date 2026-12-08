@@ -45,8 +45,8 @@ router.get("/planning", vesselPlanningController.getAll);
 router.get("/crew-counts", vesselCrewCountController.getCrewCounts);
 
 // Compliance Matrix endpoints
-router.get("/compliance/matrix/:vesselUuid", complianceController.getComplianceMatrix);
-router.post("/compliance/matrix/:vesselUuid/simulated", complianceController.getSimulatedComplianceMatrix);
+router.get("/compliance/matrix/:vesselUuid", requirePermission("Planning", "view"), complianceController.getComplianceMatrix);
+router.post("/compliance/matrix/:vesselUuid/simulated", requirePermission("Planning", "view"), complianceController.getSimulatedComplianceMatrix);
 
 // Training Matrix endpoint - get crew training data for a vessel
 router.get("/training/:vesselUuid", trainingController.getVesselCrewTrainings);
@@ -55,7 +55,7 @@ router.get("/training/:vesselUuid", trainingController.getVesselCrewTrainings);
 router.get("/oil-major-rules", oilMajorRulesController.getAll);
 
 router.get("/:vesselUuid/planning", vesselPlanningController.getByVesselUuid);
-router.get("/:vesselUuid/crew-list-export", vesselPlanningController.getCrewListExport);
+router.get("/:vesselUuid/crew-list-export", requirePermission("Crew List", "view"), vesselPlanningController.getCrewListExport);
 // Sign-on conflict check endpoint
 router.get("/planning/check-sign-on-conflict/:crewUuid", vesselPlanningController.checkSignOnConflict);
 
@@ -87,6 +87,6 @@ router.patch("/planning/:planUuid/reliever-status", vesselPlanningController.upd
 router.post("/planning/:planUuid/sign-off", vesselPlanningController.signOffCrew);
 
 // Officer Matrix data endpoint
-router.get("/officer-matrix/:crewUuid", vesselPlanningController.getOfficerMatrixData);
+router.get("/officer-matrix/:crewUuid", requirePermission("Officer Matrix", "view"), vesselPlanningController.getOfficerMatrixData);
 
 export default router;

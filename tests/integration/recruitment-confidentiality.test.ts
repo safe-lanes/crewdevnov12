@@ -75,33 +75,37 @@ afterAll(async () => {
   await pool.query("DELETE FROM adm_rolemaster_ac WHERE ruid=$1", [role]);
   await pool.end();
 });
-it.each(statuses)("withholds denied B7 in feed, detail and export for %s", async status => {
+it.each(statuses)("withholds denied B7 in detail and export for %s while Training keeps Recruited-only", async status => {
   await pool.query("UPDATE recruitment_candidates_v2 SET status=$1 WHERE rec_can_uuid=$2", [status, candidate]);
   await deny("recruitment.part_b.b7");
   const feed = await get("/training");
   expect(feed.status).toBe(200);
-  expect(feed.body.some((r: any) => r.sourceRefUuid === item)).toBe(false);
+  expect(feed.body.some((r: any) => r.sourceRefUuid === item)).toBe(status === "Recruited");
   const detail = await get(`/recruitment/candidates/${candidate}/screening/b7`);
   expect(detail.status).toBe(403);
   const exported = await get(`/recruitment/candidates/${candidate}/screening/export`);
   expect(exported.status).toBe(200);
   expect(exported.body.sections).not.toHaveProperty("7");
 });
-it("preserves recruited-only selection and masks Part A identity in SQL", async () => {
+it("preserves recruited-only selection and shows identity under Training View regardless of Part A denial", async () => {
   const before = await get("/training");
   expect(before.status).toBe(200);
   expect(before.body.find((r: any) => r.sourceRefUuid === item)?.name).toBe(name);
   await deny("recruitment.part_a");
-  const masked = await get("/training");
-  expect(masked.status).toBe(200);
-  expect(masked.body.find((r: any) => r.sourceRefUuid === item)).toMatchObject({ name: null, rank: null, training: `B7-SECRET-${item}` });
+  const after = await get("/training");
+  expect(after.status).toBe(200);
+  expect(after.body.find((r: any) => r.sourceRefUuid === item)).toMatchObject({ name, training: `B7-SECRET-${item}` });
 });
-it("does not expose B7 through Training when the candidate's current tab is hidden", async () => {
+it("governs Training Needs by Training View independently of Recruitment Recruited tab", async () => {
   await pool.query(`UPDATE adm_roleaccess_ac a SET canview=false FROM adm_menumaster_ac m
     WHERE a.menu_id=m.muid AND a.role_id=$1 AND m.name='Recruited'`, [role]);
-  const feed = await get("/training");
-  expect(feed.status).toBe(200);
-  expect(feed.body.some((r: any) => r.sourceRefUuid === item)).toBe(false);
+  const withTraining = await get("/training");
+  expect(withTraining.status).toBe(200);
+  expect(withTraining.body.some((r: any) => r.sourceRefUuid === item)).toBe(true);
+  await pool.query(`UPDATE adm_roleaccess_ac a SET canview=false FROM adm_menumaster_ac m
+    WHERE a.menu_id=m.muid AND a.role_id=$1 AND m.name='Training'`, [role]);
+  const withoutTraining = await get("/training");
+  expect(withoutTraining.status).toBe(403);
 });
 it.each(statuses)("authorises B6 list and frozen detail against the actual candidate in %s", async status => {
   await pool.query("UPDATE recruitment_candidates_v2 SET status=$1 WHERE rec_can_uuid=$2", [status, candidate]);

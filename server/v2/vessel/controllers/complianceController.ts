@@ -234,7 +234,7 @@ async function getCrewExperienceForMember(
   const db = getDb();
   
   const crew = await db
-    .select(personalColumns(crewMembersV2))
+    .select()
     .from(crewMembersV2)
     .where(eq(crewMembersV2.crewUuid, crewUuid))
     .limit(1);
@@ -247,7 +247,7 @@ async function getCrewExperienceForMember(
   const personalDetails = await db
     .select()
     .from(crewPersonalDetails)
-    .where(and(eq(crewPersonalDetails.crewUuid, crewUuid),personalReadCondition()))
+    .where(eq(crewPersonalDetails.crewUuid, crewUuid))
     .limit(1);
   
   const currentRank = normalizeRankName(rank) || crewMember.presentRank || '';
@@ -539,11 +539,6 @@ function evaluateEnglishProficiencyRules(
   const results: ComplianceRuleResult[] = [];
   
   for (const rule of ruleArray) {
-    if(!personalVisible()) {
-      results.push({category:"English Proficiency",label:rule.label||"English proficiency",
-        rankPair:rule.rankPair||"",requiredValue:parseFloat(rule.value??"")||0,actualValue:"Restricted",unit:"level",status:"Restricted"});
-      continue;
-    }
     const rankPairStr = rule.rankPair || '';
     const requiredLevel = rule.requiredLevel || 'Good';
     const label = rule.label || '';

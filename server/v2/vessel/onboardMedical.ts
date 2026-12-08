@@ -10,7 +10,6 @@ import { crewDoctorVisits, crewDoctorVisitsAttachments } from "../../../shared/v
 import { masterUsers, masterVessels } from "../../../shared/schema";
 import { decodeStoredFile, serveAttachmentFromFilePath } from "../shared/serveAttachmentHelper";
 import { AttachmentValidationError, validateAttachmentBuffer, sanitizeFileName } from "../shared/fileStorageService";
-import { requestMedicalPermissions } from "../crew-pool/medicalPermissions";
 import { currentMedicalAssignment as currentAssignment, medicalVisitInPeriod as inPeriod, readOnboardMedicalList } from "./onboardMedicalRead";
 
 class MedicalError extends Error {
@@ -44,10 +43,7 @@ async function principal(req: Request, action: PermissionAction) {
   const isOffice = [role.roleType, role.masterUserType].every(type => type.trim().toLowerCase() === "office");
   if (!isVessel && !(isOffice && action === "view"))
     throw new MedicalError(403, "Office users manage doctor visits through Crew Database.");
-  if (isOffice && !(await requestMedicalPermissions(req)).doctorVisits.view)
-    throw new MedicalError(403, "Restricted: F2 — Doctor visits View is required.");
-  // Office vessel visibility follows the existing Vessel resource. It never
-  // grants a medical read by itself, nor does a medical View grant open Vessel.
+  // Office access follows this screen's own Onboard Medical row plus Vessel View.
   const checks: Array<[string, PermissionAction]> = [
     ...new Set<PermissionAction>(["view", action]),
   ].map((required): [string, PermissionAction] => ["Onboard Medical", required]);

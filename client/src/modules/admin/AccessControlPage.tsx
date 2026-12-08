@@ -724,7 +724,7 @@ export default function AccessControlPage() {
               {item.displayName || item.name}
               {isDisplayPlaceholder && <>{" "}<DisplayOnlyInfo id={item.muid} /></>}
               {isOfficeOnlyMedical && <>{" "}<GridRowInfo id={item.muid} label={item.displayName || item.name}>
-                Office roles may view Doctor Visits and open or download attachments. Create, Edit and Delete remain vessel-only.
+                Office roles may view Doctor Visits and open or download attachments. Shows onboard clinical visit records. Create, Edit and Delete remain vessel-only.
               </GridRowInfo></>}
               {crossScreenHelp && <>{" "}<GridRowInfo id={item.muid} label={item.displayName || item.name}>
                 {crossScreenHelp}

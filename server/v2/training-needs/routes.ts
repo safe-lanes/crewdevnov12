@@ -5,6 +5,7 @@ import { insertTrainingNeedOtherSchema } from "../../../shared/v2/training-needs
 import { complianceSuggestionRoutes } from "./complianceSuggestionController";
 import { complianceNeedRows } from "./complianceNeedRows";
 import { AttachmentAccessError } from "../shared/attachmentAccess";
+import { requirePermission } from "../../middleware/requirePermission";
 
 type AuthedRequest = Request & { user?: { uuid?: string | null } };
 
@@ -19,7 +20,7 @@ const sourcePatchSchema = z.object({
   correspondingInDb: z.string().nullable().optional(),
 });
 
-router.get("/", async (req: Request, res: Response) => {
+router.get("/", requirePermission("Training", "view"), async (req: Request, res: Response) => {
   try {
     const rows = await repo.aggregateAll(req);
     res.json([...rows, ...await complianceNeedRows(req)]);
