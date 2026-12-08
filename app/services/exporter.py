@@ -136,16 +136,25 @@ def _clear_example_row_2(ws) -> None:
         ws.cell(row=2, column=c).value = None
 
 
+def _clear_all_template_example_rows(wb) -> None:
+    """Removes the dummy example row (Row 2) from EVERY data sheet in the SAIL template."""
+    for name in wb.sheetnames:
+        if name == "Instructions & Reference":
+            continue
+        _clear_example_row_2(wb[name])
+
+
 def _write_real_sail_template(wb, crew_rows: List[List[str]], license_rows: List[List[str]], training_rows: List[List[str]]) -> None:
     """
     Populates a real 14-sheet SAIL Crew Import Template (e.g. SuperEco):
-    - Clears Row 2 (example Rajesh Sharma row) in populated sheets.
+    - Clears Row 2 (example Rajesh Sharma row) in ALL 13 data sheets.
     - Writes Crew Details, Travel Documents (Passport/Seaman Book), Licenses & Certificates, and Training Courses
       starting at Row 2, generating SAIL's exact Attachment Ref pattern (e.g. EMP-001-L1_COC Deck).
     """
+    _clear_all_template_example_rows(wb)
+
     # 1. Crew Details
     ws_crew = wb["Crew Details"]
-    _clear_example_row_2(ws_crew)
     crew_hdr_idx = {clean_str(ws_crew.cell(1, c).value): c for c in range(1, ws_crew.max_column + 1)}
 
     travel_doc_rows: List[List[str]] = []

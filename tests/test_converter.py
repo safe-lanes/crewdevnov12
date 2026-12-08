@@ -328,6 +328,20 @@ def test_supereco_real_batch_5212_and_7725_end_to_end():
             assert "Basic Safety Training" in trn_names
             assert "Advanced Training for Chemical Tanker Cargo Operations" in trn_names
             assert "MASTER" not in trn_names  # Fixed: Diploma MASTER moved to Licenses!
+
+            # 6. Verify dummy example row (Row 2) is cleared from ALL unpopulated data sheets too
+            for empty_sheet in [
+                "Children Details",
+                "Emergency Contact",
+                "Education Details",
+                "Pre-Joining Medicals",
+                "Doctor Visits",
+                "Briefings",
+                "De-briefings",
+            ]:
+                ws_empty = wb[empty_sheet]
+                row2_vals = [ws_empty.cell(2, c).value for c in range(1, ws_empty.max_column + 1)]
+                assert all(v is None for v in row2_vals), f"Row 2 not cleared on {empty_sheet}: {row2_vals}"
         finally:
             wb.close()
             out_path.unlink(missing_ok=True)

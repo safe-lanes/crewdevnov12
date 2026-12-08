@@ -12,7 +12,12 @@ from rapidfuzz import fuzz
 
 from app.db import store
 from app.models.schemas import ClientMasterPack, ConversionResult, MasterItem, ValidationIssue
-from app.services.exporter import OUTPUT_DIR, _clear_example_row_2, _write_exception_report
+from app.services.exporter import (
+    OUTPUT_DIR,
+    _clear_all_template_example_rows,
+    _clear_example_row_2,
+    _write_exception_report,
+)
 from app.services.transforms import clean_str, parse_date_dd_mmm_yyyy
 
 SailDestSheet = Literal[
@@ -710,9 +715,11 @@ def convert_supereco_batch(
     tpl_path = Path(client_tpl[1]) if client_tpl and Path(client_tpl[1]).exists() else store.SUPERECO_LOCAL
     wb_out = load_workbook(tpl_path)
 
+    # Remove dummy example row (Row 2) from EVERY data sheet in the 14-sheet SAIL template
+    _clear_all_template_example_rows(wb_out)
+
     # 1. Crew Details
     ws_crew = wb_out["Crew Details"]
-    _clear_example_row_2(ws_crew)
     crew_hdr_idx = {clean_str(ws_crew.cell(1, c).value): c for c in range(1, ws_crew.max_column + 1)}
     for r_idx, crec in enumerate(crew_records, start=2):
         for hdr, val in crec.items():
