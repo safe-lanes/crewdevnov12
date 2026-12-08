@@ -76,6 +76,17 @@
           </div>
         </div>
 
+        <div class="between mt-12" style="padding:12px 14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;">
+          <div>
+            <strong style="font-size:13px;">Company Vessels with IMO (Any IMO outside this list auto-searches maritime registry &rarr; External)</strong>
+            <div class="muted" id="vessel-imos-status">Loading Company Vessel IMOs...</div>
+          </div>
+          <div class="row">
+            <input type="file" id="vessel-imos-input" accept=".csv,.xlsx" style="font-size:12px;" />
+            <button class="btn btn-success btn-sm" onclick="uploadVesselImos()">Upload Company IMOs</button>
+          </div>
+        </div>
+
         <div class="tabs" id="master-tabs">
           <button class="tab-btn active" data-cat="vessels" onclick="selectMasterTab('vessels')">Vessels</button>
           <button class="tab-btn" data-cat="ranks" onclick="selectMasterTab('ranks')">Ranks</button>

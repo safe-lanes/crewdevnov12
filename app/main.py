@@ -120,6 +120,72 @@ async def api_upload_master_csv(client_id: str, category: str, file: UploadFile 
     return {"category": category, "imported_count": len(items), "masters": masters}
 
 
+@app.get("/api/clients/{client_id}/vessel-imos")
+def api_get_vessel_imos(client_id: str) -> Dict[str, object]:
+    if not store.get_client(client_id):
+        raise HTTPException(status_code=404, detail="Client not found")
+    imos = store.get_client_vessel_imos(client_id)
+    return {
+        "count": len(imos),
+        "vessels": [
+            {"imo": imo, "vessel_name": vname, "vessel_type": vtype}
+            for imo, (vname, vtype) in imos.items()
+        ],
+    }
+
+
+@app.post("/api/clients/{client_id}/upload-vessel-imos")
+async def api_upload_vessel_imos(client_id: str, file: UploadFile = File(...)) -> Dict[str, object]:
+    """Uploads a CSV or Excel list of Company Vessels with IMO numbers."""
+    import csv
+    import io
+    from openpyxl import load_workbook
+    from app.services.imo_lookup import normalize_imo
+
+    if not store.get_client(client_id):
+        raise HTTPException(status_code=404, detail="Client not found")
+    filename = file.filename or "company_vessels.csv"
+    raw_bytes = await file.read()
+    rows: List[Dict[str, str]] = []
+
+    if filename.lower().endswith(".csv"):
+        text = raw_bytes.decode("utf-8-sig", errors="replace")
+        reader = csv.DictReader(io.StringIO(text))
+        for r in reader:
+            rows.append({(k or "").strip().lower(): (v or "").strip() for k, v in r.items()})
+    elif filename.lower().endswith(".xlsx"):
+        wb = load_workbook(io.BytesIO(raw_bytes), data_only=True, read_only=True)
+        try:
+            ws = wb.active
+            data = list(ws.iter_rows(values_only=True))
+            if data:
+                hdrs = [str(c or "").strip().lower() for c in data[0]]
+                for r in data[1:]:
+                    rows.append({hdrs[i]: str(r[i] or "").strip() for i in range(min(len(hdrs), len(r)))})
+        finally:
+            wb.close()
+    else:
+        raise HTTPException(status_code=400, detail="Please upload a .csv or .xlsx file with IMO and Vessel Name columns")
+
+    items: List[tuple] = []
+    for r in rows:
+        imo_raw = next((v for k, v in r.items() if "imo" in k and v), "")
+        vname = next((v for k, v in r.items() if ("vessel" in k and "name" in k) or k in ("name", "vessel", "ship name") if v), "")
+        vtype = next((v for k, v in r.items() if "type" in k and v), "Chemical Tanker")
+        imo = normalize_imo(imo_raw)
+        if imo and vname:
+            items.append((imo, vname, vtype))
+
+    if not items:
+        raise HTTPException(status_code=400, detail="No valid rows found. Include columns like IMO, Vessel Name, and Vessel Type.")
+
+    count = store.replace_client_vessel_imos(client_id, items)
+    return {
+        "imported_count": count,
+        "vessels": [{"imo": i, "vessel_name": n, "vessel_type": t} for i, n, t in items],
+    }
+
+
 @app.post("/api/clients/{client_id}/upload-sail-template")
 async def api_upload_sail_template(client_id: str, file: UploadFile = File(...)) -> Dict[str, object]:
     if not store.get_client(client_id):

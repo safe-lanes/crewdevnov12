@@ -104,6 +104,43 @@ async function loadMasters() {
   }
   renderMasterTabs();
   renderMasterTable();
+  await loadVesselImos();
+}
+
+async function loadVesselImos() {
+  const el = document.getElementById("vessel-imos-status");
+  if (!el || !state.selectedClientId) return;
+  try {
+    const res = await api(`/api/clients/${state.selectedClientId}/vessel-imos`);
+    if (res.count > 0) {
+      const preview = res.vessels.slice(0, 5).map((v) => `${v.vessel_name} (${v.imo})`).join(", ");
+      const more = res.count > 5 ? ` + ${res.count - 5} more` : "";
+      el.innerHTML = `<strong>${res.count} Company Vessels</strong> with IMO loaded: ${esc(preview)}${esc(more)}.`;
+    } else {
+      el.innerHTML = `No Company Vessel IMOs uploaded yet — upload a CSV/Excel with <code>IMO</code>, <code>Vessel Name</code>, and <code>Vessel Type</code>.`;
+    }
+  } catch {
+    el.textContent = "Could not load Company Vessel IMOs.";
+  }
+}
+
+async function uploadVesselImos() {
+  const input = document.getElementById("vessel-imos-input");
+  if (!input.files.length) return showBanner("Choose a .csv or .xlsx file with IMO and Vessel Name columns first.", "warn");
+  const fd = new FormData();
+  fd.append("file", input.files[0]);
+  try {
+    showBanner("Importing Company Vessel IMOs...", "info");
+    const res = await api(`/api/clients/${state.selectedClientId}/upload-vessel-imos`, {
+      method: "POST",
+      body: fd,
+    });
+    input.value = "";
+    await loadVesselImos();
+    showBanner(`Imported ${res.imported_count} Company Vessels with IMO. Any other IMO in Sea Service will auto-lookup as External.`, "ok");
+  } catch (err) {
+    showBanner(`Vessel IMO import failed: ${err.message}`, "warn");
+  }
 }
 
 async function uploadSailTemplate() {
@@ -374,11 +411,44 @@ function renderSuperEcoReviewStep() {
     </tr></thead><tbody>${rowsHtml}</tbody></table>
   `;
 
+  const vesselRowsHtml = (b.vessel_resolutions || [])
+    .map((v) => {
+      const badgeCls = v.company_or_external === "Company" ? "badge-high" : "badge-info";
+      const srcLabel =
+        v.source === "company_master"
+          ? "Company IMO Master"
+          : v.source === "live_web_lookup"
+          ? "Live Maritime IMO Search"
+          : v.source === "external_cache"
+          ? "External IMO Cache"
+          : "Fallback (Unknown IMO)";
+      return `<tr>
+        <td><code>${esc(v.imo)}</code></td>
+        <td><span class="badge ${badgeCls}">${esc(v.company_or_external)}</span></td>
+        <td><strong>${esc(v.vessel_name)}</strong></td>
+        <td>${esc(v.vessel_type)}</td>
+        <td class="muted">${esc(srcLabel)}</td>
+      </tr>`;
+    })
+    .join("");
+
   document.getElementById("sheet-mappings-container").innerHTML = `
-    <div class="notice notice-ok">
+    <div class="notice notice-ok" style="margin-bottom:12px;">
       <strong>SuperEco Multi-Sheet Auto-Pipeline Active:</strong>
-      Crew Details (incl. auto-calculated Date of Recruitment) + Travel Documents + Travel Visas + Licenses &amp; Certificates + Sea Service History (Fleet IMO lookup) + Training Courses will all be written directly into <strong>${esc(getSelectedClient()?.sail_template_filename || "SAIL Template")}</strong> with exact <code>{EmpID}-CERT-{CertID}</code> and <code>{EmpID}-SERVICE-##</code> Attachment Refs.
+      Crew Details (Date of Recruitment = earliest <strong>Company vessel</strong> Sign on Date) + Travel Documents + Travel Visas + Licenses &amp; Certificates + Sea Service History + Training Courses written directly into <strong>${esc(getSelectedClient()?.sail_template_filename || "SAIL Template")}</strong> with Row 2 dummy examples cleared.
     </div>
+    ${
+      vesselRowsHtml
+        ? `<h4 style="margin:10px 0 6px;">Vessel IMO Resolution (${b.vessel_resolutions.length} vessels detected)</h4>
+           <table><thead><tr>
+             <th style="width:110px;">IMO</th>
+             <th style="width:110px;">Category</th>
+             <th>Resolved Vessel Name</th>
+             <th>Vessel Type</th>
+             <th>Resolution Source</th>
+           </tr></thead><tbody>${vesselRowsHtml}</tbody></table>`
+        : ""
+    }
   `;
 }
 

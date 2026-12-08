@@ -280,7 +280,7 @@ def test_supereco_real_batch_5212_and_7725_end_to_end():
         out_path.write_bytes(dl.content)
         wb = load_workbook(out_path, data_only=True)
         try:
-            # 1. Crew Details: exact DOB, Nationality, Rank, Date of Recruitment, and NO literal 'NULL'
+            # 1. Crew Details: exact DOB, Nationality, Rank, Date of Recruitment (COMPANY vessels only!), and NO literal 'NULL'
             ws_crew = wb["Crew Details"]
             hdr = {ws_crew.cell(1, c).value: c for c in range(1, ws_crew.max_column + 1)}
             assert ws_crew.cell(2, hdr["Employee ID"]).value == "5212"
@@ -288,13 +288,13 @@ def test_supereco_real_batch_5212_and_7725_end_to_end():
             assert ws_crew.cell(2, hdr["Date of Birth"]).value == "20-Jul-1987"
             assert ws_crew.cell(2, hdr["Nationality"]).value == "Polish"
             assert ws_crew.cell(2, hdr["Present Rank / Designation"]).value == "Master"
-            assert ws_crew.cell(2, hdr["Date of Recruitment"]).value == "31-Aug-2009"
+            assert ws_crew.cell(2, hdr["Date of Recruitment"]).value == "28-Jan-2018"  # Earliest COMPANY vessel (Superba), ignoring External 2009-2017!
             assert ws_crew.cell(2, hdr["Middle Name"]).value is None  # 'NULL' cleaned!
 
             assert ws_crew.cell(3, hdr["Employee ID"]).value == "7725"
             assert ws_crew.cell(3, hdr["Date of Birth"]).value == "21-Jul-1983"
             assert ws_crew.cell(3, hdr["Nationality"]).value == "Greek"
-            assert ws_crew.cell(3, hdr["Date of Recruitment"]).value == "15-Mar-2018"
+            assert ws_crew.cell(3, hdr["Date of Recruitment"]).value == "15-Mar-2018"  # Earliest COMPANY vessel (Nicos Tomasos)
 
             # 2. Travel Visas: USA VISA auto-detected C1/D visa type
             ws_visa = wb["Travel Visas"]
@@ -345,3 +345,47 @@ def test_supereco_real_batch_5212_and_7725_end_to_end():
         finally:
             wb.close()
             out_path.unlink(missing_ok=True)
+
+
+def test_rule1_external_imo_live_lookup_and_rule3_smart_misfiled_classification():
+    from app.services.imo_lookup import resolve_vessel_imo
+    from app.services.supereco_converter import _classify_certificate
+
+    with TestClient(app) as client:
+        # 1. Company vessel IMO resolves as Company
+        res_comp = resolve_vessel_imo("client-supereco", "9808314", allow_live_web=False)
+        assert res_comp[0] == "Company"
+        assert res_comp[1] == "Gemma"
+
+        # 2. External IMO outside Company list resolves via live maritime lookup (or cache) & marks External
+        res_ext = resolve_vessel_imo("client-supereco", "9321483", allow_live_web=True)
+        assert res_ext[0] == "External"
+        assert res_ext[1] != "" and res_ext[1] != "IMO 9321483"
+
+        # 3. Company Vessel IMOs API endpoint works
+        v_resp = client.get("/api/clients/client-supereco/vessel-imos")
+        assert v_resp.status_code == 200
+        assert v_resp.json()["count"] >= 9
+
+        # 4. Smart Rule 3: misfiled Visa, Passport/Medical, License, and Training all route to exact SAIL sheets
+        masters = client.get("/api/clients/client-supereco/masters").json()
+        from app.models.schemas import ClientMasterPack
+        mp = ClientMasterPack.model_validate(masters)
+
+        r_visa = _classify_certificate("Certificates", "SCHENGEN VISA", mp, {})
+        assert r_visa.dest_sheet == "Travel Visas"
+        assert r_visa.sail_name == "Schengen"
+
+        r_med = _classify_certificate("Other Certificates", "ENG1 Medical Fitness", mp, {})
+        assert r_med.dest_sheet == "Travel Documents"
+
+        r_pass = _classify_certificate("Certificates", "SEAFARER PASSPORT", mp, {})
+        assert r_pass.dest_sheet == "Travel Documents"
+
+        r_lic = _classify_certificate("Certificates", "GOC RADIO OPERATOR", mp, {})
+        assert r_lic.dest_sheet == "Licenses & Certificates"
+        assert r_lic.sail_code == "LIC021"
+
+        r_trn = _classify_certificate("Diplomas", "Advanced Fire Fighting (AFF)", mp, {})
+        assert r_trn.dest_sheet == "Training Courses"
+        assert r_trn.sail_code == "SA006"

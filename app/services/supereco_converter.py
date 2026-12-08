@@ -18,6 +18,7 @@ from app.services.exporter import (
     _clear_example_row_2,
     _write_exception_report,
 )
+from app.services.imo_lookup import normalize_imo, resolve_vessel_imo
 from app.services.transforms import clean_str, parse_date_dd_mmm_yyyy
 
 SailDestSheet = Literal[
@@ -41,6 +42,14 @@ class SuperEcoCertRule(BaseModel):
     reason: str = ""
 
 
+class VesselResolution(BaseModel):
+    imo: str
+    company_or_external: Literal["Company", "External"]
+    vessel_name: str
+    vessel_type: str
+    source: str  # company_master | external_cache | live_web_lookup | fallback
+
+
 class SuperEcoBatchAnalysis(BaseModel):
     batch_id: str
     client_id: str
@@ -54,6 +63,7 @@ class SuperEcoBatchAnalysis(BaseModel):
     auto_mapped_high: int
     keep_original_count: int
     rules: List[SuperEcoCertRule] = Field(default_factory=list)
+    vessel_resolutions: List[VesselResolution] = Field(default_factory=list)
     unknown_imos: List[str] = Field(default_factory=list)
 
 
@@ -119,14 +129,19 @@ FLAG_PREFIXES = [
 # Handles typos, STCW references, and SuperEco-specific abbreviations cleanly.
 SUPERECO_CURATED_RULES: List[Tuple[str, SailDestSheet, Optional[str], str, str]] = [
     # Licenses / Diplomas / Flag Endorsements
-    (r"^master$", "Licenses & Certificates", "LIC007", "COC Master", "Master Diploma -> COC Master (LIC007)"),
+    (r"^master$|stcw\s*a?-?ii/2", "Licenses & Certificates", "LIC007", "COC Master", "Master Diploma / STCW II/2 -> COC Master (LIC007)"),
     (r"chief\s*(mate|officer)", "Licenses & Certificates", "LIC008", "COC Chief Mate", "Chief Mate COC -> LIC008"),
-    (r"chief\s*engineer", "Licenses & Certificates", "LIC010", "COC Chief Engineer", "Chief Engineer COC -> LIC010"),
+    (r"2nd\s*(mate|officer)|second\s*(mate|officer)|oow\s*deck|stcw\s*a?-?ii/1", "Licenses & Certificates", "LIC009", "COC 2nd Mate / OOW", "Deck OOW / STCW II/1 -> LIC009"),
+    (r"chief\s*engineer|stcw\s*a?-?iii/2", "Licenses & Certificates", "LIC010", "COC Chief Engineer", "Chief Engineer COC / STCW III/2 -> LIC010"),
     (r"2nd\s*engineer|second\s*engineer", "Licenses & Certificates", "LIC011", "COC 2nd Engineer", "2nd Engineer COC -> LIC011"),
-    (r"\bgmdss\b|a-?iv/2", "Licenses & Certificates", "LIC021", "GMDSS", "GMDSS / STCW A-IV/2 -> LIC021"),
-    (r"\batct\b", "Licenses & Certificates", "LIC004", "DCE_Chem_Management", "Advanced Chemical Tanker Endorsement (ATCT) -> LIC004"),
-    (r"\batot\b", "Licenses & Certificates", "LIC002", "DCE_Oil_Management", "Advanced Oil Tanker Endorsement (ATOT) -> LIC002"),
-    (r"\bcoc\b", "Licenses & Certificates", "LIC007", "COC Master", "Flag COC Endorsement -> Licenses & Certificates"),
+    (r"3rd\s*engineer|4th\s*engineer|oow\s*engine|stcw\s*a?-?iii/1", "Licenses & Certificates", "LIC012", "COC 3rd/4th Engineer", "Engine OOW / STCW III/1 -> LIC012"),
+    (r"electro[-\s]*technical\s*officer|\beto\b.*coc|stcw\s*a?-?iii/6", "Licenses & Certificates", "LIC013", "COC ETO", "ETO COC / STCW III/6 -> LIC013"),
+    (r"\bgmdss\b|\bgoc\b|\broc\b|a-?iv/2", "Licenses & Certificates", "LIC021", "GMDSS", "GMDSS / GOC / STCW A-IV/2 -> LIC021"),
+    (r"\batct\b|dce.*chem.*manag", "Licenses & Certificates", "LIC004", "DCE_Chem_Management", "Advanced Chemical Tanker Endorsement (ATCT) -> LIC004"),
+    (r"\bbtct\b|dce.*chem.*oper", "Licenses & Certificates", "LIC003", "DCE_Chem_Operation", "Basic Chemical Tanker Endorsement (BTCT) -> LIC003"),
+    (r"\batot\b|dce.*oil.*manag", "Licenses & Certificates", "LIC002", "DCE_Oil_Management", "Advanced Oil Tanker Endorsement (ATOT) -> LIC002"),
+    (r"\bbtot\b|dce.*oil.*oper", "Licenses & Certificates", "LIC001", "DCE_Oil_Operation", "Basic Oil Tanker Endorsement (BTOT) -> LIC001"),
+    (r"\bcoc\b|certificate\s*of\s*competenc|certificate\s*of\s*endorsement|\bcoe\b|flag\s*endorsement", "Licenses & Certificates", "LIC007", "COC Master", "Flag COC/COE Endorsement -> Licenses & Certificates"),
 
     # STCW & Mandatory Training Courses (handles SuperEco typos like FIGHITNG, RESQUE, ACOUNTABILITY, ANALISYS)
     (r"advanced\s*fire\s*figh|a-?vi/3", "Training Courses", "SA006", "Advanced Fire Fighting (AFF)", "STCW A-VI/3 / AFF -> SA006"),
@@ -162,9 +177,12 @@ SUPERECO_CURATED_RULES: List[Tuple[str, SailDestSheet, Optional[str], str, str]]
     (r"management\s*leadership|leadership.*a[c]+ountability", "Training Courses", "NG002", "Leadership & Managerial Skills (Management Level)", "Leadership & Accountability -> NG002"),
     (r"train\s*the\s*trainer", "Training Courses", "NG005", "Train-the-Trainer (Instructor Training)", "Train the Trainer -> NG005"),
 
-    # Travel / Admin Documents that sometimes appear inside Certificates / Other Certificates
-    (r"criminal\s*record|authenticity", "Travel Documents", None, "", "Administrative/identity document -> Travel Documents"),
+    # Travel Visas & Travel / Identity / Health Documents (detected even if misfiled in Certificates!)
+    (r"\bvisa\b|\bc1\s*/?\s*d\b|\bb1\s*/?\s*b2\b|\bschengen\b|maritime\s*crew\s*visa|\bmcv\b|entry\s*permit|shore\s*pass", "Travel Visas", None, "", "Visa / Entry Permit detected semantically -> Travel Visas"),
+    (r"\bpassport\b|seaman'?s?\s*book|\bcdc\b|\bsirb\b|\bsid\b|seafarer\s*identity", "Travel Documents", None, "", "Passport / Seaman Book / Identity Doc -> Travel Documents"),
+    (r"criminal\s*record|police\s*clearance|good\s*conduct|authenticity", "Travel Documents", None, "", "Administrative/identity document -> Travel Documents"),
     (r"yellow\s*fever\s*vaccin", "Travel Documents", None, "Yellow Fever Vaccination", "Health/Vaccination -> Travel Documents (typo fixed)"),
+    (r"vaccin|covid|cholera|polio|hepatitis|tetanus|medical\s*fitness|\beng\s*1\b|ilo\s*medical|mlc\s*medical|drug\s*(&|and)\s*alcohol", "Travel Documents", None, "", "Medical / Vaccination / Fitness document -> Travel Documents"),
 ]
 
 
@@ -342,12 +360,23 @@ def _classify_certificate(
                 reason="Reused from saved SuperEco reviewer memory",
             )
 
-    # 3. Curated maritime & STCW rules (fixes SuperEco typos, STCW codes, and misfiled diplomas)
+    # 3. Curated maritime & STCW rules (fixes SuperEco typos, STCW codes, and misfiled docs across all 4 sheets)
     flag_hint = _extract_flag_prefix(ctype)
     for pattern, dest_sheet, code, fallback_name, reason in SUPERECO_CURATED_RULES:
         if re.search(pattern, ctype_l):
+            if dest_sheet == "Travel Visas":
+                country = flag_hint or re.sub(r"\b(visa|c1\s*/?\s*d|b1\s*/?\s*b2|mcv|entry\s*permit|shore\s*pass)\b", "", ctype, flags=re.I).strip().title()
+                return SuperEcoCertRule(
+                    source_category=src_cat,
+                    source_type=ctype,
+                    dest_sheet="Travel Visas",
+                    sail_code=None,
+                    sail_name=country or ctype,
+                    issuing_authority_hint=country or flag_hint,
+                    confidence="high",
+                    reason=reason,
+                )
             if dest_sheet == "Licenses & Certificates" and code and code in lic_by_code:
-                # For flag endorsements (e.g. BAHAMAS COC, LUXEMBOURG COC), keep clear flag + master
                 sail_name = lic_by_code[code]
                 return SuperEcoCertRule(
                     source_category=src_cat,
@@ -462,12 +491,15 @@ def analyze_supereco_batch(
     client_name: str,
     file_entries: List[Tuple[str, Path]],
     masters: ClientMasterPack,
+    allow_live_web: bool = True,
 ) -> SuperEcoBatchAnalysis:
     value_memory = store.get_value_memory(client_id)
+    company_imos = store.get_client_vessel_imos(client_id)
     crew_ids: List[str] = []
     total_certs = 0
     total_services = 0
     total_trn_events = 0
+    seen_imos: Dict[str, VesselResolution] = {}
     unknown_imos_set = set()
     cert_counts: Dict[Tuple[str, str], int] = {}
 
@@ -492,9 +524,20 @@ def analyze_supereco_batch(
             svc_rows = _read_table(wb, _find_sheet(wb, ["Services (Contracts)", "Services(Contracts)", "Services"]))
             total_services += len(svc_rows)
             for r in svc_rows:
-                imo = _clean_null(r.get("Vessel IMO"))
-                if imo and imo not in SUPERECO_IMO_FLEET:
-                    unknown_imos_set.add(imo)
+                imo = normalize_imo(_clean_null(r.get("Vessel IMO")))
+                if imo and imo not in seen_imos:
+                    comp_ext, v_name, v_type, src = resolve_vessel_imo(
+                        client_id, imo, company_imos=company_imos, allow_live_web=allow_live_web
+                    )
+                    seen_imos[imo] = VesselResolution(
+                        imo=imo,
+                        company_or_external="Company" if comp_ext == "Company" else "External",
+                        vessel_name=v_name,
+                        vessel_type=v_type,
+                        source=src,
+                    )
+                    if src == "fallback":
+                        unknown_imos_set.add(imo)
 
             trn_rows = _read_table(wb, _find_sheet(wb, ["Training", "Trainings"]))
             total_trn_events += len(trn_rows)
@@ -516,6 +559,11 @@ def analyze_supereco_batch(
     order = {"unmapped": 0, "keep_original": 1, "medium": 2, "high": 3}
     rules.sort(key=lambda r: (order.get(r.confidence, 4), r.dest_sheet, r.source_type.lower()))
 
+    vessel_resolutions = sorted(
+        seen_imos.values(),
+        key=lambda v: (0 if v.company_or_external == "Company" else 1, v.vessel_name.lower()),
+    )
+
     return SuperEcoBatchAnalysis(
         batch_id=batch_id,
         client_id=client_id,
@@ -529,6 +577,7 @@ def analyze_supereco_batch(
         auto_mapped_high=sum(1 for r in rules if r.confidence == "high"),
         keep_original_count=sum(1 for r in rules if r.confidence == "keep_original"),
         rules=rules,
+        vessel_resolutions=vessel_resolutions,
         unknown_imos=sorted(unknown_imos_set),
     )
 
@@ -548,8 +597,10 @@ def convert_supereco_batch(
     file_entries: List[Tuple[str, Path]],
     rules: List[SuperEcoCertRule],
     masters: ClientMasterPack,
+    allow_live_web: bool = True,
 ) -> ConversionResult:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    company_imos = store.get_client_vessel_imos(client_id)
 
     # Build lookup by (cat_lower, type_lower)
     rule_map: Dict[Tuple[str, str], SuperEcoCertRule] = {
@@ -575,19 +626,26 @@ def convert_supereco_batch(
         finally:
             wb.close()
 
-        # Derive earliest service date (Date of Recruitment) & manning agent from Training sheet
-        earliest_dt: Optional[datetime] = None
+        # Rule 2: Derive Date of Recruitment strictly from earliest Sign on Date on COMPANY vessels only!
+        earliest_company_dt: Optional[datetime] = None
+        resolved_services: List[Tuple[Dict[str, Any], str, str, str, str]] = []
         for srec in svc_tbl:
-            for col in ("Sign on Date", "Start Date"):
-                raw_d = _clean_null(srec.get(col))
-                if raw_d:
-                    fmt, err = parse_date_dd_mmm_yyyy(raw_d)
-                    if not err and fmt:
-                        dt = datetime.strptime(fmt, "%d-%b-%Y")
-                        if earliest_dt is None or dt < earliest_dt:
-                            earliest_dt = dt
-                        break
-        recruitment_dt = earliest_dt.strftime("%d-%b-%Y") if earliest_dt else ""
+            imo = normalize_imo(_clean_null(srec.get("Vessel IMO")))
+            comp_ext, v_name, v_type, src = resolve_vessel_imo(
+                client_id, imo, company_imos=company_imos, allow_live_web=allow_live_web
+            )
+            resolved_services.append((srec, comp_ext, v_name, v_type, src))
+            if comp_ext == "Company":
+                for col in ("Sign on Date", "Start Date"):
+                    raw_d = _clean_null(srec.get(col))
+                    if raw_d:
+                        fmt, err = parse_date_dd_mmm_yyyy(raw_d)
+                        if not err and fmt:
+                            dt = datetime.strptime(fmt, "%d-%b-%Y")
+                            if earliest_company_dt is None or dt < earliest_company_dt:
+                                earliest_company_dt = dt
+                            break
+        recruitment_dt = earliest_company_dt.strftime("%d-%b-%Y") if earliest_company_dt else ""
 
         inferred_agent = ""
         for trec in trn_tbl:
@@ -678,25 +736,21 @@ def convert_supereco_batch(
             att_ref = f"{emp_id}-TRAIN-{t_idx}"
             training_rows.append([emp_id, course_name, "", "", closed_dt, due_dt, att_ref])
 
-        # Process Services (Contracts) -> Sea Service History
-        for s_idx, srec in enumerate(svc_tbl, start=1):
+        # Process Services (Contracts) -> Sea Service History (using Rule 1 resolved vessels)
+        for s_idx, (srec, comp_ext, v_name, v_type, src) in enumerate(resolved_services, start=1):
             cid = _clean_null(srec.get("Unique sf ID")) or emp_id
-            imo = _clean_null(srec.get("Vessel IMO"))
-            if imo in SUPERECO_IMO_FLEET:
-                comp_ext, v_name, v_type = SUPERECO_IMO_FLEET[imo]
-            else:
-                comp_ext, v_name, v_type = ("External", f"IMO {imo}" if imo else "", "Tanker")
-                if imo:
-                    issues.append(
-                        ValidationIssue(
-                            severity="warning",
-                            sheet=fname,
-                            row_number=int(srec["__row_number__"]),
-                            crew_id=cid,
-                            field="Vessel IMO",
-                            message=f"Unknown Vessel IMO '{imo}' — defaulted to External",
-                        )
+            imo = normalize_imo(_clean_null(srec.get("Vessel IMO")))
+            if src == "fallback" and imo:
+                issues.append(
+                    ValidationIssue(
+                        severity="warning",
+                        sheet=fname,
+                        row_number=int(srec["__row_number__"]),
+                        crew_id=cid,
+                        field="Vessel IMO",
+                        message=f"Could not find external vessel details for IMO '{imo}' — defaulted to External",
                     )
+                )
 
             rank_served = _match_rank(_clean_null(srec.get("Rank")), masters)
             raw_on = _clean_null(srec.get("Sign on Date")) or _clean_null(srec.get("Start Date"))

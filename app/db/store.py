@@ -107,6 +107,23 @@ def init_db() -> None:
                 report_path TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS client_vessel_imos (
+                client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+                imo TEXT NOT NULL,
+                vessel_name TEXT NOT NULL,
+                vessel_type TEXT NOT NULL DEFAULT 'Chemical Tanker',
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (client_id, imo)
+            );
+
+            CREATE TABLE IF NOT EXISTS external_imo_cache (
+                imo TEXT PRIMARY KEY,
+                vessel_name TEXT NOT NULL,
+                vessel_type TEXT NOT NULL DEFAULT 'Vessel',
+                source TEXT NOT NULL DEFAULT 'vesselfinder',
+                updated_at TEXT NOT NULL
+            );
             """
         )
         # Safe migration for existing DBs missing target_category column
@@ -114,6 +131,7 @@ def init_db() -> None:
         if "target_category" not in cols:
             conn.execute("ALTER TABLE client_value_memory ADD COLUMN target_category TEXT")
     seed_default_clients()
+    seed_supereco_vessel_imos()
 
 
 def _oceanic_masters() -> ClientMasterPack:
@@ -513,3 +531,103 @@ def get_conversion_job(job_id: str) -> Optional[Tuple[ConversionResult, str, str
         row["sail_path"],
         row["report_path"],
     )
+
+
+def seed_supereco_vessel_imos() -> None:
+    """Seeds SuperEco's known Company Vessel IMOs and baseline external cache if empty."""
+    now = _utc_now()
+    company_seed = [
+        ("9240706", "Nicos Tomasos", "Oil Products Tanker"),
+        ("9538165", "Superba", "Chemical Tanker"),
+        ("9538177", "Atlas", "Chemical Tanker"),
+        ("9723007", "Aldebaran", "Chemical Tanker"),
+        ("9723019", "Antares", "Chemical Tanker"),
+        ("9797266", "Atlantic Pride", "Chemical Tanker"),
+        ("9808314", "Gemma", "Chemical Tanker"),
+        ("9808326", "Diadema", "Chemical Tanker"),
+        ("9935557", "Theanoula", "Chemical Tanker"),
+    ]
+    external_seed = [
+        ("9240718", "Rosa Tomasos", "Chemical/Oil Products Tanker", "supereco_seed"),
+        ("9240720", "Emmanuel Tomasos", "Chemical/Oil Products Tanker", "supereco_seed"),
+    ]
+    with _connect() as conn:
+        has_client = conn.execute("SELECT 1 FROM clients WHERE id = 'client-supereco'").fetchone()
+        if has_client:
+            existing = conn.execute(
+                "SELECT COUNT(*) AS c FROM client_vessel_imos WHERE client_id = 'client-supereco'"
+            ).fetchone()["c"]
+            if existing == 0:
+                for imo, vname, vtype in company_seed:
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO client_vessel_imos (client_id, imo, vessel_name, vessel_type, updated_at)
+                        VALUES (?, ?, ?, ?, ?)
+                        """,
+                        ("client-supereco", imo, vname, vtype, now),
+                    )
+        for imo, vname, vtype, src in external_seed:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO external_imo_cache (imo, vessel_name, vessel_type, source, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (imo, vname, vtype, src, now),
+            )
+
+
+def get_client_vessel_imos(client_id: str) -> Dict[str, Tuple[str, str]]:
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT imo, vessel_name, vessel_type FROM client_vessel_imos WHERE client_id = ? ORDER BY vessel_name",
+            (client_id,),
+        ).fetchall()
+    return {r["imo"]: (r["vessel_name"], r["vessel_type"]) for r in rows}
+
+
+def replace_client_vessel_imos(client_id: str, items: List[Tuple[str, str, str]]) -> int:
+    """Replaces the client's Company Vessel IMO master list (uploaded by user)."""
+    now = _utc_now()
+    with _connect() as conn:
+        conn.execute("DELETE FROM client_vessel_imos WHERE client_id = ?", (client_id,))
+        count = 0
+        for imo, vname, vtype in items:
+            if not imo or not vname:
+                continue
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO client_vessel_imos (client_id, imo, vessel_name, vessel_type, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (client_id, imo, vname, vtype or "Chemical Tanker", now),
+            )
+            count += 1
+    return count
+
+
+def get_external_imo(imo: str) -> Optional[Tuple[str, str, str]]:
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT vessel_name, vessel_type, source FROM external_imo_cache WHERE imo = ?",
+            (imo,),
+        ).fetchone()
+    if not row:
+        return None
+    return (row["vessel_name"], row["vessel_type"], row["source"])
+
+
+def upsert_external_imo(imo: str, vessel_name: str, vessel_type: str, source: str = "vesselfinder") -> None:
+    now = _utc_now()
+    with _connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO external_imo_cache (imo, vessel_name, vessel_type, source, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(imo) DO UPDATE SET
+                vessel_name = excluded.vessel_name,
+                vessel_type = excluded.vessel_type,
+                source = excluded.source,
+                updated_at = excluded.updated_at
+            """,
+            (imo, vessel_name, vessel_type or "Vessel", source, now),
+        )
