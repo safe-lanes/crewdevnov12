@@ -92,6 +92,13 @@ def init_db() -> None:
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS uploaded_batches (
+                batch_id TEXT PRIMARY KEY,
+                client_id TEXT NOT NULL,
+                files_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS conversion_jobs (
                 job_id TEXT PRIMARY KEY,
                 client_id TEXT NOT NULL,
@@ -464,6 +471,25 @@ def get_uploaded_file(file_id: str) -> Optional[Dict[str, str]]:
     with _connect() as conn:
         row = conn.execute("SELECT * FROM uploaded_files WHERE file_id = ?", (file_id,)).fetchone()
     return dict(row) if row else None
+
+
+def register_uploaded_batch(client_id: str, files: List[Tuple[str, str]]) -> str:
+    batch_id = f"batch-{uuid.uuid4().hex[:10]}"
+    now = _utc_now()
+    with _connect() as conn:
+        conn.execute(
+            "INSERT INTO uploaded_batches (batch_id, client_id, files_json, created_at) VALUES (?, ?, ?, ?)",
+            (batch_id, client_id, json.dumps(files), now),
+        )
+    return batch_id
+
+
+def get_uploaded_batch(batch_id: str) -> Optional[List[Tuple[str, str]]]:
+    with _connect() as conn:
+        row = conn.execute("SELECT files_json FROM uploaded_batches WHERE batch_id = ?", (batch_id,)).fetchone()
+    if not row:
+        return None
+    return [(item[0], item[1]) for item in json.loads(row["files_json"])]
 
 
 def save_conversion_job(result: ConversionResult, sail_path: str, report_path: str) -> None:

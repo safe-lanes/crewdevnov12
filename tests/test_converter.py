@@ -250,3 +250,84 @@ def test_smart_cross_routing_training_in_licenses_and_vice_versa():
             out_path.unlink(missing_ok=True)
     finally:
         sample_path.unlink(missing_ok=True)
+
+
+def test_supereco_real_batch_5212_and_7725_end_to_end():
+    with TestClient(app) as client:
+        an = client.post("/api/clients/client-supereco/supereco/analyze-sample-batch")
+        assert an.status_code == 200
+        batch = an.json()
+        assert batch["crew_count"] == 2
+        assert batch["crew_ids"] == ["5212", "7725"]
+        assert batch["total_services"] == 37
+        assert batch["unknown_imos"] == []
+        # Majority of unique certificate types should auto-map at high confidence
+        assert batch["auto_mapped_high"] >= 40
+
+        conv = client.post(
+            "/api/clients/client-supereco/supereco/convert-batch",
+            json={"batch_id": batch["batch_id"], "rules": batch["rules"]},
+        )
+        assert conv.status_code == 200
+        result = conv.json()
+        assert result["total_crew"] == 2
+        assert result["error_count"] == 0
+        assert result["warning_count"] == 0
+
+        dl = client.get(result["sail_download_url"])
+        assert dl.status_code == 200
+        out_path = Path("generated_artifacts/_test_supereco_5212_7725.xlsx")
+        out_path.write_bytes(dl.content)
+        wb = load_workbook(out_path, data_only=True)
+        try:
+            # 1. Crew Details: exact DOB, Nationality, Rank, Date of Recruitment, and NO literal 'NULL'
+            ws_crew = wb["Crew Details"]
+            hdr = {ws_crew.cell(1, c).value: c for c in range(1, ws_crew.max_column + 1)}
+            assert ws_crew.cell(2, hdr["Employee ID"]).value == "5212"
+            assert ws_crew.cell(2, hdr["First Name"]).value == "ADAM"
+            assert ws_crew.cell(2, hdr["Date of Birth"]).value == "20-Jul-1987"
+            assert ws_crew.cell(2, hdr["Nationality"]).value == "Polish"
+            assert ws_crew.cell(2, hdr["Present Rank / Designation"]).value == "Master"
+            assert ws_crew.cell(2, hdr["Date of Recruitment"]).value == "31-Aug-2009"
+            assert ws_crew.cell(2, hdr["Middle Name"]).value is None  # 'NULL' cleaned!
+
+            assert ws_crew.cell(3, hdr["Employee ID"]).value == "7725"
+            assert ws_crew.cell(3, hdr["Date of Birth"]).value == "21-Jul-1983"
+            assert ws_crew.cell(3, hdr["Nationality"]).value == "Greek"
+            assert ws_crew.cell(3, hdr["Date of Recruitment"]).value == "15-Mar-2018"
+
+            # 2. Travel Visas: USA VISA auto-detected C1/D visa type
+            ws_visa = wb["Travel Visas"]
+            assert ws_visa.cell(2, 1).value == "7725"
+            assert ws_visa.cell(2, 2).value == "United States"
+            assert ws_visa.cell(2, 3).value == "C1/D"
+            assert ws_visa.cell(2, 7).value == "7725-CERT-51095"
+
+            # 3. Licenses & Certificates: includes Diploma MASTER (COC Master) + GMDSS + DCE endorsements
+            ws_lic = wb["Licenses & Certificates"]
+            lic_names = [ws_lic.cell(r, 2).value for r in range(2, ws_lic.max_row + 1) if ws_lic.cell(r, 1).value]
+            assert "COC Master" in lic_names
+            assert "GMDSS" in lic_names
+            assert "DCE_Chem_Management" in lic_names
+            assert "DCE_Oil_Management" in lic_names
+            assert len(lic_names) == 14  # 12 from manual + 2 fixed MASTER Diplomas!
+
+            # 4. Sea Service History: all 37 contracts resolved from Fleet IMOs
+            ws_ss = wb["Sea Service History"]
+            ss_rows = [ws_ss.cell(r, 3).value for r in range(2, ws_ss.max_row + 1) if ws_ss.cell(r, 1).value]
+            assert len(ss_rows) == 37
+            assert ss_rows[0] == "Gemma"
+            assert ss_rows[1] == "Theanoula"
+            assert ws_ss.cell(2, 11).value == "5212-SERVICE-01"
+
+            # 5. Training Courses: typos normalized to official SuperEco 97-training master
+            ws_trn = wb["Training Courses"]
+            trn_names = {ws_trn.cell(r, 2).value for r in range(2, ws_trn.max_row + 1) if ws_trn.cell(r, 1).value}
+            assert "Advanced Fire Fighting (AFF)" in trn_names
+            assert "Proficiency in Survival Craft & Rescue Boats (PSCRB)" in trn_names
+            assert "Basic Safety Training" in trn_names
+            assert "Advanced Training for Chemical Tanker Cargo Operations" in trn_names
+            assert "MASTER" not in trn_names  # Fixed: Diploma MASTER moved to Licenses!
+        finally:
+            wb.close()
+            out_path.unlink(missing_ok=True)

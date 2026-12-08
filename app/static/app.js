@@ -8,6 +8,7 @@ const state = {
   fileId: null,
   inspection: null,
   profile: null,
+  superecoBatch: null,
   conversion: null,
 };
 
@@ -272,6 +273,145 @@ function renderSamples() {
       </div>`
     )
     .join("");
+}
+
+async function analyzeSuperEcoSampleBatch() {
+  try {
+    if (state.selectedClientId !== "client-supereco") {
+      state.selectedClientId = "client-supereco";
+      document.getElementById("client-select").value = "client-supereco";
+      await loadMasters();
+    }
+    showBanner("Analyzing SuperEco real batch (5212 + 7725) against 97 Trainings, 24 Licenses & Fleet IMOs...", "info");
+    const res = await api(`/api/clients/${state.selectedClientId}/supereco/analyze-sample-batch`, { method: "POST" });
+    state.superecoBatch = res;
+    state.profile = null;
+    state.fileId = null;
+    renderSuperEcoReviewStep();
+    goStep(3);
+  } catch (err) {
+    showBanner(`SuperEco batch analysis failed: ${err.message}`, "warn");
+  }
+}
+
+async function uploadSuperEcoBatch() {
+  const input = document.getElementById("supereco-batch-input");
+  if (!input.files.length) return showBanner("Select one or more SuperEco Seafarer_Code_*.xlsx files first.", "warn");
+  const fd = new FormData();
+  for (const f of input.files) fd.append("files", f);
+  try {
+    showBanner(`Analyzing ${input.files.length} SuperEco seafarer file(s)...`, "info");
+    const res = await api(`/api/clients/${state.selectedClientId}/supereco/analyze-batch`, {
+      method: "POST",
+      body: fd,
+    });
+    state.superecoBatch = res;
+    state.profile = null;
+    state.fileId = null;
+    renderSuperEcoReviewStep();
+    goStep(3);
+  } catch (err) {
+    showBanner(`SuperEco batch analysis failed: ${err.message}`, "warn");
+  }
+}
+
+function renderSuperEcoReviewStep() {
+  const b = state.superecoBatch;
+  if (!b) return;
+  document.getElementById("review-meta").innerHTML =
+    `SuperEco Batch: <strong>${b.crew_count} crew (${esc(b.crew_ids.join(", "))})</strong> &middot; ${b.total_certificates} certificates &middot; ${b.total_services} sea services &middot; <strong>${b.auto_mapped_high} auto-mapped (high)</strong> &middot; ${b.keep_original_count} client-specific kept as-is`;
+  document.getElementById("reused-banner").classList.add("hidden");
+
+  const destOptions = [
+    "Licenses & Certificates",
+    "Training Courses",
+    "Travel Documents",
+    "Travel Visas",
+    "Ignore",
+  ];
+
+  const vContainer = document.getElementById("value-mappings-container");
+  const rowsHtml = b.rules
+    .map((r, idx) => {
+      const dOpts = destOptions
+        .map((d) => `<option value="${esc(d)}" ${r.dest_sheet === d ? "selected" : ""}>${esc(d)}</option>`)
+        .join("");
+
+      let masterControl = `<input type="text" value="${esc(r.sail_name)}" onchange="updateSuperEcoRuleName(${idx}, this.value)" style="min-width:260px;" />`;
+      if (r.dest_sheet === "Licenses & Certificates" || r.dest_sheet === "Training Courses") {
+        const mList = r.dest_sheet === "Licenses & Certificates" ? (state.masters.licenses || []) : (state.masters.trainings || []);
+        const opts = [`<option value="">-- Keep Original: ${esc(r.source_type)} --</option>`]
+          .concat(
+            mList.map(
+              (m) =>
+                `<option value="${esc(m.code)}" ${r.sail_code === m.code ? "selected" : ""}>${esc(m.code)} — ${esc(m.name)}</option>`
+            )
+          )
+          .join("");
+        masterControl = `<select onchange="updateSuperEcoRuleMaster(${idx}, this.value)" style="min-width:280px;">${opts}</select>`;
+      }
+
+      const badgeCls = r.confidence === "high" ? "badge-high" : r.confidence === "keep_original" ? "badge-info" : "badge-medium";
+      const badgeTxt = r.confidence === "keep_original" ? "keep as-is" : r.confidence;
+      return `<tr>
+        <td><span class="muted" style="font-size:11px;">${esc(r.source_category)}</span><br/><strong>${esc(r.source_type)}</strong> <span class="muted">(&times;${r.occurrence_count})</span></td>
+        <td><select onchange="updateSuperEcoRuleDest(${idx}, this.value)">${dOpts}</select></td>
+        <td>${masterControl}</td>
+        <td><span class="badge ${badgeCls}">${esc(badgeTxt)}</span></td>
+        <td class="muted">${esc(r.reason)}</td>
+      </tr>`;
+    })
+    .join("");
+
+  vContainer.innerHTML = `
+    <p class="muted" style="margin-bottom:10px;">Zero-touch default: all <strong>${b.auto_mapped_high}</strong> matched items are mapped to your official SAIL masters and routed to the right sheet. Client-specific courses (<strong>${b.keep_original_count}</strong>) are kept cleanly as-is in Training Courses unless you remap them.</p>
+    <table><thead><tr>
+      <th>SuperEco Source (Category / Type)</th>
+      <th style="width:190px;">Target SAIL Sheet</th>
+      <th>Mapped SAIL Master / Output Name</th>
+      <th style="width:105px;">Status</th>
+      <th>Auto-Classification Reason</th>
+    </tr></thead><tbody>${rowsHtml}</tbody></table>
+  `;
+
+  document.getElementById("sheet-mappings-container").innerHTML = `
+    <div class="notice notice-ok">
+      <strong>SuperEco Multi-Sheet Auto-Pipeline Active:</strong>
+      Crew Details (incl. auto-calculated Date of Recruitment) + Travel Documents + Travel Visas + Licenses &amp; Certificates + Sea Service History (Fleet IMO lookup) + Training Courses will all be written directly into <strong>${esc(getSelectedClient()?.sail_template_filename || "SAIL Template")}</strong> with exact <code>{EmpID}-CERT-{CertID}</code> and <code>{EmpID}-SERVICE-##</code> Attachment Refs.
+    </div>
+  `;
+}
+
+function updateSuperEcoRuleDest(idx, newDest) {
+  const r = state.superecoBatch.rules[idx];
+  r.dest_sheet = newDest;
+  r.sail_code = null;
+  r.sail_name = r.source_type;
+  r.confidence = newDest === "Ignore" ? "high" : "keep_original";
+  r.reason = `Destination changed to ${newDest} by reviewer`;
+  renderSuperEcoReviewStep();
+}
+
+function updateSuperEcoRuleMaster(idx, code) {
+  const r = state.superecoBatch.rules[idx];
+  const mList = r.dest_sheet === "Licenses & Certificates" ? (state.masters.licenses || []) : (state.masters.trainings || []);
+  const m = mList.find((x) => x.code === code);
+  if (m) {
+    r.sail_code = m.code;
+    r.sail_name = m.name;
+    r.confidence = "high";
+    r.reason = "Approved by reviewer";
+  } else {
+    r.sail_code = null;
+    r.sail_name = r.source_type;
+    r.confidence = "keep_original";
+    r.reason = "Kept original name by reviewer";
+  }
+  renderSuperEcoReviewStep();
+}
+
+function updateSuperEcoRuleName(idx, val) {
+  state.superecoBatch.rules[idx].sail_name = val.trim() || state.superecoBatch.rules[idx].source_type;
 }
 
 async function analyzeSample(sampleKey, recommendedClientId) {
@@ -548,6 +688,26 @@ async function saveProfileOnly() {
 }
 
 async function runConversion() {
+  if (state.superecoBatch) {
+    try {
+      showBanner("Converting SuperEco batch into combined 14-sheet SAIL Crew Import Template...", "info");
+      const res = await api(`/api/clients/${state.selectedClientId}/supereco/convert-batch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          batch_id: state.superecoBatch.batch_id,
+          rules: state.superecoBatch.rules,
+        }),
+      });
+      state.conversion = res;
+      renderExportStep();
+      goStep(4);
+      showBanner("SuperEco batch conversion complete! All 6 SAIL sheets populated.", "ok");
+    } catch (err) {
+      showBanner(`SuperEco conversion failed: ${err.message}`, "warn");
+    }
+    return;
+  }
   if (!state.fileId || !state.profile) return showBanner("Please analyze a file first.", "warn");
   try {
     showBanner("Validating rows and generating SAIL Upload Template...", "info");

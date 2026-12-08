@@ -24,6 +24,12 @@ from app.services.exporter import convert_and_export
 from app.services.inspector import inspect_file
 from app.services.sail_template_parser import parse_sail_master_csv, parse_sail_template
 from app.services.sample_generator import SAMPLE_DIR, ensure_sample_files
+from app.services.supereco_converter import (
+    SuperEcoBatchAnalysis,
+    SuperEcoCertRule,
+    analyze_supereco_batch,
+    convert_supereco_batch,
+)
 
 UPLOAD_DIR = Path("generated_artifacts/uploads")
 STATIC_DIR = Path("app/static")
@@ -47,6 +53,11 @@ class AnalyzeResponse(BaseModel):
 class ConvertRequest(BaseModel):
     file_id: str
     profile: ClientMappingProfile
+
+
+class SuperEcoConvertRequest(BaseModel):
+    batch_id: str
+    rules: List[SuperEcoCertRule]
 
 
 @app.get("/api/health")
@@ -213,6 +224,78 @@ async def api_analyze_upload(client_id: str, file: UploadFile = File(...)) -> An
     file_id = store.register_uploaded_file(client_id, filename, str(dest_path), inspection.header_fingerprint)
     profile = analyze_and_build_profile(client_id, client.name, inspection, masters)
     return AnalyzeResponse(file_id=file_id, inspection=inspection, profile=profile)
+
+
+@app.post("/api/clients/{client_id}/supereco/analyze-sample-batch", response_model=SuperEcoBatchAnalysis)
+def api_supereco_analyze_sample_batch(client_id: str) -> SuperEcoBatchAnalysis:
+    client = store.get_client(client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
+    masters = store.get_client_masters(client_id)
+    if masters is None:
+        raise HTTPException(status_code=404, detail="Client masters not found")
+
+    sample_paths = [
+        ("Seafarer_Code_5212.xlsx", Path("sample_data/Seafarer_Code_5212.xlsx")),
+        ("Seafarer_Code_7725.xlsx", Path("sample_data/Seafarer_Code_7725.xlsx")),
+    ]
+    missing = [str(p) for _, p in sample_paths if not p.exists()]
+    if missing:
+        raise HTTPException(status_code=404, detail=f"SuperEco sample files missing: {missing}")
+
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    saved_entries: List[tuple[str, Path]] = []
+    batch_files_meta: List[tuple[str, str]] = []
+    for fname, src in sample_paths:
+        dest = UPLOAD_DIR / f"{uuid.uuid4().hex[:8]}_{fname}"
+        shutil.copy2(src, dest)
+        saved_entries.append((fname, dest))
+        batch_files_meta.append((fname, str(dest)))
+
+    batch_id = store.register_uploaded_batch(client_id, batch_files_meta)
+    return analyze_supereco_batch(batch_id, client_id, client.name, saved_entries, masters)
+
+
+@app.post("/api/clients/{client_id}/supereco/analyze-batch", response_model=SuperEcoBatchAnalysis)
+async def api_supereco_analyze_batch(client_id: str, files: List[UploadFile] = File(...)) -> SuperEcoBatchAnalysis:
+    client = store.get_client(client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
+    masters = store.get_client_masters(client_id)
+    if masters is None:
+        raise HTTPException(status_code=404, detail="Client masters not found")
+    if not files:
+        raise HTTPException(status_code=400, detail="Upload at least one SuperEco seafarer .xlsx file")
+
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    saved_entries: List[tuple[str, Path]] = []
+    batch_files_meta: List[tuple[str, str]] = []
+    for f in files:
+        fname = f.filename or "seafarer.xlsx"
+        if not fname.lower().endswith(".xlsx"):
+            raise HTTPException(status_code=400, detail=f"SuperEco batch expects .xlsx files (got {fname})")
+        dest = UPLOAD_DIR / f"{uuid.uuid4().hex[:8]}_{Path(fname).name}"
+        dest.write_bytes(await f.read())
+        saved_entries.append((fname, dest))
+        batch_files_meta.append((fname, str(dest)))
+
+    batch_id = store.register_uploaded_batch(client_id, batch_files_meta)
+    return analyze_supereco_batch(batch_id, client_id, client.name, saved_entries, masters)
+
+
+@app.post("/api/clients/{client_id}/supereco/convert-batch", response_model=ConversionResult)
+def api_supereco_convert_batch(client_id: str, req: SuperEcoConvertRequest) -> ConversionResult:
+    if not store.get_client(client_id):
+        raise HTTPException(status_code=404, detail="Client not found")
+    masters = store.get_client_masters(client_id)
+    if masters is None:
+        raise HTTPException(status_code=404, detail="Client masters not found")
+    batch_files = store.get_uploaded_batch(req.batch_id)
+    if not batch_files:
+        raise HTTPException(status_code=404, detail="Batch session not found — please re-analyze")
+
+    entries = [(fn, Path(fp)) for fn, fp in batch_files]
+    return convert_supereco_batch(client_id, entries, req.rules, masters)
 
 
 @app.put("/api/clients/{client_id}/profile", response_model=ClientMappingProfile)

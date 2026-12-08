@@ -124,11 +124,21 @@
           <button class="btn btn-secondary" onclick="goStep(1)">&larr; Change Client</button>
         </div>
 
+        <div class="upload-box mt-16" style="border-color:#0284c7;background:#f0f9ff;">
+          <p style="margin:0 0 6px;font-weight:700;color:#0369a1;">SuperEco Multi-Crew Batch Upload (1..N Seafarer_Code_*.xlsx files &rarr; 1 Combined SAIL Workbook)</p>
+          <p class="muted" style="margin:0 0 10px;">Auto-routes Certificates across Licenses, Trainings, Travel Docs &amp; Visas, resolves Fleet IMOs to Sea Service History, fixes typos/NULLs, and preserves CERT/SERVICE Attachment Refs.</p>
+          <input type="file" id="supereco-batch-input" accept=".xlsx" multiple />
+          <div class="row mt-12" style="justify-content:center;">
+            <button class="btn btn-primary" onclick="uploadSuperEcoBatch()">Analyze Selected SuperEco Files</button>
+            <button class="btn btn-success" onclick="analyzeSuperEcoSampleBatch()">Test SuperEco Real Batch (5212 + 7725)</button>
+          </div>
+        </div>
+
         <div class="upload-box mt-16">
-          <p style="margin:0 0 10px;font-weight:600;">Upload any client Excel (.xlsx) or CSV (.csv) file</p>
+          <p style="margin:0 0 10px;font-weight:600;">Or upload a single generic client Excel (.xlsx) or CSV (.csv) file</p>
           <input type="file" id="client-file-input" accept=".xlsx,.csv" />
           <div class="mt-12">
-            <button class="btn btn-primary" id="btn-upload-analyze" onclick="uploadAndAnalyze()">Inspect &amp; Map Uploaded File</button>
+            <button class="btn btn-secondary" id="btn-upload-analyze" onclick="uploadAndAnalyze()">Inspect &amp; Map Single File</button>
           </div>
         </div>
 
