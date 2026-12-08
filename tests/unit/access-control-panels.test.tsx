@@ -312,7 +312,7 @@ describe("Access Control configure-once panels", () => {
       expect(row.firstElementChild?.contains(help)).toBe(true);
       fireEvent.click(help);
       expect(await screen.findByRole("tooltip")).toHaveTextContent(
-        "Office roles may view Doctor Visits and open or download attachments. Create, Edit and Delete remain vessel-only.",
+        "Office roles may view Doctor Visits and open or download attachments. Shows onboard clinical visit records. Create, Edit and Delete remain vessel-only.",
       );
       fireEvent.click(screen.getByTestId("checkbox-select-all-onboard-medical"));
       expect(screen.getByTestId("checkbox-onboard-medical-canview")).not.toBeChecked();
