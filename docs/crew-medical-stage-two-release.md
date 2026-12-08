@@ -18,8 +18,10 @@ are unchanged (H1/H2 display labels are now Comments/Actions).
    All originated on **crew_sahil / Crew Database Stage 2**. Coordinate
    numbering if another branch introduced these numbers before merging.
 2. Run the existing read-only `scripts/crew-database-production-access-check.mjs`
-   for every production tenant. Review its `medicalParts` section and any
-   ambiguous source. The report does not change grants.
+   for every production tenant. Review its `medicalParts` and
+   `perScreenGuardAlignment` sections, including any office role holding
+   **Vessel → Doctor Visits** (`Onboard Medical`) View without **CP Medical**
+   View and any ambiguous source. The report does not change grants.
 3. Ask each client to review **F1 Clinical details** and **F2 Doctor visits**
    access. All three leaves inherit the client's existing **CP Medical** rights;
    existing Clinical restrictions on visits are preserved by 0291.
@@ -65,10 +67,12 @@ never narrow another module's screen that has its own row.
 - **Vessel crew-list expiry summary:** follows only its existing Vessel
   authority (**Vessel View plus Vessel Database View**). A Crew Database
   Fitness & expiry denial does not narrow it.
-- **Vessel → Doctor Visits:** follows its own Vessel → Doctor Visits row
-  independently of Crew Database Medical denials. Crew Database F2 Doctor visits
-  controls the Crew Database F2 view, attachments, legacy `doctorVisits` JSON,
-  and Crew Database exports/PDFs/reports. Crew Database writes remain
+- **Vessel → Doctor Visits:** follows its own **Vessel → Doctor Visits**
+  (`Onboard Medical`) View row (plus **Vessel** View for office users)
+  independently of Crew Database Medical / F2 denials. Its Access Control info
+  icon notes: *"Shows onboard clinical visit records."* Crew Database F2 Doctor
+  visits controls the Crew Database F2 view, attachments, legacy `doctorVisits`
+  JSON, and Crew Database exports/PDFs/reports. Crew Database writes remain
   unavailable to vessel-classified users; this release does not reopen them.
 
 ## Data and export rules

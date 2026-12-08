@@ -18,13 +18,15 @@ their existing permissions and are not redacted. This is not a claim that Part B
 hides information inside an already saved attachment, contract, application,
 Company Form, signed record or historical workflow snapshot.
 
-Note on deferred Vessel endpoints: the Vessel crew-list export (path 4 below)
-and Officer Matrix / compliance endpoints (path 5 below) currently retain the
-Part B guard added during gap closure because those endpoints do not yet check
-their own Vessel Access Control rows on the server. They are recorded in
-`docs/crew-database-part-access-scope.md` to be moved onto **Vessel → Crew
-List**, **Vessel → Officer Matrix**, and **Vessel → Planning** in the next task
-without reopening unguarded reads.
+Note on Vessel endpoints (updated 08-Dec-2026): the Vessel crew-list export
+(path 4 below) and Vessel Officer Matrix / compliance matrix endpoints (path 5
+below) now enforce their own Vessel Access Control rows (**Vessel → Crew
+List**, **Vessel → Officer Matrix**, and **Vessel → Planning**) and no longer
+apply the borrowed Crew Database Part B mask. **This restores current
+production behaviour, not widening**: those fields were masked only by
+unreleased Part B work on `crew_sahil`, and vessel users legitimately need DOB
+and place of birth in crew-list exports for port-entry crew lists. Rotation's
+`evaluateBatchCompliance` filter was left untouched.
 
 ## Field assignment
 
@@ -129,14 +131,19 @@ review.
    Crew Database View; zero new default source losses here. A configured B
    denial hides contact values and existence, while operational values remain.
 4. **Vessel crew-list export**, `GET /api/v2/vessel/:vesselUuid/crew-list-export`:
-   the same 25 roles / 11 users lose DOB, gender and birthplace. Names, rank,
-   nationality, IDs, assignments and other existing operational fields remain.
+   now enforces **Vessel → Crew List** View directly instead of borrowing Crew
+   Database Part B. Roles lacking **Crew List** View receive 403; authorised
+   roles receive DOB, gender and place of birth as in current production
+   (**restores current production behaviour, not widening** — vessel users
+   legitimately need DOB and place of birth for port-entry crew lists).
 5. **Officer and compliance results**, `GET /api/v2/vessel/officer-matrix/:crewUuid`
-   and compliance matrix/simulated endpoints: the same 25 roles / 11 users lose
-   live English-proficiency values and derived pass/fail/overall summaries.
-   An English-dependent candidate filter is refused as Restricted, not run
-   against private values and then exposed through counts. Other existing
-   operational identity/experience access is not converted into B authority.
+   and `GET/POST /api/v2/vessel/compliance/matrix/:vesselUuid*`: now enforce
+   **Vessel → Officer Matrix** View and **Vessel → Planning** View directly
+   instead of borrowing Crew Database Part B. Roles lacking those Vessel rows
+   receive 403; authorised roles receive live English proficiency and
+   compliance results as in current production (**restores current production
+   behaviour, not widening**). Rotation's `evaluateBatchCompliance` filter
+   remains unchanged.
 6. **Contact-details report**, `POST /api/v2/reports/run` for
    `cp-contact-details`: the same 25 roles / 11 users lose mobile/email values
    and ordering derived from those values. Operational identity and counts

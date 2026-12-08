@@ -10,28 +10,44 @@ operational Company Forms). Separately, any path that returns data without
 checking any Access Control row is a leak and must be closed under the row that
 naturally owns it.
 
-### Earlier fixes queued for next-task correction (left unchanged here)
+### Completed per-screen guard alignment (08-Dec-2026)
 
-Three earlier fixes are inconsistent with the per-screen rule because they
-narrowed a screen that has its own Access Control row using a borrowed guard
-from another module. They will be corrected in the next task by **replacing the
-borrowed guard with the screen's own Access Control row, never by removing the
-guard alone** (removing the borrowed guard without adding the screen's own row
-would reopen leaks, because none of these endpoints checks its own row on the
-server today):
+All five cross-module paths that previously used borrowed guards have been
+updated in one atomic change per path to check their own Access Control rows:
 
-1. **Training Needs feed** (`GET /api/v2/training-needs`) — currently applies
-   the Recruitment B7/Part A guard; to be updated to check **Training & Ret. →
-   Training**.
-2. **Vessel crew-list export** (`GET /api/v2/vessel/:vesselUuid/crew-list-export`)
-   — currently applies Crew Database Part B; to be updated to check **Vessel →
-   Crew List**.
-3. **Officer Matrix and compliance endpoints**
-   (`GET /api/v2/vessel/officer-matrix/:crewUuid`,
-   `GET /api/v2/vessel/compliance/matrix/:vesselUuid`,
-   `POST /api/v2/vessel/compliance/matrix/:vesselUuid/simulated`) — currently
-   apply Crew Database Part B; to be updated to check their own **Vessel** rows
-   (**Vessel → Officer Matrix** / **Vessel → Planning**).
+1. **Vessel → Doctor Visits (office access)**
+   (`GET /api/v2/vessel/:vesselUuid/onboard-medical*`) — removed the borrowed
+   Crew Database F2 View check; office access now checks **Vessel → Doctor
+   Visits** (`Onboard Medical`) View plus **Vessel** View. The Access Control
+   info icon for **Vessel → Doctor Visits** now states: *"Shows onboard
+   clinical visit records."*
+2. **Training Needs feed** (`GET /api/v2/training-needs`) — added
+   `requirePermission("Training", "view")` (**Training & Ret. → Training**) and
+   removed the borrowed Recruitment B7/Part A filter; keeps `Recruited`-only
+   selection and shows candidate name and rank under **Training** View.
+3. **Vessel crew-list export** (`GET /api/v2/vessel/:vesselUuid/crew-list-export`)
+   — added `requirePermission("Crew List", "view")` (**Vessel → Crew List**)
+   and removed the borrowed Crew Database Part B mask. **This restores current
+   production behaviour, not widening**: DOB, gender and place of birth were
+   hidden only by unreleased Part B work on `crew_sahil`, and vessel users
+   legitimately need DOB and place of birth in crew-list exports for port-entry
+   crew lists.
+4. **Vessel Officer Matrix** (`GET /api/v2/vessel/officer-matrix/:crewUuid`) —
+   added `requirePermission("Officer Matrix", "view")` (**Vessel → Officer
+   Matrix**) and removed the borrowed Crew Database Part B mask on English
+   proficiency. **This restores current production behaviour, not widening.**
+5. **Vessel Planning compliance matrix**
+   (`GET /api/v2/vessel/compliance/matrix/:vesselUuid`,
+   `POST /api/v2/vessel/compliance/matrix/:vesselUuid/simulated`) — added
+   `requirePermission("Planning", "view")` (**Vessel → Planning**) and removed
+   the borrowed Crew Database Part B mask on English proficiency. **This
+   restores current production behaviour, not widening.** (Rotation's
+   `evaluateBatchCompliance` helper was left untouched.)
+
+Run `node scripts/crew-database-production-access-check.mjs` per tenant and
+review `perScreenGuardAlignment` before deployment: it lists every role losing
+access on these five paths and every office role holding **Doctor Visits**
+(`Onboard Medical`) View without **CP Medical** View.
 
 ## Part G implementation — approved live-form read narrowing (03-Dec-2026)
 
