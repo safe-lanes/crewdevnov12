@@ -6,7 +6,6 @@ import { crewSeaService, crewPersonalDetails, crewMembersV2 } from "../../../../
 import { vesselPlanningV2 } from "../../../../shared/v2/vessel/schema";
 import { masterVessels, masterVesselTypes, oilMajorRules as oilMajorRulesTable } from "../../../../shared/schema";
 import { getVesselTankerCategory, seaServiceMatchesTankerCategory, seaServiceIsAnyTanker, type TankerCategory } from "../services/vesselPlanningService";
-import {personalVisible,personalColumns,personalReadCondition} from "../../crew-pool/personalReadScope";
 
 interface ComplianceRuleResult {
   category: string;
@@ -1027,13 +1026,13 @@ async function loadCandidateBase(
   const existing = cache.get(crewUuid);
   if (existing) return existing;
   const db = getDb();
-  const [crew] = await db.select(personalColumns(crewMembersV2)).from(crewMembersV2).where(eq(crewMembersV2.crewUuid, crewUuid)).limit(1);
+  const [crew] = await db.select().from(crewMembersV2).where(eq(crewMembersV2.crewUuid, crewUuid)).limit(1);
   if (!crew) return null;
   const seaServices = await getSeaServiceWithVesselTypes(crewUuid);
   const personalDetails = await db
     .select()
     .from(crewPersonalDetails)
-    .where(and(eq(crewPersonalDetails.crewUuid, crewUuid),personalReadCondition()))
+    .where(eq(crewPersonalDetails.crewUuid, crewUuid))
     .limit(1);
   const englishProficiency =
     personalDetails.length && personalDetails[0].englishProficiency
@@ -1107,8 +1106,6 @@ export async function evaluateBatchCompliance(
     }
     return { oilMajorName: r.oilMajorName, rules };
   });
-  if(!personalVisible()&&parsedRules.some((r:any)=>r.rules?.englishProficiencyRules?.length))
-    throw new Error("Restricted: English-proficiency compliance filtering is unavailable.");
 
   // 2. Build per-vessel context once: vessel type, tanker category, on-board
   //    crew experiences (with the target rank slot stripped out), and per-rule

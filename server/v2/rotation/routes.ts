@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { requirePermission } from "../../middleware/requirePermission";
 import { 
   rotationCrewController, 
   rotationDraftsController, 
@@ -10,7 +11,7 @@ import {
 const router = Router();
 
 router.get("/crew/by-rank/:rank", rotationCrewController.getByRank);
-router.post("/crew/compliance-filter", rotationCrewController.complianceFilter);
+router.post("/crew/compliance-filter", requirePermission("Plan", "view"), rotationCrewController.complianceFilter);
 
 router.get("/proposals", rotationDraftsController.getProposals);
 router.get("/drafts", rotationDraftsController.getAll);
