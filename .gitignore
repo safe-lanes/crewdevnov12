@@ -1,0 +1,36 @@
+node_modules
+dist
+.DS_Store
+server/public
+vite.config.ts.*
+*.tar.gz
+
+# Prompt reference images
+prompt/
+
+# Database backups
+backups/
+/generated-artifacts/
+
+# Test output directories
+test-results/
+test-logs/
+coverage/
+playwright-report/
+attached_assets/
+
+# Fork-specific config (local only, not pushed)
+.forkname.replit
+replit.md
+.replit
+replit.md
+.forkname
+
+# Agent working files
+.agents
+/generated-artifacts/
+
+# Private attachments storage root
+.private/
+
+logs/
