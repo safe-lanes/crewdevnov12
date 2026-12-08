@@ -23,6 +23,7 @@ import { eq, and, isNull, isNotNull } from "drizzle-orm";
 import { sendEmail, logEmailEvent } from "../../shared/emailService";
 import { buildAppraisalReviewEmail } from "../templates/appraisalReviewNotificationTemplate";
 import { apprOfficeReviewsV2 } from "../../../../shared/v2/appraisals/schema";
+import { keepSavedSeafarersRank } from "../../shared/ranks/liveAppraisalPromotionRankColumns";
 import {
   AppraisalRatingVersionError,
   readEffectivenessOptions,
@@ -563,7 +564,8 @@ export class AppraisalResultsService {
 
     if (appraisalData) {
       updateFields.seafarersName = appraisalData.seafarersName || null;
-      updateFields.seafarersRank = appraisalData.seafarersRank || null;
+      // Re-saving the rank shown now keeps it exactly as saved (Rank ID conversion).
+      updateFields.seafarersRank = keepSavedSeafarersRank(appraisalData.seafarersRank || null, existing) || null;
       updateFields.nationality = appraisalData.nationality || null;
       updateFields.vessel = appraisalData.vessel || null;
       updateFields.signOn = appraisalData.signOn || null;
@@ -736,7 +738,7 @@ export class AppraisalResultsService {
       stageUpdate.stage1SubmittedAt = new Date().toISOString();
       stageUpdate.stage1SubmittedBy = submittedBy;
       stageUpdate.seafarersName = data.seafarersName;
-      stageUpdate.seafarersRank = data.seafarersRank;
+      stageUpdate.seafarersRank = keepSavedSeafarersRank(data.seafarersRank, appraisal);
       stageUpdate.nationality = data.nationality;
       stageUpdate.vessel = data.vessel;
       stageUpdate.signOn = data.signOn;

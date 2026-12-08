@@ -2,15 +2,20 @@ import { z } from "zod";
 import { and, asc, desc, eq, isNull, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { getDb } from "../../db";
+import { liveVesselRankText } from "../../shared/ranks/liveVesselRankColumns";
 import { crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
 import { vesselPlanningV2 } from "../../../../shared/v2/vessel/schema";
 import { masterVessels } from "../../../../shared/schema";
 import { rhVesselRecordsV2 } from "../../../../shared/v2/rest-hours/schema";
 import type { ReportHandler } from "../types";
 import type { ReportColumn } from "../../../../shared/v2/reports/types";
-import { dateExpr, dateFilter, fullNameExpr } from "./_shared";
+import { dateExpr, dateFilter, fullNameExpr, rankFilterExpr } from "./_shared";
 
 const nameExpr = fullNameExpr(crewMembersV2.firstName, crewMembersV2.middleName, crewMembersV2.familyName);
+
+// Rank shown now (Rank ID conversion, Stage 8).
+const vpRankLive = liveVesselRankText.planningRank;
+const baseRank = (rank: unknown): SQL => sql`regexp_replace(${rank}, '_[0-9]+$', '')`;
 
 // ============================================================
 // vsl-crew-on-board : current crew on each vessel.
@@ -45,7 +50,7 @@ export const crewOnBoardReport: ReportHandler<z.infer<typeof cobFilters>> = {
       eq(crewMembersV2.isDeleted, false),
     ];
     if (filters.vessel) conds.push(eq(masterVessels.vessel, filters.vessel));
-    if (filters.rank) conds.push(sql`regexp_replace(${vesselPlanningV2.rank}, '_[0-9]+$', '') = ${filters.rank}`);
+    if (filters.rank) conds.push(rankFilterExpr(baseRank(vesselPlanningV2.rank), baseRank(vpRankLive), filters.rank));
     const where = and(...conds);
 
     const totalRes = await db
@@ -60,7 +65,7 @@ export const crewOnBoardReport: ReportHandler<z.infer<typeof cobFilters>> = {
       vesselName: masterVessels.vessel,
       empNo: crewMembersV2.empNo,
       name: crewMembersV2.firstName,
-      rank: vesselPlanningV2.rank,
+      rank: vpRankLive,
       signOnDate: vesselPlanningV2.signOnDate,
       reliefDue: vesselPlanningV2.reliefDue,
     };
@@ -72,7 +77,7 @@ export const crewOnBoardReport: ReportHandler<z.infer<typeof cobFilters>> = {
         vesselName: masterVessels.vessel,
         empNo: crewMembersV2.empNo,
         name: nameExpr,
-        rank: vesselPlanningV2.rank,
+        rank: vpRankLive,
         signOnDate: vesselPlanningV2.signOnDate,
         reliefDue: vesselPlanningV2.reliefDue,
       })
@@ -197,27 +202,27 @@ export const vesselVacanciesReport: ReportHandler<z.infer<typeof vacFilters>> = 
       isNull(vesselPlanningV2.crewUuid),
     ];
     if (filters.vessel) conds.push(eq(masterVessels.vessel, filters.vessel));
-    if (filters.rank) conds.push(eq(vesselPlanningV2.rank, filters.rank));
+    if (filters.rank) conds.push(rankFilterExpr(vesselPlanningV2.rank, vpRankLive, filters.rank));
     const where = and(...conds);
 
     const sortKey = ctx.sort?.key ?? "vesselName";
     const orderFn = ctx.sort?.direction === "desc" ? desc : asc;
     const orderExpr =
       sortKey === "vacancies" ? orderFn(vacanciesExpr)
-      : sortKey === "rank" ? orderFn(vesselPlanningV2.rank)
+      : sortKey === "rank" ? orderFn(vpRankLive)
       : orderFn(masterVessels.vessel);
 
     const rows = await db
       .select({
         vesselName: masterVessels.vessel,
-        rank: vesselPlanningV2.rank,
+        rank: vpRankLive,
         vacancies: vacanciesExpr,
         totalGroups: totalGroupsExpr,
       })
       .from(vesselPlanningV2)
       .leftJoin(masterVessels, eq(masterVessels.vesselUuid, vesselPlanningV2.vesselUuid))
       .where(where)
-      .groupBy(masterVessels.vessel, vesselPlanningV2.rank)
+      .groupBy(masterVessels.vessel, vpRankLive)
       .orderBy(orderExpr)
       .limit(ctx.pageSize)
       .offset((ctx.page - 1) * ctx.pageSize);
@@ -323,7 +328,7 @@ export const vesselCrewChangesReport: ReportHandler<z.infer<typeof changesFilter
       vesselName: masterVessels.vessel,
       empNo: crewMembersV2.empNo,
       name: crewMembersV2.firstName,
-      rank: vesselPlanningV2.rank,
+      rank: vpRankLive,
       signOnDate: vesselPlanningV2.signOnDate,
       signOffDate: vesselPlanningV2.signOffDate,
     };
@@ -335,7 +340,7 @@ export const vesselCrewChangesReport: ReportHandler<z.infer<typeof changesFilter
         vesselName: masterVessels.vessel,
         empNo: crewMembersV2.empNo,
         name: nameExpr,
-        rank: vesselPlanningV2.rank,
+        rank: vpRankLive,
         changeType: changeTypeExpr,
         signOnDate: vesselPlanningV2.signOnDate,
         signOffDate: vesselPlanningV2.signOffDate,

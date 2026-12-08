@@ -37,6 +37,8 @@ function valueLabels(
   if (typeof value === "boolean") return [value ? "Yes" : "No"];
   const choiceMap = new Map((dimension?.choices ?? []).map((choice) => [choice.id, choice.label]));
   const savedLabels = new Map((labels ?? []).map((choice) => [choice.id, choice.label]));
+  // Ranks show their current Rank Label; the saved label remains the fallback.
+  if (dimension?.key === "rank") return value.map((id) => choiceMap.get(id) ?? savedLabels.get(id) ?? "Unavailable selected value");
   return value.map((id) => savedLabels.get(id) ?? choiceMap.get(id) ?? "Unavailable selected value");
 }
 

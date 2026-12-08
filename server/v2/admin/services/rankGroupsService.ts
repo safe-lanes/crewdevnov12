@@ -9,6 +9,7 @@ import { applyAuditUser } from "../utils/auditUser";
 import { copyFormVersionStructure, formStructureService } from "./formStructureService";
 import type { AdmRankGroupV2, InsertAdmRankGroupV2 } from "../../../../shared/v2/admin/types";
 import { getBaseRank } from "../../../../shared/crew-mapping";
+import { rankListEntries, resolveRankEntries, sameRank, type RankListEntry } from "../../shared/ranks/liveRankColumns";
 import { formStructureRepository } from "../repositories/formStructureRepository";
 import { frmFormParts } from "../../../../shared/v2/forms-engine/schema";
 import { formsService } from "./formsService";
@@ -389,27 +390,33 @@ async function releaseAndMirrorConfiguration(
   });
 }
 
+// Rank ID conversion: same rank = same Rank Master code (or same saved name when a name
+// has no code), so a rank listed under an earlier name still counts as a conflict.
 function checkRankConflicts(
   activeGroups: AdmRankGroupV2[],
-  newRanks: string[],
+  newRanks: RankListEntry[],
   excludeId?: number
 ): Record<string, string> {
   const conflicts: Record<string, string> = {};
   for (const group of activeGroups) {
     if (excludeId && group.id === excludeId) continue;
-    let groupRanks: string[] = [];
-    try {
-      groupRanks = typeof group.ranks === "string" ? JSON.parse(group.ranks) : group.ranks;
-    } catch (e) {
-      groupRanks = [];
-    }
+    const groupRanks = rankListEntries(group.ranks, group.rankCodes);
     for (const rank of newRanks) {
-      if (groupRanks.includes(rank)) {
-        conflicts[rank] = group.name;
+      if (groupRanks.some(member => sameRank(member, rank, false))) {
+        conflicts[rank.text] = group.name;
       }
     }
   }
   return conflicts;
+}
+
+/** The submitted rank names as comparable entries (bad JSON = no ranks, as before). */
+async function submittedRankEntries(ranks: unknown): Promise<RankListEntry[]> {
+  let names: unknown = [];
+  try {
+    names = typeof ranks === "string" ? JSON.parse(ranks) : ranks;
+  } catch (e) { names = []; }
+  return resolveRankEntries(Array.isArray(names) ? names.map(name => String(name)) : []);
 }
 
 export const rankGroupsService = {
@@ -458,16 +465,13 @@ export const rankGroupsService = {
     if (!form) return { hasAssignment: false };
 
     const activeGroups = await rankGroupsRepo.findByFormId(form.id, false);
-    const literal = rankLabel.toLowerCase();
-    const baseRank = getBaseRank(rankLabel).toLowerCase();
+    // Rank ID conversion: compare Rank Master codes (names only for names without a code).
+    const [literal, baseRank] = await resolveRankEntries([rankLabel, getBaseRank(rankLabel)]);
 
-    const matchGroup = (predicate: (rank: string) => boolean) => {
+    const matchGroup = (input: RankListEntry) => {
       for (const group of activeGroups) {
-        let ranks: string[] = [];
-        try {
-          ranks = typeof group.ranks === "string" ? JSON.parse(group.ranks) : group.ranks;
-        } catch (e) { ranks = []; }
-        if (ranks.some(r => predicate(r.toLowerCase()))) {
+        const ranks = rankListEntries(group.ranks, group.rankCodes);
+        if (ranks.some(r => sameRank(r, input, true))) {
           return {
             hasAssignment: true,
             rankGroupId: group.id,
@@ -484,12 +488,12 @@ export const rankGroupsService = {
 
     // Prefer an exact (literal) match so admins who explicitly listed a
     // suffixed rank (e.g. "AB_1") keep their current behavior.
-    const literalMatch = matchGroup(r => r === literal);
+    const literalMatch = matchGroup(literal);
     if (literalMatch) return literalMatch;
 
     // Fall back to base-rank match: crew "AB_1" matches a group containing "AB".
-    if (baseRank && baseRank !== literal) {
-      const baseMatch = matchGroup(r => r === baseRank);
+    if (baseRank.text && baseRank.text.toLowerCase() !== literal.text.toLowerCase()) {
+      const baseMatch = matchGroup(baseRank);
       if (baseMatch) return baseMatch;
     }
 
@@ -497,10 +501,7 @@ export const rankGroupsService = {
   },
 
   async create(data: Omit<InsertAdmRankGroupV2, "rgUuid">): Promise<AdmRankGroupV2> {
-    let newRanks: string[] = [];
-    try {
-      newRanks = typeof data.ranks === "string" ? JSON.parse(data.ranks) : data.ranks;
-    } catch (e) { newRanks = []; }
+    const newRanks = await submittedRankEntries(data.ranks);
 
     const activeGroups = await rankGroupsRepo.findByFormId(data.formId, false);
     const conflicts = checkRankConflicts(activeGroups, newRanks);
@@ -519,10 +520,7 @@ export const rankGroupsService = {
     if (!existing) throw new Error(`Rank group not found: ${id}`);
 
     if (data.ranks) {
-      let newRanks: string[] = [];
-      try {
-        newRanks = typeof data.ranks === "string" ? JSON.parse(data.ranks) : data.ranks;
-      } catch (e) { newRanks = []; }
+      const newRanks = await submittedRankEntries(data.ranks);
 
       const activeGroups = await rankGroupsRepo.findByFormId(existing.formId, false);
       const conflicts = checkRankConflicts(activeGroups, newRanks, id);
@@ -543,10 +541,7 @@ export const rankGroupsService = {
     if (!existing) throw new Error(`Rank group not found: ${rgUuid}`);
 
     if (data.ranks) {
-      let newRanks: string[] = [];
-      try {
-        newRanks = typeof data.ranks === "string" ? JSON.parse(data.ranks) : data.ranks;
-      } catch (e) { newRanks = []; }
+      const newRanks = await submittedRankEntries(data.ranks);
 
       const activeGroups = await rankGroupsRepo.findByFormId(existing.formId, false);
       const conflicts = checkRankConflicts(activeGroups, newRanks, existing.id);

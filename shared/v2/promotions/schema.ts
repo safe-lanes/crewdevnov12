@@ -25,7 +25,13 @@ export const promotionReviewsV2 = pgTable("promotion_reviews_v2", {
   reviewUuid: text("review_uuid").notNull().unique(),
   crewMemberId: text("crew_member_id").notNull(),
   promotionToRank: text("promotion_to_rank").notNull(),
+  sourceRank: text("source_rank"),
+  sourceRankUuid: text("source_rank_uuid"),
+  targetRankUuid: text("target_rank_uuid"),
   selectedPosition: text("selected_position"),
+  // Rank Master codes for the two names above; kept by database triggers (Rank ID conversion).
+  promotionToRankCode: text("promotion_to_rank_code"),
+  selectedPositionCode: text("selected_position_code"),
   selectedVesselTypeForA23b: text("selected_vessel_type_for_a2_3b"),
   promotionConfirmed: text("promotion_confirmed"),
   vesselAssigned: text("vessel_assigned"),
@@ -142,6 +148,9 @@ export const promoExecutionLedgerV2 = pgTable("promo_execution_ledger_v2", {
   crewUuid: text("crew_uuid"),
   fromRank: text("from_rank"),
   toRank: text("to_rank").notNull(),
+  // Rank Master codes for the two names above; kept by a database trigger (Rank ID conversion).
+  fromRankCode: text("from_rank_code"),
+  toRankCode: text("to_rank_code"),
   effectiveDate: text("effective_date"),
   promotionTiming: text("promotion_timing"),
   appliedByUuid: text("applied_by_uuid"),
@@ -160,6 +169,8 @@ export const promoChecklistProgressV2 = pgTable("promo_checklist_progress_v2", {
   assessmentPointText: text("assessment_point_text"),
   verifierName: text("verifier_name"),
   verifierRank: text("verifier_rank"),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  verifierRankCode: text("verifier_rank_code"),
   date: text("date"),
   verificationsData: text("verifications_data"),
   commentsData: text("comments_data"),

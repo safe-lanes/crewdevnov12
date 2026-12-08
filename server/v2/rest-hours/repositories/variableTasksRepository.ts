@@ -5,6 +5,7 @@ import type {
   RhVariableTaskV2,
   InsertRhVariableTaskV2,
 } from "../../../../shared/v2/rest-hours/types";
+import { liveRanksInCrewJson } from "../../shared/ranks/liveRestHoursRankColumns";
 import { v4 as uuidv4 } from "uuid";
 
 export class VariableTasksRepository {
@@ -32,7 +33,7 @@ export class VariableTasksRepository {
       .where(and(...conditions))
       .orderBy(desc(rhVariableTasksV2.createdAt));
 
-    return results;
+    return liveRanksInCrewJson<RhVariableTaskV2>(results, "crewInvolvedDetails");
   }
 
   async findByUuid(variableTaskUuid: string): Promise<RhVariableTaskV2 | undefined> {
@@ -46,7 +47,7 @@ export class VariableTasksRepository {
           eq(rhVariableTasksV2.isDeleted, false)
         )
       );
-    return results[0];
+    return (await liveRanksInCrewJson<RhVariableTaskV2>(results, "crewInvolvedDetails"))[0];
   }
 
   async create(
@@ -60,7 +61,7 @@ export class VariableTasksRepository {
         variableTaskUuid: uuidv4(),
       })
       .returning();
-    return results[0];
+    return (await liveRanksInCrewJson<RhVariableTaskV2>(results, "crewInvolvedDetails"))[0];
   }
 
   async update(
@@ -73,7 +74,7 @@ export class VariableTasksRepository {
       .set({ ...data, updatedAt: new Date() })
       .where(eq(rhVariableTasksV2.variableTaskUuid, variableTaskUuid))
       .returning();
-    return results[0];
+    return (await liveRanksInCrewJson<RhVariableTaskV2>(results, "crewInvolvedDetails"))[0];
   }
 
   async softDelete(variableTaskUuid: string): Promise<boolean> {

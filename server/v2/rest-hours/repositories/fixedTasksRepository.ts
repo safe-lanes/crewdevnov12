@@ -5,6 +5,7 @@ import type {
   RhFixedTaskV2,
   InsertRhFixedTaskV2,
 } from "../../../../shared/v2/rest-hours/types";
+import { liveRhFixedTaskColumns } from "../../shared/ranks/liveRestHoursRankColumns";
 import { v4 as uuidv4 } from "uuid";
 
 export class FixedTasksRepository {
@@ -39,7 +40,7 @@ export class FixedTasksRepository {
     }
 
     const results = await db
-      .select()
+      .select(liveRhFixedTaskColumns)
       .from(rhFixedTasksV2)
       .where(and(...conditions))
       .orderBy(desc(rhFixedTasksV2.createdAt));
@@ -50,7 +51,7 @@ export class FixedTasksRepository {
   async findByUuid(fixedTaskUuid: string): Promise<RhFixedTaskV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveRhFixedTaskColumns)
       .from(rhFixedTasksV2)
       .where(
         and(
@@ -68,7 +69,7 @@ export class FixedTasksRepository {
   ): Promise<RhFixedTaskV2[]> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveRhFixedTaskColumns)
       .from(rhFixedTasksV2)
       .where(
         and(
@@ -110,7 +111,7 @@ export class FixedTasksRepository {
         ...data,
         fixedTaskUuid: uuidv4(),
       })
-      .returning();
+      .returning(liveRhFixedTaskColumns);
     return this.parseFixedTask(results[0]);
   }
 
@@ -123,7 +124,7 @@ export class FixedTasksRepository {
       .update(rhFixedTasksV2)
       .set({ ...data, updatedAt: new Date() })
       .where(eq(rhFixedTasksV2.fixedTaskUuid, fixedTaskUuid))
-      .returning();
+      .returning(liveRhFixedTaskColumns);
     return results[0] ? this.parseFixedTask(results[0]) : undefined;
   }
 

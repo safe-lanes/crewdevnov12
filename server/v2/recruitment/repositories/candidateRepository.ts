@@ -1,5 +1,6 @@
 import { eq, and, asc, type SQL } from "drizzle-orm";
 import { getDb } from "../../db";
+import { liveCandidateColumns } from "../../shared/ranks/liveCrewRankColumns";
 import { lockRecruitmentNumbering, nextRecruitmentFileNumber } from "../services/candidateNumbering";
 import {
   recruitmentCandidatesV2,
@@ -16,7 +17,7 @@ export class CandidateRepository {
   async findAll(): Promise<RecruitmentCandidate[]> {
     const db = getDb();
     return db
-      .select()
+      .select(liveCandidateColumns)
       .from(recruitmentCandidatesV2)
       .where(eq(recruitmentCandidatesV2.isDeleted, false));
   }
@@ -24,7 +25,7 @@ export class CandidateRepository {
   async findById(id: number): Promise<RecruitmentCandidate | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveCandidateColumns)
       .from(recruitmentCandidatesV2)
       .where(
         and(
@@ -38,7 +39,7 @@ export class CandidateRepository {
   async findByUuid(recCanUuid: string): Promise<RecruitmentCandidate | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveCandidateColumns)
       .from(recruitmentCandidatesV2)
       .where(
         and(

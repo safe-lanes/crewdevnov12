@@ -5,6 +5,7 @@ import type {
   RhVesselRecordV2,
   InsertRhVesselRecordV2,
 } from "../../../../shared/v2/rest-hours/types";
+import { liveRanksInCrewJson } from "../../shared/ranks/liveRestHoursRankColumns";
 import { v4 as uuidv4 } from "uuid";
 
 export class VesselRecordsRepository {
@@ -28,7 +29,7 @@ export class VesselRecordsRepository {
       .where(and(...conditions))
       .orderBy(desc(rhVesselRecordsV2.createdAt));
 
-    return results;
+    return liveRanksInCrewJson<RhVesselRecordV2>(results, "crewWithActivityConflictsDetails");
   }
 
   async findByUuid(rhVesselUuid: string): Promise<RhVesselRecordV2 | undefined> {
@@ -42,7 +43,7 @@ export class VesselRecordsRepository {
           eq(rhVesselRecordsV2.isDeleted, false)
         )
       );
-    return results[0];
+    return (await liveRanksInCrewJson<RhVesselRecordV2>(results, "crewWithActivityConflictsDetails"))[0];
   }
 
   async findByVesselId(vesselId: string, monthValue?: string): Promise<RhVesselRecordV2 | undefined> {
@@ -58,7 +59,7 @@ export class VesselRecordsRepository {
         )
       )
       .orderBy(desc(rhVesselRecordsV2.createdAt));
-    return results[0];
+    return (await liveRanksInCrewJson<RhVesselRecordV2>(results, "crewWithActivityConflictsDetails"))[0];
   }
 
   async create(
@@ -72,7 +73,7 @@ export class VesselRecordsRepository {
         rhVesselUuid: uuidv4(),
       })
       .returning();
-    return results[0];
+    return (await liveRanksInCrewJson<RhVesselRecordV2>(results, "crewWithActivityConflictsDetails"))[0];
   }
 
   async update(
@@ -85,7 +86,7 @@ export class VesselRecordsRepository {
       .set({ ...data, updatedAt: new Date() })
       .where(eq(rhVesselRecordsV2.rhVesselUuid, rhVesselUuid))
       .returning();
-    return results[0];
+    return (await liveRanksInCrewJson<RhVesselRecordV2>(results, "crewWithActivityConflictsDetails"))[0];
   }
 
   async softDelete(rhVesselUuid: string): Promise<boolean> {

@@ -439,8 +439,10 @@ export function DrugAlcoholTestForm_v2({
     
     // V2: allCrewMembers is already filtered by vessel via the API endpoint
     const matchingCrew = allCrewMembers
+      // Rank shown now or exactly as saved (Rank ID conversion, Stage 5).
       .filter((crew: any) => 
-        crew.presentRank === loggedInUserDesignation
+        crew.presentRank === loggedInUserDesignation ||
+        crew.savedPresentRank === loggedInUserDesignation
       )
       .map((crew: any) => ({
         id: crew.crewUuid || crew.id,

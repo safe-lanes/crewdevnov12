@@ -13,6 +13,9 @@ import { masterPorts, masterVessels, masterVesselTypes, masterNationalities, mas
 import { admCompanyTrainingsV2, admAvailableRanksV2 } from "../../../../shared/v2/admin/schema";
 import { eq, and, sql, desc, or, isNull, aliasedTable, inArray, ne } from "drizzle-orm";
 import { resolveVesselTypeUuid } from "../../crew-pool/services/masterDataResolver";
+import { liveVesselRankText, rankNameIs } from "../../shared/ranks/liveVesselRankColumns";
+import { isOowSeaService, loadOowRankCodes } from "../../shared/ranks/oowRanks";
+import { liveRankText } from "../../shared/ranks/liveCrewRankColumns";
 import { fileStorageService } from "../../shared/fileStorageService.js";
 import { decodeStoredFile } from "../../shared/serveAttachmentHelper.js";
 import { getSignOnDateError } from "../../../../shared/v2/vessel/signOnValidation";
@@ -450,7 +453,11 @@ async function calculateExperienceMetricsV2(
         isOilTanker: sql<boolean>`COALESCE(${mvtByUuid.oilTanker}, ${mvtByName.oilTanker})`,
         isGasTanker: sql<boolean>`COALESCE(${mvtByUuid.gasTanker}, ${mvtByName.gasTanker})`,
         isChemicalTanker: sql<boolean>`COALESCE(${mvtByUuid.chemicalTanker}, ${mvtByName.chemicalTanker})`,
-        rank: crewSeaService.rank,
+        // Rank ID conversion, Stage 4: the name shown now (rank months), plus the saved
+        // name and code (Officer-of-the-Watch months).
+        rank: liveRankText.crewSeaServiceRank,
+        savedRank: crewSeaService.rank,
+        rankId: crewSeaService.rankId,
         fromDate: crewSeaService.fromDate,
         toDate: crewSeaService.toDate,
         periodMonths: crewSeaService.periodMonths,
@@ -510,15 +517,7 @@ async function calculateExperienceMetricsV2(
       return diffMs / (1000 * 60 * 60 * 24 * 30.44);
     };
     
-    const OOW_RANKS = new Set([
-      "chief officer", "c/o", "first mate", "1st mate", "first officer", "1st officer",
-      "2nd officer", "second officer", "2/o",
-      "3rd officer", "third officer", "3/o",
-      "2nd engineer", "second engineer", "2/e",
-      "3rd engineer", "third engineer", "3/e",
-      "4th engineer", "fourth engineer", "4/e",
-      "junior officer", "jr. officer", "jr officer",
-    ]);
+    const oowRankCodes = await loadOowRankCodes(db);
     
     const companySeaService = seaServices.filter((s) => s.serviceType === 'company');
     const allSeaService = seaServices;
@@ -562,8 +561,7 @@ async function calculateExperienceMetricsV2(
         tankerTypeMonths += months;
       }
 
-      const rank = (service.rank || "").toLowerCase().trim();
-      if (OOW_RANKS.has(rank)) {
+      if (isOowSeaService(service.savedRank, service.rankId, oowRankCodes)) {
         oowMonths += months;
       }
     }
@@ -1433,7 +1431,7 @@ export const vesselPlanningService = {
         ? await tx.select().from(vesselPlanningV2).where(and(
             eq(vesselPlanningV2.vesselUuid, locked.vesselUuid),
             eq(vesselPlanningV2.rankId, locked.rankId),
-            eq(vesselPlanningV2.rank, locked.rank),
+            rankNameIs(vesselPlanningV2.rank, vesselPlanningV2.rankCode, locked.rank, locked.rankCode),
             eq(vesselPlanningV2.crewStatus, "secondary"),
             eq(vesselPlanningV2.isDeleted, false),
             eq(vesselPlanningV2.isArchived, false),
@@ -1525,7 +1523,7 @@ export const vesselPlanningService = {
         .where(
           and(
             eq(vesselPlanningV2.vesselUuid, vesselUuid),
-            eq(vesselPlanningV2.rank, planning.rank),
+            rankNameIs(vesselPlanningV2.rank, vesselPlanningV2.rankCode, planning.rank, planning.rankCode),
             eq(vesselPlanningV2.crewStatus, "secondary"),
             eq(vesselPlanningV2.isDeleted, false),
             eq(vesselPlanningV2.isArchived, false),
@@ -1688,8 +1686,11 @@ export const vesselPlanningService = {
     }
 
     let signOnEventUuid: string | undefined;
+    // The position's name exactly as saved, copied to new records (Rank ID conversion, Stage 4).
+    let savedPositionRank: string | null = null;
     const result = await db.transaction(async (tx: typeof db) => {
       const locked = await lockPlanningAfterAssignments(tx, planning);
+      savedPositionRank = locked.rank;
       if (!locked || locked.isArchived || locked.relieverCrewUuid !== relieverCrewUuid ||
           locked.vesselUuid !== vesselUuid) {
         throw new Error("Reliever planning changed during sign-on; reload and try again");
@@ -1728,8 +1729,8 @@ export const vesselPlanningService = {
           .where(
             and(
               eq(vesselPlanningV2.vesselUuid, vesselUuid),
-              eq(vesselPlanningV2.rankId, planning.rankId),
-              eq(vesselPlanningV2.rank, planning.rank),
+              eq(vesselPlanningV2.rankId, locked.rankId),
+              rankNameIs(vesselPlanningV2.rank, vesselPlanningV2.rankCode, locked.rank, locked.rankCode),
               eq(vesselPlanningV2.crewStatus, "secondary"),
               eq(vesselPlanningV2.isDeleted, false),
               eq(vesselPlanningV2.isArchived, false)
@@ -1748,8 +1749,9 @@ export const vesselPlanningService = {
             planUuid: secondaryPlanUuid,
             vesselUuid,
             activeRevisionUuid: planning.activeRevisionUuid,
-            rankId: planning.rankId,
-            rank: planning.rank,
+            // The name exactly as saved on the position (Rank ID conversion, Stage 4).
+            rankId: locked.rankId,
+            rank: locked.rank,
             crewUuid: relieverCrewUuid,
             crewAssignUuid: linkedAssignUuid,
             crewStatus: "secondary",
@@ -1953,7 +1955,7 @@ export const vesselPlanningService = {
             vesselUuid: vesselUuid,
             vesselName: resolvedVesselName,
             vesselTypeUuid: resolvedVesselTypeUuid,
-            rank: planning.rank || null,
+            rank: savedPositionRank || planning.rank || null,
             fromDate: finalSignOnDate,
             toDate: null,
             isDeleted: false,
@@ -2210,6 +2212,7 @@ export const vesselPlanningService = {
     type PlanningRow = {
       crewUuid: string | null;
       rank: string | null;
+      rankCode: string | null;
       signOnDate: string | null;
       createdAt: Date | null;
       firstName: string | null;
@@ -2223,7 +2226,8 @@ export const vesselPlanningService = {
     const planningRows: PlanningRow[] = await db
       .select({
         crewUuid: vesselPlanningV2.crewUuid,
-        rank: vesselPlanningV2.rank,
+        rank: liveVesselRankText.planningRank,
+        rankCode: vesselPlanningV2.rankCode,
         signOnDate: vesselPlanningV2.signOnDate,
         createdAt: vesselPlanningV2.createdAt,
         firstName: crewMembersV2.firstName,
@@ -2254,9 +2258,9 @@ export const vesselPlanningService = {
 
     // 4. Rank ordering map — mirrors the UI's useRankOrdering hook so the
     //    exported document lists crew in the same order as the on-screen table.
-    type RankRow = { name: string | null; sortOrder: number | null };
+    type RankRow = { name: string | null; rankId: string | null; sortOrder: number | null };
     const rankRows: RankRow[] = await db
-      .select({ name: admAvailableRanksV2.name, sortOrder: admAvailableRanksV2.sortOrder })
+      .select({ name: admAvailableRanksV2.name, rankId: admAvailableRanksV2.rankId, sortOrder: admAvailableRanksV2.sortOrder })
       .from(admAvailableRanksV2)
       .where(eq(admAvailableRanksV2.isDeleted, false));
 
@@ -2306,11 +2310,16 @@ export const vesselPlanningService = {
     };
 
     const rankOrderMap = new Map<string, number>();
+    // Rank ID conversion, Stage 4: order by Rank Master code first; names remain the fallback.
+    const codeOrderMap = new Map<string, number>();
     for (const rr of rankRows) {
+      if (rr.rankId && rr.sortOrder !== null && !codeOrderMap.has(rr.rankId)) codeOrderMap.set(rr.rankId, rr.sortOrder);
       if (!rr.name || rr.sortOrder === null) continue;
       addRankAliases(rankOrderMap, rr.name, rr.sortOrder);
     }
-    const getSortOrder = (rankName: string | null | undefined): number => {
+    const getSortOrder = (rankName: string | null | undefined, rankCode?: string | null): number => {
+      const byCode = rankCode ? codeOrderMap.get(rankCode) : undefined;
+      if (byCode !== undefined) return byCode;
       if (!rankName) return 999999;
       if (rankOrderMap.has(rankName)) return rankOrderMap.get(rankName)!;
       const lower = rankName.toLowerCase();
@@ -2327,8 +2336,8 @@ export const vesselPlanningService = {
     // Sort planning rows: rank priority first, then suffix (MASTER_2 after MASTER),
     // then createdAt as a final tiebreaker. Same algorithm as the UI's sortCrewByRank.
     planningRows.sort((a, b) => {
-      const ao = getSortOrder(a.rank);
-      const bo = getSortOrder(b.rank);
+      const ao = getSortOrder(a.rank, a.rankCode);
+      const bo = getSortOrder(b.rank, b.rankCode);
       if (ao !== bo) return ao - bo;
       const aSuffix = a.rank?.includes("_") ? parseInt(a.rank.split("_")[1]) || 0 : 0;
       const bSuffix = b.rank?.includes("_") ? parseInt(b.rank.split("_")[1]) || 0 : 0;

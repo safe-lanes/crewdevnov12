@@ -2,6 +2,7 @@ import { PortageRepository, EngagementsRepository } from "../repositories";
 import { sortByRankOrder } from "./engagementsService";
 import { tenantConfigService } from "./tenantConfigService";
 import { wageEngineService } from "../engine";
+import { withLedgerRankCodes } from "../../shared/ranks/liveTrainingAccountsRankColumns";
 import type { CrewTotals } from "../engine";
 import type {
   AccPortageBillV2,
@@ -83,7 +84,9 @@ export const portageService = {
     return {
       portage,
       approvals,
-      crewTotals: sortedTotals,
+      // Display only: older ledger rows that hold a rank name are shown by its code
+      // (row order above is unchanged).
+      crewTotals: await withLedgerRankCodes(sortedTotals),
       latestRun: latestRun ?? null,
       crewNames: Object.fromEntries(
         Array.from(crewNames)

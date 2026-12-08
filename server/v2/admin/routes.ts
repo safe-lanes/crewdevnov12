@@ -30,6 +30,7 @@ import { readDashboardKpis } from "./services/dashboardKpis";
 import { kpiYear } from "./services/kpiTargets";
 import { accessControlHandler } from "./controllers/accessControlController";
 import { crewMembersService } from "../crew-pool/services";
+import { promotionDestinationsController } from "./controllers/promotionDestinationsController";
 
 const router = Router();
 
@@ -128,10 +129,14 @@ router.delete("/available-ranks/:id", availableRanksController.delete);
 router.delete("/available-ranks", availableRanksController.deleteAll);
 
 router.get("/promotion-hierarchies", promotionHierarchiesController.getAll);
+router.get("/promotion-destinations", promotionDestinationsController.list);
+router.get("/promotion-destination-ranks", promotionDestinationsController.catalog);
+router.put("/promotion-destinations/:sourceRankUuid", requirePermission("Rank Admin", "edit"), promotionDestinationsController.save);
+router.delete("/promotion-destinations/:sourceRankUuid", requirePermission("Rank Admin", "edit"), promotionDestinationsController.remove);
 router.get("/promotion-hierarchies/:id", promotionHierarchiesController.getById);
-router.post("/promotion-hierarchies", promotionHierarchiesController.create);
-router.patch("/promotion-hierarchies/:id", promotionHierarchiesController.update);
-router.delete("/promotion-hierarchies/:id", promotionHierarchiesController.delete);
+router.post("/promotion-hierarchies", requirePermission("Rank Admin", "create"), promotionHierarchiesController.create);
+router.patch("/promotion-hierarchies/:id", requirePermission("Rank Admin", "edit"), promotionHierarchiesController.update);
+router.delete("/promotion-hierarchies/:id", requirePermission("Rank Admin", "delete"), promotionHierarchiesController.delete);
 
 router.get("/training-master", trainingMasterController.getAll);
 router.patch("/training-master/batch", trainingMasterController.batchUpdate);

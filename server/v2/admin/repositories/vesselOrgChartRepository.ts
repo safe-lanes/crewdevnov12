@@ -1,6 +1,8 @@
 import { eq, asc, and, inArray } from "drizzle-orm";
 import { getDb } from "../../db";
 import { admVesselOrgChartV2 } from "../../../../shared/v2/admin/schema";
+import { liveOrgChartColumns } from "../../shared/ranks/liveRankColumns";
+import { resolveRankCodes } from "../../shared/ranks/rankDirectory";
 import type { AdmVesselOrgChartV2, InsertAdmVesselOrgChartV2 } from "../../../../shared/v2/admin/types";
 import { v4 as uuidv4 } from "uuid";
 
@@ -8,7 +10,7 @@ export class VesselOrgChartRepository {
   async findAll(): Promise<AdmVesselOrgChartV2[]> {
     const db = getDb();
     return db
-      .select()
+      .select(liveOrgChartColumns)
       .from(admVesselOrgChartV2)
       .where(eq(admVesselOrgChartV2.isDeleted, false))
       .orderBy(asc(admVesselOrgChartV2.sortOrder));
@@ -17,9 +19,12 @@ export class VesselOrgChartRepository {
   async findDescendantRanks(identifier: string): Promise<AdmVesselOrgChartV2[]> {
     const normalizedIdentifier = identifier.trim().toLowerCase();
     const allNodes = await this.findAll();
+    // Rank ID conversion: an identifier that is any name of a rank (current label, official
+    // name, earlier label) also finds that rank's node by its code.
+    const identifierCode = (await resolveRankCodes([identifier.trim()])).get(identifier.trim()) ?? null;
     const root = allNodes.find(
       (n) => n.rankId.toLowerCase() === normalizedIdentifier || n.rank.toLowerCase() === normalizedIdentifier,
-    );
+    ) ?? (identifierCode ? allNodes.find((n) => n.rankId === identifierCode) : undefined);
     if (!root) return [];
 
     const childrenByParentId = new Map<string, AdmVesselOrgChartV2[]>();

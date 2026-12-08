@@ -1,5 +1,6 @@
 import { eq, and, asc } from "drizzle-orm";
 import { getDb } from "../../db";
+import { liveCandSeaServiceColumns } from "../../shared/ranks/liveCrewRankColumns";
 import { certificateUpdateFields } from "../../crew-pool/utils/certificateOwnership";
 import {
   candDocuments,
@@ -448,14 +449,14 @@ export class TrainingAttachmentsRepository {
 export class SeaServiceRepository {
   async findByCandidateUuid(recCanUuid: string): Promise<CandSeaService[]> {
     const db = getDb();
-    return db.select().from(candSeaService).where(
+    return db.select(liveCandSeaServiceColumns).from(candSeaService).where(
       and(eq(candSeaService.recCanUuid, recCanUuid), eq(candSeaService.isDeleted, false))
     ).orderBy(asc(candSeaService.sortOrder), asc(candSeaService.createdAt));
   }
 
   async findByUuid(seaUuid: string): Promise<CandSeaService | undefined> {
     const db = getDb();
-    const results = await db.select().from(candSeaService).where(
+    const results = await db.select(liveCandSeaServiceColumns).from(candSeaService).where(
       and(eq(candSeaService.seaUuid, seaUuid), eq(candSeaService.isDeleted, false))
     );
     return results[0];

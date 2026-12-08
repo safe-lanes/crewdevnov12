@@ -56,6 +56,8 @@ export const rhCrewRecordsV2 = pgTable("rh_crew_records_v2", {
   vesselId: text("vessel_id").notNull(),
   crewMemberId: text("crew_member_id").notNull(),
   rank: text("rank").notNull(),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  rankCode: text("rank_code"),
   name: text("name").notNull(),
   month: text("month").notNull(),
   monthValue: text("month_value").notNull(),
@@ -78,6 +80,8 @@ export const rhDailyRecordsV2 = pgTable("rh_daily_records_v2", {
   crewMemberId: text("crew_member_id").notNull(),
   vesselId: text("vessel_id").notNull(),
   rank: text("rank").notNull(),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  rankCode: text("rank_code"),
   name: text("name").notNull(),
   monthYear: text("month_year").notNull(),
   dailyRecords: text("daily_records").notNull(),
@@ -135,6 +139,8 @@ export const rhNcReportsV2 = pgTable("rh_nc_reports_v2", {
   crewMemberId: text("crew_member_id").notNull(),
   vesselId: text("vessel_id").notNull(),
   rank: text("rank").notNull(),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  rankCode: text("rank_code"),
   monthValue: text("month_value").notNull(),
   ncReference: text("nc_reference").notNull().default("STCW/MLC/ILO"),
   identifiedRootCause: text("identified_root_cause"),
@@ -160,6 +166,8 @@ export const rhFixedTasksV2 = pgTable("rh_fixed_tasks_v2", {
   crewMemberId: text("crew_member_id").notNull(),
   vesselId: text("vessel_id").notNull(),
   rank: text("rank").notNull(),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  rankCode: text("rank_code"),
   name: text("name").notNull(),
   monthYear: text("month_year").notNull(),
   seaHours: text("sea_hours").notNull(),

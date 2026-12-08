@@ -308,6 +308,7 @@ export function useUpdateAvailableRankV2() {
       adminApiV2.updateAvailableRank(id, withAuditUser(data)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [V2_KEY, 'available-ranks'] });
+      queryClient.invalidateQueries({ queryKey: ["/api/v2/admin/available-ranks"], refetchType: "all" });
     },
   });
 }

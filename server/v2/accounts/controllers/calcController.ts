@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { z } from "zod";
 import { getAuditUserUuid } from "./_auth";
 import { wageEngineService, ledgerQueries } from "../engine";
+import { withLedgerRankCodes } from "../../shared/ranks/liveTrainingAccountsRankColumns";
 
 const periodRegex = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -118,16 +119,20 @@ export const calcController = {
       const period =
         typeof req.query.period === "string" ? req.query.period : null;
       if (portageUuid) {
-        return res.json(await ledgerQueries.findLinesByPortage(portageUuid));
+        return res.json(
+          await withLedgerRankCodes(await ledgerQueries.findLinesByPortage(portageUuid)),
+        );
       }
       if (engagementUuid && period) {
         if (!periodRegex.test(period)) {
           return res.status(400).json({ error: "period must be YYYY-MM" });
         }
         return res.json(
-          await ledgerQueries.findLinesByEngagementPeriod(
-            engagementUuid,
-            period,
+          await withLedgerRankCodes(
+            await ledgerQueries.findLinesByEngagementPeriod(
+              engagementUuid,
+              period,
+            ),
           ),
         );
       }

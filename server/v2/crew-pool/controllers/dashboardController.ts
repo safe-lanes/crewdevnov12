@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { dashboardService } from "../services/dashboardService";
 import { crewMembersService } from "../services";
 import { rankResolutionService } from "../../rest-hours/services/rankResolutionService";
+import { liveRankTexts } from "../../shared/ranks/liveTrainingAccountsRankColumns";
 
 export const dashboardController = {
   async getDashboardSummary(req: Request, res: Response) {
@@ -72,7 +73,12 @@ export const dashboardController = {
       const ids = empNos.filter(
         (x: unknown): x is string => typeof x === "string" && x.length > 0,
       );
-      const data = await rankResolutionService.resolveRanksAsOfDate(ids, date);
+      const resolved = await rankResolutionService.resolveRanksAsOfDate(ids, date);
+      // Dashboard display: show each rank by its current Rank Master name.
+      const liveNames = await liveRankTexts(Object.values(resolved));
+      const data = Object.fromEntries(
+        Object.entries(resolved).map(([empNo, rank]) => [empNo, liveNames.get(rank) ?? rank]),
+      );
       res.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
       res.set("Pragma", "no-cache");
       res.set("Expires", "0");

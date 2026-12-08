@@ -13,6 +13,7 @@ import { getDb } from "../../db";
 import { crewAssignments, crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
 import { eq, and, or, isNull, lte, gte } from "drizzle-orm";
 import { rankResolutionService } from "./rankResolutionService";
+import { savedRankOf } from "../../shared/ranks/liveRestHoursRankColumns";
 
 const dailyRecordsRepository = new DailyRecordsRepository();
 const crewRecordsRepository = new CrewRecordsRepository();
@@ -422,7 +423,8 @@ async function postSaveSync(crewMemberId: string, vesselId: string, monthYear: s
         if (matchedRecord) {
           matchedRecordUuids.add(matchedRecord.rhCrewRecordUuid);
           await crewRecordsRepository.update(matchedRecord.rhCrewRecordUuid, {
-            rank: dailyRecord.rank || matchedRecord.rank,
+            // Copy names exactly as saved (Rank ID conversion, Stage 5).
+            rank: savedRankOf(dailyRecord) || savedRankOf(matchedRecord) || matchedRecord.rank,
             recordingStatusPercent: recordingPercent,
             totalViolations,
             predictedViolations,
@@ -436,7 +438,7 @@ async function postSaveSync(crewMemberId: string, vesselId: string, monthYear: s
           await crewRecordsRepository.create({
             crewMemberId,
             vesselId,
-            rank: dailyRecord.rank || '',
+            rank: savedRankOf(dailyRecord) || '',
             name: crewName,
             monthValue: monthYear,
             month: formatMonthDisplay(monthYear),
@@ -500,7 +502,7 @@ async function updateVesselRecordSync(vesselId: string, monthValue: string, audi
         predictedNCs: prev.predictedNCs + (r.predictedNCs || 0),
       });
       if (r.activityConflicting === true) {
-        crewConflictMap.set(cid, { name: r.name || '', rank: r.rank || '' });
+        crewConflictMap.set(cid, { name: r.name || '', rank: savedRankOf(r) || '' });
       }
     }
     const crewWithViolations = [...crewViolationMap.values()].filter(v => v > 0).length;

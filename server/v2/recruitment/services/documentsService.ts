@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from "uuid";
 import { eq, and, asc } from "drizzle-orm";
 import { getDb } from "../../db";
+import { liveCandSeaServiceColumns } from "../../shared/ranks/liveCrewRankColumns";
 import { certificateUpdateFields } from "../../crew-pool/utils/certificateOwnership";
 import {
   documentsRepository,
@@ -507,7 +508,7 @@ export class DocumentsService {
     
     const rows = await db
       .select({
-        sea: candSeaService,
+        sea: liveCandSeaServiceColumns,
         att: candSeaServiceAttachments,
         vesselTypeName: masterVesselTypes.vesselType,
       })

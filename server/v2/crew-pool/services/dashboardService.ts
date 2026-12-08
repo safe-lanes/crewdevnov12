@@ -12,6 +12,8 @@ import { vesselPlanningV2 } from "../../../../shared/v2/vessel/schema";
 import { masterVessels, masterNationalities, masterVesselTypes, masterCountries } from "../../../../shared/schema";
 import { crewSeaServiceService } from "./crewSeaServiceService";
 import { addMonths, format } from "date-fns";
+import { liveRankText } from "../../shared/ranks/liveCrewRankColumns";
+import { isOowSeaService, loadOowRankCodes } from "../../shared/ranks/oowRanks";
 
 export interface CrewDashboardStatus {
   status: "On Board" | "On Leave" | "Inactive" | "Terminated" | "Terminated - NFR";
@@ -134,7 +136,8 @@ export const dashboardService = {
     const experience = this.calculateExperience(
       companySeaService,
       externalSeaService,
-      currentRank
+      currentRank,
+      await loadOowRankCodes(db)
     );
     const shipTypeData = this.calculateShipTypeExperience(
       companySeaService,
@@ -256,7 +259,7 @@ export const dashboardService = {
         firstName: crewMembersV2.firstName,
         middleName: crewMembersV2.middleName,
         familyName: crewMembersV2.familyName,
-        presentRank: crewMembersV2.presentRank,
+        presentRank: liveRankText.crewPresentRank,
         isActive: crewMembersV2.isActive,
         status: crewMembersV2.status,
         notForHire: crewMembersV2.notForHire,
@@ -328,7 +331,9 @@ export const dashboardService = {
         isOilTanker: sql<boolean>`COALESCE(${mvtByUuid.oilTanker}, ${mvtByName.oilTanker})`,
         isGasTanker: sql<boolean>`COALESCE(${mvtByUuid.gasTanker}, ${mvtByName.gasTanker})`,
         isChemicalTanker: sql<boolean>`COALESCE(${mvtByUuid.chemicalTanker}, ${mvtByName.chemicalTanker})`,
-        rank: crewSeaService.rank,
+        rank: liveRankText.crewSeaServiceRank,
+        savedRank: crewSeaService.rank,
+        rankId: crewSeaService.rankId,
         fromDate: crewSeaService.fromDate,
         toDate: crewSeaService.toDate,
         periodMonths: crewSeaService.periodMonths,
@@ -485,21 +490,12 @@ export const dashboardService = {
   calculateExperience(
     companyService: any[],
     externalService: any[],
-    currentRank: string
+    currentRank: string,
+    oowRankCodes: ReadonlySet<string> = new Set()
   ) {
     let rankMonths = 0;
     let tankerMonths = 0;
     let oowMonths = 0;
-
-    const OOW_RANKS = new Set([
-      "chief officer", "c/o", "first mate", "1st mate", "first officer", "1st officer",
-      "2nd officer", "second officer", "2/o",
-      "3rd officer", "third officer", "3/o",
-      "2nd engineer", "second engineer", "2/e",
-      "3rd engineer", "third engineer", "3/e",
-      "4th engineer", "fourth engineer", "4/e",
-      "junior officer", "jr. officer", "jr officer",
-    ]);
 
     const allService = [...companyService, ...externalService];
 
@@ -555,8 +551,9 @@ export const dashboardService = {
         }
       }
 
-      const rank = (record.rank || "").toLowerCase().trim();
-      if (OOW_RANKS.has(rank)) {
+      // Officer-of-the-watch time: saved name in the shared list (as before) or the
+      // Rank Master code of a listed rank (Rank ID conversion, Stage 4).
+      if (isOowSeaService(record.savedRank ?? record.rank, record.rankId, oowRankCodes)) {
         oowMonths += months;
       }
     }
