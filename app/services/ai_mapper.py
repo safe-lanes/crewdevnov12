@@ -536,7 +536,19 @@ def analyze_and_build_profile(
                 unknown.append(val)
 
         if unknown:
-            if use_ai:
+            if not cat_masters:
+                # Client has not loaded a SAIL master list for this category yet (e.g. Trainings/Licenses pending)
+                for val in unknown:
+                    resolved.append(
+                        ValueMappingEntry(
+                            source_value=val,
+                            sail_code=val,
+                            sail_name=val,
+                            confidence="medium",
+                            reason=f"No SAIL {cat} master list loaded yet — pass-through until masters are added",
+                        )
+                    )
+            elif use_ai:
                 ai_entries = _map_values_openai(cat, unknown, cat_masters)
                 by_src = {e.source_value: e for e in ai_entries}
                 for val in unknown:

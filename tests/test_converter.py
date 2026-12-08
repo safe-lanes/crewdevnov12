@@ -116,3 +116,50 @@ def test_client_c_wide_unpivot_for_pacific_masters():
         assert result["total_licenses"] == 7
         assert result["total_trainings"] == 5
         assert result["error_count"] == 0
+
+
+def test_supereco_real_sail_template_import_and_export():
+    with TestClient(app) as client:
+        clients = client.get("/api/clients").json()
+        supereco = next((c for c in clients if c["id"] == "client-supereco"), None)
+        assert supereco is not None
+        assert supereco["sail_template_filename"] == "SAIL_Crew_Import_Template_SuperEco.xlsx"
+
+        masters = client.get("/api/clients/client-supereco/masters").json()
+        assert len(masters["vessels"]) == 16
+        assert len(masters["ranks"]) == 24
+        assert len(masters["manning_agents"]) == 14
+        assert len(masters["nationalities"]) == 243
+        assert len(masters["trainings"]) == 0
+        assert len(masters["licenses"]) == 0
+
+        # Convert Client A into SuperEco's real 14-sheet SAIL workbook
+        res = client.post("/api/clients/client-supereco/analyze-sample/client_a_clean")
+        assert res.status_code == 200
+        data = res.json()
+        conv = client.post(
+            "/api/clients/client-supereco/convert",
+            json={"file_id": data["file_id"], "profile": data["profile"]},
+        )
+        assert conv.status_code == 200
+        result = conv.json()
+        assert result["total_crew"] == 3
+        assert result["total_licenses"] == 4
+        assert result["total_trainings"] == 4
+
+        dl = client.get(result["sail_download_url"])
+        assert dl.status_code == 200
+        tmp = Path("generated_artifacts/_test_supereco.xlsx")
+        tmp.write_bytes(dl.content)
+        wb = load_workbook(tmp)
+        assert "Instructions & Reference" in wb.sheetnames
+        assert "Crew Details" in wb.sheetnames
+        assert "Licenses & Certificates" in wb.sheetnames
+        assert "Training Courses" in wb.sheetnames
+        assert "Travel Documents" in wb.sheetnames
+        assert wb["Crew Details"].cell(2, 1).value == "CRW-001"
+        assert wb["Licenses & Certificates"].cell(2, 7).value == "CRW-001-L1_COC Master"
+        assert wb["Training Courses"].cell(2, 7).value == "CRW-001-T1_STCW Basic Safety"
+        assert wb["Travel Documents"].cell(2, 7).value == "CRW-001-D1_Passport"
+        wb.close()
+        tmp.unlink(missing_ok=True)

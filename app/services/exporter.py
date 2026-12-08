@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -84,6 +85,20 @@ def _resolve_master(
             )
         return "", ""
 
+    if not valid_masters:
+        # No SAIL master list loaded yet for this category (e.g. Trainings/Licenses to be added later): pass through
+        issues.append(
+            ValidationIssue(
+                severity="warning",
+                sheet=sheet_name,
+                row_number=row_num,
+                crew_id=crew_id,
+                field=category,
+                message=f"No SAIL {category} master list loaded yet — passed through '{raw_val}' as-is",
+            )
+        )
+        return raw_val.strip(), raw_val.strip()
+
     hit = vmap.get(raw_val.strip().lower())
     if hit and hit[0] and hit[0] in valid_masters:
         return hit[0], valid_masters[hit[0]]
@@ -104,6 +119,92 @@ def _resolve_master(
         )
     )
     return "", raw_val
+
+
+def _sanitize_ref_part(text: str) -> str:
+    cleaned = re.sub(r'\s*[/\\:*?"<>|]\s*', "_", text.strip())
+    return cleaned
+
+
+def _clear_example_row_2(ws) -> None:
+    for c in range(1, ws.max_column + 1):
+        ws.cell(row=2, column=c).value = None
+
+
+def _write_real_sail_template(wb, crew_rows: List[List[str]], license_rows: List[List[str]], training_rows: List[List[str]]) -> None:
+    """
+    Populates a real 14-sheet SAIL Crew Import Template (e.g. SuperEco):
+    - Clears Row 2 (example Rajesh Sharma row) in populated sheets.
+    - Writes Crew Details, Travel Documents (Passport/Seaman Book), Licenses & Certificates, and Training Courses
+      starting at Row 2, generating SAIL's exact Attachment Ref pattern (e.g. EMP-001-L1_COC Deck).
+    """
+    # 1. Crew Details
+    ws_crew = wb["Crew Details"]
+    _clear_example_row_2(ws_crew)
+    crew_hdr_idx = {clean_str(ws_crew.cell(1, c).value): c for c in range(1, ws_crew.max_column + 1)}
+
+    travel_doc_rows: List[List[str]] = []
+    for idx, r in enumerate(crew_rows, start=2):
+        # r = [crew_id, surname, given_name, rank_code, rank_name, nat, dob, passport, seaman_book, vessel_code, vessel_name, sign_on, relief, agent]
+        crew_id, surname, given_name, _rc, rank_name, nat, dob, passport, seaman_book, _vc, _vn, sign_on, _rel, agent = r
+        col_values = {
+            "Employee ID": crew_id,
+            "First Name": given_name or surname,
+            "Last Name / Family Name": surname,
+            "Date of Birth": dob,
+            "Nationality": nat,
+            "Present Rank / Designation": rank_name,
+            "Current Status": "Active",
+            "Manning Agent": agent,
+            "Date of Recruitment": sign_on,
+        }
+        for hdr, val in col_values.items():
+            c_idx = crew_hdr_idx.get(hdr)
+            if c_idx and val:
+                ws_crew.cell(row=idx, column=c_idx).value = val
+
+        if passport:
+            travel_doc_rows.append([crew_id, "Passport", passport, "", "", ""])
+        if seaman_book:
+            travel_doc_rows.append([crew_id, "Seaman Book", seaman_book, "", "", ""])
+
+    # 2. Travel Documents
+    if "Travel Documents" in wb.sheetnames and travel_doc_rows:
+        ws_doc = wb["Travel Documents"]
+        _clear_example_row_2(ws_doc)
+        doc_counts: Dict[str, int] = {}
+        for idx, drow in enumerate(travel_doc_rows, start=2):
+            cid, doc_name, doc_no, issue_dt, exp_dt, auth = drow
+            doc_counts[cid] = doc_counts.get(cid, 0) + 1
+            att_ref = f"{_sanitize_ref_part(cid)}-D{doc_counts[cid]}_{_sanitize_ref_part(doc_name)}"
+            for col_i, val in enumerate([cid, doc_name, doc_no, issue_dt, exp_dt, auth, att_ref], start=1):
+                ws_doc.cell(row=idx, column=col_i).value = val
+
+    # 3. Licenses & Certificates
+    if "Licenses & Certificates" in wb.sheetnames:
+        ws_lic = wb["Licenses & Certificates"]
+        _clear_example_row_2(ws_lic)
+        lic_counts: Dict[str, int] = {}
+        for idx, lrow in enumerate(license_rows, start=2):
+            # lrow = [crew_id, lic_code, lic_name, lic_no, issue_dt, expiry_dt, authority]
+            cid, _lcode, lic_name, lic_no, issue_dt, expiry_dt, authority = lrow
+            lic_counts[cid] = lic_counts.get(cid, 0) + 1
+            att_ref = f"{_sanitize_ref_part(cid)}-L{lic_counts[cid]}_{_sanitize_ref_part(lic_name)}"
+            for col_i, val in enumerate([cid, lic_name, lic_no, authority, issue_dt, expiry_dt, att_ref], start=1):
+                ws_lic.cell(row=idx, column=col_i).value = val
+
+    # 4. Training Courses
+    if "Training Courses" in wb.sheetnames:
+        ws_trn = wb["Training Courses"]
+        _clear_example_row_2(ws_trn)
+        trn_counts: Dict[str, int] = {}
+        for idx, trow in enumerate(training_rows, start=2):
+            # trow = [crew_id, trn_code, trn_name, cert_no, comp_dt, expiry_dt, center]
+            cid, _tcode, trn_name, cert_no, comp_dt, expiry_dt, center = trow
+            trn_counts[cid] = trn_counts.get(cid, 0) + 1
+            att_ref = f"{_sanitize_ref_part(cid)}-T{trn_counts[cid]}_{_sanitize_ref_part(trn_name)}"
+            for col_i, val in enumerate([cid, trn_name, cert_no, center, comp_dt, expiry_dt, att_ref], start=1):
+                ws_trn.cell(row=idx, column=col_i).value = val
 
 
 def _write_exception_report(report_path: Path, issues: List[ValidationIssue]) -> None:
@@ -347,21 +448,27 @@ def convert_and_export(
                     continue
                 training_rows.append([crew_id, trn_code, trn_name, cert_no, comp_dt, expiry_dt, center])
 
-    # Populate a clean copy of the official SAIL template
+    # Populate a clean copy of the client's official SAIL template (if uploaded) or fallback template
     job_id = f"job-{uuid.uuid4().hex[:10]}"
     sail_out = OUTPUT_DIR / f"{job_id}_SAIL_Upload_Ready.xlsx"
     report_out = OUTPUT_DIR / f"{job_id}_Exception_Report.xlsx"
 
-    wb = load_workbook(TEMPLATE_PATH)
-    ws_crew = wb["Crew"]
-    for row in crew_rows:
-        ws_crew.append(row)
-    ws_lic = wb["Licenses"]
-    for row in license_rows:
-        ws_lic.append(row)
-    ws_trn = wb["Trainings"]
-    for row in training_rows:
-        ws_trn.append(row)
+    client_tpl = store.get_client_template(profile.client_id)
+    tpl_path = Path(client_tpl[1]) if client_tpl and Path(client_tpl[1]).exists() else TEMPLATE_PATH
+
+    wb = load_workbook(tpl_path)
+    if "Crew Details" in wb.sheetnames:
+        _write_real_sail_template(wb, crew_rows, license_rows, training_rows)
+    else:
+        ws_crew = wb["Crew"]
+        for row in crew_rows:
+            ws_crew.append(row)
+        ws_lic = wb["Licenses"]
+        for row in license_rows:
+            ws_lic.append(row)
+        ws_trn = wb["Trainings"]
+        for row in training_rows:
+            ws_trn.append(row)
     wb.save(sail_out)
 
     _write_exception_report(report_out, issues)

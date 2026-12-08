@@ -65,6 +65,17 @@
           <button class="btn btn-secondary btn-sm" onclick="toggleNewClientForm()">Cancel</button>
         </div>
 
+        <div class="between mt-12" style="padding:12px 14px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;">
+          <div>
+            <strong style="font-size:13px;">Official SAIL Import Template (Auto-Imports Page 1 Masters)</strong>
+            <div class="muted" id="sail-template-status">No custom SAIL template uploaded (using default 3-sheet template)</div>
+          </div>
+          <div class="row">
+            <input type="file" id="sail-template-input" accept=".xlsx" style="font-size:12px;" />
+            <button class="btn btn-primary btn-sm" onclick="uploadSailTemplate()">Upload SAIL Template</button>
+          </div>
+        </div>
+
         <div class="tabs" id="master-tabs">
           <button class="tab-btn active" data-cat="vessels" onclick="selectMasterTab('vessels')">Vessels</button>
           <button class="tab-btn" data-cat="ranks" onclick="selectMasterTab('ranks')">Ranks</button>

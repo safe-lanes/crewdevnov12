@@ -22,6 +22,7 @@ from app.models.schemas import (
 from app.services.ai_mapper import DEFAULT_AI_MODEL, ai_is_configured, analyze_and_build_profile
 from app.services.exporter import convert_and_export
 from app.services.inspector import inspect_file
+from app.services.sail_template_parser import parse_sail_template
 from app.services.sample_generator import SAMPLE_DIR, ensure_sample_files
 
 UPLOAD_DIR = Path("generated_artifacts/uploads")
@@ -84,6 +85,38 @@ def api_save_masters(client_id: str, masters: ClientMasterPack) -> ClientMasterP
     if not store.get_client(client_id):
         raise HTTPException(status_code=404, detail="Client not found")
     return store.save_client_masters(client_id, masters)
+
+
+@app.post("/api/clients/{client_id}/upload-sail-template")
+async def api_upload_sail_template(client_id: str, file: UploadFile = File(...)) -> Dict[str, object]:
+    if not store.get_client(client_id):
+        raise HTTPException(status_code=404, detail="Client not found")
+    filename = file.filename or "SAIL_Template.xlsx"
+    if not filename.lower().endswith(".xlsx"):
+        raise HTTPException(status_code=400, detail="SAIL template must be an .xlsx file")
+
+    store.TEMPLATES_DIR.mkdir(parents=True, exist_ok=True)
+    dest_path = store.TEMPLATES_DIR / f"{client_id}_{Path(filename).name}"
+    dest_path.write_bytes(await file.read())
+
+    masters, sheet_headers = parse_sail_template(dest_path)
+    store.save_client_masters(client_id, masters)
+    store.save_client_template(client_id, filename, str(dest_path))
+
+    return {
+        "client": store.get_client(client_id),
+        "masters": masters,
+        "sheets_detected": list(sheet_headers.keys()),
+        "counts": {
+            "vessels": len(masters.vessels),
+            "ranks": len(masters.ranks),
+            "manning_agents": len(masters.manning_agents),
+            "nationalities": len(masters.nationalities),
+            "trainings": len(masters.trainings),
+            "licenses": len(masters.licenses),
+            "extra_categories": len(masters.extra_masters),
+        },
+    }
 
 
 @app.get("/api/samples")

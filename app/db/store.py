@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
 import uuid
 from datetime import datetime, timezone
@@ -14,9 +15,13 @@ from app.models.schemas import (
     ConversionResult,
     MasterItem,
 )
+from app.services.sail_template_parser import parse_sail_template
 
 DATA_DIR = Path("data")
 DB_PATH = DATA_DIR / "converter.db"
+TEMPLATES_DIR = Path("data/templates")
+SUPERECO_ATTACHED = Path("attached_assets/SAIL_Crew_Import_Template_SuperEco_1796711365296.xlsx")
+SUPERECO_LOCAL = Path("sample_data/SAIL_Crew_Import_Template_SuperEco.xlsx")
 
 
 def _utc_now() -> str:
@@ -45,6 +50,13 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS client_masters (
                 client_id TEXT PRIMARY KEY REFERENCES clients(id) ON DELETE CASCADE,
                 masters_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS client_templates (
+                client_id TEXT PRIMARY KEY REFERENCES clients(id) ON DELETE CASCADE,
+                filename TEXT NOT NULL,
+                file_path TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
 
@@ -174,10 +186,38 @@ def _pacific_masters() -> ClientMasterPack:
 
 def seed_default_clients() -> None:
     with _connect() as conn:
-        count = conn.execute("SELECT COUNT(*) FROM clients").fetchone()[0]
-        if count > 0:
-            return
         now = _utc_now()
+
+        # Always ensure SuperEco real SAIL template client exists if template file is present
+        supereco_exists = conn.execute("SELECT 1 FROM clients WHERE id = 'client-supereco'").fetchone()
+        if not supereco_exists:
+            if SUPERECO_ATTACHED.exists() and not SUPERECO_LOCAL.exists():
+                SUPERECO_LOCAL.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(SUPERECO_ATTACHED, SUPERECO_LOCAL)
+            if SUPERECO_LOCAL.exists():
+                parsed_masters, _ = parse_sail_template(SUPERECO_LOCAL)
+                conn.execute(
+                    "INSERT INTO clients (id, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+                    (
+                        "client-supereco",
+                        "SuperEco (Real SAIL Template)",
+                        "Loaded directly from SAIL_Crew_Import_Template_SuperEco.xlsx (Page 1 masters auto-imported)",
+                        now,
+                        now,
+                    ),
+                )
+                conn.execute(
+                    "INSERT INTO client_masters (client_id, masters_json, updated_at) VALUES (?, ?, ?)",
+                    ("client-supereco", parsed_masters.model_dump_json(), now),
+                )
+                conn.execute(
+                    "INSERT INTO client_templates (client_id, filename, file_path, updated_at) VALUES (?, ?, ?, ?)",
+                    ("client-supereco", SUPERECO_LOCAL.name, str(SUPERECO_LOCAL), now),
+                )
+
+        existing_dummy = conn.execute("SELECT 1 FROM clients WHERE id = 'client-oceanic'").fetchone()
+        if existing_dummy:
+            return
         seeds = [
             (
                 "client-oceanic",
@@ -205,14 +245,57 @@ def seed_default_clients() -> None:
 
 def list_clients() -> List[ClientRecord]:
     with _connect() as conn:
-        rows = conn.execute("SELECT * FROM clients ORDER BY created_at ASC").fetchall()
+        rows = conn.execute(
+            """
+            SELECT c.*, t.filename AS sail_template_filename
+            FROM clients c
+            LEFT JOIN client_templates t ON t.client_id = c.id
+            ORDER BY CASE WHEN c.id = 'client-supereco' THEN 0 ELSE 1 END, c.created_at ASC
+            """
+        ).fetchall()
     return [ClientRecord(**dict(r)) for r in rows]
 
 
 def get_client(client_id: str) -> Optional[ClientRecord]:
     with _connect() as conn:
-        row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
+        row = conn.execute(
+            """
+            SELECT c.*, t.filename AS sail_template_filename
+            FROM clients c
+            LEFT JOIN client_templates t ON t.client_id = c.id
+            WHERE c.id = ?
+            """,
+            (client_id,),
+        ).fetchone()
     return ClientRecord(**dict(row)) if row else None
+
+
+def save_client_template(client_id: str, filename: str, file_path: str) -> None:
+    now = _utc_now()
+    with _connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO client_templates (client_id, filename, file_path, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(client_id) DO UPDATE SET
+                filename = excluded.filename,
+                file_path = excluded.file_path,
+                updated_at = excluded.updated_at
+            """,
+            (client_id, filename, file_path, now),
+        )
+        conn.execute("UPDATE clients SET updated_at = ? WHERE id = ?", (now, client_id))
+
+
+def get_client_template(client_id: str) -> Optional[Tuple[str, str]]:
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT filename, file_path FROM client_templates WHERE client_id = ?",
+            (client_id,),
+        ).fetchone()
+    if not row:
+        return None
+    return (row["filename"], row["file_path"])
 
 
 def create_client(name: str, description: str = "") -> ClientRecord:

@@ -38,12 +38,14 @@ class ClientMasterPack(BaseModel):
     trainings: List[MasterItem] = Field(default_factory=list)
     licenses: List[MasterItem] = Field(default_factory=list)
     manning_agents: List[MasterItem] = Field(default_factory=list)
+    extra_masters: Dict[str, List[MasterItem]] = Field(default_factory=dict)
 
 
 class ClientRecord(BaseModel):
     id: str
     name: str
     description: str = ""
+    sail_template_filename: Optional[str] = None
     created_at: str
     updated_at: str
 

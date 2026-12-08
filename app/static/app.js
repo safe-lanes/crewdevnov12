@@ -95,8 +95,37 @@ async function loadMasters() {
   state.masters = await api(`/api/clients/${state.selectedClientId}/masters`);
   const c = getSelectedClient();
   document.getElementById("step2-client-name").textContent = c ? c.name : state.selectedClientId;
+  const tplEl = document.getElementById("sail-template-status");
+  if (tplEl) {
+    tplEl.innerHTML = c?.sail_template_filename
+      ? `Active template: <strong>${esc(c.sail_template_filename)}</strong> (exports directly into this 14-sheet SAIL workbook)`
+      : `Using default 3-sheet template — upload this client's official SAIL Crew Import Template (.xlsx) to auto-import Page 1 masters.`;
+  }
   renderMasterTabs();
   renderMasterTable();
+}
+
+async function uploadSailTemplate() {
+  const input = document.getElementById("sail-template-input");
+  if (!input.files.length) return showBanner("Choose a SAIL Crew Import Template (.xlsx) first.", "warn");
+  const fd = new FormData();
+  fd.append("file", input.files[0]);
+  try {
+    showBanner("Parsing SAIL template and extracting Page 1 masters...", "info");
+    const res = await api(`/api/clients/${state.selectedClientId}/upload-sail-template`, {
+      method: "POST",
+      body: fd,
+    });
+    input.value = "";
+    await loadClients(state.selectedClientId);
+    const c = res.counts;
+    showBanner(
+      `Imported SAIL template (${res.sheets_detected.length} data sheets): ${c.vessels} vessels, ${c.ranks} ranks, ${c.manning_agents} manning agents, ${c.nationalities} nationalities, ${c.trainings} trainings, ${c.licenses} licenses.`,
+      "ok"
+    );
+  } catch (err) {
+    showBanner(`Template import failed: ${err.message}`, "warn");
+  }
 }
 
 function toggleNewClientForm() {
