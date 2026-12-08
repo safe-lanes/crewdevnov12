@@ -113,7 +113,7 @@ export function CrewExportDialog({ open, onOpenChange, crewRows, rankOrder, getV
 
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!isExporting) onOpenChange(next); }}>
-            <DialogContent className="max-w-3xl w-[95vw] max-h-[90vh] overflow-y-auto" data-testid="dialog-crew-export">
+            <DialogContent className="max-w-5xl w-[95vw] max-h-[90vh] overflow-y-auto grid-cols-[minmax(0,1fr)]" data-testid="dialog-crew-export">
                 <DialogHeader>
                     <DialogTitle className="text-lg font-semibold text-[#2c3e50]">Export Crew Details</DialogTitle>
                     <p className="text-xs text-[#8798ad]" data-testid="text-export-source-count">
