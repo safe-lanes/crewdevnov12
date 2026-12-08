@@ -135,3 +135,74 @@ export function requirePermission(
   middleware.permissionRequirement = { menuName, action };
   return middleware;
 }
+
+/**
+ * Requires one explicit Access Control action on ANY of the listed active menus.
+ * Used when a single endpoint serves two tabs with distinct Access Control rows
+ * (for example Vessel → Crew List and Vessel → Planning).
+ */
+export function requireAnyPermission(
+  menuNames: string[],
+  action: PermissionAction,
+) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const roleResolution = await resolveRequestRole(req);
+    if (!roleResolution.ok) {
+      deny(res);
+      return;
+    }
+
+    try {
+      const db = getDb();
+      const normalized = menuNames.map((n) => n.trim().toLocaleLowerCase());
+      const menus = await db
+        .select({
+          menuId: admMenuMasterAc.muid,
+          menuName: sql<string>`lower(btrim(${admMenuMasterAc.name}))`,
+        })
+        .from(admMenuMasterAc)
+        .where(
+          and(
+            eq(admMenuMasterAc.isDeleted, false),
+            eq(admMenuMasterAc.isActive, true),
+            sql`lower(btrim(${admMenuMasterAc.name})) IN (${sql.join(normalized.map((n) => sql`${n}`), sql`, `)})`,
+          ),
+        );
+
+      const requiredColumn = ACTION_COLUMNS[action];
+      for (const name of normalized) {
+        const matchedMenus = menus.filter((m: { menuId: string; menuName: string }) => m.menuName === name);
+        if (matchedMenus.length !== 1) continue;
+        const grants = await db
+          .select({
+            canview: admRoleAccessAc.canview,
+            cancreate: admRoleAccessAc.cancreate,
+            canedit: admRoleAccessAc.canedit,
+            candelete: admRoleAccessAc.candelete,
+          })
+          .from(admRoleAccessAc)
+          .where(
+            and(
+              eq(admRoleAccessAc.roleId, roleResolution.role.roleId),
+              eq(admRoleAccessAc.menuId, matchedMenus[0].menuId),
+              eq(admRoleAccessAc.isDeleted, false),
+            ),
+          );
+        if (grants.length === 1 && grants[0][requiredColumn] === true) {
+          next();
+          return;
+        }
+      }
+
+      deny(res);
+    } catch (error: unknown) {
+      console.error("[RequireAnyPermission] permission_check_error", {
+        menuNames,
+        action,
+        roleId: roleResolution.role.roleId,
+        error,
+      });
+      deny(res);
+    }
+  };
+}

@@ -60,18 +60,45 @@ export class AlertsRepository {
     return updated;
   }
 
-  async getUnacknowledgedAlertEventsForRole(userType: string, roleName: string | null): Promise<AlertEventV2[]> {
+  async getUnacknowledgedAlertEventsForRole(
+    userType: string,
+    roleName: string | null,
+    options?: { partCAllowed?: boolean; shipVesselUuids?: string[] | null },
+  ): Promise<AlertEventV2[]> {
     const db = getDb();
     const conditions: any[] = [
       sql`${alertEventsV2.ackBy} IS NULL`,
       eq(alertEventsV2.isDeleted, false)
     ];
 
+    const partCAllowed = options?.partCAllowed ?? false;
+    const shipVesselUuids = options?.shipVesselUuids ?? null;
+
+    if (!partCAllowed) {
+      conditions.push(sql`${alertEventsV2.alertType} NOT IN ('document_expiration', 'visa_expiration')`);
+    } else if (shipVesselUuids !== null) {
+      if (shipVesselUuids.length === 0) {
+        conditions.push(sql`${alertEventsV2.alertType} NOT IN ('document_expiration', 'visa_expiration')`);
+      } else {
+        conditions.push(sql`(
+          ${alertEventsV2.alertType} NOT IN ('document_expiration', 'visa_expiration')
+          OR EXISTS (
+            SELECT 1 FROM crew_assignments ca
+            WHERE ca.crew_uuid = ${alertEventsV2.objectId}
+              AND ca.vessel_uuid IN (${sql.join(shipVesselUuids.map((v) => sql`${v}`), sql`, `)})
+              AND NOT coalesce(ca.is_deleted, false)
+              AND ca.is_current = true
+              AND ca.assignment_type = 'OnBoard'
+              AND (ca.sign_off_date IS NULL OR ca.sign_off_date = '')
+          )
+        )`);
+      }
+    }
+
     const normUserType = userType.toLowerCase();
     const normRoleName = roleName ? roleName.toLowerCase() : "";
 
-    // Admin userType or role sees all alerts
-        // Admin role sees all alerts
+    // Admin role sees all alerts (still subject to Part C DB predicate above)
     if (
       normRoleName === 'admin' ||
       normRoleName === 'sail admin' ||

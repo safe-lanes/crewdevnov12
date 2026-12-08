@@ -12,7 +12,7 @@ import {
 } from "./controllers";
 import { importUploadMiddleware, tenantContextGuard } from "./middleware/importUpload";
 import { getOnboardTrainingCompliance } from "./controllers/onboardTrainingComplianceController";
-import { requirePermission } from "../../middleware/requirePermission";
+import { requirePermission, requireAnyPermission } from "../../middleware/requirePermission";
 import { checkTrainingSuggestions } from "../training-needs/complianceSuggestionController";
 import { getRelieverTrainingCompliance } from "./controllers/trainingComplianceController";
 import { getTrainingChecklistHistory } from "./controllers/trainingChecklistHistoryController";
@@ -54,7 +54,7 @@ router.get("/training/:vesselUuid", trainingController.getVesselCrewTrainings);
 // Oil Major Rules endpoint
 router.get("/oil-major-rules", oilMajorRulesController.getAll);
 
-router.get("/:vesselUuid/planning", vesselPlanningController.getByVesselUuid);
+router.get("/:vesselUuid/planning", requireAnyPermission(["Crew List", "Planning"], "view"), vesselPlanningController.getByVesselUuid);
 router.get("/:vesselUuid/crew-list-export", requirePermission("Crew List", "view"), vesselPlanningController.getCrewListExport);
 // Sign-on conflict check endpoint
 router.get("/planning/check-sign-on-conflict/:crewUuid", vesselPlanningController.checkSignOnConflict);

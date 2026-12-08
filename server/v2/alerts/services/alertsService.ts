@@ -11,8 +11,16 @@ import { differenceInDays } from "date-fns";
 const alertsRepository = new AlertsRepository();
 
 export class AlertsService {
-  async getUnacknowledgedAlertEventsForRole(userType: string, roleName: string | null): Promise<AlertEventV2[]> {
-    return await alertsRepository.getUnacknowledgedAlertEventsForRole(userType, roleName);
+  async getUnacknowledgedAlertEventsForRole(
+    userType: string,
+    roleName: string | null,
+    options?: { partCAllowed?: boolean; shipVesselUuids?: string[] | null },
+  ): Promise<AlertEventV2[]> {
+    return await alertsRepository.getUnacknowledgedAlertEventsForRole(userType, roleName, options);
+  }
+
+  async getAlertEvent(aeuuid: string): Promise<AlertEventV2 | undefined> {
+    return await alertsRepository.getAlertEvent(aeuuid);
   }
 
   async acknowledgeAlertEvent(aeuuid: string, userId: string): Promise<AlertEventV2> {
