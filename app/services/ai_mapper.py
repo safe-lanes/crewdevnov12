@@ -102,22 +102,25 @@ def _normalize(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
-def _best_master_match_local(raw_val: str, items: List[MasterItem]) -> ValueMappingEntry:
+def _best_master_match_with_score_local(raw_val: str, items: List[MasterItem]) -> Tuple[ValueMappingEntry, float]:
     norm_val = _normalize(raw_val)
     if not norm_val:
-        return ValueMappingEntry(source_value=raw_val, confidence="unmapped", reason="Empty value")
+        return ValueMappingEntry(source_value=raw_val, confidence="unmapped", reason="Empty value"), 0.0
 
     # 1. Exact match on code, name, or alias
     for item in items:
         candidates = [item.code, item.name, *item.aliases]
         for cand in candidates:
             if _normalize(cand) == norm_val:
-                return ValueMappingEntry(
-                    source_value=raw_val,
-                    sail_code=item.code,
-                    sail_name=item.name,
-                    confidence="high",
-                    reason=f"Exact match on '{cand}'",
+                return (
+                    ValueMappingEntry(
+                        source_value=raw_val,
+                        sail_code=item.code,
+                        sail_name=item.name,
+                        confidence="high",
+                        reason=f"Exact match on '{cand}'",
+                    ),
+                    100.0,
                 )
 
     # 2. RapidFuzz similarity across code, name, and aliases
@@ -136,28 +139,85 @@ def _best_master_match_local(raw_val: str, items: List[MasterItem]) -> ValueMapp
                 best_cand = cand
 
     if best_item and best_score >= 85:
-        return ValueMappingEntry(
-            source_value=raw_val,
-            sail_code=best_item.code,
-            sail_name=best_item.name,
-            confidence="high",
-            reason=f"Fuzzy match ({int(best_score)}%) with '{best_cand}'",
+        return (
+            ValueMappingEntry(
+                source_value=raw_val,
+                sail_code=best_item.code,
+                sail_name=best_item.name,
+                confidence="high",
+                reason=f"Fuzzy match ({int(best_score)}%) with '{best_cand}'",
+            ),
+            best_score,
         )
     if best_item and best_score >= 68:
-        return ValueMappingEntry(
-            source_value=raw_val,
-            sail_code=best_item.code,
-            sail_name=best_item.name,
-            confidence="medium",
-            reason=f"Partial fuzzy match ({int(best_score)}%) with '{best_cand}' — review recommended",
+        return (
+            ValueMappingEntry(
+                source_value=raw_val,
+                sail_code=best_item.code,
+                sail_name=best_item.name,
+                confidence="medium",
+                reason=f"Partial fuzzy match ({int(best_score)}%) with '{best_cand}' — review recommended",
+            ),
+            best_score,
         )
-    return ValueMappingEntry(
-        source_value=raw_val,
-        sail_code=None,
-        sail_name=None,
-        confidence="unmapped",
-        reason=f"No reliable match in client SAIL masters (best score {int(best_score)}%)",
+    return (
+        ValueMappingEntry(
+            source_value=raw_val,
+            sail_code=None,
+            sail_name=None,
+            confidence="unmapped",
+            reason=f"No reliable match in client SAIL masters (best score {int(best_score)}%)",
+        ),
+        best_score,
     )
+
+
+def _best_master_match_local(raw_val: str, items: List[MasterItem]) -> ValueMappingEntry:
+    entry, _ = _best_master_match_with_score_local(raw_val, items)
+    return entry
+
+
+def _best_cross_category_match_local(
+    raw_val: str,
+    primary_cat: str,
+    masters: ClientMasterPack,
+) -> ValueMappingEntry:
+    """
+    For licenses and trainings, checks BOTH master lists so a training accidentally placed
+    in a client's Licenses sheet (or a license placed in Trainings) is automatically
+    recognized and routed to the right SAIL sheet.
+    """
+    if primary_cat not in ("licenses", "trainings"):
+        return _best_master_match_local(raw_val, getattr(masters, primary_cat))
+
+    other_cat = "trainings" if primary_cat == "licenses" else "licenses"
+    primary_items = getattr(masters, primary_cat)
+    other_items = getattr(masters, other_cat)
+
+    primary_entry, primary_score = _best_master_match_with_score_local(raw_val, primary_items)
+    primary_entry.target_category = primary_cat
+
+    if not other_items:
+        return primary_entry
+
+    other_entry, other_score = _best_master_match_with_score_local(raw_val, other_items)
+
+    # Only auto-route across categories on a HIGH-confidence match so weak partial
+    # overlaps (e.g. "Medical Fitness" vs "Medical First Aid") stay unmapped for review.
+    should_reroute = (
+        other_entry.confidence == "high"
+        and (
+            primary_entry.confidence != "high"
+            or (other_score >= primary_score + 10)
+        )
+    )
+    if should_reroute:
+        target_label = "Trainings" if other_cat == "trainings" else "Licenses"
+        other_entry.target_category = other_cat
+        other_entry.reason = f"Auto-routed to {target_label}: {other_entry.reason}"
+        return other_entry
+
+    return primary_entry
 
 
 def _detect_wide_columns(headers: List[str], masters: ClientMasterPack) -> List[WideColumnMapping]:
@@ -399,19 +459,33 @@ def _map_values_openai(
     category: str,
     unknown_values: List[str],
     masters: List[MasterItem],
+    other_category: Optional[str] = None,
+    other_masters: Optional[List[MasterItem]] = None,
 ) -> List[ValueMappingEntry]:
     from openai import OpenAI
 
     client = OpenAI()
-    # Pre-filter candidates if master list is large
     master_payload = [m.model_dump() for m in masters[:150]]
+    cross_prompt = ""
+    if other_category and other_masters:
+        other_payload = [m.model_dump() for m in other_masters[:150]]
+        cross_prompt = (
+            f"\nIMPORTANT — Cross-category check: Clients frequently misfile trainings inside their Licenses sheet "
+            f"or licenses inside their Trainings sheet.\n"
+            f"- Set target_category='{category}' if the item belongs to {category}, OR set target_category='{other_category}' "
+            f"if it actually belongs to the client's SAIL {other_category} master list.\n"
+            f"- ONLY use a sail_code that appears verbatim in the master list for the chosen target_category.\n"
+            f"Client SAIL {other_category} master list: {json.dumps(other_payload)}\n"
+        )
+
     prompt = (
-        f"Map each unique client value in category '{category}' to the closest item in this client's SAIL master list.\n"
+        f"Map each unique client value found in sheet category '{category}' to the closest item in this client's SAIL master list.\n"
         "Rules:\n"
         "- ONLY use sail_code values that appear verbatim in the provided SAIL master list.\n"
         "- If there is no true semantic match (e.g. an internal company course with no equivalent), set sail_code=null and confidence='unmapped'.\n"
         "- Never guess unrelated codes.\n"
         f"Client SAIL {category} master list: {json.dumps(master_payload)}\n"
+        f"{cross_prompt}"
         f"Unique client values to map: {json.dumps(unknown_values)}"
     )
     resp = client.beta.chat.completions.parse(
@@ -426,16 +500,29 @@ def _map_values_openai(
     if not parsed:
         raise RuntimeError(f"OpenAI returned empty value mapping for {category}.")
 
-    valid_lookup = {m.code: m.name for m in masters}
+    primary_lookup = {m.code: m.name for m in masters}
+    other_lookup = {m.code: m.name for m in (other_masters or [])}
     sanitized: List[ValueMappingEntry] = []
     for entry in parsed.mappings:
-        if entry.sail_code and entry.sail_code not in valid_lookup:
+        target_cat = entry.target_category or (category if category in ("licenses", "trainings") else None)
+        if other_category and target_cat == other_category:
+            lookup = other_lookup
+        else:
+            lookup = primary_lookup
+            if category in ("licenses", "trainings"):
+                target_cat = category
+        entry.target_category = target_cat if category in ("licenses", "trainings") else None
+
+        if entry.sail_code and entry.sail_code not in lookup:
             entry.sail_code = None
             entry.sail_name = None
             entry.confidence = "unmapped"
             entry.reason = "Rejected: code not in client SAIL masters"
         elif entry.sail_code:
-            entry.sail_name = valid_lookup[entry.sail_code]
+            entry.sail_name = lookup[entry.sail_code]
+            if other_category and target_cat == other_category and "routed" not in entry.reason.lower():
+                target_label = "Trainings" if other_category == "trainings" else "Licenses"
+                entry.reason = f"Auto-routed to {target_label}: {entry.reason}"
         sanitized.append(entry)
     return sanitized
 
@@ -515,6 +602,9 @@ def analyze_and_build_profile(
 
         cat_masters = master_lists[cat]
         valid_codes = {m.code: m.name for m in cat_masters}
+        other_cat = "trainings" if cat == "licenses" else ("licenses" if cat == "trainings" else None)
+        other_masters = master_lists[other_cat] if other_cat else []
+        other_valid_codes = {m.code: m.name for m in other_masters}
         cat_mem = value_memory.get(cat, {})
 
         resolved: List[ValueMappingEntry] = []
@@ -522,21 +612,30 @@ def analyze_and_build_profile(
 
         for val in raw_values:
             mem_hit = cat_mem.get(val.strip().lower())
-            if mem_hit and mem_hit[0] in valid_codes:
-                resolved.append(
-                    ValueMappingEntry(
-                        source_value=val,
-                        sail_code=mem_hit[0],
-                        sail_name=valid_codes[mem_hit[0]],
-                        confidence="high",
-                        reason="Reused from saved client mapping memory",
+            if mem_hit:
+                mem_code, _mem_name, mem_target = mem_hit
+                eff_target = mem_target or (cat if cat in ("licenses", "trainings") else None)
+                target_lookup = other_valid_codes if (other_cat and eff_target == other_cat) else valid_codes
+                if mem_code in target_lookup:
+                    resolved.append(
+                        ValueMappingEntry(
+                            source_value=val,
+                            sail_code=mem_code,
+                            sail_name=target_lookup[mem_code],
+                            target_category=eff_target if cat in ("licenses", "trainings") else None,
+                            confidence="high",
+                            reason=(
+                                f"Reused from saved client memory (routed to {eff_target})"
+                                if (other_cat and eff_target == other_cat)
+                                else "Reused from saved client mapping memory"
+                            ),
+                        )
                     )
-                )
-            else:
-                unknown.append(val)
+                    continue
+            unknown.append(val)
 
         if unknown:
-            if not cat_masters:
+            if not cat_masters and not other_masters:
                 # Client has not loaded a SAIL master list for this category yet (e.g. Trainings/Licenses pending)
                 for val in unknown:
                     resolved.append(
@@ -544,18 +643,19 @@ def analyze_and_build_profile(
                             source_value=val,
                             sail_code=val,
                             sail_name=val,
+                            target_category=cat if cat in ("licenses", "trainings") else None,
                             confidence="medium",
                             reason=f"No SAIL {cat} master list loaded yet — pass-through until masters are added",
                         )
                     )
             elif use_ai:
-                ai_entries = _map_values_openai(cat, unknown, cat_masters)
+                ai_entries = _map_values_openai(cat, unknown, cat_masters, other_cat, other_masters)
                 by_src = {e.source_value: e for e in ai_entries}
                 for val in unknown:
-                    resolved.append(by_src.get(val) or _best_master_match_local(val, cat_masters))
+                    resolved.append(by_src.get(val) or _best_cross_category_match_local(val, cat, masters))
             else:
                 for val in unknown:
-                    resolved.append(_best_master_match_local(val, cat_masters))
+                    resolved.append(_best_cross_category_match_local(val, cat, masters))
 
         # Sort so unmapped / low / medium appear first for human review
         order = {"unmapped": 0, "low": 1, "medium": 2, "high": 3}

@@ -28,9 +28,14 @@ def _master_lookup(items: List[MasterItem]) -> Dict[str, str]:
     return {m.code: m.name for m in items}
 
 
-def _value_map_lookup(profile: ClientMappingProfile, category: str) -> Dict[str, Tuple[Optional[str], Optional[str]]]:
+def _value_map_lookup(
+    profile: ClientMappingProfile, category: str
+) -> Dict[str, Tuple[Optional[str], Optional[str], Optional[str]]]:
     entries = profile.value_mappings.get(category, [])
-    return {e.source_value.strip().lower(): (e.sail_code, e.sail_name) for e in entries}
+    return {
+        e.source_value.strip().lower(): (e.sail_code, e.sail_name, e.target_category)
+        for e in entries
+    }
 
 
 def _extract_field(
@@ -63,7 +68,7 @@ def _extract_field(
 def _resolve_master(
     raw_val: str,
     category: str,
-    vmap: Dict[str, Tuple[Optional[str], Optional[str]]],
+    vmap: Dict[str, Tuple[Optional[str], Optional[str], Optional[str]]],
     valid_masters: Dict[str, str],
     issues: List[ValidationIssue],
     sheet_name: str,
@@ -270,6 +275,7 @@ def convert_and_export(
     crew_rows: List[List[str]] = []
     license_rows: List[List[str]] = []
     training_rows: List[List[str]] = []
+    rerouted_count = 0
     seen_crew_ids = set()
 
     for sm in profile.sheets:
@@ -421,13 +427,21 @@ def convert_and_export(
                 rnum = int(rec.get("__row_number__", 0))
                 crew_id = _extract_field(rec, sm, "crew_id", issues, rnum, "")
                 raw_lic = _extract_field(rec, sm, "license_name", issues, rnum, crew_id)
-                lic_code, lic_name = _resolve_master(
-                    raw_lic, "licenses", vmap_lics, valid_lics, issues, sm.sheet_name, rnum, crew_id, required=True
-                )
                 lic_no = _extract_field(rec, sm, "license_number", issues, rnum, crew_id)
                 issue_dt = _extract_field(rec, sm, "issue_date", issues, rnum, crew_id)
                 expiry_dt = _extract_field(rec, sm, "expiry_date", issues, rnum, crew_id)
                 authority = _extract_field(rec, sm, "issuing_authority", issues, rnum, crew_id)
+
+                hit = vmap_lics.get(raw_lic.strip().lower()) if raw_lic else None
+                if hit and hit[2] == "trainings" and hit[0] and hit[0] in valid_trns:
+                    # Smart cross-routing: client placed a Training inside their Licenses sheet
+                    training_rows.append([crew_id, hit[0], valid_trns[hit[0]], lic_no, issue_dt, expiry_dt, authority])
+                    rerouted_count += 1
+                    continue
+
+                lic_code, lic_name = _resolve_master(
+                    raw_lic, "licenses", vmap_lics, valid_lics, issues, sm.sheet_name, rnum, crew_id, required=True
+                )
                 if not lic_code:
                     continue
                 license_rows.append([crew_id, lic_code, lic_name, lic_no, issue_dt, expiry_dt, authority])
@@ -437,13 +451,21 @@ def convert_and_export(
                 rnum = int(rec.get("__row_number__", 0))
                 crew_id = _extract_field(rec, sm, "crew_id", issues, rnum, "")
                 raw_trn = _extract_field(rec, sm, "training_name", issues, rnum, crew_id)
-                trn_code, trn_name = _resolve_master(
-                    raw_trn, "trainings", vmap_trns, valid_trns, issues, sm.sheet_name, rnum, crew_id, required=True
-                )
                 cert_no = _extract_field(rec, sm, "certificate_number", issues, rnum, crew_id)
                 comp_dt = _extract_field(rec, sm, "completion_date", issues, rnum, crew_id)
                 expiry_dt = _extract_field(rec, sm, "expiry_date", issues, rnum, crew_id)
                 center = _extract_field(rec, sm, "training_center", issues, rnum, crew_id)
+
+                hit = vmap_trns.get(raw_trn.strip().lower()) if raw_trn else None
+                if hit and hit[2] == "licenses" and hit[0] and hit[0] in valid_lics:
+                    # Smart cross-routing: client placed a License/DCE inside their Trainings sheet
+                    license_rows.append([crew_id, hit[0], valid_lics[hit[0]], cert_no, comp_dt, expiry_dt, center])
+                    rerouted_count += 1
+                    continue
+
+                trn_code, trn_name = _resolve_master(
+                    raw_trn, "trainings", vmap_trns, valid_trns, issues, sm.sheet_name, rnum, crew_id, required=True
+                )
                 if not trn_code:
                     continue
                 training_rows.append([crew_id, trn_code, trn_name, cert_no, comp_dt, expiry_dt, center])
@@ -482,6 +504,7 @@ def convert_and_export(
         total_crew=len(crew_rows),
         total_licenses=len(license_rows),
         total_trainings=len(training_rows),
+        rerouted_count=rerouted_count,
         error_count=err_count,
         warning_count=warn_count,
         issues=issues,

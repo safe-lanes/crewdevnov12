@@ -167,3 +167,86 @@ def test_supereco_real_sail_template_import_and_export():
         assert wb["Travel Documents"].cell(2, 7).value == "CRW-001-D1_Passport"
         wb.close()
         tmp.unlink(missing_ok=True)
+
+
+def test_smart_cross_routing_training_in_licenses_and_vice_versa():
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    ws_crew = wb.active
+    ws_crew.title = "Crew"
+    ws_crew.append(["Crew ID", "Surname", "Given Name", "Rank", "Nationality", "DOB", "Vessel"])
+    ws_crew.append(["SE-101", "Patel", "Rohan", "2nd Engineer", "Indian", "1990-04-12", "Aldebaran"])
+
+    # Client accidentally copied Trainings (PST, AFF) into Licenses sheet alongside a real License
+    ws_lic = wb.create_sheet("Licenses")
+    ws_lic.append(["Crew ID", "License Type", "Doc No", "Issue Date", "Expiry Date", "Authority"])
+    ws_lic.append(["SE-101", "DCE_Oil_Operation", "DCE-001", "2023-01-10", "2028-01-10", "Liberia"])
+    ws_lic.append(["SE-101", "PST", "PST-999", "2024-02-01", "2029-02-01", "Maritime Academy"])
+    ws_lic.append(["SE-101", "Advanced Fire Fighting", "AFF-888", "2024-03-01", "2029-03-01", "Maritime Academy"])
+
+    # Client accidentally copied a License (COC 2nd Engineer) into Trainings sheet
+    ws_trn = wb.create_sheet("Trainings")
+    ws_trn.append(["Crew ID", "Course Name", "Cert No", "Completion Date", "Expiry Date", "Training Center"])
+    ws_trn.append(["SE-101", "COC 2nd Engineer", "COC-2E-55", "2022-05-01", "2027-05-01", "DG Shipping"])
+    ws_trn.append(["SE-101", "Basic Safety Training", "BST-111", "2024-01-15", "2029-01-15", "Maritime Academy"])
+
+    sample_path = Path("generated_artifacts/_test_cross_route_input.xlsx")
+    sample_path.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(sample_path)
+
+    try:
+        with TestClient(app) as client:
+            with sample_path.open("rb") as f:
+                res = client.post(
+                    "/api/clients/client-supereco/analyze",
+                    files={"file": ("cross_route.xlsx", f, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+                )
+            assert res.status_code == 200
+            data = res.json()
+            lic_maps = {m["source_value"]: m for m in data["profile"]["value_mappings"]["licenses"]}
+            trn_maps = {m["source_value"]: m for m in data["profile"]["value_mappings"]["trainings"]}
+
+            # PST & Advanced Fire Fighting in Licenses should auto-route to Trainings!
+            assert lic_maps["PST"]["target_category"] == "trainings"
+            assert lic_maps["PST"]["sail_code"] == "SA001"
+            assert lic_maps["Advanced Fire Fighting"]["target_category"] == "trainings"
+            assert lic_maps["Advanced Fire Fighting"]["sail_code"] == "SA006"
+            assert lic_maps["DCE_Oil_Operation"]["target_category"] == "licenses"
+            assert lic_maps["DCE_Oil_Operation"]["sail_code"] == "LIC001"
+
+            # COC 2nd Engineer in Trainings should auto-route to Licenses!
+            assert trn_maps["COC 2nd Engineer"]["target_category"] == "licenses"
+            assert trn_maps["COC 2nd Engineer"]["sail_code"] == "LIC011"
+            assert trn_maps["Basic Safety Training"]["target_category"] == "trainings"
+            assert trn_maps["Basic Safety Training"]["sail_code"] == "SA005"
+
+            # Convert and verify final SuperEco 14-sheet workbook places rows in the RIGHT sheets
+            conv = client.post(
+                "/api/clients/client-supereco/convert",
+                json={"file_id": data["file_id"], "profile": data["profile"]},
+            )
+            assert conv.status_code == 200
+            result = conv.json()
+            assert result["total_crew"] == 1
+            assert result["total_licenses"] == 2  # DCE_Oil_Operation + rerouted COC 2nd Engineer
+            assert result["total_trainings"] == 3  # BST + rerouted PST + rerouted AFF
+            assert result["rerouted_count"] == 3
+            assert result["error_count"] == 0
+
+            dl = client.get(result["sail_download_url"])
+            out_path = Path("generated_artifacts/_test_cross_route_out.xlsx")
+            out_path.write_bytes(dl.content)
+            out_wb = load_workbook(out_path)
+            lic_names = [out_wb["Licenses & Certificates"].cell(r, 2).value for r in (2, 3)]
+            trn_names = [out_wb["Training Courses"].cell(r, 2).value for r in (2, 3, 4)]
+            assert set(lic_names) == {"DCE_Oil_Operation", "COC 2nd Engineer"}
+            assert set(trn_names) == {
+                "Personal Survival Techniques (PST)",
+                "Advanced Fire Fighting (AFF)",
+                "Basic Safety Training",
+            }
+            out_wb.close()
+            out_path.unlink(missing_ok=True)
+    finally:
+        sample_path.unlink(missing_ok=True)

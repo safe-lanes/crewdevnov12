@@ -343,15 +343,19 @@ function renderValueMappings() {
   for (const [cat, label] of categories) {
     const entries = state.profile.value_mappings[cat] || [];
     if (!entries.length) continue;
-    const masterList = state.masters[cat] || [];
+    const isCrossRoutable = cat === "licenses" || cat === "trainings";
     html += `<h4 style="margin:14px 0 6px;">${esc(label)} (${entries.length})</h4>`;
     html += `<table><thead><tr>
       <th>Client Value</th>
+      ${isCrossRoutable ? `<th style="width:155px;">Target SAIL Sheet</th>` : ""}
       <th>Mapped SAIL Master (${esc(state.profile.client_name)})</th>
       <th style="width:110px;">Confidence</th>
       <th>Reason</th>
     </tr></thead><tbody>`;
     entries.forEach((entry, idx) => {
+      const effCat = isCrossRoutable ? (entry.target_category || cat) : cat;
+      const isRerouted = isCrossRoutable && effCat !== cat;
+      const masterList = state.masters[effCat] || [];
       const options = [`<option value="">-- Unmapped --</option>`]
         .concat(
           masterList.map(
@@ -360,8 +364,18 @@ function renderValueMappings() {
           )
         )
         .join("");
-      html += `<tr>
+      const targetCell = isCrossRoutable
+        ? `<td>
+            <select onchange="updateTargetCategory('${cat}', ${idx}, this.value)" style="min-width:130px;">
+              <option value="licenses" ${effCat === "licenses" ? "selected" : ""}>Licenses</option>
+              <option value="trainings" ${effCat === "trainings" ? "selected" : ""}>Trainings</option>
+            </select>
+            ${isRerouted ? `<div style="margin-top:4px;"><span class="badge badge-ai">Routed &rarr; ${effCat === "trainings" ? "Trainings" : "Licenses"}</span></div>` : ""}
+          </td>`
+        : "";
+      html += `<tr ${isRerouted ? `style="background:#f5f3ff;"` : ""}>
         <td><strong>${esc(entry.source_value)}</strong></td>
+        ${targetCell}
         <td>
           <select onchange="updateValueMapping('${cat}', ${idx}, this.value)" style="min-width:260px;">
             ${options}
@@ -376,14 +390,31 @@ function renderValueMappings() {
   container.innerHTML = html || `<p class="muted">No categorical values detected to map.</p>`;
 }
 
+function updateTargetCategory(cat, idx, newTargetCat) {
+  const entry = state.profile.value_mappings[cat][idx];
+  entry.target_category = newTargetCat;
+  entry.sail_code = null;
+  entry.sail_name = null;
+  entry.confidence = "unmapped";
+  entry.reason =
+    newTargetCat !== cat
+      ? `Routed to ${newTargetCat === "trainings" ? "Trainings" : "Licenses"} by reviewer — pick master`
+      : "Switched back to original sheet by reviewer — pick master";
+  renderValueMappings();
+}
+
 function updateValueMapping(cat, idx, newCode) {
   const entry = state.profile.value_mappings[cat][idx];
-  const master = (state.masters[cat] || []).find((m) => m.code === newCode);
+  const effCat = (cat === "licenses" || cat === "trainings") ? (entry.target_category || cat) : cat;
+  const master = (state.masters[effCat] || []).find((m) => m.code === newCode);
   if (master) {
     entry.sail_code = master.code;
     entry.sail_name = master.name;
     entry.confidence = "high";
-    entry.reason = "Approved by human reviewer";
+    entry.reason =
+      effCat !== cat
+        ? `Approved by reviewer (routed to ${effCat === "trainings" ? "Trainings" : "Licenses"})`
+        : "Approved by human reviewer";
   } else {
     entry.sail_code = null;
     entry.sail_name = null;
@@ -549,6 +580,7 @@ function renderExportStep() {
     <div class="kpi kpi-ok"><div class="kpi-val">${r.total_crew}</div><div class="kpi-label">Crew Rows</div></div>
     <div class="kpi kpi-ok"><div class="kpi-val">${r.total_licenses}</div><div class="kpi-label">License Rows</div></div>
     <div class="kpi kpi-ok"><div class="kpi-val">${r.total_trainings}</div><div class="kpi-label">Training Rows</div></div>
+    <div class="kpi" style="border-color:#c4b5fd;background:#f5f3ff;"><div class="kpi-val" style="color:#6d28d9;">${r.rerouted_count || 0}</div><div class="kpi-label">Auto-Routed Lic &harr; Trn</div></div>
     <div class="kpi kpi-err"><div class="kpi-val">${r.error_count}</div><div class="kpi-label">Validation Errors</div></div>
     <div class="kpi kpi-warn"><div class="kpi-val">${r.warning_count}</div><div class="kpi-label">Warnings</div></div>
   `;

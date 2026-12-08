@@ -86,6 +86,7 @@ class ValueMappingEntry(BaseModel):
     source_value: str
     sail_code: Optional[str] = None
     sail_name: Optional[str] = None
+    target_category: Optional[Literal["licenses", "trainings"]] = None
     confidence: ConfidenceLevel = "unmapped"
     reason: str = ""
 
@@ -143,6 +144,7 @@ class ConversionResult(BaseModel):
     total_crew: int
     total_licenses: int
     total_trainings: int
+    rerouted_count: int = 0
     error_count: int
     warning_count: int
     issues: List[ValidationIssue] = Field(default_factory=list)

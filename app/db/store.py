@@ -78,6 +78,7 @@ def init_db() -> None:
                 source_value_norm TEXT NOT NULL,
                 sail_code TEXT NOT NULL,
                 sail_name TEXT NOT NULL,
+                target_category TEXT,
                 updated_at TEXT NOT NULL,
                 PRIMARY KEY (client_id, category, source_value_norm)
             );
@@ -101,6 +102,10 @@ def init_db() -> None:
             );
             """
         )
+        # Safe migration for existing DBs missing target_category column
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(client_value_memory)").fetchall()}
+        if "target_category" not in cols:
+            conn.execute("ALTER TABLE client_value_memory ADD COLUMN target_category TEXT")
     seed_default_clients()
 
 
@@ -404,11 +409,12 @@ def save_profile(profile: ClientMappingProfile) -> ClientMappingProfile:
                     conn.execute(
                         """
                         INSERT INTO client_value_memory
-                            (client_id, category, source_value_norm, sail_code, sail_name, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?)
+                            (client_id, category, source_value_norm, sail_code, sail_name, target_category, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
                         ON CONFLICT(client_id, category, source_value_norm)
                         DO UPDATE SET sail_code = excluded.sail_code,
                                       sail_name = excluded.sail_name,
+                                      target_category = excluded.target_category,
                                       updated_at = excluded.updated_at
                         """,
                         (
@@ -417,21 +423,26 @@ def save_profile(profile: ClientMappingProfile) -> ClientMappingProfile:
                             norm,
                             entry.sail_code,
                             entry.sail_name or entry.sail_code,
+                            entry.target_category,
                             now,
                         ),
                     )
     return profile
 
 
-def get_value_memory(client_id: str) -> Dict[str, Dict[str, Tuple[str, str]]]:
-    result: Dict[str, Dict[str, Tuple[str, str]]] = {}
+def get_value_memory(client_id: str) -> Dict[str, Dict[str, Tuple[str, str, Optional[str]]]]:
+    result: Dict[str, Dict[str, Tuple[str, str, Optional[str]]]] = {}
     with _connect() as conn:
         rows = conn.execute(
-            "SELECT category, source_value_norm, sail_code, sail_name FROM client_value_memory WHERE client_id = ?",
+            "SELECT category, source_value_norm, sail_code, sail_name, target_category FROM client_value_memory WHERE client_id = ?",
             (client_id,),
         ).fetchall()
     for r in rows:
-        result.setdefault(r["category"], {})[r["source_value_norm"]] = (r["sail_code"], r["sail_name"])
+        result.setdefault(r["category"], {})[r["source_value_norm"]] = (
+            r["sail_code"],
+            r["sail_name"],
+            r["target_category"],
+        )
     return result
 
 
