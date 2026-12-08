@@ -389,3 +389,83 @@ def test_rule1_external_imo_live_lookup_and_rule3_smart_misfiled_classification(
         r_trn = _classify_certificate("Diplomas", "Advanced Fire Fighting (AFF)", mp, {})
         assert r_trn.dest_sheet == "Training Courses"
         assert r_trn.sail_code == "SA006"
+
+
+def test_supereco_single_combined_multicrew_file_matches_separate_files():
+    """Verifies that uploading 1 combined multi-crew SuperEco .xlsx isolates Date of Recruitment and Service Refs per Unique sf ID."""
+    from openpyxl import Workbook
+
+    wb_5212 = load_workbook("sample_data/Seafarer_Code_5212.xlsx", data_only=True)
+    wb_7725 = load_workbook("sample_data/Seafarer_Code_7725.xlsx", data_only=True)
+    combined = Workbook()
+    combined.remove(combined.active)
+
+    sheet_pairs = [
+        ("Crew", "Crew", "crew"),
+        ("Certificates", "Certificates", "Certificates"),
+        ("Services (Contracts)", "Services (Contracts)", "Services(Contracts)"),
+    ]
+    for target_name, s1, s2 in sheet_pairs:
+        ws = combined.create_sheet(target_name)
+        rows1 = list(wb_5212[s1].iter_rows(values_only=True))
+        rows2 = list(wb_7725[s2].iter_rows(values_only=True))
+        ws.append(list(rows1[0]))
+        for r in rows1[1:]:
+            if any(v is not None for v in r):
+                ws.append(list(r))
+        for r in rows2[1:]:
+            if any(v is not None for v in r):
+                ws.append(list(r))
+
+    wb_5212.close()
+    wb_7725.close()
+    combined_path = Path("generated_artifacts/_test_supereco_combined_2crew.xlsx")
+    combined.save(combined_path)
+
+    try:
+        with TestClient(app) as client:
+            with combined_path.open("rb") as f:
+                an = client.post(
+                    "/api/clients/client-supereco/supereco/analyze-batch",
+                    files=[("files", ("combined_100crew.xlsx", f, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))],
+                )
+            assert an.status_code == 200
+            batch = an.json()
+            assert batch["crew_count"] == 2
+            assert set(batch["crew_ids"]) == {"5212", "7725"}
+
+            conv = client.post(
+                "/api/clients/client-supereco/supereco/convert-batch",
+                json={"batch_id": batch["batch_id"], "rules": batch["rules"]},
+            )
+            assert conv.status_code == 200
+            res = conv.json()
+            assert res["total_crew"] == 2
+            assert res["error_count"] == 0
+
+            dl = client.get(res["sail_download_url"])
+            out_path = Path("generated_artifacts/_test_supereco_combined_out.xlsx")
+            out_path.write_bytes(dl.content)
+            wb = load_workbook(out_path, data_only=True)
+            try:
+                ws_crew = wb["Crew Details"]
+                hdr = {ws_crew.cell(1, c).value: c for c in range(1, ws_crew.max_column + 1)}
+                rec_by_id = {
+                    ws_crew.cell(r, hdr["Employee ID"]).value: ws_crew.cell(r, hdr["Date of Recruitment"]).value
+                    for r in (2, 3)
+                }
+                assert rec_by_id["5212"] == "28-Jan-2018"
+                assert rec_by_id["7725"] == "15-Mar-2018"
+
+                # Service sequence numbers reset cleanly per seafarer (5212-SERVICE-01..25 and 7725-SERVICE-01..12)
+                ws_ss = wb["Sea Service History"]
+                refs = [ws_ss.cell(r, 11).value for r in range(2, ws_ss.max_row + 1) if ws_ss.cell(r, 1).value]
+                assert "5212-SERVICE-01" in refs
+                assert "5212-SERVICE-25" in refs
+                assert "7725-SERVICE-01" in refs
+                assert "7725-SERVICE-12" in refs
+            finally:
+                wb.close()
+                out_path.unlink(missing_ok=True)
+    finally:
+        combined_path.unlink(missing_ok=True)

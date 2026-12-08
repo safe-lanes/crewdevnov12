@@ -18,7 +18,7 @@ from app.services.exporter import (
     _clear_example_row_2,
     _write_exception_report,
 )
-from app.services.imo_lookup import normalize_imo, resolve_vessel_imo
+from app.services.imo_lookup import normalize_imo, resolve_many_imos, resolve_vessel_imo
 from app.services.transforms import clean_str, parse_date_dd_mmm_yyyy
 
 SailDestSheet = Literal[
@@ -499,8 +499,8 @@ def analyze_supereco_batch(
     total_certs = 0
     total_services = 0
     total_trn_events = 0
-    seen_imos: Dict[str, VesselResolution] = {}
-    unknown_imos_set = set()
+    seen_raw_imos: set[str] = set()
+    unknown_imos_set: set[str] = set()
     cert_counts: Dict[Tuple[str, str], int] = {}
 
     for _fname, fpath in file_entries:
@@ -525,19 +525,8 @@ def analyze_supereco_batch(
             total_services += len(svc_rows)
             for r in svc_rows:
                 imo = normalize_imo(_clean_null(r.get("Vessel IMO")))
-                if imo and imo not in seen_imos:
-                    comp_ext, v_name, v_type, src = resolve_vessel_imo(
-                        client_id, imo, company_imos=company_imos, allow_live_web=allow_live_web
-                    )
-                    seen_imos[imo] = VesselResolution(
-                        imo=imo,
-                        company_or_external="Company" if comp_ext == "Company" else "External",
-                        vessel_name=v_name,
-                        vessel_type=v_type,
-                        source=src,
-                    )
-                    if src == "fallback":
-                        unknown_imos_set.add(imo)
+                if imo:
+                    seen_raw_imos.add(imo)
 
             trn_rows = _read_table(wb, _find_sheet(wb, ["Training", "Trainings"]))
             total_trn_events += len(trn_rows)
@@ -548,6 +537,22 @@ def analyze_supereco_batch(
                     cert_counts[key] = cert_counts.get(key, 0) + 1
         finally:
             wb.close()
+
+    # Resolve all unique IMOs in parallel (Company master -> SQLite cache -> parallel live lookup)
+    imo_resolved_map = resolve_many_imos(
+        client_id, seen_raw_imos, company_imos=company_imos, allow_live_web=allow_live_web
+    )
+    seen_imos: Dict[str, VesselResolution] = {}
+    for imo, (comp_ext, v_name, v_type, src) in imo_resolved_map.items():
+        seen_imos[imo] = VesselResolution(
+            imo=imo,
+            company_or_external="Company" if comp_ext == "Company" else "External",
+            vessel_name=v_name,
+            vessel_type=v_type,
+            source=src,
+        )
+        if src == "fallback":
+            unknown_imos_set.add(imo)
 
     rules: List[SuperEcoCertRule] = []
     for (cat, ctype), count in cert_counts.items():
@@ -592,6 +597,14 @@ def _detect_visa_type_and_number(raw_doc_no: str) -> Tuple[str, str]:
     return "", s
 
 
+def _extract_training_crew_id(trec: Dict[str, Any], default_emp_id: str) -> str:
+    for col in ("Unique sf ID", "SEAFARER_ID", "SF_ID", "CREW_ID", "EMP_ID", "Employee ID", "CODE"):
+        val = _clean_null(trec.get(col))
+        if val:
+            return val
+    return default_emp_id
+
+
 def convert_supereco_batch(
     client_id: str,
     file_entries: List[Tuple[str, Path]],
@@ -607,14 +620,10 @@ def convert_supereco_batch(
         (r.source_category.strip().lower(), r.source_type.strip().lower()): r for r in rules
     }
 
-    crew_records: List[Dict[str, str]] = []
-    travel_docs: List[List[str]] = []
-    travel_visas: List[List[str]] = []
-    license_rows: List[List[str]] = []
-    sea_service_rows: List[List[str]] = []
-    training_rows: List[List[str]] = []
-    issues: List[ValidationIssue] = []
-    rerouted_count = 0
+    # Pass 1: Read all uploaded files & collect all IMOs + per-seafarer service/agent metadata
+    # Grouping strictly by Unique sf ID ensures 100 separate files AND 1 combined 100-crew file behave identically!
+    parsed_files: List[Tuple[str, List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], str]] = []
+    all_raw_imos: set[str] = set()
 
     for fname, fpath in file_entries:
         wb = load_workbook(fpath, data_only=True, read_only=True)
@@ -626,15 +635,31 @@ def convert_supereco_batch(
         finally:
             wb.close()
 
-        # Rule 2: Derive Date of Recruitment strictly from earliest Sign on Date on COMPANY vessels only!
-        earliest_company_dt: Optional[datetime] = None
-        resolved_services: List[Tuple[Dict[str, Any], str, str, str, str]] = []
+        # Single-crew fallback ID (only applies when a file contains 1 seafarer and child sheet omits Unique sf ID)
+        file_crew_ids = [_clean_null(c.get("Unique sf ID")) for c in crew_tbl if _clean_null(c.get("Unique sf ID"))]
+        default_emp_id = file_crew_ids[0] if len(file_crew_ids) == 1 else ""
         for srec in svc_tbl:
             imo = normalize_imo(_clean_null(srec.get("Vessel IMO")))
-            comp_ext, v_name, v_type, src = resolve_vessel_imo(
-                client_id, imo, company_imos=company_imos, allow_live_web=allow_live_web
-            )
-            resolved_services.append((srec, comp_ext, v_name, v_type, src))
+            if imo:
+                all_raw_imos.add(imo)
+        parsed_files.append((fname, crew_tbl, cert_tbl, svc_tbl, trn_tbl, default_emp_id))
+
+    # Parallel IMO resolution across the entire batch (Company master -> SQLite cache -> 6-worker live lookup)
+    imo_resolved_map = resolve_many_imos(
+        client_id, all_raw_imos, company_imos=company_imos, allow_live_web=allow_live_web
+    )
+
+    # Rule 2: Compute earliest Sign on Date on COMPANY vessels ONLY, grouped per Unique sf ID
+    earliest_company_dt_by_cid: Dict[str, datetime] = {}
+    inferred_agent_by_cid: Dict[str, str] = {}
+
+    for _fname, _crew_tbl, _cert_tbl, svc_tbl, trn_tbl, default_emp_id in parsed_files:
+        for srec in svc_tbl:
+            cid = _clean_null(srec.get("Unique sf ID")) or default_emp_id
+            if not cid:
+                continue
+            imo = normalize_imo(_clean_null(srec.get("Vessel IMO")))
+            comp_ext = imo_resolved_map.get(imo, ("External", "", "", "empty"))[0] if imo else "External"
             if comp_ext == "Company":
                 for col in ("Sign on Date", "Start Date"):
                     raw_d = _clean_null(srec.get(col))
@@ -642,19 +667,32 @@ def convert_supereco_batch(
                         fmt, err = parse_date_dd_mmm_yyyy(raw_d)
                         if not err and fmt:
                             dt = datetime.strptime(fmt, "%d-%b-%Y")
-                            if earliest_company_dt is None or dt < earliest_company_dt:
-                                earliest_company_dt = dt
+                            prev = earliest_company_dt_by_cid.get(cid)
+                            if prev is None or dt < prev:
+                                earliest_company_dt_by_cid[cid] = dt
                             break
-        recruitment_dt = earliest_company_dt.strftime("%d-%b-%Y") if earliest_company_dt else ""
 
-        inferred_agent = ""
         for trec in trn_tbl:
+            cid = _extract_training_crew_id(trec, default_emp_id)
+            if not cid or cid in inferred_agent_by_cid:
+                continue
             ag = _clean_null(trec.get("AGENT"))
             if ag and ag.upper() != "OFFICE":
-                inferred_agent = _match_manning_agent(ag, masters)
-                break
+                inferred_agent_by_cid[cid] = _match_manning_agent(ag, masters)
 
-        emp_id = ""
+    # Pass 2: Build all 6 SAIL sheet datasets
+    crew_records: List[Dict[str, str]] = []
+    travel_docs: List[List[str]] = []
+    travel_visas: List[List[str]] = []
+    license_rows: List[List[str]] = []
+    sea_service_rows: List[List[str]] = []
+    training_rows: List[List[str]] = []
+    issues: List[ValidationIssue] = []
+    rerouted_count = 0
+    service_seq_by_cid: Dict[str, int] = {}
+    train_seq_by_cid: Dict[str, int] = {}
+
+    for fname, crew_tbl, cert_tbl, svc_tbl, trn_tbl, default_emp_id in parsed_files:
         for crec in crew_tbl:
             emp_id = _clean_null(crec.get("Unique sf ID"))
             dob_str, dob_err = parse_date_dd_mmm_yyyy(crec.get("DoB")) if _clean_null(crec.get("DoB")) else ("", None)
@@ -662,6 +700,7 @@ def convert_supereco_batch(
                 issues.append(ValidationIssue(severity="error", sheet=fname, row_number=int(crec["__row_number__"]), crew_id=emp_id, field="DoB", message=dob_err))
             pool_status = _clean_null(crec.get("Pool status")).upper()
             status_val = "Active" if pool_status in ("ON BOARD", "AVAILABLE", "IN USE") else ""
+            rec_dt = earliest_company_dt_by_cid[emp_id].strftime("%d-%b-%Y") if emp_id in earliest_company_dt_by_cid else ""
 
             crew_records.append(
                 {
@@ -680,8 +719,8 @@ def convert_supereco_batch(
                     "Place of Birth (City)": _clean_null(crec.get("Place of birth")),
                     "Height (cm)": _clean_null(crec.get("Height")),
                     "Weight (kg)": _clean_null(crec.get("Weight")),
-                    "Manning Agent": inferred_agent,
-                    "Date of Recruitment": recruitment_dt,
+                    "Manning Agent": inferred_agent_by_cid.get(emp_id, ""),
+                    "Date of Recruitment": rec_dt,
                     "Father's Name": _clean_null(crec.get("Father name")),
                     "Mother's Name": _clean_null(crec.get("Mother name")),
                 }
@@ -689,7 +728,7 @@ def convert_supereco_batch(
 
         # Process Certificates -> 4 SAIL sheets
         for r in cert_tbl:
-            cid = _clean_null(r.get("Unique sf ID")) or emp_id
+            cid = _clean_null(r.get("Unique sf ID")) or default_emp_id
             src_cat = _clean_null(r.get("Certificates Category")) or "Certificates"
             src_type = _clean_null(r.get("Certificate Type"))
             if not src_type:
@@ -706,7 +745,7 @@ def convert_supereco_batch(
             cert_id = _clean_null(r.get("Certificate ID"))
             att_ref = f"{cid}-CERT-{cert_id}" if cert_id else f"{cid}-CERT"
 
-            # Count cross-routed items (e.g. Diploma -> Licenses, GMDSS in Certificates -> Licenses, Criminal Records -> Travel Docs)
+            # Count cross-routed items
             if (src_cat.lower() == "certificates" and rule.dest_sheet != "Training Courses") or (
                 src_cat.lower() == "other certificates" and rule.dest_sheet == "Training Courses"
             ):
@@ -722,24 +761,31 @@ def convert_supereco_batch(
             elif rule.dest_sheet == "Training Courses":
                 training_rows.append([cid, rule.sail_name, doc_no, authority, issue_dt, expiry_dt, att_ref])
 
-        # Process Training / Trainings sheet events -> Training Courses
-        for t_idx, trec in enumerate(trn_tbl, start=1):
+        # Process Training / Trainings sheet events -> Training Courses (per Unique sf ID)
+        for trec in trn_tbl:
             ev = _clean_null(trec.get("SQEVENT_DESCR"))
             if not ev:
                 continue
+            cid = _extract_training_crew_id(trec, default_emp_id)
             rule = rule_map.get(("training sheet", ev.lower()))
             if rule and rule.dest_sheet == "Ignore":
                 continue
             course_name = rule.sail_name if rule else ev
             closed_dt, _ = parse_date_dd_mmm_yyyy(trec.get("closed_date")) if _clean_null(trec.get("closed_date")) else ("", None)
             due_dt, _ = parse_date_dd_mmm_yyyy(trec.get("DUE_DATE")) if _clean_null(trec.get("DUE_DATE")) else ("", None)
-            att_ref = f"{emp_id}-TRAIN-{t_idx}"
-            training_rows.append([emp_id, course_name, "", "", closed_dt, due_dt, att_ref])
+            t_idx = train_seq_by_cid.get(cid, 0) + 1
+            train_seq_by_cid[cid] = t_idx
+            att_ref = f"{cid}-TRAIN-{t_idx}"
+            training_rows.append([cid, course_name, "", "", closed_dt, due_dt, att_ref])
 
-        # Process Services (Contracts) -> Sea Service History (using Rule 1 resolved vessels)
-        for s_idx, (srec, comp_ext, v_name, v_type, src) in enumerate(resolved_services, start=1):
-            cid = _clean_null(srec.get("Unique sf ID")) or emp_id
+        # Process Services (Contracts) -> Sea Service History (per Unique sf ID)
+        for srec in svc_tbl:
+            cid = _clean_null(srec.get("Unique sf ID")) or default_emp_id
             imo = normalize_imo(_clean_null(srec.get("Vessel IMO")))
+            if imo:
+                comp_ext, v_name, v_type, src = imo_resolved_map.get(imo, ("External", f"IMO {imo}", "Tanker", "fallback"))
+            else:
+                comp_ext, v_name, v_type, src = ("External", "", "", "empty")
             if src == "fallback" and imo:
                 issues.append(
                     ValidationIssue(
@@ -757,6 +803,8 @@ def convert_supereco_batch(
             raw_off = _clean_null(srec.get("Sign off Date")) or _clean_null(srec.get("End Date"))
             sign_on, _ = parse_date_dd_mmm_yyyy(raw_on) if raw_on else ("", None)
             sign_off, _ = parse_date_dd_mmm_yyyy(raw_off) if raw_off else ("", None)
+            s_idx = service_seq_by_cid.get(cid, 0) + 1
+            service_seq_by_cid[cid] = s_idx
             att_ref = f"{cid}-SERVICE-{s_idx:02d}"
             sea_service_rows.append([cid, comp_ext, v_name, v_type, rank_served, sign_on, sign_off, "", "", "", att_ref])
 

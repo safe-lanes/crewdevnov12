@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import html
 import re
 import urllib.request
-from typing import Dict, Optional, Tuple
+from typing import Dict, Iterable, Optional, Tuple
 
 from app.db import store
 
@@ -102,3 +103,53 @@ def resolve_vessel_imo(
             return ("External", v_name, v_type, "live_web_lookup")
 
     return ("External", f"IMO {imo}", "Tanker", "fallback")
+
+
+def resolve_many_imos(
+    client_id: str,
+    raw_imos: Iterable[object],
+    company_imos: Optional[Dict[str, Tuple[str, str]]] = None,
+    allow_live_web: bool = True,
+    max_workers: int = 6,
+) -> Dict[str, Tuple[str, str, str, str]]:
+    """
+    Deduplicates all IMOs in a batch, resolves Company & cached External IMOs immediately,
+    and fetches only unseen External IMOs in parallel (max 6 workers), caching every result in SQLite.
+    """
+    comp_map = company_imos if company_imos is not None else store.get_client_vessel_imos(client_id)
+    unique_imos = sorted({normalize_imo(x) for x in raw_imos if normalize_imo(x)})
+    resolved: Dict[str, Tuple[str, str, str, str]] = {}
+    to_fetch: list[str] = []
+
+    for imo in unique_imos:
+        if imo in comp_map:
+            v_name, v_type = comp_map[imo]
+            resolved[imo] = ("Company", v_name, v_type or "Chemical Tanker", "company_master")
+        else:
+            cached = store.get_external_imo(imo)
+            if cached:
+                v_name, v_type, _src = cached
+                resolved[imo] = ("External", v_name, v_type or "Vessel", "external_cache")
+            elif allow_live_web:
+                to_fetch.append(imo)
+            else:
+                resolved[imo] = ("External", f"IMO {imo}", "Tanker", "fallback")
+
+    if to_fetch:
+        with ThreadPoolExecutor(max_workers=min(max_workers, len(to_fetch))) as pool:
+            futs = {pool.submit(_fetch_vesselfinder_imo, imo): imo for imo in to_fetch}
+            for fut in as_completed(futs):
+                imo = futs[fut]
+                found = None
+                try:
+                    found = fut.result()
+                except Exception:
+                    found = None
+                if found:
+                    v_name, v_type = found
+                    store.upsert_external_imo(imo, v_name, v_type, source="vesselfinder")
+                    resolved[imo] = ("External", v_name, v_type, "live_web_lookup")
+                else:
+                    resolved[imo] = ("External", f"IMO {imo}", "Tanker", "fallback")
+
+    return resolved
