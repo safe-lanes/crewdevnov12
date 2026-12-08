@@ -16,11 +16,13 @@ live-submission endpoint directly. Existing raw-signature routes already
 required Crew Database View; this does not remove a previously held raw-file
 grant. This exception must not be reported as zero total losses.
 
-Operational Company Forms keeps its own grants, assignment/vessel scope,
-responsibility, signing and lifecycle rules. No Crew Database prerequisite
-is added to its operational endpoints. The thirteen Ship-role View and
-fourteen Fill in configurations identified in preflight retain that
-authority. Only the Crew Database G3 doorway is narrowed by G View.
+Under the per-screen access rule, G controls the Crew Database G1, G2 and G3
+view and its own outputs only. It never narrows operational Company Forms in
+any module that has its own Access Control row (Recruitment, Vessel, Rotation).
+Those operational screens keep their own grants, assignment/vessel scope,
+responsibility, signing and lifecycle rules; no Crew Database prerequisite is
+added to their endpoints. The thirteen Ship-role View and fourteen Fill in
+configurations identified in preflight retain that authority.
 
 ## Migration and operator checks
 

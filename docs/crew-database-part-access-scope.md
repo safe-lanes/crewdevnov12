@@ -1,5 +1,38 @@
 # Crew Database per-part access — read-only assessment
 
+## Per-screen access design rule (recorded 08-Dec-2026)
+
+Each screen is governed only by its own Access Control row. A denial on a Crew
+Database part controls the Crew Database screen and the exports, PDFs, reports
+and assistant answers produced from it. It never narrows another module's screen
+that has its own row (for example Vessel → Crew List, Training Matrix, Planning,
+operational Company Forms). Separately, any path that returns data without
+checking any Access Control row is a leak and must be closed under the row that
+naturally owns it.
+
+### Earlier fixes queued for next-task correction (left unchanged here)
+
+Three earlier fixes are inconsistent with the per-screen rule because they
+narrowed a screen that has its own Access Control row using a borrowed guard
+from another module. They will be corrected in the next task by **replacing the
+borrowed guard with the screen's own Access Control row, never by removing the
+guard alone** (removing the borrowed guard without adding the screen's own row
+would reopen leaks, because none of these endpoints checks its own row on the
+server today):
+
+1. **Training Needs feed** (`GET /api/v2/training-needs`) — currently applies
+   the Recruitment B7/Part A guard; to be updated to check **Training & Ret. →
+   Training**.
+2. **Vessel crew-list export** (`GET /api/v2/vessel/:vesselUuid/crew-list-export`)
+   — currently applies Crew Database Part B; to be updated to check **Vessel →
+   Crew List**.
+3. **Officer Matrix and compliance endpoints**
+   (`GET /api/v2/vessel/officer-matrix/:crewUuid`,
+   `GET /api/v2/vessel/compliance/matrix/:vesselUuid`,
+   `POST /api/v2/vessel/compliance/matrix/:vesselUuid/simulated`) — currently
+   apply Crew Database Part B; to be updated to check their own **Vessel** rows
+   (**Vessel → Officer Matrix** / **Vessel → Planning**).
+
 ## Part G implementation — approved live-form read narrowing (03-Dec-2026)
 
 G1/G2 live-form reads now require G View, inherited from Crew Database.

@@ -10,11 +10,21 @@ Denied View also makes private Create, Edit and Delete unavailable. One Save
 commits all Access Control changes and their frozen-label audit entries together.
 Existing source grants, operational training permissions and Part H are unchanged.
 
-**B controls live structured particulars and every newly generated B-derived
-export, PDF and report. Files and frozen records owned by other workflows keep
-their existing permissions and are not redacted.** This is not a claim that
-Part B hides information inside an already saved attachment, contract,
-application, Company Form, signed record or historical workflow snapshot.
+**Per-screen rule and boundary:** Each screen is governed only by its own Access
+Control row. Part B controls live structured particulars in the Crew Database
+screen and every newly generated Crew Database export, PDF, report and assistant
+answer produced from it. Files and frozen records owned by other workflows keep
+their existing permissions and are not redacted. This is not a claim that Part B
+hides information inside an already saved attachment, contract, application,
+Company Form, signed record or historical workflow snapshot.
+
+Note on deferred Vessel endpoints: the Vessel crew-list export (path 4 below)
+and Officer Matrix / compliance endpoints (path 5 below) currently retain the
+Part B guard added during gap closure because those endpoints do not yet check
+their own Vessel Access Control rows on the server. They are recorded in
+`docs/crew-database-part-access-scope.md` to be moved onto **Vessel → Crew
+List**, **Vessel → Officer Matrix**, and **Vessel → Planning** in the next task
+without reopening unguarded reads.
 
 ## Field assignment
 

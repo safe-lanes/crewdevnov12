@@ -1,3 +1,14 @@
+# Per-screen access design rule
+
+Each screen is governed only by its own Access Control row. A denial on a Crew
+Database part controls the Crew Database screen and the exports, PDFs, reports
+and assistant answers produced from it. It never narrows another module's screen
+that has its own row (for example Vessel → Crew List, Training Matrix, Planning,
+operational Company Forms). Separately, any path that returns data without
+checking any Access Control row is a leak and must be closed under the row that
+naturally owns it. See `docs/crew-database-part-access-scope.md` for the three
+earlier paths queued to move onto their own rows in the next task.
+
 # Crew Database Medical-only Stage 2
 
 ## Part G — required before deployment
@@ -10,19 +21,24 @@
 - Migration 0292 adds empty deny-only G overrides; it changes no CP source grant.
   Check the tenant ledger before applying missing migrations.
 - Confirm G denial blocks Crew Database G1/G2 and G3, including files and frozen
-  PDFs, showing **Restricted**, while operational Company Forms still works under
-  its existing grants. Never rewrite a frozen original to implement a denial.
+  PDFs, showing **Restricted**, while operational Company Forms in Recruitment,
+  Vessel and Rotation continues under its own Access Control rows. Never rewrite
+  a frozen original to implement a denial.
 
-- Apply missing tenant migrations 0289 and 0290 only after the Medical
+- Apply missing tenant migrations 0289, 0290 and 0291 only after the Medical
   compatibility preflight. See `docs/crew-medical-stage-two-release.md`.
 - Run the read-only Crew Database production access report per tenant and
-  review `medicalParts`, including the independent Vessel summary source.
-- Each client must review Clinical details access: both new rows initially
-  inherit existing CP Medical grants; no denial or source grant is seeded.
-- Confirm empty overrides preserve all existing legitimate access. Fitness
-  View denial must display Restricted on the Vessel crew-list expiry summary.
-- Confirm vessel Doctor Visits remains independent; Office Doctor Visits,
-  raw files, previews, legacy JSON, exports and PDFs respect Clinical View.
+  review `medicalParts`.
+- Each client must review Clinical details and F2 Doctor visits access: all
+  three Medical leaves initially inherit existing CP Medical grants; no denial
+  or source grant is seeded.
+- Confirm empty overrides preserve all existing legitimate access. Confirm a
+  Fitness View denial shows **Restricted** in Crew Database F1 and its outputs,
+  while the Vessel crew-list medical-expiry summary follows only its existing
+  Vessel authority (Vessel View plus Vessel Database View) and is unaffected.
+- Confirm Vessel → Doctor Visits remains governed by its own row; Crew Database
+  F2, raw files, previews, legacy JSON, exports and PDFs respect F2 Doctor visits
+  View.
 
 # Current operator release guide
 

@@ -57,16 +57,19 @@ Checked means allowed, unchecked means denied, and an unavailable action is
 greyed. Each leaf's information icon names its fields and inherited CP Medical
 source and explains unavailable controls. Only one atomic Save is required.
 
-The Vessel crew-list expiry summary is deliberately different: it retains
-**Vessel View plus Vessel Database View**, not CP Medical View. A Fitness
-View denial can narrow that summary to **Restricted** but cannot grant it.
-With no denial, the six roles identified in the compatibility preflight
-retain their existing summary.
+Under the per-screen access rule, each screen is governed only by its own Access
+Control row. The three Crew Database Medical rows control Crew Database F1/F2
+and the exports, PDFs, reports and assistant answers produced from them; they
+never narrow another module's screen that has its own row.
 
-Vessel Doctor Visits authority remains independent. Office Doctor Visits
-retains its existing doorway grants and additionally requires **F2 Doctor
-visits View**, not F1 Clinical details View. Crew Database writes remain unavailable to vessel-classified
-users; this release does not reopen them.
+- **Vessel crew-list expiry summary:** follows only its existing Vessel
+  authority (**Vessel View plus Vessel Database View**). A Crew Database
+  Fitness & expiry denial does not narrow it.
+- **Vessel → Doctor Visits:** follows its own Vessel → Doctor Visits row
+  independently of Crew Database Medical denials. Crew Database F2 Doctor visits
+  controls the Crew Database F2 view, attachments, legacy `doctorVisits` JSON,
+  and Crew Database exports/PDFs/reports. Crew Database writes remain
+  unavailable to vessel-classified users; this release does not reopen them.
 
 ## Data and export rules
 
@@ -91,13 +94,16 @@ counts or a complete latest-Medical object.
 
 - Sign in through the parent application as representative client roles.
 - With no denials, compare all three Medical leaves and Vessel crew-list expiry.
-- Deny Fitness View: check F1, dashboard/expiry indicators, exports and the
-  Vessel crew-list summary. Each restricted disclosure must say Restricted.
+- Deny Fitness View: check Crew Database F1, dashboard/expiry indicators and
+  Crew Database exports say Restricted, while the Vessel crew-list expiry
+  summary remains governed only by Vessel View plus Vessel Database View and
+  is unaffected.
 - Deny Clinical View: check F1 clinical fields and medical files are Restricted,
   while F2 visits and visit files remain available if F2 permits them.
-- Deny F2 View: check F2, visit attachments/previews/raw downloads, provenance,
-  PDFs/reports and the Office Doctor Visits doorway say Restricted; verify F1
-  Clinical details remains available if its own leaf permits it.
+- Deny F2 View: check Crew Database F2, visit attachments/previews/raw
+  downloads, provenance and Crew Database PDFs/reports say Restricted; verify
+  F1 Clinical details remains available if its own leaf permits it, and Vessel →
+  Doctor Visits continues under its own row.
 - Verify an authorised vessel user can still use Doctor Visits independently.
 - Verify mixed forbidden mutations make no record or file change.
 - Change and restore a denial using one Save; verify plain audit wording,
