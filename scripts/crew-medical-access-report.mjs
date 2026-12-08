@@ -24,11 +24,9 @@ export async function crewMedicalAccessReport(client) {
       vesselCrewList: { source: operationalSource, fitnessViewDenied: denied("fitness", "view"),
         effective: operationalSource ? denied("fitness", "view") ? "Restricted" : "Allowed" : "Unavailable" },
       vesselDoctorVisits: { source: source("Onboard Medical", "view"), independentForVesselActors: true },
-      officeDoctorVisitsF2View: !vessel && source("Vessel", "view") &&
-        source("Onboard Medical", "view") && source("CP Medical", "view") && !denied("doctor_visits", "view"),
+      officeDoctorVisitsView: !vessel && source("Vessel", "view") && source("Onboard Medical", "view"),
       medicalDirectReadGapClosed: source("Crew Database", "view") && !source("CP Medical", "view"),
-      officeDoctorVisitsSourceReview: !vessel && source("Vessel", "view") &&
-        source("Onboard Medical", "view") && !source("CP Medical", "view"),
+      officeDoctorVisitsSourceReview: !vessel && source("Onboard Medical", "view") && !source("CP Medical", "view"),
       ambiguousSources: ["CP Medical", "Vessel", "Vessel Database", "Onboard Medical"].filter(name => own(name).length > 1),
     };
   });
@@ -37,7 +35,7 @@ export async function crewMedicalAccessReport(client) {
     "Review F1 Clinical details and F2 Doctor visits with each client; both inherit CP Medical independently.",
     "Fitness View denial also narrows the independently authorised Vessel crew-list expiry summary to Restricted.",
     "Vessel Doctor Visits authority remains independent of CP Medical and all three Medical denials.",
-    "Office Doctor Visits needs its existing Vessel/Doctor Visits rights plus F2 Doctor visits View.",
+    "Office Doctor Visits is governed by its own Vessel -> Doctor Visits (Onboard Medical) View row plus Vessel View; review any office role holding Doctor Visits View without CP Medical View before release.",
     "medicalDirectReadGapClosed identifies roles without CP Medical View that could previously make direct Medical reads using only Crew Database View; no CP source grant is changed.",
     "Review ambiguous sources and every unexpected gain or legitimate loss before release.",
   ] };
