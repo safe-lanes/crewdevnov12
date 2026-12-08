@@ -110,8 +110,7 @@ export function cascadeAvailable(node: CascadeNode, action: CascadeAction, draft
   }
   const source = !!draft.menus[node.source ?? ""]?.[`can${action}`];
   if (options.vessel && action !== "view") return false;
-  if (node.kind === "medical") return source ||
-    (node.id === FITNESS_RESOURCE && action === "view" && options.operationalFitness);
+  if (node.kind === "medical") return source;
   if (node.kind === "personal") return source &&
     (action === "view" || !draft.personal?.some(item => item.action === "view"));
   return source && (action === "view" || !draft.briefing.some(item => item.action === "view"));

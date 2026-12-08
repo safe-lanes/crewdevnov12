@@ -16,7 +16,7 @@ describe("G deny-only grid",()=>{
     expect(screen.getAllByRole("button",{name:/About G/})).toHaveLength(1);
     fireEvent.click(screen.getByRole("button",{name:/About G/}));
     expect(screen.getByRole("tooltip")).toHaveTextContent(BRIEFING_HELP);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Operational Company Forms authority is separate and is not narrowed by a G denial.");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Also shown in operational Company Forms (Recruitment, Vessel, Rotation). Controlled by those screens' rows.");
     expect(screen.getByTestId("permission-row-crew-briefing").contains(screen.getByRole("tooltip"))).toBe(false);
     expect(screen.getByTestId("briefing-permission-view")).toHaveClass("h-[18px]","data-[state=checked]:bg-[#52baf3]");
   });

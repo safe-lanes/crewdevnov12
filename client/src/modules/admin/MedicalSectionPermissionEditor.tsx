@@ -38,25 +38,20 @@ function MedicalRowInfo({
   resource,
   fitness,
   source,
-  operationalFitnessSource,
-  vesselSummarySource,
   vesselClassifiedRole,
   disabled,
 }: {
   resource: MedicalResource;
   fitness: boolean;
   source: MedicalRights;
-  operationalFitnessSource: boolean;
-  vesselSummarySource: boolean;
   vesselClassifiedRole: boolean;
   disabled: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const tooltipId = `medical-info-${resource.replace(/\./g, "-")}`;
   const unavailableActions = MEDICAL_ACTIONS.filter(action => {
-    const operationalView = fitness && action === "view" && operationalFitnessSource;
     const vesselWriteUnavailable = vesselClassifiedRole && action !== "view";
-    return (!source[action] && !operationalView) || vesselWriteUnavailable;
+    return !source[action] || vesselWriteUnavailable;
   });
   const unavailableSourceActions = unavailableActions.filter(action => !vesselClassifiedRole || action === "view");
 
@@ -90,17 +85,14 @@ function MedicalRowInfo({
               ? "Doctor visits covers every visit field, provenance, history and attachment, including legacy doctorVisits, inheriting CP Medical permissions independently of F1."
               : "Clinical covers pre-joining attachment references, blood pressure (BP), weight, prescribed medication, clinic/hospital and medical files, inheriting CP Medical permissions."}
         </span>
-        {fitness && !source.view && (
-          <span className="mt-1 block">
-            CP Medical View is unavailable{operationalFitnessSource
-              ? "; the operational Fitness source remains independently denyable."
-              : ", and no operational Fitness View source is available."}
-          </span>
-        )}
         {fitness && (
           <span className="mt-1 block">
-            The vessel crew-list expiry summary comes from Vessel View plus Vessel Database View, not CP Medical; a Fitness denial narrows it.
-            {!vesselSummarySource ? " Those summary permissions are unavailable for this role." : ""}
+            Also shown in Vessel → Crew List (expiry). Controlled by that screen&apos;s row.
+          </span>
+        )}
+        {resource === DOCTOR_VISITS_RESOURCE && (
+          <span className="mt-1 block">
+            Also shown in Vessel → Doctor Visits. Controlled by that screen&apos;s row.
           </span>
         )}
         {unavailableActions.length > 0 && (
@@ -120,8 +112,6 @@ function MedicalRowInfo({
 export function MedicalSectionPermissionEditor({
   source,
   denies,
-  operationalFitnessSource,
-  vesselSummarySource,
   disabled,
   vesselClassifiedRole,
   onChange,
@@ -142,8 +132,7 @@ export function MedicalSectionPermissionEditor({
         const fitness = part.key === FITNESS_RESOURCE;
         const resource = part.key;
         const actionableActions = MEDICAL_ACTIONS.filter(action =>
-          (!vesselClassifiedRole || action === "view") &&
-          (source[action] || (fitness && action === "view" && operationalFitnessSource)),
+          (!vesselClassifiedRole || action === "view") && source[action],
         );
         const allowedActions = actionableActions.filter(action => !isDenied(resource, action));
         const allAllowed = actionableActions.length > 0 && allowedActions.length === actionableActions.length;
@@ -177,8 +166,6 @@ export function MedicalSectionPermissionEditor({
                 resource={resource}
                 fitness={fitness}
                 source={source}
-                operationalFitnessSource={operationalFitnessSource}
-                vesselSummarySource={vesselSummarySource}
                 vesselClassifiedRole={vesselClassifiedRole}
                 disabled={disabled}
               />
@@ -194,9 +181,8 @@ export function MedicalSectionPermissionEditor({
               />
             </div>
             {MEDICAL_ACTIONS.map(action => {
-              const operationalView = fitness && action === "view" && operationalFitnessSource;
               const vesselWriteUnavailable = vesselClassifiedRole && action !== "view";
-              const actionable = !vesselWriteUnavailable && (source[action] || operationalView);
+              const actionable = !vesselWriteUnavailable && source[action];
               const allowed = actionable && !isDenied(resource, action);
               return (
                 <div key={action} className="flex items-center justify-center py-2.5">

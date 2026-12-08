@@ -38,9 +38,9 @@ describe("MedicalSectionPermissionEditor", () => {
     ]);
   });
 
-  it("allows denying Fitness View from the independent operational source when CP Medical View is unavailable", () => {
+  it("greys Fitness View when CP Medical View is unavailable even if Vessel summary permissions exist", () => {
     const onChange = vi.fn();
-    const { rerender } = render(
+    render(
       <MedicalSectionPermissionEditor
         source={noMedicalRights()}
         denies={[]}
@@ -52,23 +52,24 @@ describe("MedicalSectionPermissionEditor", () => {
       />,
     );
 
-    expect(screen.getByTestId(`medical-deny-${FITNESS_RESOURCE}-view`).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByTestId(`medical-deny-${FITNESS_RESOURCE}-view`).hasAttribute("disabled")).toBe(false);
-    fireEvent.click(screen.getByTestId(`medical-deny-${FITNESS_RESOURCE}-view`));
-    const denial = { resource: FITNESS_RESOURCE, action: "view" } as const;
-    expect(onChange).toHaveBeenCalledWith([denial]);
-    rerender(
-      <MedicalSectionPermissionEditor
-        source={noMedicalRights()}
-        denies={[denial]}
-        operationalFitnessSource={true}
-        vesselSummarySource={true}
-        disabled={false}
-        vesselClassifiedRole={true}
-        onChange={onChange}
-      />,
+    const fitnessView = screen.getByTestId(`medical-deny-${FITNESS_RESOURCE}-view`);
+    expect(fitnessView.getAttribute("aria-checked")).toBe("false");
+    expect(fitnessView.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(fitnessView);
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText("About Fitness & expiry permissions"));
+    const fitnessInfo = document.getElementById(
+      screen.getByLabelText("About Fitness & expiry permissions").getAttribute("aria-describedby")!,
     );
-    expect(screen.getByTestId(`medical-deny-${FITNESS_RESOURCE}-view`).getAttribute("aria-checked")).toBe("false");
+    expect(fitnessInfo?.textContent).toContain("Also shown in Vessel → Crew List (expiry). Controlled by that screen's row.");
+    expect(fitnessInfo?.textContent).not.toContain("a Fitness denial narrows it");
+
+    fireEvent.click(screen.getByLabelText("About F2 — Doctor visits permissions"));
+    const visitsInfo = document.getElementById(
+      screen.getByLabelText("About F2 — Doctor visits permissions").getAttribute("aria-describedby")!,
+    );
+    expect(visitsInfo?.textContent).toContain("Also shown in Vessel → Doctor Visits. Controlled by that screen's row.");
   });
 
   it("is deny-only: unticking adds a denial and re-ticking only removes that denial", () => {

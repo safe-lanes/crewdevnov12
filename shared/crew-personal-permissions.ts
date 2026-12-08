@@ -10,7 +10,7 @@ export function effectivePersonalRights(source:PersonalRights,denies:readonly Pe
     source[action]&&!denies.some(d=>d.action===action)&&
     (action==="view"||!denies.some(d=>d.action==="view"))])) as PersonalRights;
 }
-export const PERSONAL_HELP = "Identity and crewing fields (given, middle and family names; present rank; photo; nationality; both crew IDs; vessel type; manning agent; crew pool; rank applied for; recruitment date; availability and next availability) keep their existing permissions and are not controlled by this row. This row controls private particulars by narrowing the corresponding Crew Database action; it never grants access.";
+export const PERSONAL_HELP = "Identity and crewing fields (given, middle and family names; present rank; photo; nationality; both crew IDs; vessel type; manning agent; crew pool; rank applied for; recruitment date; availability and next availability) keep their existing permissions and are not controlled by this row. This row controls private particulars by narrowing the corresponding Crew Database action; it never grants access. Also shown in Vessel → Crew List, Officer Matrix and Planning. Controlled by those screens' rows.";
 export const PERSONAL_CORE_FIELDS = new Set(["dob","gender"]);
 export const PERSONAL_DETAIL_FIELDS = new Set(["heightCm","weightKg","bmi","ageInYears",
   "placeOfBirthCity","placeOfBirthCountryUuid","nativeLanguageUuid","foreignLanguages","englishProficiency"]);

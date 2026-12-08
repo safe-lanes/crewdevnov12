@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { RequestHandler } from "express";
 import { getTableColumns, sql, type SQL } from "drizzle-orm";
 import { crewPreJoiningMedicals, crewMedicalAttachments } from "../../../shared/v2/crew-pool/schema";
-import { CLINICAL_MEDICAL_FIELDS, FITNESS_RESOURCE } from "../../../shared/crew-medical-permissions";
+import { CLINICAL_MEDICAL_FIELDS } from "../../../shared/crew-medical-permissions";
 import { requestMedicalPermissions } from "./medicalPermissions";
 
 type State = Awaited<ReturnType<typeof requestMedicalPermissions>>;
@@ -12,10 +12,8 @@ export const currentMedicalAccess = () => scope.getStore();
 export const medicalFitnessVisible = () => scope.getStore()?.fitness.view ?? true;
 export const medicalClinicalVisible = () => scope.getStore()?.clinical.view ?? true;
 export const medicalDoctorVisitsVisible = () => scope.getStore()?.doctorVisits.view ?? true;
-export const operationalFitnessDenied = () => scope.getStore()?.denies.some(d =>
-  d.resource === FITNESS_RESOURCE && d.action === "view") ?? false;
 export const operationalFitnessVisible = () => !scope.getStore() ||
-  (scope.getStore()!.operationalFitnessSource && !operationalFitnessDenied());
+  scope.getStore()!.operationalFitnessSource;
 export const clinicalReadCondition = (): SQL => medicalClinicalVisible() ? sql`true` : sql`false`;
 export const doctorVisitsReadCondition = (): SQL => medicalDoctorVisitsVisible() ? sql`true` : sql`false`;
 export const anyMedicalReadCondition = (): SQL => medicalFitnessVisible() || medicalClinicalVisible() ? sql`true` : sql`false`;

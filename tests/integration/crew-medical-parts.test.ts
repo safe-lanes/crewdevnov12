@@ -199,12 +199,17 @@ it("refuses a mixed write and attachment side effect before reaching the handler
   expect(effects).toBe(before);
   expect((await pool.query("SELECT expiry_date FROM crew_pre_joining_medicals WHERE med_uuid='med-a'")).rows[0].expiry_date).toBe("2027-12-31");
 });
-it("keeps Vessel operational expiry without CP Medical but lets an explicit denial narrow it", async () => {
+it("keeps Vessel operational expiry unaffected by CP Medical or a Fitness denial", async () => {
   await pool.query("UPDATE adm_roleaccess_ac SET canview=false WHERE menu_id='CP Medical'");
   expect(await (await request("/operational-expiry", "GET", undefined, 2)).json()).toEqual({ medicalExpiring: "31-Dec-27" });
   await pool.query(`INSERT INTO adm_crew_medical_overrides(role_id,resource_key,action,updated_by_uuid)
-    VALUES('ship',$1,'view','1')`, [FITNESS_RESOURCE]);
-  expect(await (await request("/operational-expiry", "GET", undefined, 2)).json()).toEqual({ medicalExpiring: "Restricted" });
+    VALUES('ship',$1,'view','1'),('office',$1,'view','1')`, [FITNESS_RESOURCE]);
+  expect(await (await request("/operational-expiry", "GET", undefined, 2)).json()).toEqual({ medicalExpiring: "31-Dec-27" });
+  expect(await (await request("/operational-expiry", "GET", undefined, 1)).json()).toEqual({ medicalExpiring: "31-Dec-27" });
+  await pool.query("UPDATE adm_roleaccess_ac SET canview=true WHERE role_id='office' AND menu_id='CP Medical'");
+  const crewRes = await request("/crew/crew-a/medicals", "GET", undefined, 1);
+  expect(crewRes.headers.get("x-medical-fitness")).toBe("Restricted");
+  expect((await crewRes.json())[0].expiryDate).toBeNull();
   await pool.query("DELETE FROM adm_crew_medical_overrides");
   await pool.query("UPDATE adm_roleaccess_ac SET canview=false WHERE role_id='ship' AND menu_id='Vessel Database'");
   expect(await (await request("/operational-expiry", "GET", undefined, 2)).json()).toEqual({ medicalExpiring: "Restricted" });

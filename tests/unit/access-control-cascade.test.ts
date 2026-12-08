@@ -135,7 +135,7 @@ describe("approved Crew Pool and Recruitment editor cascade", () => {
     expect(result.draft.medical).toEqual(input.medical);
     expect(result.draft.menus).toEqual(input.menus);
   });
-  it("vessel write caps and operational fitness sources remain independent", () => {
+  it("vessel write caps stay independent and Fitness View follows only CP Medical", () => {
     const input = initial();
     input.medical = [{ resource: FITNESS_RESOURCE, action: "view" }, { resource: FITNESS_RESOURCE, action: "edit" }];
     const result = editCascade(roots, input, { vessel: true, operationalFitness: true },
