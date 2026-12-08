@@ -90,8 +90,15 @@ export function travelIdLegacyColumns<T extends Parameters<typeof getTableColumn
   } as typeof raw;
 }
 
+const PART_C_PREFIXES = [
+  "/api/v2/crew-pool",
+  "/api/v2/alerts",
+  "/api/crew-members",
+  "/api/v2/reports",
+];
+
 export const travelIdReadScope: RequestHandler = async (req, res, next) => {
-  if (!req.path.startsWith("/api/")) return next();
+  if (!PART_C_PREFIXES.some((prefix) => req.path.startsWith(prefix))) return next();
   try {
     const state = await requestTravelIdReadAccess(req);
     res.set("Cache-Control", "private, no-store");
