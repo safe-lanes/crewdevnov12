@@ -14,7 +14,7 @@ export class AlertsService {
   async getUnacknowledgedAlertEventsForRole(
     userType: string,
     roleName: string | null,
-    options?: { partCAllowed?: boolean; shipVesselUuids?: string[] | null },
+    options?: { partCAllowed?: boolean; shipVesselUuids?: readonly string[] | null },
   ): Promise<AlertEventV2[]> {
     return await alertsRepository.getUnacknowledgedAlertEventsForRole(userType, roleName, options);
   }

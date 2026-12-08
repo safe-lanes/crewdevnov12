@@ -63,7 +63,7 @@ export class AlertsRepository {
   async getUnacknowledgedAlertEventsForRole(
     userType: string,
     roleName: string | null,
-    options?: { partCAllowed?: boolean; shipVesselUuids?: string[] | null },
+    options?: { partCAllowed?: boolean; shipVesselUuids?: readonly string[] | null },
   ): Promise<AlertEventV2[]> {
     const db = getDb();
     const conditions: any[] = [
