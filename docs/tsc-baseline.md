@@ -1,8 +1,8 @@
 # TypeScript Error Baseline
 
-**Captured:** 2026-07-06 (re-verified 2026-07-07)
-**Total errors:** 220
-**Affected files:** 40
+**Captured:** 2026-07-06 (re-verified 2026-07-07; current ceiling 211, ratchet down only, gated by whole-project diagnostic identity)
+**Current ceiling:** 211 (ratchet down only; gated by whole-project diagnostic identity)
+**Historical capture total (2026-07-07):** 220 across 40 files
 
 > Correction (2026-07-07): the original 2026-07-06 header said 40 files, but
 > the capture's table listed 41 files summing to 228 — the header was a
@@ -53,14 +53,12 @@ pre-existing condition of this codebase under strict mode.
 
 ## Task summary convention
 
-Every task summary **must** report tsc error counts relative to this baseline:
+Every task summary **must** report whole-project tsc diagnostic identity relative to the current ceiling of 211 errors (ratchet down only):
 
 1. Run `./node_modules/.bin/tsc > /tmp/t.txt 2>&1; grep -c "error TS" /tmp/t.txt`
-2. Count errors in your changed files: `grep "error TS" /tmp/t.txt | grep "<your file>"`
-3. Report: **"Baseline 220 errors across 40 files — this task adds N new errors
-   in touched files (target: 0)."**
-4. If a formerly-clean file now appears in the error list, or an existing file's
-   error count grew, investigate before closing the task.
+2. Compare whole-project diagnostic identities against the baseline commit (0 new diagnostic identities; total <= 211).
+3. Report: **"Ceiling 211 errors (ratchet down only, whole-project diagnostic identity) — this task adds 0 new diagnostic identities."**
+4. If a formerly-clean file now appears in the error list, or any new diagnostic identity appears anywhere in the project, investigate before closing the task.
 
 Do **not** attempt to fix unrelated baseline errors — that is scope creep.
 

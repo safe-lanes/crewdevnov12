@@ -12,7 +12,7 @@ naturally owns it.
 
 ### Completed per-screen guard alignment (08-Dec-2026)
 
-All five cross-module paths that previously used borrowed guards have been
+All six cross-module paths that previously used borrowed guards have been
 updated in one atomic change per path to check their own Access Control rows:
 
 1. **Vessel → Doctor Visits (office access)**
@@ -41,12 +41,19 @@ updated in one atomic change per path to check their own Access Control rows:
    `POST /api/v2/vessel/compliance/matrix/:vesselUuid/simulated`) — added
    `requirePermission("Planning", "view")` (**Vessel → Planning**) and removed
    the borrowed Crew Database Part B mask on English proficiency. **This
-   restores current production behaviour, not widening.** (Rotation's
-   `evaluateBatchCompliance` helper was left untouched.)
+   restores current production behaviour, not widening.**
+6. **Rotation compliance filter**
+   (`POST /api/v2/rotation/crew/compliance-filter` via
+   `evaluateBatchCompliance`) — added `requirePermission("Plan", "view")`
+   (**Rotation → Plan**) and removed the borrowed Crew Database Part B mask and
+   obsolete `Restricted:` 403 branch. **This restores current production
+   behaviour, not widening**, and ensures Vessel Planning and Rotation reach
+   identical compliance results for the same seafarer and role, including when
+   Crew Database Part B View is denied.
 
 Run `node scripts/crew-database-production-access-check.mjs` per tenant and
 review `perScreenGuardAlignment` before deployment: it lists every role losing
-access on these five paths and every office role holding **Doctor Visits**
+access on these six paths and every office role holding **Doctor Visits**
 (`Onboard Medical`) View without **CP Medical** View.
 
 ## Part G implementation — approved live-form read narrowing (03-Dec-2026)

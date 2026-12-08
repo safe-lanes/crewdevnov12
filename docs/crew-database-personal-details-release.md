@@ -18,15 +18,18 @@ their existing permissions and are not redacted. This is not a claim that Part B
 hides information inside an already saved attachment, contract, application,
 Company Form, signed record or historical workflow snapshot.
 
-Note on Vessel endpoints (updated 08-Dec-2026): the Vessel crew-list export
-(path 4 below) and Vessel Officer Matrix / compliance matrix endpoints (path 5
-below) now enforce their own Vessel Access Control rows (**Vessel → Crew
-List**, **Vessel → Officer Matrix**, and **Vessel → Planning**) and no longer
+Note on Vessel and Rotation endpoints (updated 08-Dec-2026): the Vessel
+crew-list export (path 4 below), Vessel Officer Matrix / compliance matrix
+endpoints (path 5 below), and Rotation's compliance filter
+(`POST /api/v2/rotation/crew/compliance-filter` via `evaluateBatchCompliance`)
+now enforce their own Access Control rows (**Vessel → Crew List**, **Vessel →
+Officer Matrix**, **Vessel → Planning**, and **Rotation → Plan**) and no longer
 apply the borrowed Crew Database Part B mask. **This restores current
 production behaviour, not widening**: those fields were masked only by
 unreleased Part B work on `crew_sahil`, and vessel users legitimately need DOB
-and place of birth in crew-list exports for port-entry crew lists. Rotation's
-`evaluateBatchCompliance` filter was left untouched.
+and place of birth in crew-list exports for port-entry crew lists. Planning and
+Rotation now reach identical compliance results for the same seafarer and role,
+including when Part B View is denied.
 
 ## Field assignment
 
@@ -136,14 +139,14 @@ review.
    roles receive DOB, gender and place of birth as in current production
    (**restores current production behaviour, not widening** — vessel users
    legitimately need DOB and place of birth for port-entry crew lists).
-5. **Officer and compliance results**, `GET /api/v2/vessel/officer-matrix/:crewUuid`
-   and `GET/POST /api/v2/vessel/compliance/matrix/:vesselUuid*`: now enforce
-   **Vessel → Officer Matrix** View and **Vessel → Planning** View directly
-   instead of borrowing Crew Database Part B. Roles lacking those Vessel rows
-   receive 403; authorised roles receive live English proficiency and
-   compliance results as in current production (**restores current production
-   behaviour, not widening**). Rotation's `evaluateBatchCompliance` filter
-   remains unchanged.
+5. **Officer and compliance results**, `GET /api/v2/vessel/officer-matrix/:crewUuid`,
+   `GET/POST /api/v2/vessel/compliance/matrix/:vesselUuid*`, and
+   `POST /api/v2/rotation/crew/compliance-filter`: now enforce **Vessel →
+   Officer Matrix** View, **Vessel → Planning** View, and **Rotation → Plan**
+   View directly instead of borrowing Crew Database Part B. Roles lacking those
+   rows receive 403; authorised roles receive live English proficiency and
+   identical compliance results across Planning and Rotation as in current
+   production (**restores current production behaviour, not widening**).
 6. **Contact-details report**, `POST /api/v2/reports/run` for
    `cp-contact-details`: the same 25 roles / 11 users lose mobile/email values
    and ordering derived from those values. Operational identity and counts

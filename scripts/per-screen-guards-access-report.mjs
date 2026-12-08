@@ -1,9 +1,10 @@
-// Operator-run, read-only per-screen Access Control alignment report for the five cross-module paths.
+// Operator-run, read-only per-screen Access Control alignment report for the six cross-module paths.
 const TRACKED_MENUS = [
   "Training",
   "Crew List",
   "Officer Matrix",
   "Planning",
+  "Plan",
   "Onboard Medical",
   "Vessel",
   "CP Medical",
@@ -14,6 +15,7 @@ const GUARDED_PATHS = [
   { key: "vesselCrewListExport", endpoint: "GET /api/v2/vessel/:vesselUuid/crew-list-export", menu: "Crew List", previousGuard: "auth-only (plus borrowed Crew Database Part B mask)" },
   { key: "vesselOfficerMatrix", endpoint: "GET /api/v2/vessel/officer-matrix/:crewUuid", menu: "Officer Matrix", previousGuard: "auth-only (plus borrowed Crew Database Part B mask)" },
   { key: "vesselComplianceMatrix", endpoint: "GET/POST /api/v2/vessel/compliance/matrix/:vesselUuid*", menu: "Planning", previousGuard: "auth-only (plus borrowed Crew Database Part B mask)" },
+  { key: "rotationComplianceFilter", endpoint: "POST /api/v2/rotation/crew/compliance-filter", menu: "Plan", previousGuard: "auth-only (plus borrowed Crew Database Part B mask)" },
 ];
 
 export async function perScreenGuardsAccessReport(client) {

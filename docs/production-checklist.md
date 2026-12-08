@@ -8,20 +8,22 @@ operational Company Forms). Separately, any path that returns data without
 checking any Access Control row is a leak and must be closed under the row that
 naturally owns it.
 
-On 08-Dec-2026, all five cross-module paths using borrowed guards were aligned
+On 08-Dec-2026, all six cross-module paths using borrowed guards were aligned
 to their own Access Control rows: **Vessel → Doctor Visits** (office access
 governed by `Onboard Medical` View + `Vessel` View without borrowed F2),
 **Training Needs** (`Training` View without borrowed Recruitment B7/Part A),
 **Vessel crew-list export** (`Crew List` View), **Vessel Officer Matrix**
-(`Officer Matrix` View), and **Vessel Planning compliance matrix** (`Planning`
-View). The Vessel Crew List, Officer Matrix, and Planning changes **restore
-current production behaviour rather than widening it** (those fields were
-masked only by unreleased Part B work on `crew_sahil`, and vessel users
-legitimately need DOB and place of birth for port-entry crew lists). Before
-deployment, run `node scripts/crew-database-production-access-check.mjs` per
-tenant and review `perScreenGuardAlignment` (roles losing access on these five
-paths and any office role holding Doctor Visits View without CP Medical View).
-See `docs/crew-database-part-access-scope.md`.
+(`Officer Matrix` View), **Vessel Planning compliance matrix** (`Planning`
+View), and **Rotation compliance filter** (`POST /api/v2/rotation/crew/compliance-filter`,
+governed by `Plan` View). The Vessel Crew List, Officer Matrix, Planning, and
+Rotation compliance changes **restore current production behaviour rather than
+widening it** (those fields were masked only by unreleased Part B work on
+`crew_sahil`, and vessel users legitimately need DOB and place of birth for
+port-entry crew lists). Before deployment, run
+`node scripts/crew-database-production-access-check.mjs` per tenant and review
+`perScreenGuardAlignment` (roles losing access on these six paths and any
+office role holding Doctor Visits View without CP Medical View). See
+`docs/crew-database-part-access-scope.md`.
 
 # Crew Database Medical-only Stage 2
 
