@@ -1,0 +1,231 @@
+from __future__ import annotations
+
+import shutil
+import uuid
+from pathlib import Path
+from typing import Dict, List
+
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from app.db import store
+from app.models.schemas import (
+    ClientMappingProfile,
+    ClientMasterPack,
+    ClientRecord,
+    ConversionResult,
+    CreateClientRequest,
+    FileInspection,
+)
+from app.services.ai_mapper import DEFAULT_AI_MODEL, ai_is_configured, analyze_and_build_profile
+from app.services.exporter import convert_and_export
+from app.services.inspector import inspect_file
+from app.services.sample_generator import SAMPLE_DIR, ensure_sample_files
+
+UPLOAD_DIR = Path("generated_artifacts/uploads")
+STATIC_DIR = Path("app/static")
+
+app = FastAPI(title="SAIL AI Data Converter (Phase 1)", version="1.0.0")
+
+
+@app.on_event("startup")
+def _on_startup() -> None:
+    store.init_db()
+    ensure_sample_files()
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+
+class AnalyzeResponse(BaseModel):
+    file_id: str
+    inspection: FileInspection
+    profile: ClientMappingProfile
+
+
+class ConvertRequest(BaseModel):
+    file_id: str
+    profile: ClientMappingProfile
+
+
+@app.get("/api/health")
+def health() -> Dict[str, object]:
+    return {
+        "status": "ok",
+        "ai_configured": ai_is_configured(),
+        "ai_model": DEFAULT_AI_MODEL if ai_is_configured() else None,
+        "engine": "openai" if ai_is_configured() else "local_fuzzy",
+    }
+
+
+@app.get("/api/clients", response_model=List[ClientRecord])
+def api_list_clients() -> List[ClientRecord]:
+    return store.list_clients()
+
+
+@app.post("/api/clients", response_model=ClientRecord)
+def api_create_client(req: CreateClientRequest) -> ClientRecord:
+    try:
+        return store.create_client(req.name, req.description)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not create client: {exc}") from exc
+
+
+@app.get("/api/clients/{client_id}/masters", response_model=ClientMasterPack)
+def api_get_masters(client_id: str) -> ClientMasterPack:
+    masters = store.get_client_masters(client_id)
+    if masters is None:
+        raise HTTPException(status_code=404, detail="Client not found")
+    return masters
+
+
+@app.put("/api/clients/{client_id}/masters", response_model=ClientMasterPack)
+def api_save_masters(client_id: str, masters: ClientMasterPack) -> ClientMasterPack:
+    if not store.get_client(client_id):
+        raise HTTPException(status_code=404, detail="Client not found")
+    return store.save_client_masters(client_id, masters)
+
+
+@app.get("/api/samples")
+def api_list_samples() -> List[Dict[str, str]]:
+    ensure_sample_files()
+    return [
+        {
+            "key": "client_a_clean",
+            "label": "Client A — Clean 3-Tab Export (Oceanic)",
+            "description": "Separate Seafarers, Certificates, and STCW_Courses tabs with standard headers.",
+            "recommended_client": "client-oceanic",
+        },
+        {
+            "key": "client_b_messy",
+            "label": "Client B — Messy Legacy Export (Oceanic)",
+            "description": "3 banner rows before headers on Row 4, combined Full Name, MM/DD/YYYY dates, and 1 unmapped internal course.",
+            "recommended_client": "client-oceanic",
+        },
+        {
+            "key": "client_c_wide",
+            "label": "Client C — Wide Matrix Export (Pacific)",
+            "description": "Single wide sheet where BST/AFF/COC/GMDSS/Medical expiry dates are separate columns that get unpivoted.",
+            "recommended_client": "client-pacific",
+        },
+    ]
+
+
+@app.post("/api/clients/{client_id}/analyze-sample/{sample_key}", response_model=AnalyzeResponse)
+def api_analyze_sample(client_id: str, sample_key: str) -> AnalyzeResponse:
+    client = store.get_client(client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
+    masters = store.get_client_masters(client_id)
+    if masters is None:
+        raise HTTPException(status_code=404, detail="Client masters not found")
+
+    samples = ensure_sample_files()
+    if sample_key not in samples or sample_key == "sail_template":
+        raise HTTPException(status_code=404, detail="Sample file not found")
+
+    src_path = samples[sample_key]
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    dest_path = UPLOAD_DIR / f"{uuid.uuid4().hex[:8]}_{src_path.name}"
+    shutil.copy2(src_path, dest_path)
+
+    inspection = inspect_file(dest_path, src_path.name)
+    file_id = store.register_uploaded_file(client_id, src_path.name, str(dest_path), inspection.header_fingerprint)
+    profile = analyze_and_build_profile(client_id, client.name, inspection, masters)
+    return AnalyzeResponse(file_id=file_id, inspection=inspection, profile=profile)
+
+
+@app.post("/api/clients/{client_id}/analyze", response_model=AnalyzeResponse)
+async def api_analyze_upload(client_id: str, file: UploadFile = File(...)) -> AnalyzeResponse:
+    client = store.get_client(client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
+    masters = store.get_client_masters(client_id)
+    if masters is None:
+        raise HTTPException(status_code=404, detail="Client masters not found")
+
+    filename = file.filename or "upload.xlsx"
+    suffix = Path(filename).suffix.lower()
+    if suffix not in (".xlsx", ".csv"):
+        raise HTTPException(status_code=400, detail="Only .xlsx and .csv files are supported in Phase 1")
+
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    dest_path = UPLOAD_DIR / f"{uuid.uuid4().hex[:8]}_{Path(filename).name}"
+    content = await file.read()
+    dest_path.write_bytes(content)
+
+    inspection = inspect_file(dest_path, filename)
+    file_id = store.register_uploaded_file(client_id, filename, str(dest_path), inspection.header_fingerprint)
+    profile = analyze_and_build_profile(client_id, client.name, inspection, masters)
+    return AnalyzeResponse(file_id=file_id, inspection=inspection, profile=profile)
+
+
+@app.put("/api/clients/{client_id}/profile", response_model=ClientMappingProfile)
+def api_save_profile(client_id: str, profile: ClientMappingProfile) -> ClientMappingProfile:
+    if not store.get_client(client_id):
+        raise HTTPException(status_code=404, detail="Client not found")
+    profile.client_id = client_id
+    return store.save_profile(profile)
+
+
+@app.post("/api/clients/{client_id}/convert", response_model=ConversionResult)
+def api_convert(client_id: str, req: ConvertRequest) -> ConversionResult:
+    client = store.get_client(client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
+    masters = store.get_client_masters(client_id)
+    if masters is None:
+        raise HTTPException(status_code=404, detail="Client masters not found")
+
+    file_rec = store.get_uploaded_file(req.file_id)
+    if not file_rec:
+        raise HTTPException(status_code=404, detail="Uploaded file session not found — please re-analyze")
+
+    req.profile.client_id = client_id
+    store.save_profile(req.profile)
+    return convert_and_export(Path(file_rec["file_path"]), file_rec["filename"], req.profile, masters)
+
+
+@app.get("/api/jobs/{job_id}/download/{kind}")
+def api_download_job_file(job_id: str, kind: str) -> FileResponse:
+    job = store.get_conversion_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Conversion job not found")
+    _, sail_path, report_path = job
+    if kind == "sail":
+        path = Path(sail_path)
+        download_name = "SAIL_Upload_Ready.xlsx"
+    elif kind == "report":
+        path = Path(report_path)
+        download_name = "SAIL_Exception_Report.xlsx"
+    else:
+        raise HTTPException(status_code=400, detail="Unknown download kind")
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Output file missing")
+    return FileResponse(
+        path=path,
+        filename=download_name,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+@app.get("/api/template/download")
+def api_download_blank_template() -> FileResponse:
+    samples = ensure_sample_files()
+    return FileResponse(
+        path=samples["sail_template"],
+        filename="SAIL_Upload_Template.xlsx",
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.get("/", response_class=HTMLResponse)
+def serve_ui() -> HTMLResponse:
+    index_file = STATIC_DIR / "index.html"
+    if not index_file.exists():
+        return HTMLResponse("<h1>SAIL AI Data Converter API is running</h1>")
+    return HTMLResponse(index_file.read_text(encoding="utf-8"))

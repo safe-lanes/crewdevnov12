@@ -1,0 +1,361 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+from app.models.schemas import (
+    ClientMappingProfile,
+    ClientMasterPack,
+    ClientRecord,
+    ConversionResult,
+    MasterItem,
+)
+
+DATA_DIR = Path("data")
+DB_PATH = DATA_DIR / "converter.db"
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _connect() -> sqlite3.Connection:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db() -> None:
+    with _connect() as conn:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS clients (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL UNIQUE,
+                description TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS client_masters (
+                client_id TEXT PRIMARY KEY REFERENCES clients(id) ON DELETE CASCADE,
+                masters_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS client_profiles (
+                client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+                header_fingerprint TEXT NOT NULL,
+                profile_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (client_id, header_fingerprint)
+            );
+
+            CREATE TABLE IF NOT EXISTS client_value_memory (
+                client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+                category TEXT NOT NULL,
+                source_value_norm TEXT NOT NULL,
+                sail_code TEXT NOT NULL,
+                sail_name TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (client_id, category, source_value_norm)
+            );
+
+            CREATE TABLE IF NOT EXISTS uploaded_files (
+                file_id TEXT PRIMARY KEY,
+                client_id TEXT NOT NULL,
+                filename TEXT NOT NULL,
+                file_path TEXT NOT NULL,
+                header_fingerprint TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS conversion_jobs (
+                job_id TEXT PRIMARY KEY,
+                client_id TEXT NOT NULL,
+                result_json TEXT NOT NULL,
+                sail_path TEXT NOT NULL,
+                report_path TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            """
+        )
+    seed_default_clients()
+
+
+def _oceanic_masters() -> ClientMasterPack:
+    return ClientMasterPack(
+        vessels=[
+            MasterItem(code="VSL-OCN-01", name="MV Oceanic Pioneer", aliases=["Oceanic Pioneer", "OCN Pioneer"]),
+            MasterItem(code="VSL-OCN-02", name="MT Oceanic Horizon", aliases=["Oceanic Horizon", "OCN Horizon"]),
+            MasterItem(code="VSL-OCN-03", name="MV Oceanic Crest", aliases=["Oceanic Crest"]),
+        ],
+        ranks=[
+            MasterItem(code="MST", name="Master", aliases=["Captain", "Capt", "CAPT"]),
+            MasterItem(code="CO", name="Chief Officer", aliases=["C/O", "Ch Off", "Chief Mate"]),
+            MasterItem(code="2O", name="2nd Officer", aliases=["2/O", "Second Officer", "2nd Mate"]),
+            MasterItem(code="CE", name="Chief Engineer", aliases=["C/E", "Ch Eng"]),
+            MasterItem(code="ETO", name="Electrical Officer", aliases=["Electro Technical Officer", "E/O"]),
+            MasterItem(code="BSN", name="Bosun", aliases=["Boatswain"]),
+            MasterItem(code="AB", name="Able Seaman", aliases=["AB (P)", "AB (S)", "A.B."]),
+        ],
+        nationalities=[
+            MasterItem(code="PHL", name="Filipino", aliases=["Philippines", "PH"]),
+            MasterItem(code="IND", name="Indian", aliases=["India", "IN"]),
+            MasterItem(code="MMR", name="Myanmar", aliases=["Burmese", "MM"]),
+            MasterItem(code="CHN", name="Chinese", aliases=["China", "CN"]),
+            MasterItem(code="LKA", name="Sri Lankan", aliases=["Sri Lanka", "LK"]),
+        ],
+        trainings=[
+            MasterItem(code="OCN-BST", name="Basic Safety Training (STCW)", aliases=["BST", "Basic Safety", "STCW Basic Safety"]),
+            MasterItem(code="OCN-AFF", name="Advanced Fire Fighting", aliases=["AFF", "Adv Fire Fighting", "Adv Fire"]),
+            MasterItem(code="OCN-PSCRB", name="Proficiency in Survival Craft", aliases=["PSCRB", "Survival Craft"]),
+            MasterItem(code="OCN-SSO", name="Ship Security Officer", aliases=["SSO", "Ship Security"]),
+            MasterItem(code="OCN-ECDIS", name="ECDIS Generic & Type Specific", aliases=["ECDIS"]),
+            MasterItem(code="OCN-BRM", name="Bridge Resource Management", aliases=["BRM"]),
+        ],
+        licenses=[
+            MasterItem(code="LIC-COC-DECK", name="Certificate of Competency (Deck)", aliases=["COC", "COC Deck", "COC Master", "Master Unlimited"]),
+            MasterItem(code="LIC-COC-ENG", name="Certificate of Competency (Engine)", aliases=["COC Engine", "COC Chief Eng"]),
+            MasterItem(code="LIC-GMDSS", name="GMDSS General Operator Certificate", aliases=["GMDSS", "GMDSS GOC", "GOC"]),
+            MasterItem(code="LIC-MED", name="Seafarer Medical Fitness Certificate", aliases=["Medical", "Medical Fitness", "PEME"]),
+            MasterItem(code="LIC-FLAG-PA", name="Panama Flag Endorsement", aliases=["Panama Endorsement", "Flag Endorsement"]),
+        ],
+        manning_agents=[
+            MasterItem(code="MA-MANILA-01", name="Manila Crew Solutions", aliases=["Manila Crew", "MCS"]),
+            MasterItem(code="MA-MUMBAI-01", name="Mumbai Maritime Agency", aliases=["Mumbai Maritime", "MMA"]),
+            MasterItem(code="MA-YANGON-01", name="Yangon Seafarers Services", aliases=["Yangon Seafarers"]),
+        ],
+    )
+
+
+def _pacific_masters() -> ClientMasterPack:
+    return ClientMasterPack(
+        vessels=[
+            MasterItem(code="PAC-101", name="MV Pacific Star", aliases=["Pacific Star", "Pac Star"]),
+            MasterItem(code="PAC-102", name="MV Pacific Voyager", aliases=["Pacific Voyager"]),
+        ],
+        ranks=[
+            MasterItem(code="CAPT", name="Master", aliases=["Captain", "Capt", "MST"]),
+            MasterItem(code="CHOFF", name="Chief Officer", aliases=["C/O", "Ch Off"]),
+            MasterItem(code="2OFF", name="2nd Officer", aliases=["2/O", "Second Officer"]),
+            MasterItem(code="CHENG", name="Chief Engineer", aliases=["C/E", "Ch Eng"]),
+            MasterItem(code="AB", name="Able Seaman", aliases=["A.B."]),
+        ],
+        nationalities=[
+            MasterItem(code="PH", name="Filipino", aliases=["Philippines"]),
+            MasterItem(code="IN", name="Indian", aliases=["India"]),
+            MasterItem(code="MM", name="Myanmar", aliases=["Burmese"]),
+            MasterItem(code="ID", name="Indonesian", aliases=["Indonesia"]),
+        ],
+        trainings=[
+            MasterItem(code="TR-01", name="STCW Basic Safety Training", aliases=["BST", "Basic Safety"]),
+            MasterItem(code="TR-02", name="Advanced Fire Fighting", aliases=["AFF", "Adv Fire"]),
+            MasterItem(code="TR-03", name="Medical First Aid", aliases=["MFA"]),
+            MasterItem(code="TR-04", name="Security Awareness (PSA)", aliases=["PSA", "Ship Security"]),
+        ],
+        licenses=[
+            MasterItem(code="LC-COC", name="STCW Certificate of Competency", aliases=["COC", "COC Deck", "COC Engine"]),
+            MasterItem(code="LC-GMDSS", name="GMDSS Radio Operator", aliases=["GMDSS", "GOC"]),
+            MasterItem(code="LC-MEDICAL", name="ILO/MLC Medical Certificate", aliases=["Medical", "Medical Fitness"]),
+            MasterItem(code="LC-MARSHALL", name="Marshall Islands Endorsement", aliases=["MI Endorsement"]),
+        ],
+        manning_agents=[
+            MasterItem(code="AG-SG-01", name="Singapore Crew Hub", aliases=["SG Crew Hub"]),
+            MasterItem(code="AG-PH-02", name="Pacific Manila Crewing", aliases=["Pacific Manila"]),
+        ],
+    )
+
+
+def seed_default_clients() -> None:
+    with _connect() as conn:
+        count = conn.execute("SELECT COUNT(*) FROM clients").fetchone()[0]
+        if count > 0:
+            return
+        now = _utc_now()
+        seeds = [
+            (
+                "client-oceanic",
+                "Oceanic Maritime Corp",
+                "Sample tenant 1 — custom OCN-* training codes and Oceanic fleet vessels",
+                _oceanic_masters(),
+            ),
+            (
+                "client-pacific",
+                "Pacific Star Shipping",
+                "Sample tenant 2 — different TR-* / LC-* codes and Pacific fleet vessels",
+                _pacific_masters(),
+            ),
+        ]
+        for cid, name, desc, masters in seeds:
+            conn.execute(
+                "INSERT INTO clients (id, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+                (cid, name, desc, now, now),
+            )
+            conn.execute(
+                "INSERT INTO client_masters (client_id, masters_json, updated_at) VALUES (?, ?, ?)",
+                (cid, masters.model_dump_json(), now),
+            )
+
+
+def list_clients() -> List[ClientRecord]:
+    with _connect() as conn:
+        rows = conn.execute("SELECT * FROM clients ORDER BY created_at ASC").fetchall()
+    return [ClientRecord(**dict(r)) for r in rows]
+
+
+def get_client(client_id: str) -> Optional[ClientRecord]:
+    with _connect() as conn:
+        row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
+    return ClientRecord(**dict(row)) if row else None
+
+
+def create_client(name: str, description: str = "") -> ClientRecord:
+    cid = f"client-{uuid.uuid4().hex[:8]}"
+    now = _utc_now()
+    empty_masters = ClientMasterPack()
+    with _connect() as conn:
+        conn.execute(
+            "INSERT INTO clients (id, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+            (cid, name.strip(), description.strip(), now, now),
+        )
+        conn.execute(
+            "INSERT INTO client_masters (client_id, masters_json, updated_at) VALUES (?, ?, ?)",
+            (cid, empty_masters.model_dump_json(), now),
+        )
+    return ClientRecord(id=cid, name=name.strip(), description=description.strip(), created_at=now, updated_at=now)
+
+
+def get_client_masters(client_id: str) -> Optional[ClientMasterPack]:
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT masters_json FROM client_masters WHERE client_id = ?",
+            (client_id,),
+        ).fetchone()
+    if not row:
+        return None
+    return ClientMasterPack.model_validate_json(row["masters_json"])
+
+
+def save_client_masters(client_id: str, masters: ClientMasterPack) -> ClientMasterPack:
+    now = _utc_now()
+    with _connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO client_masters (client_id, masters_json, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(client_id) DO UPDATE SET masters_json = excluded.masters_json, updated_at = excluded.updated_at
+            """,
+            (client_id, masters.model_dump_json(), now),
+        )
+        conn.execute("UPDATE clients SET updated_at = ? WHERE id = ?", (now, client_id))
+    return masters
+
+
+def get_saved_profile(client_id: str, header_fingerprint: str) -> Optional[ClientMappingProfile]:
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT profile_json FROM client_profiles WHERE client_id = ? AND header_fingerprint = ?",
+            (client_id, header_fingerprint),
+        ).fetchone()
+    if not row:
+        return None
+    return ClientMappingProfile.model_validate_json(row["profile_json"])
+
+
+def save_profile(profile: ClientMappingProfile) -> ClientMappingProfile:
+    now = _utc_now()
+    with _connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO client_profiles (client_id, header_fingerprint, profile_json, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(client_id, header_fingerprint)
+            DO UPDATE SET profile_json = excluded.profile_json, updated_at = excluded.updated_at
+            """,
+            (profile.client_id, profile.header_fingerprint, profile.model_dump_json(), now),
+        )
+        for category, entries in profile.value_mappings.items():
+            for entry in entries:
+                if entry.sail_code and entry.confidence != "unmapped":
+                    norm = entry.source_value.strip().lower()
+                    conn.execute(
+                        """
+                        INSERT INTO client_value_memory
+                            (client_id, category, source_value_norm, sail_code, sail_name, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(client_id, category, source_value_norm)
+                        DO UPDATE SET sail_code = excluded.sail_code,
+                                      sail_name = excluded.sail_name,
+                                      updated_at = excluded.updated_at
+                        """,
+                        (
+                            profile.client_id,
+                            category,
+                            norm,
+                            entry.sail_code,
+                            entry.sail_name or entry.sail_code,
+                            now,
+                        ),
+                    )
+    return profile
+
+
+def get_value_memory(client_id: str) -> Dict[str, Dict[str, Tuple[str, str]]]:
+    result: Dict[str, Dict[str, Tuple[str, str]]] = {}
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT category, source_value_norm, sail_code, sail_name FROM client_value_memory WHERE client_id = ?",
+            (client_id,),
+        ).fetchall()
+    for r in rows:
+        result.setdefault(r["category"], {})[r["source_value_norm"]] = (r["sail_code"], r["sail_name"])
+    return result
+
+
+def register_uploaded_file(client_id: str, filename: str, file_path: str, header_fingerprint: str) -> str:
+    file_id = f"file-{uuid.uuid4().hex[:10]}"
+    now = _utc_now()
+    with _connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO uploaded_files (file_id, client_id, filename, file_path, header_fingerprint, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (file_id, client_id, filename, file_path, header_fingerprint, now),
+        )
+    return file_id
+
+
+def get_uploaded_file(file_id: str) -> Optional[Dict[str, str]]:
+    with _connect() as conn:
+        row = conn.execute("SELECT * FROM uploaded_files WHERE file_id = ?", (file_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def save_conversion_job(result: ConversionResult, sail_path: str, report_path: str) -> None:
+    with _connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO conversion_jobs (job_id, client_id, result_json, sail_path, report_path, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (result.job_id, result.client_id, result.model_dump_json(), sail_path, report_path, result.created_at),
+        )
+
+
+def get_conversion_job(job_id: str) -> Optional[Tuple[ConversionResult, str, str]]:
+    with _connect() as conn:
+        row = conn.execute("SELECT * FROM conversion_jobs WHERE job_id = ?", (job_id,)).fetchone()
+    if not row:
+        return None
+    return (
+        ConversionResult.model_validate_json(row["result_json"]),
+        row["sail_path"],
+        row["report_path"],
+    )

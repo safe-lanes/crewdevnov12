@@ -34,3 +34,11 @@ replit.md
 .private/
 
 logs/
+
+# Python converter artifacts
+__pycache__/
+*.pyc
+.pytest_cache/
+.pythonlibs/
+generated_artifacts/
+data/

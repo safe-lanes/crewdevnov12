@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAIL AI Data Converter — Phase 1</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-mark">AI</div>
+      <div>
+        <h1>SAIL AI Data Converter</h1>
+        <p>Phase 1: Multi-Client Data &amp; Master Mapping to SAIL Upload Template</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <span id="engine-badge" class="badge badge-info">Checking engine...</span>
+      <a href="/api/template/download" class="btn btn-secondary btn-sm">Download Blank SAIL Template</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="global-banner" class="notice hidden"></div>
+
+    <nav class="stepper">
+      <button class="step-btn active" data-step="1" onclick="goStep(1)">
+        <div class="step-num">Step 1</div>
+        <div class="step-title">Client &amp; SAIL Masters</div>
+      </button>
+      <button class="step-btn" data-step="2" onclick="goStep(2)">
+        <div class="step-num">Step 2</div>
+        <div class="step-title">Upload &amp; Analyze</div>
+      </button>
+      <button class="step-btn" data-step="3" onclick="goStep(3)">
+        <div class="step-num">Step 3</div>
+        <div class="step-title">Review Mappings</div>
+      </button>
+      <button class="step-btn" data-step="4" onclick="goStep(4)">
+        <div class="step-num">Step 4</div>
+        <div class="step-title">Export SAIL Template</div>
+      </button>
+    </nav>
+
+    <!-- STEP 1: CLIENT & SAIL MASTERS -->
+    <section id="step-1" class="step-section">
+      <div class="card">
+        <div class="between">
+          <div>
+            <h2>1. Select Client Workspace &amp; SAIL Masters</h2>
+            <p class="muted">Each client (tenant) has its own SAIL Vessels, Ranks, Trainings, Licenses, and Manning Agents.</p>
+          </div>
+          <div class="row">
+            <select id="client-select" onchange="onClientChange()"></select>
+            <button class="btn btn-secondary" onclick="toggleNewClientForm()">+ New Client</button>
+            <button class="btn btn-primary" onclick="goStep(2)">Next: Upload Data &rarr;</button>
+          </div>
+        </div>
+
+        <div id="new-client-form" class="row mt-12 hidden" style="padding:12px;background:#f8fafc;border-radius:8px;border:1px solid var(--border);">
+          <input type="text" id="new-client-name" placeholder="Client name (e.g. Horizon Tankers)" style="min-width:240px;" />
+          <input type="text" id="new-client-desc" placeholder="Short description (optional)" style="min-width:240px;" />
+          <button class="btn btn-primary btn-sm" onclick="createClient()">Create Client</button>
+          <button class="btn btn-secondary btn-sm" onclick="toggleNewClientForm()">Cancel</button>
+        </div>
+
+        <div class="tabs" id="master-tabs">
+          <button class="tab-btn active" data-cat="vessels" onclick="selectMasterTab('vessels')">Vessels</button>
+          <button class="tab-btn" data-cat="ranks" onclick="selectMasterTab('ranks')">Ranks</button>
+          <button class="tab-btn" data-cat="trainings" onclick="selectMasterTab('trainings')">Trainings</button>
+          <button class="tab-btn" data-cat="licenses" onclick="selectMasterTab('licenses')">Licenses</button>
+          <button class="tab-btn" data-cat="manning_agents" onclick="selectMasterTab('manning_agents')">Manning Agents</button>
+          <button class="tab-btn" data-cat="nationalities" onclick="selectMasterTab('nationalities')">Nationalities</button>
+        </div>
+
+        <div class="row" style="margin-bottom:12px;">
+          <input type="text" id="add-master-code" placeholder="SAIL Code (e.g. VSL-04)" style="width:160px;" />
+          <input type="text" id="add-master-name" placeholder="Official SAIL Name" style="width:240px;" />
+          <input type="text" id="add-master-aliases" placeholder="Aliases (comma-separated)" style="flex:1;min-width:200px;" />
+          <button class="btn btn-secondary btn-sm" onclick="addMasterItem()">+ Add Master Item</button>
+          <button class="btn btn-success btn-sm" onclick="saveMasters()">Save Masters</button>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:180px;">SAIL Code</th>
+                <th>Official SAIL Name</th>
+                <th>Known Aliases</th>
+                <th style="width:80px;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="master-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 2: UPLOAD & ANALYZE -->
+    <section id="step-2" class="step-section hidden">
+      <div class="card">
+        <div class="between">
+          <div>
+            <h2>2. Upload Client Spreadsheet or Try a Sample</h2>
+            <p class="muted">Active client: <strong id="step2-client-name"></strong>. The File Inspector &amp; Mapper will discover sheets, header rows, columns, and unique trainings/licenses automatically.</p>
+          </div>
+          <button class="btn btn-secondary" onclick="goStep(1)">&larr; Change Client</button>
+        </div>
+
+        <div class="upload-box mt-16">
+          <p style="margin:0 0 10px;font-weight:600;">Upload any client Excel (.xlsx) or CSV (.csv) file</p>
+          <input type="file" id="client-file-input" accept=".xlsx,.csv" />
+          <div class="mt-12">
+            <button class="btn btn-primary" id="btn-upload-analyze" onclick="uploadAndAnalyze()">Inspect &amp; Map Uploaded File</button>
+          </div>
+        </div>
+
+        <h3>Or Test Immediately with Built-in Dummy Client Datasets</h3>
+        <p class="muted">Each sample simulates a different real-world client layout (clean tabs, messy banner headers + combined Full Name, or wide expiry matrix).</p>
+        <div id="sample-grid" class="sample-grid"></div>
+      </div>
+    </section>
+
+    <!-- STEP 3: REVIEW & APPROVE MAPPINGS -->
+    <section id="step-3" class="step-section hidden">
+      <div class="card">
+        <div class="between">
+          <div>
+            <h2>3. Review &amp; Approve Mappings</h2>
+            <p class="muted" id="review-meta">No file analyzed yet.</p>
+          </div>
+          <div class="row">
+            <button class="btn btn-secondary" onclick="saveProfileOnly()">Save Profile Only</button>
+            <button class="btn btn-success" id="btn-convert" onclick="runConversion()">Approve &amp; Convert to SAIL Template &rarr;</button>
+          </div>
+        </div>
+        <div id="reused-banner" class="notice notice-ok mt-12 hidden">
+          Reused saved mapping profile for this client's header fingerprint. Previously approved trainings/licenses were applied automatically.
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>A. Value Mappings (Mapped Against Selected Client's SAIL Masters)</h3>
+        <p class="muted">Unmapped and medium-confidence items appear first. Dropdowns only show valid codes from this client's SAIL masters.</p>
+        <div id="value-mappings-container" class="mt-12"></div>
+      </div>
+
+      <div class="card">
+        <h3>B. Discovered Sheets, Header Rows &amp; Column Mappings</h3>
+        <p class="muted">Verify how each sheet's columns and wide expiry columns map to SAIL target fields.</p>
+        <div id="sheet-mappings-container" class="mt-12"></div>
+      </div>
+    </section>
+
+    <!-- STEP 4: EXPORT & VALIDATION REPORT -->
+    <section id="step-4" class="step-section hidden">
+      <div class="card">
+        <div class="between">
+          <div>
+            <h2>4. Final SAIL Upload Template &amp; Validation Report</h2>
+            <p class="muted" id="export-meta">Run conversion in Step 3 to generate outputs.</p>
+          </div>
+          <div class="row" id="download-actions"></div>
+        </div>
+
+        <div class="kpi-grid" id="export-kpis"></div>
+
+        <h3 class="mt-16">Validation &amp; Master-Integrity Issues</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Severity</th>
+                <th>Source Sheet</th>
+                <th>Row #</th>
+                <th>Crew ID</th>
+                <th>Field</th>
+                <th>Message</th>
+              </tr>
+            </thead>
+            <tbody id="issues-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
