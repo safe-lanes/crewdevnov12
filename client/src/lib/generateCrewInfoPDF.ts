@@ -163,6 +163,7 @@ export interface CrewInfoFormData {
     doctorVisits: "Allowed" | "Restricted";
   };
   personalAccess?: "Allowed" | "Restricted";
+  travelIdAccess?: "Allowed" | "Restricted";
 }
 
 export interface DashboardData {
@@ -863,6 +864,14 @@ function drawPartB(builder: PDFBuilder, formData: CrewInfoFormData): void {
 
 function drawPartC(builder: PDFBuilder, formData: CrewInfoFormData): void {
   builder.drawSectionHeader('PART C - TRAVEL & ID DOCUMENTS');
+
+  if (formData.travelIdAccess === "Restricted") {
+    builder.drawSubsectionHeader('C1 Travel and Identification Docs');
+    builder.drawFieldRow([{ label: 'Travel & ID documents', value: 'Restricted' }]);
+    builder.drawSubsectionHeader('C2 Visas');
+    builder.drawFieldRow([{ label: 'Visas', value: 'Restricted' }]);
+    return;
+  }
 
   builder.drawSubsectionHeader('C1 Travel and Identification Docs');
   const docColWidths = [CONTENT_WIDTH * 0.25, CONTENT_WIDTH * 0.18, CONTENT_WIDTH * 0.14, CONTENT_WIDTH * 0.14, CONTENT_WIDTH * 0.29];

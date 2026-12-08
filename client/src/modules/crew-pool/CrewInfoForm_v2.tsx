@@ -1862,16 +1862,23 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               : it?.attachments,
           }));
 
-        const serverDocs = Array.isArray(detailedCrewData.documents) 
-          ? detailedCrewData.documents 
-          : detailedCrewData.documents 
-            ? JSON.parse(detailedCrewData.documents) 
-            : [];
-        const serverVisas = Array.isArray(detailedCrewData.visas) 
-          ? detailedCrewData.visas 
-          : detailedCrewData.visas 
-            ? JSON.parse(detailedCrewData.visas) 
-            : [];
+        const travelIdRestricted = detailedCrewData.travelIdAccess === "Restricted" ||
+          detailedCrewData.documents === "Restricted" ||
+          detailedCrewData.visas === "Restricted";
+        const serverDocs = travelIdRestricted
+          ? []
+          : Array.isArray(detailedCrewData.documents)
+            ? detailedCrewData.documents
+            : detailedCrewData.documents
+              ? JSON.parse(detailedCrewData.documents)
+              : [];
+        const serverVisas = travelIdRestricted
+          ? []
+          : Array.isArray(detailedCrewData.visas)
+            ? detailedCrewData.visas
+            : detailedCrewData.visas
+              ? JSON.parse(detailedCrewData.visas)
+              : [];
         const serverEdu = Array.isArray(detailedCrewData.education) 
           ? detailedCrewData.education 
           : detailedCrewData.education 
@@ -9087,6 +9094,12 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       }
       const freshMedicalPermissions = await fetchMyMedicalPermissions();
       const freshProfile = await fetchCrewMedicalProjection(exportCrewUuid);
+      const freshTravelIdAllowed = canViewSection('C') && freshProfile.travelIdAccess !== "Restricted";
+      pdfFormData.travelIdAccess = freshTravelIdAllowed ? "Allowed" : "Restricted";
+      if (!freshTravelIdAllowed) {
+        pdfFormData.documents = [];
+        pdfFormData.visas = [];
+      }
       const freshFitnessAllowed = freshMedicalPermissions.fitness.view &&
         freshProfile.medicalAccess.fitness === "Allowed";
       const freshDoctorVisits = Array.isArray(freshProfile.doctorVisits)
@@ -10233,6 +10246,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
   useEffect(() => {
     if (isOpen && (initialSection || highlightDocUuid || highlightVisaUuid)) {
+      const partCRestricted = !canViewSection('C') || detailedCrewData?.travelIdAccess === "Restricted";
+      if (partCRestricted && (initialSection === 'C' || highlightDocUuid || highlightVisaUuid)) {
+        const t = setTimeout(() => { scrollToSection('C'); }, 300);
+        return () => clearTimeout(t);
+      }
       const t = setTimeout(() => {
         const selector = highlightDocUuid
           ? `[data-doc-uuid="${highlightDocUuid}"]`
@@ -10251,7 +10269,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       }, 500);
       return () => clearTimeout(t);
     }
-  }, [isOpen, initialSection, highlightDocUuid, highlightVisaUuid]);
+  }, [isOpen, initialSection, highlightDocUuid, highlightVisaUuid, canViewSection, detailedCrewData?.travelIdAccess]);
 
   if (!isOpen) return null;
   if((briefingSubmissionUuid||debriefingSubmissionUuid)&&!canViewSection("G"))
@@ -10683,7 +10701,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             </Card>
 
             {/* C - Travel & ID Documents */}
-            {canViewSection('C') && (
+            {canViewSection('C') && detailedCrewData?.travelIdAccess !== "Restricted" ? (
             <Card className="bg-white border border-gray-200 shadow-sm" ref={sectionCRef} data-section="C">
               <CardContent className="p-3 sm:p-4 lg:p-6">
                 <div className="pb-4 mb-6">
@@ -10697,7 +10715,17 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 </div>
               </CardContent>
             </Card>
-            )}
+            ) : (detailedCrewData?.travelIdAccess === "Restricted" || initialSection === 'C' || highlightDocUuid || highlightVisaUuid) ? (
+            <Card className="bg-white border border-gray-200 shadow-sm" ref={sectionCRef} data-section="C" data-testid="part-c-restricted">
+              <CardContent className="p-3 sm:p-4 lg:p-6">
+                <div className="pb-4 mb-4">
+                  <h2 className="text-xl font-semibold mb-2" style={{ color: '#16569e' }}>Part C - Travel & ID Documents</h2>
+                  <div className="w-full h-0.5 mt-2" style={{ backgroundColor: '#16569e' }}></div>
+                </div>
+                <div className="text-sm text-gray-600">Restricted</div>
+              </CardContent>
+            </Card>
+            ) : null}
 
             {/* D - Training & Certificates */}
             {canViewSection('D') && (

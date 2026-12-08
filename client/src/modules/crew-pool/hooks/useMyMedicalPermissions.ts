@@ -40,6 +40,7 @@ export async function fetchMyMedicalPermissions(): Promise<MyMedicalPermissions>
 
 export interface CrewMedicalProjection {
   briefingAccess?: "Allowed" | "Restricted";
+  travelIdAccess?: "Allowed" | "Restricted";
   medicalAccess: { fitness: "Allowed" | "Restricted"; clinical: "Allowed" | "Restricted"; doctorVisits: "Allowed" | "Restricted" };
   medicals: any[];
   doctorVisits: any[] | null;
