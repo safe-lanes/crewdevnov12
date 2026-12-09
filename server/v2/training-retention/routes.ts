@@ -1,8 +1,9 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
-import { and, eq, gte, lte, inArray, sql } from "drizzle-orm";
+import { and, eq, gte, lte, inArray, or, sql, type SQL } from "drizzle-orm";
 import { getDb } from "../db";
 import { employmentAfterReactivationOn } from "../crew-pool/services/employmentStatusSql";
+import { resolveRankCodes } from "../shared/ranks/rankDirectory";
 import {
   crewMembersV2,
   crewTerminations,
@@ -52,6 +53,14 @@ router.get("/retention", async (req: Request, res: Response) => {
     const { periodFrom, periodTo, rankIds, poolIds, agentIds, nationalityIds } = parsed.data;
     const db = getDb();
 
+    // Rank filter: the screens send rank names (current Rank Master names). A record matches
+    // when its saved rank text is one of them, or its rank code is the code of one of them.
+    const rankCodes = Array.from(
+      new Set(Array.from((await resolveRankCodes(rankIds, db)).values()).filter((c): c is string => !!c)),
+    );
+    const rankMatch = (text: any, code: any): SQL =>
+      rankCodes.length > 0 ? (or(inArray(text, rankIds), inArray(code, rankCodes)) as SQL) : inArray(text, rankIds);
+
     // ---- Termination counts (S, UT, BT) -----------------------------------
     // Filter by snapshot fields captured at termination time so historic
     // moves between ranks/pools/agents do not distort the cohort numbers.
@@ -61,7 +70,7 @@ router.get("/retention", async (req: Request, res: Response) => {
       gte(crewTerminations.terminationDate, periodFrom),
       lte(crewTerminations.terminationDate, periodTo),
     ];
-    if (rankIds.length > 0) termConditions.push(inArray(crewTerminations.rankIdSnapshot, rankIds));
+    if (rankIds.length > 0) termConditions.push(rankMatch(crewTerminations.rankIdSnapshot, crewTerminations.rankSnapshotId));
     if (poolIds.length > 0) termConditions.push(inArray(crewTerminations.poolIdSnapshot, poolIds));
     if (agentIds.length > 0) termConditions.push(inArray(crewTerminations.manningAgentIdSnapshot, agentIds));
     if (nationalityIds.length > 0) termConditions.push(inArray(crewMembersV2.nationalityUuid, nationalityIds));
@@ -114,7 +123,7 @@ router.get("/retention", async (req: Request, res: Response) => {
         sql`NULLIF(${crewMembersV2.recruitmentDate}, '') IS NOT NULL AND ${crewMembersV2.recruitmentDate} <= ${boundaryDate}`,
         sql`COALESCE(${employmentAfterReactivationOn(boundaryDate, true)}, (NULLIF(${crewMembersV2.lastTerminationDate}, '') IS NULL OR ${crewMembersV2.lastTerminationDate} >= ${boundaryDate} OR ${crewMembersV2.lastTerminationDate} < ${crewMembersV2.recruitmentDate}))`,
       ];
-      if (rankIds.length > 0) conds.push(inArray(crewMembersV2.presentRank, rankIds));
+      if (rankIds.length > 0) conds.push(rankMatch(crewMembersV2.presentRank, crewMembersV2.presentRankId));
       if (nationalityIds.length > 0) conds.push(inArray(crewMembersV2.nationalityUuid, nationalityIds));
 
       const needsPersonalJoin = poolIds.length > 0 || agentIds.length > 0;

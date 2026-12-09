@@ -322,6 +322,8 @@ export const accAdvancesV2 = pgTable(
     crewUuid: text("crew_uuid").notNull(),
     crewName: text("crew_name"),
     rank: text("rank"),
+    // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+    rankCode: text("rank_code"),
     amount: numeric("amount", { precision: 14, scale: 2 })
       .notNull()
       .default("0"),
@@ -397,6 +399,8 @@ export const accAllotmentsV2 = pgTable(
     crewUuid: text("crew_uuid").notNull(),
     crewName: text("crew_name"),
     rank: text("rank"),
+    // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+    rankCode: text("rank_code"),
     beneficiaryName: text("beneficiary_name").notNull(),
     relationship: text("relationship"),
     allotmentType: text("allotment_type").notNull(), // percentage | fixed

@@ -12,6 +12,7 @@ import type {
   InsertCrewSeaServiceAttachment,
 } from "../../../../shared/v2/crew-pool/types";
 import { v4 as uuidv4 } from "uuid";
+import { liveCrewSeaServiceColumns, liveRankText } from "../../shared/ranks/liveCrewRankColumns";
 
 export type CrewSeaServiceWithAttachments = CrewSeaService & {
   attachments: CrewSeaServiceAttachment[];
@@ -21,7 +22,7 @@ export class CrewSeaServiceRepository {
   async findByCrewUuid(crewUuid: string): Promise<CrewSeaService[]> {
     const db = getDb();
     return db
-      .select()
+      .select(liveCrewSeaServiceColumns)
       .from(crewSeaService)
       .where(
         and(
@@ -37,7 +38,7 @@ export class CrewSeaServiceRepository {
   ): Promise<CrewSeaService[]> {
     const db = getDb();
     return db
-      .select()
+      .select(liveCrewSeaServiceColumns)
       .from(crewSeaService)
       .where(
         and(
@@ -73,7 +74,8 @@ export class CrewSeaServiceRepository {
         serviceType: crewSeaService.serviceType,
         fromDate: crewSeaService.fromDate,
         toDate: crewSeaService.toDate,
-        rank: crewSeaService.rank,
+        rank: liveRankText.crewSeaServiceRank,
+        rankId: crewSeaService.rankId,
         deadweight: crewSeaService.deadweight,
         engineTypePower: crewSeaService.engineTypePower,
         ownerOperator: crewSeaService.ownerOperator,
@@ -152,7 +154,7 @@ export class CrewSeaServiceRepository {
   async findByUuid(seaUuid: string): Promise<CrewSeaService | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveCrewSeaServiceColumns)
       .from(crewSeaService)
       .where(
         and(

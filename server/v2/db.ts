@@ -2,6 +2,7 @@ import { storage } from "../storage";
 import { getCurrentTenantDb } from "../utils/tenantConnectionManager";
 import { tenantConnectionManager } from "../utils/tenantConnectionManager";
 import { scopedAccountDb } from "./accounts/accountDbScope";
+import { scopedPromotionDb } from "./promotions/promotionDbScope";
 
 export function getBaseDb() {
   const tenantDb = getCurrentTenantDb();
@@ -22,5 +23,5 @@ export function getBaseDb() {
 }
 
 export function getDb() {
-  return scopedAccountDb(getBaseDb());
+  return scopedPromotionDb(scopedAccountDb(getBaseDb()));
 }

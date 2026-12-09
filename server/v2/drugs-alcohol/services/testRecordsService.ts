@@ -523,7 +523,8 @@ export const testRecordsService = {
       if (!dateStr) continue;
       if (dateStr < periodFrom || dateStr > periodTo) continue;
       if (vesselSet && !(row.vesselName && vesselSet.has(row.vesselName))) continue;
-      if (rankSet && !(row.rank && rankSet.has(row.rank))) continue;
+      // Name shown now or exactly as saved (Rank ID conversion, Stage 5).
+      if (rankSet && !((row.rank && rankSet.has(row.rank)) || (row.savedRank && rankSet.has(row.savedRank)))) continue;
       if (poolSet && !(row.crewPool && poolSet.has(row.crewPool))) continue;
       if (agentSet && !(row.manningAgent && agentSet.has(row.manningAgent))) continue;
       if (natSet && !(row.nationalityUuid && natSet.has(row.nationalityUuid))) continue;

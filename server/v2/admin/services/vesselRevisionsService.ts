@@ -232,12 +232,18 @@ export const vesselRevisionsService = {
     // 1. Fetch existing planning records
     const existingPlanning = await vesselPlanningRepo.findByVesselUuid(vesselUuid);
 
-    // Group existing planning records by normalized rank string (e.g. "ab_1", "ab_2", "master")
+    // Group existing planning records by normalized rank string (e.g. "ab_1", "ab_2", "master").
+    // Rank ID conversion, Stage 4: grouped on the name exactly as saved, as before; a second
+    // map holds the name as shown now so a slot is also found under its current name.
     const existingByRankMap = new Map<string, any[]>();
+    const existingByLiveRankMap = new Map<string, any[]>();
     for (const p of existingPlanning) {
-      const key = (p.rank || "").toLowerCase().trim();
+      const key = (p.savedRank ?? p.rank ?? "").toLowerCase().trim();
       if (!existingByRankMap.has(key)) existingByRankMap.set(key, []);
       existingByRankMap.get(key)!.push(p);
+      const liveKey = (p.rank || "").toLowerCase().trim();
+      if (!existingByLiveRankMap.has(liveKey)) existingByLiveRankMap.set(liveKey, []);
+      existingByLiveRankMap.get(liveKey)!.push(p);
     }
 
     // 2. Clean up duplicate vacant position rows for the same rank/role
@@ -275,7 +281,10 @@ export const vesselRevisionsService = {
       processedRolesInThisSync.add(roleKey);
 
       // Check if active position slot already exists for this displayRole
-      const existingSlots = existingByRankMap.get(roleKey) || [];
+      const existingSlots = [
+        ...(existingByRankMap.get(roleKey) || []),
+        ...(existingByLiveRankMap.get(roleKey) || []),
+      ];
       const activeExisting = existingSlots.filter((p: any) => !p.isDeleted);
 
       if (activeExisting.length > 0) {

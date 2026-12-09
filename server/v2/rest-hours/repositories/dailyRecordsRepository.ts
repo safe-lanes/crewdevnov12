@@ -5,6 +5,7 @@ import type {
   RhDailyRecordV2,
   InsertRhDailyRecordV2,
 } from "../../../../shared/v2/rest-hours/types";
+import { liveRhDailyRecordColumns, rankMatches } from "../../shared/ranks/liveRestHoursRankColumns";
 import { v4 as uuidv4 } from "uuid";
 import { capturedInsert, capturedUpdate } from "../../sync/capturedWrite";
 
@@ -28,7 +29,7 @@ export class DailyRecordsRepository {
     }
 
     const results = await db
-      .select()
+      .select(liveRhDailyRecordColumns)
       .from(rhDailyRecordsV2)
       .where(and(...conditions))
       .orderBy(desc(rhDailyRecordsV2.createdAt));
@@ -39,7 +40,7 @@ export class DailyRecordsRepository {
   async findByUuid(rhDailyUuid: string): Promise<RhDailyRecordV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveRhDailyRecordColumns)
       .from(rhDailyRecordsV2)
       .where(
         and(
@@ -59,7 +60,7 @@ export class DailyRecordsRepository {
     monthYear: string, tx?: any): Promise<RhDailyRecordV2[]> {
     const db = tx ?? getDb();
     const results = await db
-      .select()
+      .select(liveRhDailyRecordColumns)
       .from(rhDailyRecordsV2)
       .where(
         and(
@@ -90,7 +91,8 @@ export class DailyRecordsRepository {
     const all = await this.findAllByKey(crewMemberId, vesselId, monthYear);
     if (all.length <= 1) return all[0];
     if (rank) {
-      const byRank = all.filter((r: RhDailyRecordV2) => r.rank === rank);
+      // Name as saved (as today) or as shown now (Rank ID conversion, Stage 5).
+      const byRank = all.filter((r: RhDailyRecordV2) => rankMatches(r, rank));
       if (byRank.length > 0) return byRank[byRank.length - 1];
     }
     const fullMonth = all.find((r: RhDailyRecordV2) => !r.applicableFrom && !r.applicableTo);

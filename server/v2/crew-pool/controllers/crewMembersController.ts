@@ -65,6 +65,18 @@ export const crewMembersController = {
     }
   },
 
+  async getExportDetails(req: Request, res: Response) {
+    const parsed = z.object({ crewUuids: z.array(z.string().min(1)).max(5000) }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: "Invalid crewUuids" });
+    try {
+      const data = await crewMembersService.getExportDetails(parsed.data.crewUuids);
+      res.json({ data });
+    } catch (error) {
+      console.error("Error fetching crew export details:", error);
+      res.status(500).json({ error: "Failed to fetch crew export details" });
+    }
+  },
+
   async getByEmpNo(req: Request, res: Response) {
     try {
       const { empNo } = req.params;

@@ -1,6 +1,7 @@
 import { DailyRecordsRepository, FixedTasksRepository } from "../repositories";
 import { dailyRecordsService } from "./dailyRecordsService";
 import { getDb } from "../../db";
+import { rankMatches } from "../../shared/ranks/liveRestHoursRankColumns";
 
 const dailyRecordsRepository = new DailyRecordsRepository();
 const fixedTasksRepository = new FixedTasksRepository();
@@ -109,13 +110,13 @@ export const rhPromotionService = {
     // date. A new-rank record that exists but does NOT cover splitDate (e.g. a
     // stale/partial window, or a later promotion of the same rank chain) must
     // still be split, so checking rank alone here would wrongly skip it.
-    if (dailyRecords.some((r) => r.rank === newRank && covers(r))) {
+    if (dailyRecords.some((r) => rankMatches(r, newRank) && covers(r))) {
       return { status: "skipped-already-split" };
     }
 
     // Find the record currently covering the split date (prefer the old rank).
     const previous =
-      dailyRecords.find((r) => r.rank === oldRank && covers(r)) ||
+      dailyRecords.find((r) => rankMatches(r, oldRank) && covers(r)) ||
       dailyRecords.find((r) => covers(r)) ||
       dailyRecords[dailyRecords.length - 1];
 
@@ -161,10 +162,10 @@ export const rhPromotionService = {
     //    fixed-task row exists (otherwise recording creates it lazily).
     try {
       const fixedTasks = await fixedTasksRepository.findAllByKey(empNo, vesselId, monthYear);
-      const alreadySplitFixed = fixedTasks.some((t) => t.rank === newRank && covers(t));
+      const alreadySplitFixed = fixedTasks.some((t) => rankMatches(t, newRank) && covers(t));
       if (!alreadySplitFixed) {
         const prevFixed =
-          fixedTasks.find((t) => t.rank === oldRank && covers(t)) ||
+          fixedTasks.find((t) => rankMatches(t, oldRank) && covers(t)) ||
           fixedTasks.find((t) => covers(t)) ||
           fixedTasks[fixedTasks.length - 1];
         if (prevFixed) {

@@ -1,6 +1,7 @@
 import { eq, and, desc } from "drizzle-orm";
 import { getDb } from "../../db";
 import { admVesselDraftsV2 } from "../../../../shared/v2/admin/schema";
+import { liveVesselDraftColumns } from "../../shared/ranks/liveRankColumns";
 import type { AdmVesselDraftV2, InsertAdmVesselDraftV2 } from "../../../../shared/v2/admin/types";
 import { v4 as uuidv4 } from "uuid";
 
@@ -8,7 +9,7 @@ export class VesselDraftsRepository {
   async findAll(): Promise<AdmVesselDraftV2[]> {
     const db = getDb();
     return db
-      .select()
+      .select(liveVesselDraftColumns)
       .from(admVesselDraftsV2)
       .where(eq(admVesselDraftsV2.isDeleted, false))
       .orderBy(desc(admVesselDraftsV2.createdAt));
@@ -17,7 +18,7 @@ export class VesselDraftsRepository {
   async findById(id: number): Promise<AdmVesselDraftV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveVesselDraftColumns)
       .from(admVesselDraftsV2)
       .where(and(eq(admVesselDraftsV2.id, id), eq(admVesselDraftsV2.isDeleted, false)));
     return results[0];
@@ -26,7 +27,7 @@ export class VesselDraftsRepository {
   async findByUuid(vdUuid: string): Promise<AdmVesselDraftV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveVesselDraftColumns)
       .from(admVesselDraftsV2)
       .where(and(eq(admVesselDraftsV2.vdUuid, vdUuid), eq(admVesselDraftsV2.isDeleted, false)));
     return results[0];
@@ -35,7 +36,7 @@ export class VesselDraftsRepository {
   async findByVesselId(vesselId: string): Promise<AdmVesselDraftV2[]> {
     const db = getDb();
     return db
-      .select()
+      .select(liveVesselDraftColumns)
       .from(admVesselDraftsV2)
       .where(and(eq(admVesselDraftsV2.vesselId, vesselId), eq(admVesselDraftsV2.isDeleted, false)))
       .orderBy(desc(admVesselDraftsV2.createdAt));

@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from "uuid";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../db";
+import { liveRankText } from "../../shared/ranks/liveCrewRankColumns";
 import { masterUsers } from "../../../../shared/schema";
 import {
   screeningB1Repository,
@@ -981,7 +982,7 @@ async function triggerInterviewAssignmentNotification(
     const candidateResult = await db.select({
       firstName: recruitmentCandidatesV2.firstName,
       familyName: recruitmentCandidatesV2.familyName,
-      rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
+      rankAppliedFor: liveRankText.candidateRankAppliedFor,
       fileNo: recruitmentCandidatesV2.fileNo
     })
     .from(recruitmentCandidatesV2)

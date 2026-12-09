@@ -24,10 +24,13 @@ import { useAppDialog } from "@/hooks/use-app-dialog";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useCompanyRanks } from "@/hooks/useCompanyRanks";
 import type { PromotionHierarchy as PromotionHierarchyDB } from "@shared/schema";
+import { promotionRankKey } from "@shared/promotion-destinations";
 
 // Frontend type with parsed rankPath
 interface PromotionHierarchy extends Omit<PromotionHierarchyDB, 'rankPath'> {
   rankPath: string[];
+  rankPriorities?: Record<string, "primary" | "secondary">;
+  compatibilityError?: string | null;
 }
 
 interface PromotionHierarchyDialogProps {
@@ -42,29 +45,39 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
   const [editingId, setEditingId] = useState<number | null>(null);
   const [groupName, setGroupName] = useState("");
   const [selectedRanks, setSelectedRanks] = useState<string[]>([]);
+  const [rankPriorities, setRankPriorities] = useState<Record<string, "primary" | "secondary">>({});
   const [rankToAdd, setRankToAdd] = useState("");
 
   // Fetch company ranks (only applicable to company)
   const { data: companyRanks = [], isLoading: ranksLoading } = useCompanyRanks();
 
   // Fetch promotion hierarchies
-  const { data: hierarchies = [], isLoading: hierarchiesLoading } = useQuery<PromotionHierarchy[]>({
+  const { data: hierarchies, isLoading: hierarchiesLoading, isError: hierarchiesError, refetch: retryHierarchies } = useQuery<PromotionHierarchy[]>({
     queryKey: [apiBasePath],
     enabled: open,
   });
+  const hierarchyList = hierarchies ?? [];
+  const standaloneMappings = useQuery<Array<{ sourceRank: string }>>({
+    queryKey: ["/api/v2/admin/promotion-destinations"],
+    enabled: open,
+  });
+  const unrepresentedSources = (standaloneMappings.data ?? [])
+    .filter(mapping => !hierarchyList.some(hierarchy => hierarchy.rankPath.some(rank =>
+      promotionRankKey(rank) === promotionRankKey(mapping.sourceRank))))
+    .map(mapping => mapping.sourceRank);
 
   // Create mutation
   const createMutation = useMutation({
-    mutationFn: async (data: { groupName: string; rankPath: string[] }) => {
+    mutationFn: async (data: { groupName: string; rankPath: string[]; rankPriorities: Record<string, "primary" | "secondary"> }) => {
       return await apiRequest('POST', apiBasePath, data);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [apiBasePath] });
+    onSuccess: async () => {
+      await invalidatePromotionQueries();
       toast({
         title: "Success",
         description: "Promotion hierarchy created successfully",
       });
-      resetForm();
+      resetForm(true);
     },
     onError: (error: any) => {
       toast({
@@ -77,16 +90,16 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
 
   // Update mutation
   const updateMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: number; data: { groupName: string; rankPath: string[] } }) => {
+    mutationFn: async ({ id, data }: { id: number; data: { groupName: string; rankPath: string[]; rankPriorities: Record<string, "primary" | "secondary"> } }) => {
       return await apiRequest('PATCH', `${apiBasePath}/${id}`, data);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [apiBasePath] });
+    onSuccess: async () => {
+      await invalidatePromotionQueries();
       toast({
         title: "Success",
         description: "Promotion hierarchy updated successfully",
       });
-      resetForm();
+      resetForm(true);
     },
     onError: (error: any) => {
       toast({
@@ -102,8 +115,8 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
     mutationFn: async (id: number) => {
       return await apiRequest('DELETE', `${apiBasePath}/${id}`);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [apiBasePath] });
+    onSuccess: async () => {
+      await invalidatePromotionQueries();
       toast({
         title: "Success",
         description: "Promotion hierarchy deleted successfully",
@@ -118,20 +131,29 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
     },
   });
 
-  const resetForm = () => {
+  const resetForm = (afterSave = false) => {
+    if (isLoading && !afterSave) return;
     setEditingId(null);
     setGroupName("");
     setSelectedRanks([]);
+    setRankPriorities({});
     setRankToAdd("");
   };
 
   const handleEdit = (hierarchy: PromotionHierarchy) => {
+    if (isLoading || hierarchy.compatibilityError) return;
     setEditingId(hierarchy.id);
     setGroupName(hierarchy.groupName);
     setSelectedRanks(hierarchy.rankPath);
+    setRankPriorities(Object.fromEntries(
+      hierarchy.rankPath
+        .filter((rank) => hierarchy.rankPriorities?.[rank] === "primary" || hierarchy.rankPriorities?.[rank] === "secondary")
+        .map((rank) => [rank, hierarchy.rankPriorities![rank]])
+    ));
   };
 
   const handleSave = () => {
+    if (isLoading || (editingId !== null && hierarchyList.find((hierarchy) => hierarchy.id === editingId)?.compatibilityError)) return;
     if (!groupName.trim()) {
       toast({
         title: "Validation Error",
@@ -151,7 +173,7 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
     }
 
     // Check for duplicate ranks in other hierarchies
-    const otherHierarchies = hierarchies.filter(h => h.id !== editingId);
+    const otherHierarchies = hierarchyList.filter(h => h.id !== editingId);
     const duplicateRanks: string[] = [];
     
     selectedRanks.forEach(rank => {
@@ -170,7 +192,15 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
       return;
     }
 
-    const data = { groupName, rankPath: selectedRanks };
+    const data = {
+      groupName,
+      rankPath: selectedRanks,
+      rankPriorities: Object.fromEntries(
+        selectedRanks
+          .filter((rank) => rankPriorities[rank] === "primary" || rankPriorities[rank] === "secondary")
+          .map((rank) => [rank, rankPriorities[rank]])
+      ) as Record<string, "primary" | "secondary">,
+    };
 
     if (editingId !== null) {
       updateMutation.mutate({ id: editingId, data });
@@ -180,18 +210,37 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
   };
 
   const handleAddRank = () => {
-    if (!rankToAdd || selectedRanks.includes(rankToAdd)) {
+    if (isLoading || !rankToAdd || selectedRanks.includes(rankToAdd)) {
       return;
     }
     setSelectedRanks([...selectedRanks, rankToAdd]);
     setRankToAdd("");
   };
 
+  const handlePriorityChange = (rank: string, value: string) => {
+    setRankPriorities((current) => {
+      const next = { ...current };
+      if (value === "__neutral__") {
+        delete next[rank];
+      } else if (value === "primary" || value === "secondary") {
+        next[rank] = value;
+      }
+      return next;
+    });
+  };
+
   const handleRemoveRank = (rank: string) => {
+    if (isLoading) return;
     setSelectedRanks(selectedRanks.filter(r => r !== rank));
+    setRankPriorities((current) => {
+      const next = { ...current };
+      delete next[rank];
+      return next;
+    });
   };
 
   const handleMoveRank = (index: number, direction: 'up' | 'down') => {
+    if (isLoading) return;
     const newRanks = [...selectedRanks];
     // 'up' means move to more senior (higher index in junior→senior array)
     // 'down' means move to more junior (lower index in junior→senior array)
@@ -211,6 +260,20 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
 
   const isLoading = createMutation.isPending || updateMutation.isPending || deleteMutation.isPending;
 
+  async function invalidatePromotionQueries() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: [apiBasePath] }),
+      queryClient.invalidateQueries({ predicate: (query) => {
+        const key = String(query.queryKey[0] ?? "");
+        return key.startsWith("/api/v2/promotions") || key.startsWith("/api/v2/admin/promotion-destination");
+      } }),
+    ]);
+  }
+
+  const editingCompatibilityError = editingId === null
+    ? null
+    : hierarchyList.find((hierarchy) => hierarchy.id === editingId)?.compatibilityError ?? null;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
@@ -222,6 +285,18 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
         </DialogHeader>
 
         <div className="flex-1 overflow-y-auto space-y-6 py-4">
+          {standaloneMappings.isError && (
+            <p role="alert" className="text-sm text-red-700">
+              Existing destination settings could not be checked.
+              <Button variant="link" size="sm" onClick={() => standaloneMappings.refetch()}>Retry</Button>
+            </p>
+          )}
+          {!hierarchiesLoading && !hierarchiesError && unrepresentedSources.length > 0 && (
+            <p role="alert" className="text-sm text-red-700">
+              Existing destinations for {unrepresentedSources.join(", ")} are not represented in a hierarchy.
+              Add a compatible hierarchy to manage these choices. Existing settings have not been changed.
+            </p>
+          )}
           {/* Form Section */}
           <div className="border rounded-lg p-4 space-y-4 bg-gray-50">
             <h3 className="font-semibold text-sm">
@@ -234,6 +309,7 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
                 id="groupName"
                 value={groupName}
                 onChange={(e) => setGroupName(e.target.value)}
+                disabled={isLoading || !!editingCompatibilityError}
                 placeholder="e.g., Deck Officers, Engine Officers, Ratings"
                 data-testid="input-hierarchy-group-name"
               />
@@ -242,7 +318,7 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
             <div className="space-y-2">
               <Label>Promotion Path (senior at top → junior at bottom)</Label>
               <div className="flex gap-2">
-                <Select value={rankToAdd} onValueChange={setRankToAdd}>
+                <Select value={rankToAdd} onValueChange={setRankToAdd} disabled={isLoading || !!editingCompatibilityError}>
                   <SelectTrigger className="flex-1" data-testid="select-rank-to-add">
                     <SelectValue placeholder="Select a rank to add" />
                   </SelectTrigger>
@@ -256,7 +332,7 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
                 </Select>
                 <Button 
                   onClick={handleAddRank} 
-                  disabled={!rankToAdd}
+                  disabled={!rankToAdd || isLoading || !!editingCompatibilityError}
                   data-testid="button-add-rank"
                 >
                   <Plus className="h-4 w-4" />
@@ -285,12 +361,26 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
                             {displayIndex === 0 ? '(Most Senior)' : displayIndex === selectedRanks.length - 1 ? '(Entry Level)' : ''}
                           </span>
                         </div>
-                        <div className="flex gap-1">
+                        <div className="flex items-center gap-1">
+                          <Select
+                            value={rankPriorities[rank] ?? "__neutral__"}
+                            onValueChange={(value) => handlePriorityChange(rank, value)}
+                            disabled={isLoading || !!editingCompatibilityError}
+                          >
+                            <SelectTrigger className="h-8 w-[132px]" aria-label={`${rank} promotion priority`}>
+                              <SelectValue placeholder="Select" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__neutral__">Select</SelectItem>
+                              <SelectItem value="primary">Primary</SelectItem>
+                              <SelectItem value="secondary">Secondary</SelectItem>
+                            </SelectContent>
+                          </Select>
                           <Button
                             size="sm"
                             variant="ghost"
                             onClick={() => handleMoveRank(actualIndex, 'up')}
-                            disabled={actualIndex === selectedRanks.length - 1}
+                            disabled={actualIndex === selectedRanks.length - 1 || isLoading || !!editingCompatibilityError}
                             data-testid={`button-move-up-${displayIndex}`}
                             title="Move to more senior position"
                           >
@@ -300,7 +390,7 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
                             size="sm"
                             variant="ghost"
                             onClick={() => handleMoveRank(actualIndex, 'down')}
-                            disabled={actualIndex === 0}
+                            disabled={actualIndex === 0 || isLoading || !!editingCompatibilityError}
                             data-testid={`button-move-down-${displayIndex}`}
                             title="Move to more junior position"
                           >
@@ -310,6 +400,7 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
                             size="sm"
                             variant="ghost"
                             onClick={() => handleRemoveRank(rank)}
+                            disabled={isLoading || !!editingCompatibilityError}
                             data-testid={`button-remove-${displayIndex}`}
                           >
                             <Trash2 className="h-3 w-3 text-red-500" />
@@ -322,10 +413,16 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
               </div>
             )}
 
+            {editingCompatibilityError && (
+              <p className="text-sm text-red-700" role="alert">
+                {editingCompatibilityError} Resolve the hierarchy compatibility issue before editing or saving this group.
+              </p>
+            )}
+
             <div className="flex gap-2">
               <Button
                 onClick={handleSave}
-                disabled={isLoading}
+                disabled={isLoading || !!editingCompatibilityError}
                 className="bg-[#16569e] hover:bg-[#0f4078]"
                 data-testid="button-save-hierarchy"
               >
@@ -333,8 +430,9 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
               </Button>
               {editingId !== null && (
                 <Button
-                  onClick={resetForm}
+                  onClick={() => resetForm()}
                   variant="outline"
+                  disabled={isLoading}
                   data-testid="button-cancel-edit"
                 >
                   Cancel Edit
@@ -348,11 +446,16 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
             <h3 className="font-semibold text-sm">Existing Promotion Hierarchies</h3>
             {hierarchiesLoading ? (
               <p className="text-sm text-gray-500">Loading hierarchies...</p>
-            ) : hierarchies.length === 0 ? (
+            ) : hierarchiesError ? (
+              <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">
+                Promotion hierarchies could not be loaded. Check your connection or permissions, then retry.
+                <Button variant="link" size="sm" className="ml-1 h-auto p-0 text-red-800" onClick={() => retryHierarchies()}>Retry</Button>
+              </div>
+            ) : hierarchyList.length === 0 ? (
               <p className="text-sm text-gray-500">No hierarchies configured yet.</p>
             ) : (
               <div className="space-y-2">
-                {hierarchies.map((hierarchy) => (
+                {hierarchyList.map((hierarchy) => (
                   <div
                     key={hierarchy.id}
                     className="border rounded-lg p-3 bg-white"
@@ -366,10 +469,16 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
                         </p>
                       </div>
                       <div className="flex gap-1">
+                        {hierarchy.compatibilityError && (
+                          <p className="max-w-sm pr-2 text-xs text-red-700" role="alert">
+                            {hierarchy.compatibilityError} Resolve this before changing or deleting the hierarchy.
+                          </p>
+                        )}
                         <Button
                           size="sm"
                           variant="ghost"
                           onClick={() => handleEdit(hierarchy)}
+                          disabled={isLoading || !!hierarchy.compatibilityError}
                           data-testid={`button-edit-hierarchy-${hierarchy.id}`}
                         >
                           <Edit2 className="h-3 w-3" />
@@ -379,6 +488,7 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
                           variant="ghost"
                           type="button"
                           onClick={async () => {
+                            if (isLoading || hierarchy.compatibilityError) return;
                             const confirmed = await ask(`Delete "${hierarchy.groupName}" hierarchy?`, {
                               title: "Delete hierarchy",
                               actionLabel: "Delete hierarchy",
@@ -387,21 +497,48 @@ export function PromotionHierarchyDialog({ open, onOpenChange, apiBasePath = '/a
                             if (!confirmed) return;
                             deleteMutation.mutate(hierarchy.id);
                           }}
+                          disabled={isLoading || !!hierarchy.compatibilityError}
                           data-testid={`button-delete-hierarchy-${hierarchy.id}`}
                         >
                           <Trash2 className="h-3 w-3 text-red-500" />
                         </Button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1 text-xs text-gray-600 flex-wrap">
-                      {[...hierarchy.rankPath].map((rank, index) => (
-                        <span key={`${rank}-${index}`} className="inline-flex items-center">
-                          {rank}
-                          {index < hierarchy.rankPath.length - 1 && (
-                            <span className="mx-1">→</span>
-                          )}
-                        </span>
-                      ))}
+                    <div className="flex items-center gap-2 text-xs text-gray-600 flex-wrap">
+                      {(() => {
+                        const groups: Array<{ primary: string; secondary?: string; canPair: boolean }> = [];
+                        hierarchy.rankPath.forEach((rank) => {
+                          const priority = hierarchy.rankPriorities?.[rank];
+                          const previousGroup = groups[groups.length - 1];
+                          if (priority === "secondary" && previousGroup?.canPair && !previousGroup.secondary) {
+                            previousGroup.secondary = rank;
+                          } else {
+                            groups.push({ primary: rank, canPair: priority !== "secondary" });
+                          }
+                        });
+                        return (
+                          <>
+                            {groups.map((group, index) => (
+                              <span key={`${group.primary}-${index}`} className="inline-flex items-center gap-1">
+                                {index > 0 && <span className="mx-1">→</span>}
+                                <span className="inline-flex items-center gap-1">
+                                  {group.primary}
+                                  {group.secondary && <span className="rounded bg-gray-100 px-1 py-0.5 text-[10px] normal-case tracking-normal text-gray-600">Primary</span>}
+                                </span>
+                                {group.secondary && (
+                                  <>
+                                    <span className="mx-0.5">/</span>
+                                    <span className="inline-flex items-center gap-1">
+                                      {group.secondary}
+                                      <span className="rounded bg-gray-100 px-1 py-0.5 text-[10px] normal-case tracking-normal text-gray-600">Secondary</span>
+                                    </span>
+                                  </>
+                                )}
+                              </span>
+                            ))}
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                 ))}

@@ -633,18 +633,25 @@ export class CompanyFormSubmissionsService {
       if (systemSnapshotExists) {
         const recorded = snapshots.find((snapshot) => snapshot.fieldKey === field.key);
         if (recorded) {
+          // Rank shows its current Rank Label through the saved rank link; the saved value is untouched.
+          const rankByLink = field.key === "rank" && recorded.systemValue != null;
+          const currentRankLabel = rankByLink
+            ? (await getDb().execute(sql`SELECT coalesce(nullif(btrim(label),''),name) AS label
+                FROM adm_available_ranks_v2 WHERE ar_uuid=${recorded.systemValue} AND NOT is_deleted`)).rows[0]?.label
+            : null;
           systemFields.push({
             ...field,
-            value: recorded.value,
+            value: currentRankLabel || recorded.value,
             systemValue: recorded.systemValue,
             valueOrigin: "frozen_snapshot",
           });
           try {
             const current = await adapter.resolveSystemField(field.key, subject.context, {
-              raw: recorded.systemValue == null,
+              raw: rankByLink || recorded.systemValue == null,
               submission: { dateOfDeclaration },
             });
-            if (current !== recorded.value) systemValuesChanged = true;
+            // A rename alone never counts as a change: rank compares by its saved link.
+            if (current !== (rankByLink ? recorded.systemValue : recorded.value)) systemValuesChanged = true;
           } catch {
             systemValuesComparisonError = true;
             if (systemValuesChanged !== true) systemValuesChanged = null;

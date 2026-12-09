@@ -6,6 +6,7 @@ import type {
 import { detectActivityConflict } from "../utils/activityConflictHelpers";
 import { getDb } from "../../db";
 import { rankResolutionService, toIsoDate } from "./rankResolutionService";
+import { savedRankOf } from "../../shared/ranks/liveRestHoursRankColumns";
 
 const variableTasksRepository = new VariableTasksRepository();
 const crewRecordsRepository = new CrewRecordsRepository();
@@ -213,7 +214,7 @@ export const variableTasksService = {
         const crewWithConflicts = updatedCrewRecords.filter(r => r.activityConflicting === true);
         const hasConflicts = crewWithConflicts.length > 0;
         const crewWithActivityConflictsDetails = crewWithConflicts.length > 0
-          ? JSON.stringify(crewWithConflicts.map(r => ({ name: r.name, rank: r.rank })))
+          ? JSON.stringify(crewWithConflicts.map(r => ({ name: r.name, rank: savedRankOf(r) })))
           : null;
 
         const vesselRecords = await vesselRecordsRepository.findAll({ vesselId, monthValue }, tx);

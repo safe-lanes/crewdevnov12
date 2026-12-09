@@ -16,6 +16,7 @@ import { getDb } from "../../db";
 import { masterVessels } from "../../../../shared/schema";
 import { vesselPlanningV2 } from "../../../../shared/v2/vessel/schema";
 import { crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
+import { liveVesselRankText } from "../../shared/ranks/liveVesselRankColumns";
 import { eq, and, isNotNull, sql } from "drizzle-orm";
 
 const crewMembersRepository = new CrewMembersRepository();
@@ -279,13 +280,19 @@ export const rotationDraftsService = {
       const activeRanks = allRanks.filter(r => !r.isDeleted);
       const deletedRankMap = new Map(allRanks.filter(r => r.isDeleted).map(r => [r.rankName, r]));
       const activeRankMap = new Map(activeRanks.map(r => [r.rankName, r]));
+      // Rank ID conversion, Stage 4: the screen shows (and sends back) names as shown now;
+      // a saved rank is also found by that name. Matching on the saved name comes first.
+      const deletedRankByLiveName = new Map(allRanks.filter(r => r.isDeleted).map(r => [r.liveRankName, r]));
+      const activeRankByLiveName = new Map(activeRanks.map(r => [r.liveRankName, r]));
       const incomingRankSet = new Set(rankNames);
+      const keptRankUuids = new Set<string>();
       
       // Update existing, reactivate deleted, or create new ranks
       for (let i = 0; i < rankNames.length; i++) {
         const rankName = rankNames[i];
-        const activeRank = activeRankMap.get(rankName);
-        const deletedRank = deletedRankMap.get(rankName);
+        const activeRank = activeRankMap.get(rankName) ?? activeRankByLiveName.get(rankName);
+        const deletedRank = activeRank ? undefined : (deletedRankMap.get(rankName) ?? deletedRankByLiveName.get(rankName));
+        if (activeRank) keptRankUuids.add(activeRank.rrUuid);
         
         if (activeRank) {
           // Update existing active record
@@ -305,7 +312,7 @@ export const rotationDraftsService = {
       
       // Soft-delete active ranks that are no longer in the list
       for (const activeRank of activeRanks) {
-        if (!incomingRankSet.has(activeRank.rankName)) {
+        if (!incomingRankSet.has(activeRank.rankName) && !keptRankUuids.has(activeRank.rrUuid)) {
           await rotationDraftRanksRepository.softDelete(activeRank.rrUuid, auditUserUuid);
         }
       }
@@ -326,17 +333,23 @@ export const rotationDraftsService = {
         
         // Build maps by composite key (vesselUuid|rank|crewUuid) for fallback
         // For null crewUuid, use array to handle multiple entries with same vessel/rank
+        // Rank ID conversion, Stage 4: each entry is also listed under its name as shown
+        // now (the name the screen sends back), after the name exactly as saved.
         const activeByCompositeKey = new Map<string, any[]>();
         for (const e of activeEntries) {
-          const key = `${e.vesselUuid}|${e.rank}|${e.crewUuid || ''}`;
-          if (!activeByCompositeKey.has(key)) activeByCompositeKey.set(key, []);
-          activeByCompositeKey.get(key)!.push(e);
+          for (const rank of Array.from(new Set([e.rank, e.liveRank]))) {
+            const key = `${e.vesselUuid}|${rank}|${e.crewUuid || ''}`;
+            if (!activeByCompositeKey.has(key)) activeByCompositeKey.set(key, []);
+            activeByCompositeKey.get(key)!.push(e);
+          }
         }
         const deletedByCompositeKey = new Map<string, any[]>();
         for (const e of deletedEntries) {
-          const key = `${e.vesselUuid}|${e.rank}|${e.crewUuid || ''}`;
-          if (!deletedByCompositeKey.has(key)) deletedByCompositeKey.set(key, []);
-          deletedByCompositeKey.get(key)!.push(e);
+          for (const rank of Array.from(new Set([e.rank, e.liveRank]))) {
+            const key = `${e.vesselUuid}|${rank}|${e.crewUuid || ''}`;
+            if (!deletedByCompositeKey.has(key)) deletedByCompositeKey.set(key, []);
+            deletedByCompositeKey.get(key)!.push(e);
+          }
         }
         
         const processedEntryUuids = new Set<string>();
@@ -461,7 +474,8 @@ export const rotationDraftsService = {
     const onBoardRows = await db
       .select({
         vesselUuid: vesselPlanningV2.vesselUuid,
-        rank: vesselPlanningV2.rank,
+        // Rank ID conversion, Stage 4: name as shown now, matched with entries read the same way.
+        rank: liveVesselRankText.planningRank,
         crewUuid: vesselPlanningV2.crewUuid,
         signOnDate: vesselPlanningV2.signOnDate,
         contractPeriodMonths: vesselPlanningV2.contractPeriodMonths,

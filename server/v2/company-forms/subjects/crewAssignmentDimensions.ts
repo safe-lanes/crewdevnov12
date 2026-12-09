@@ -28,7 +28,7 @@ const stores: Record<string, { table: string; id: string; label: string; filter:
   vessel: { table: "master_vessels", id: "vessel_uuid", label: "vessel", filter: "NOT is_deleted AND is_active" },
   vessel_type: { table: "master_vessel_types", id: "vt_uuid", label: "vessel_type", filter: "NOT is_deleted AND is_active" },
   nationality: { table: "master_nationalities", id: "nat_uuid", label: "nationality", filter: "NOT is_deleted" },
-  rank: { table: "adm_available_ranks_v2", id: "ar_uuid", label: "name", filter: "NOT is_deleted" },
+  rank: { table: "adm_available_ranks_v2", id: "ar_uuid", label: "coalesce(nullif(btrim(label),''),name)", filter: "NOT is_deleted" },
   manning_agent: { table: "master_manning_agents", id: "id::text", label: "name", filter: "NOT is_deleted AND is_active" },
   crew_pool: { table: "master_crew_pools", id: "id::text", label: "name", filter: "NOT is_deleted AND is_active" },
   fleet_group: { table: "master_fleet_groups", id: "fg_uuid", label: "name", filter: "true" },

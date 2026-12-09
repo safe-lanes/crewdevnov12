@@ -9,6 +9,7 @@ import { promoChecklistAttachmentsV2 } from "../../../../shared/v2/promotions/sc
 import { eq, and } from "drizzle-orm";
 import { serveAttachmentFromFilePath } from "../../shared/serveAttachmentHelper.js";
 import { AppraisalRowFieldLockedError, AppraisalRowOwnershipError } from "../../appraisals/repositories/childRowSync";
+import { DestinationError } from "../services/promotionDestinationsService";
 
 const service = new PromotionReviewsService();
 
@@ -18,6 +19,19 @@ function isChildRowError(error: unknown): error is Error {
 }
 
 export class PromotionReviewsController {
+  async getDestinationOptions(req: Request, res: Response) {
+    try {
+      const options = await service.getDestinationOptions(req.params.crewMemberId,
+        typeof req.query.reviewUuid === "string" ? req.query.reviewUuid : undefined);
+      res.json(options);
+    } catch (error) {
+      if (error instanceof PromotionGuardError || error instanceof DestinationError) {
+        return res.status(400).json({ error: error.message });
+      }
+      console.error("[Promotions V2] Destination options failed:", error);
+      res.status(500).json({ error: "Unable to load promotion destinations." });
+    }
+  }
   async getCriteriaMaster(_req: Request, res: Response) {
     try {
       const criteria = await service.getCriteriaMaster();

@@ -48,6 +48,8 @@ export const rotationDraftRanksV2 = pgTable("rotation_draft_ranks_v2", {
   rrUuid: text("rr_uuid").notNull().unique(),
   draftUuid: text("draft_uuid").notNull(),
   rankName: text("rank_name").notNull(),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  rankCode: text("rank_code"),
   sortOrder: integer("sort_order").default(0),
   ...auditColumns,
 });
@@ -60,6 +62,8 @@ export const rotationEntriesV2 = pgTable("rotation_entries_v2", {
   activeRevisionUuid: text("active_revision_uuid"),
   rankId: text("rank_id"),
   rank: text("rank").notNull(),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  rankCode: text("rank_code"),
   crewUuid: text("crew_uuid"),
   signOnDate: text("sign_on_date"),
   joiningPortUuid: text("joining_port_uuid"),
@@ -87,6 +91,8 @@ export const rotationArchiveV2 = pgTable("rotation_archive_v2", {
   entryUuid: text("entry_uuid"),
   vesselUuid: text("vessel_uuid").notNull(),
   rank: text("rank").notNull(),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  rankCode: text("rank_code"),
   crewUuid: text("crew_uuid").notNull(),
   crewName: text("crew_name"),
   signOnDate: text("sign_on_date"),

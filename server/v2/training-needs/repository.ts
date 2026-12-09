@@ -10,6 +10,8 @@ import { masterUsers } from "../../../shared/schema";
 import { TrainingNeedsRepository as PromotionTrainingNeedsRepository } from "../promotions/repositories/trainingNeedsRepository";
 
 const promotionTrainingNeeds = new PromotionTrainingNeedsRepository();
+import { liveRankSql } from "../shared/ranks/liveTrainingAccountsRankColumns";
+import { keepSavedRank } from "../shared/ranks/liveAppraisalPromotionRankColumns";
 
 type SourceType = "recruitment" | "appraisal" | "promotion";
 
@@ -95,7 +97,7 @@ export class TrainingNeedsRepository {
         b7i.due_date AS target_date,
         b7i.comments,
         TRIM(CONCAT_WS(' ', rc.first_name, rc.middle_name, rc.family_name)) AS name,
-        rc.present_rank AS rank,
+        rank_live_text(rc.present_rank, rc.present_rank_id) AS rank,
         ov.status AS overlay_status,
         ov.comments AS overlay_comments,
         ov.corresponding_in_db AS overlay_corresponding_in_db
@@ -141,7 +143,7 @@ export class TrainingNeedsRepository {
           ),
           ar.seafarers_name
         ) AS name,
-        ar.seafarers_rank AS rank
+        rank_live_text(ar.seafarers_rank, coalesce(ar.seafarers_rank_code, resolve_rank_code(ar.seafarers_rank))) AS rank
       FROM appr_training_followups_v2 tf
       JOIN appraisal_results_v2 ar ON tf.appraisal_uuid = ar.appraisal_uuid AND ar.is_deleted = FALSE
       LEFT JOIN master_users mu ON mu.user_uuid = tf.identified_by_uuid
@@ -159,7 +161,7 @@ export class TrainingNeedsRepository {
         tn.status,
         tn.completion_date AS target_date,
         TRIM(CONCAT_WS(' ', cm.first_name, cm.middle_name, cm.family_name)) AS name,
-        cm.present_rank AS rank,
+        rank_live_text(cm.present_rank, cm.present_rank_id) AS rank,
         ov.status AS overlay_status,
         ov.comments AS overlay_comments
       FROM promo_training_needs_v2 tn
@@ -177,6 +179,7 @@ export class TrainingNeedsRepository {
     const otherRowsRaw = await db
       .select({
         row: trainingNeedsOtherV2,
+        liveRank: liveRankSql(trainingNeedsOtherV2.rank, trainingNeedsOtherV2.rankId),
         resolvedName: sql<string | null>`(
           SELECT NULLIF(TRIM(CONCAT_WS(' ', cm.first_name, cm.middle_name, cm.family_name)), '')
           FROM crew_members_v2 cm
@@ -188,8 +191,9 @@ export class TrainingNeedsRepository {
       .from(trainingNeedsOtherV2)
       .leftJoin(masterUsers, eq(masterUsers.userUuid, trainingNeedsOtherV2.identifiedByUuid))
       .where(eq(trainingNeedsOtherV2.isDeleted, false));
-    const otherRows = otherRowsRaw.map((r: { row: TrainingNeedOther; resolvedName: string | null; resolvedIdentifiedBy: string | null }) => ({
+    const otherRows = otherRowsRaw.map((r: { row: TrainingNeedOther; liveRank: string | null; resolvedName: string | null; resolvedIdentifiedBy: string | null }) => ({
       ...r.row,
+      rank: r.liveRank,
       resolvedName: r.resolvedName,
       resolvedIdentifiedBy: r.resolvedIdentifiedBy,
     }));
@@ -419,6 +423,15 @@ export class TrainingNeedsRepository {
 
   async updateOther(tnoUuid: string, data: Partial<InsertTrainingNeedOther>, auditUserUuid?: string | null): Promise<TrainingNeedOther | undefined> {
     const db = getDb();
+    if (data.rank) {
+      // The edit form sends back the rank it was shown (the current Rank Master name);
+      // an unchanged rank keeps the name exactly as saved.
+      const [existing] = await db
+        .select({ saved: trainingNeedsOtherV2.rank, shown: liveRankSql(trainingNeedsOtherV2.rank, trainingNeedsOtherV2.rankId) })
+        .from(trainingNeedsOtherV2)
+        .where(eq(trainingNeedsOtherV2.tnoUuid, tnoUuid));
+      if (existing) data = { ...data, rank: keepSavedRank(data.rank, existing.shown, existing.saved) };
+    }
     const r = await db
       .update(trainingNeedsOtherV2)
       .set({ ...data, updatedAt: new Date(), updatedByUuid: auditUserUuid || null })

@@ -26,7 +26,10 @@ export interface ChildFieldConfig {
   // of them is present on the row.
   from: readonly string[];
   // Returns the value to store. `undefined` means "leave the column as it is".
-  normalize: (row: Record<string, any>) => unknown;
+  // `current` is the stored row (when there is one) and `shown` the values of
+  // the table's `shown` expressions for it, so a rank name that is re-saved as
+  // shown now can keep the name exactly as saved (Rank ID conversion).
+  normalize: (row: Record<string, any>, current?: Record<string, any>, shown?: Record<string, any>) => unknown;
   // Once the column holds a value, a write may not change or clear it
   // (AppraisalRowFieldLockedError). An empty column can still be filled.
   setOnce?: boolean;
@@ -51,6 +54,9 @@ export interface ChildTableConfig {
   // live row with the same key, so a row stored under another uuid (an older
   // random one) is not added twice.
   matchKey?: readonly string[];
+  // Extra expressions read for the stored rows (e.g. a rank name taken live
+  // from Rank Master). They are passed to `normalize`; they are never written.
+  shown?: Record<string, unknown>;
   // The uuid of a row sent without one. Default: a random uuid.
   uuidFor?: (row: Record<string, any>, parentUuid: string) => string;
   // A write that carries the `matchKey` columns (a re-add) to a deleted row
@@ -99,11 +105,16 @@ function isSent(f: ChildFieldConfig, row: Record<string, any>): boolean {
   return f.from.some((k) => Object.prototype.hasOwnProperty.call(row, k) && row[k] !== undefined);
 }
 
-function pickValues(fields: readonly ChildFieldConfig[], row: Record<string, any>): Record<string, unknown> {
+function pickValues(
+  fields: readonly ChildFieldConfig[],
+  row: Record<string, any>,
+  current?: Record<string, any>,
+  shown?: Record<string, any>,
+): Record<string, unknown> {
   const values: Record<string, unknown> = {};
   for (const f of fields) {
     if (!isSent(f, row)) continue;
-    const value = f.normalize(row);
+    const value = f.normalize(row, current, shown);
     if (value !== undefined) values[f.column] = value;
   }
   return values;
@@ -146,6 +157,16 @@ export async function syncChildRows(
     .where(eq(table[parentKey], appraisalUuid));
   const existing = cfg.scope ? stored.filter(cfg.scope) : stored;
   const byUuid = new Map<string, any>(existing.map((r) => [r[cfg.uuidKey], r]));
+
+  // What the stored rows show now (see `shown`), by row uuid.
+  const shownByUuid = new Map<string, Record<string, any>>();
+  if (cfg.shown && existing.length > 0) {
+    const shownRows: any[] = await executor
+      .select({ uuid: uuidColumn, ...cfg.shown })
+      .from(table)
+      .where(eq(table[parentKey], appraisalUuid));
+    for (const r of shownRows) shownByUuid.set(r.uuid, r);
+  }
 
   const deleted = (input.deleted ?? []).filter(isUuid);
   const unknown = [...input.rows.map((r) => r?.uuid).filter(isUuid), ...deleted]
@@ -197,7 +218,7 @@ export async function syncChildRows(
 
   for (let i = 0; i < input.rows.length; i++) {
     const row = input.rows[i] ?? {};
-    const values = pickValues(cfg.fields, row);
+    let values = pickValues(cfg.fields, row);
     const key = keyOf(values);
 
     let uuid: string | undefined = isUuid(row.uuid) ? row.uuid : undefined;
@@ -212,6 +233,7 @@ export async function syncChildRows(
     }
     if (seen.has(uuid)) continue;
     seen.add(uuid);
+    if (current && cfg.shown) values = pickValues(cfg.fields, row, current, shownByUuid.get(uuid));
 
     if (mode === "replace") values.sortOrder = i;
 

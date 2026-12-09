@@ -1,5 +1,5 @@
 import { assertStageReady } from "../stageEventRepository";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import { sailDate } from "../../../../shared/v2/forms-engine/displayFormatting";
 import {
   masterNationalities,
@@ -152,7 +152,7 @@ async function lookupCrewAssignment(
       crewUuid: crewAssignments.crewUuid,
       vesselUuid: crewAssignments.vesselUuid,
       vesselName: masterVessels.vessel,
-      contractRankLabel: sql<string | null>`(SELECT c.contract_rank_label FROM crew_assignment_rule_context c
+      contractRankLabel: sql<string | null>`(SELECT ${liveContractRankLabel(sql`c`)} FROM crew_assignment_rule_context c
         WHERE c.assign_uuid=${crewAssignments.assignUuid})`,
       vesselType: masterVessels.vesselType,
       signOnDate: crewAssignments.signOnDate,
@@ -243,9 +243,16 @@ async function resolveCrewSystemField(
   return null;
 }
 
+/** Display-only current Rank Label via the captured rank link; falls back to the captured text. */
+function liveContractRankLabel(alias: SQL) {
+  return sql`rank_live_text(${alias}.contract_rank_label,CASE WHEN ${alias}.contract_rank_label<>''
+    THEN resolve_rank_code(${alias}.contract_rank_uuid) END)`;
+}
+
 /** Signing is assignment-bound; the mutable crew profile is not its rank authority. */
 async function resolveSigningContractRank(subject: CrewAssignmentSubject, executor: any, raw = false): Promise<string> {
-  const rows = (await executor.execute(sql`SELECT c.contract_rank_uuid,r.name AS rank
+  // Records the current Rank Label (official name when no label is set).
+  const rows = (await executor.execute(sql`SELECT c.contract_rank_uuid,coalesce(nullif(btrim(r.label),''),r.name) AS rank
     FROM crew_assignment_rule_context c
     LEFT JOIN adm_available_ranks_v2 r ON r.ar_uuid=c.contract_rank_uuid AND NOT r.is_deleted
     WHERE c.assign_uuid=${subject.assignUuid} FOR SHARE OF c`)).rows;
@@ -281,7 +288,7 @@ export function createCrewAssignmentSubject(
         : sql`a.crew_uuid=${principal.crewUuid}`;
       const rows = await executor.execute(sql`SELECT a.assign_uuid,
         concat_ws(' ',c.first_name,c.family_name) AS name,v.vessel,
-        a.sign_on_date,a.assignment_type,r.contract_rank_label
+        a.sign_on_date,a.assignment_type,${liveContractRankLabel(sql`r`)} AS contract_rank_label
         FROM crew_assignments a JOIN crew_members_v2 c ON c.crew_uuid=a.crew_uuid
         LEFT JOIN master_vessels v ON v.vessel_uuid=a.vessel_uuid
         LEFT JOIN crew_assignment_rule_context r ON r.assign_uuid=a.assign_uuid
@@ -316,7 +323,7 @@ export function createCrewAssignmentSubject(
         crewUuid: crewAssignments.crewUuid,
         vesselUuid: crewAssignments.vesselUuid,
         vesselName: masterVessels.vessel,
-        contractRankLabel: sql<string | null>`(SELECT c.contract_rank_label FROM crew_assignment_rule_context c
+        contractRankLabel: sql<string | null>`(SELECT ${liveContractRankLabel(sql`c`)} FROM crew_assignment_rule_context c
           WHERE c.assign_uuid=${crewAssignments.assignUuid})`,
         vesselType: masterVessels.vesselType,
         signOnDate: crewAssignments.signOnDate,

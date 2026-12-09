@@ -9,6 +9,7 @@ import type {
   InsertAccAllotmentV2,
 } from "../../../../shared/v2/accounts/types";
 import { v4 as uuidv4 } from "uuid";
+import { liveAllotmentColumns } from "../../shared/ranks/liveTrainingAccountsRankColumns";
 
 function withCurrentStatus(
   record: AccAllotmentV2,
@@ -36,7 +37,7 @@ export class AllotmentsRepository {
       conditions.push(eq(accAllotmentsV2.crewUuid, filters.crewUuid));
     }
     const rows: AccAllotmentV2[] = await db
-      .select()
+      .select(liveAllotmentColumns)
       .from(accAllotmentsV2)
       .where(and(...conditions))
       .orderBy(asc(accAllotmentsV2.priority));
@@ -54,7 +55,7 @@ export class AllotmentsRepository {
   ): Promise<AccAllotmentV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveAllotmentColumns)
       .from(accAllotmentsV2)
       .where(
         and(
@@ -72,7 +73,7 @@ export class AllotmentsRepository {
     const results = await db
       .insert(accAllotmentsV2)
       .values({ ...data, allotmentUuid: uuidv4() })
-      .returning();
+      .returning(liveAllotmentColumns);
     return withCurrentStatus(results[0]);
   }
 
@@ -85,7 +86,7 @@ export class AllotmentsRepository {
       .update(accAllotmentsV2)
       .set({ ...data, updatedAt: new Date() })
       .where(eq(accAllotmentsV2.allotmentUuid, allotmentUuid))
-      .returning();
+      .returning(liveAllotmentColumns);
     return results[0] ? withCurrentStatus(results[0]) : undefined;
   }
 

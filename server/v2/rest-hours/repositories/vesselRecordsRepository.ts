@@ -20,6 +20,7 @@ async function lockRow(db: any, rhVesselUuid: string): Promise<RhVesselRecordV2 
     .where(eq(rhVesselRecordsV2.rhVesselUuid, rhVesselUuid)).for("update");
   return row;
 }
+import { liveRanksInCrewJson } from "../../shared/ranks/liveRestHoursRankColumns";
 
 export class VesselRecordsRepository {
   async findAll(filters?: {
@@ -42,7 +43,7 @@ export class VesselRecordsRepository {
       .where(and(...conditions))
       .orderBy(desc(rhVesselRecordsV2.createdAt));
 
-    return results;
+    return liveRanksInCrewJson<RhVesselRecordV2>(results, "crewWithActivityConflictsDetails");
   }
 
   async findByUuid(rhVesselUuid: string): Promise<RhVesselRecordV2 | undefined> {
@@ -56,7 +57,7 @@ export class VesselRecordsRepository {
           eq(rhVesselRecordsV2.isDeleted, false)
         )
       );
-    return results[0];
+    return (await liveRanksInCrewJson<RhVesselRecordV2>(results, "crewWithActivityConflictsDetails"))[0];
   }
 
   async findByVesselId(vesselId: string, monthValue?: string): Promise<RhVesselRecordV2 | undefined> {
@@ -72,7 +73,7 @@ export class VesselRecordsRepository {
         )
       )
       .orderBy(desc(rhVesselRecordsV2.createdAt));
-    return results[0];
+    return (await liveRanksInCrewJson<RhVesselRecordV2>(results, "crewWithActivityConflictsDetails"))[0];
   }
 
   async create(

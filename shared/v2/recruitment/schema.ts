@@ -27,6 +27,9 @@ export const recruitmentCandidatesV2 = pgTable("recruitment_candidates_v2", {
   nationalityUuid: text("nationality_uuid"),
   presentRank: text("present_rank"),
   rankAppliedFor: text("rank_applied_for"),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  presentRankId: text("present_rank_id"),
+  rankAppliedForId: text("rank_applied_for_id"),
   status: text("status").default("Draft"),
   uploadedPhoto: text("uploaded_photo"),
   screeningDate: text("screening_date"),
@@ -274,6 +277,8 @@ export const candSeaService = pgTable("cand_sea_service", {
   engineTypePower: text("engine_type_power"),
   ownerOperator: text("owner_operator"),
   rank: text("rank"),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  rankId: text("rank_id"),
   fromDate: text("from_date"),
   toDate: text("to_date"),
   periodMonths: text("period_months"),

@@ -2,6 +2,18 @@ import { Request, Response } from "express";
 import { availableRanksService } from "../services";
 import { insertAdmAvailableRankV2Schema } from "../../../../shared/v2/admin/types";
 import { z } from "zod";
+import { RankMasterRuleError } from "../services/rankMasterRules";
+
+function rankRuleMessage(error: any): string | undefined {
+  if (error instanceof RankMasterRuleError) return error.message;
+  const dbError = error?.cause ?? error;
+  const text = String(dbError?.message ?? "");
+  if (/^RANK_(CODE|LABEL)_[A-Z]+: /.test(text)) return text.replace(/^RANK_[A-Z_]+: /, "");
+  if (dbError?.code === "23505" && String(dbError?.constraint ?? "").startsWith("uq_adm_available_ranks_v2_")) {
+    return "Another rank already uses this rank code or label.";
+  }
+  return undefined;
+}
 
 export const availableRanksController = {
   async getAll(req: Request, res: Response) {
@@ -28,6 +40,8 @@ export const availableRanksController = {
       const rank = await availableRanksService.create(payload);
       res.status(201).json(rank);
     } catch (error) {
+      const ruleMessage = rankRuleMessage(error);
+      if (ruleMessage) return res.status(409).json({ error: ruleMessage });
       console.error("Error creating available rank:", error);
       res.status(400).json({ error: "Invalid rank data" });
     }
@@ -51,6 +65,8 @@ export const availableRanksController = {
       const rank = await availableRanksService.updateById(id, payload);
       res.json(rank);
     } catch (error: any) {
+      const ruleMessage = rankRuleMessage(error);
+      if (ruleMessage) return res.status(409).json({ error: ruleMessage });
       if (error.message?.includes("not found")) {
         return res.status(404).json({ error: error.message });
       }

@@ -9,6 +9,7 @@ import { rhCrewMonthRankUuid } from "../utils/rhUuid";
 import { insertOnNaturalKey } from "../utils/naturalKeyInsert";
 import { captureChange } from "../../sync/changeCapture";
 import { actorOf, capturedUpdate, inTx, lockByUuid } from "../../sync/capturedWrite";
+import { liveRhCrewRecordColumns } from "../../shared/ranks/liveRestHoursRankColumns";
 
 export class CrewRecordsRepository {
   async findAll(filters?: {
@@ -38,7 +39,7 @@ export class CrewRecordsRepository {
     }
 
     const results = await db
-      .select()
+      .select(liveRhCrewRecordColumns)
       .from(rhCrewRecordsV2)
       .where(and(...conditions))
       .orderBy(desc(rhCrewRecordsV2.createdAt));
@@ -49,7 +50,7 @@ export class CrewRecordsRepository {
   async findByUuid(rhCrewRecordUuid: string): Promise<RhCrewRecordV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveRhCrewRecordColumns)
       .from(rhCrewRecordsV2)
       .where(
         and(

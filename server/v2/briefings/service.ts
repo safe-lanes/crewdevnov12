@@ -3,6 +3,7 @@ import { draftSaveMetadata, draftSaveReceipt } from "../shared/draftSave";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { v4 as uuid } from "uuid";
 import { getDb } from "../db";
+import { liveCrewBriefingColumns } from "../shared/ranks/liveCrewRankColumns";
 import { masterNationalities, masterUsers, masterVessels, masterVesselTypes } from "../../../shared/schema";
 import { resolveRequestRole } from "../auth/roleResolutionService";
 import { fileStorageService, MAX_ATTACHMENT_BYTES } from "../shared/fileStorageService";
@@ -193,7 +194,7 @@ export const briefingService = {
     const id = uuid(), db = getDb();
     const target = await db.transaction(async (tx: any) => {
       await tx.execute(sql`SELECT 1 FROM crew_briefings WHERE briefing_uuid = ${input.briefingUuid} FOR UPDATE`);
-      const g1 = (await tx.select().from(crewBriefings).where(and(
+      const g1 = (await tx.select(liveCrewBriefingColumns).from(crewBriefings).where(and(
         eq(crewBriefings.briefingUuid, input.briefingUuid),
         eq(crewBriefings.isDeleted, false),
       )).limit(1))[0];

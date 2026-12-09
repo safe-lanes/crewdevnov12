@@ -23,6 +23,8 @@ export const appraisalResultsV2 = pgTable("appraisal_results_v2", {
   appraisalDate: text("appraisal_date").notNull(),
   seafarersName: text("seafarers_name"),
   seafarersRank: text("seafarers_rank"),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  seafarersRankCode: text("seafarers_rank_code"),
   nationality: text("nationality"),
   vessel: text("vessel"),
   signOn: text("sign_on"),
@@ -130,6 +132,8 @@ export const apprAppraiserCommentsV2 = pgTable("appr_appraiser_comments_v2", {
   appraisalUuid: text("appraisal_uuid").notNull(),
   name: text("name"),
   rank: text("rank"),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  rankCode: text("rank_code"),
   comment: text("comment"),
   sortOrder: integer("sort_order").default(0),
   ...auditColumns,
@@ -141,6 +145,8 @@ export const apprSeafarerCommentsV2 = pgTable("appr_seafarer_comments_v2", {
   appraisalUuid: text("appraisal_uuid").notNull(),
   name: text("name"),
   rank: text("rank"),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  rankCode: text("rank_code"),
   comment: text("comment"),
   sortOrder: integer("sort_order").default(0),
   ...auditColumns,

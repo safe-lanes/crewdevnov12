@@ -740,7 +740,7 @@ function ReportsContent(): JSX.Element {
   const { toast } = useToast();
   const { canView, canCompanyFormAction } = usePermissions();
   const canLegacyReports = canView("Reports");
-  const canFormsReport = canCompanyFormAction("view");
+  const canFormsReport = canLegacyReports && canCompanyFormAction("view");
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);

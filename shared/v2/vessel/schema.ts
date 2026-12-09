@@ -18,6 +18,8 @@ export const vesselPlanningV2 = pgTable("vessel_planning_v2", {
   activeRevisionUuid: text("active_revision_uuid"),
   rankId: text("rank_id").notNull(),
   rank: text("rank").notNull(),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  rankCode: text("rank_code"),
   crewUuid: text("crew_uuid"),
   crewAssignUuid: text("crew_assign_uuid"),
   crewStatus: text("crew_status").default("primary"),

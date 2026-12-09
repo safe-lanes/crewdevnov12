@@ -21,6 +21,7 @@ import type {
   DaAttachmentV2,
 } from "../../../../shared/v2/drugs-alcohol/schema";
 import { v4 as uuidv4 } from "uuid";
+import { liveDaPersonnelTestedColumns, liveRestHoursRankText } from "../../shared/ranks/liveRestHoursRankColumns";
 
 export interface TestRecordWithChildren extends DaTestRecordV2 {
   equipment: DaTestingEquipmentV2[];
@@ -67,7 +68,7 @@ export class TestRecordsRepository {
         .from(daTestingEquipmentV2)
         .where(eq(daTestingEquipmentV2.isDeleted, false)),
       db
-        .select()
+        .select(liveDaPersonnelTestedColumns)
         .from(daPersonnelTestedV2)
         .where(eq(daPersonnelTestedV2.isDeleted, false))
         .orderBy(asc(daPersonnelTestedV2.sortOrder)),
@@ -156,7 +157,7 @@ export class TestRecordsRepository {
           )
         ),
       db
-        .select()
+        .select(liveDaPersonnelTestedColumns)
         .from(daPersonnelTestedV2)
         .where(
           and(
@@ -251,6 +252,7 @@ export class TestRecordsRepository {
       drugTestDateTime: string | null;
       crewId: string | null;
       rank: string | null;
+      savedRank: string | null;
       crewPool: string | null;
       manningAgent: string | null;
       nationalityUuid: string | null;
@@ -272,7 +274,9 @@ export class TestRecordsRepository {
         alcoholTestDateTime: daTestRecordsV2.alcoholTestDateTime,
         drugTestDateTime: daTestRecordsV2.drugTestDateTime,
         crewId: daPersonnelTestedV2.crewId,
-        rank: daPersonnelTestedV2.rank,
+        // Name shown now, and exactly as saved for filters (Rank ID conversion, Stage 5).
+        rank: liveRestHoursRankText.daPersonnelRank,
+        savedRank: daPersonnelTestedV2.rank,
         crewPool: crewPersonalDetails.crewPool,
         manningAgent: crewPersonalDetails.manningAgent,
         nationalityUuid: crewMembersV2.nationalityUuid,

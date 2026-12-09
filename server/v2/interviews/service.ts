@@ -4,6 +4,7 @@ import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { v4 as uuid } from "uuid";
 import type { Request } from "express";
 import { getDb } from "../db";
+import { liveCandidateColumns } from "../shared/ranks/liveCrewRankColumns";
 import { formsService } from "../admin/services/formsService";
 import { masterNationalities, masterUsers } from "../../../shared/schema";
 import { crewInterviewSubmissions, frmAnswers, frmSectionStates, frmSignatureAttachments, frmSectionSignatures, frmSections } from "../../../shared/v2/forms-engine/schema";
@@ -97,7 +98,7 @@ export const interviewService = {
       const parent = (await tx.select().from(screeningB6Interviews).where(and(eq(screeningB6Interviews.b6Uuid, item.b6Uuid), eq(screeningB6Interviews.isDeleted, false))).limit(1))[0];
       if (!parent) throw new InterviewError("Active B6 interview item not found", 404);
       await tx.execute(sql`SELECT 1 FROM recruitment_candidates_v2 WHERE rec_can_uuid=${parent.recCanUuid} AND COALESCE(is_deleted,false)=false FOR UPDATE`);
-      const candidate = (await tx.select().from(recruitmentCandidatesV2).where(and(eq(recruitmentCandidatesV2.recCanUuid, parent.recCanUuid), eq(recruitmentCandidatesV2.isDeleted, false))).limit(1))[0];
+      const candidate = (await tx.select(liveCandidateColumns).from(recruitmentCandidatesV2).where(and(eq(recruitmentCandidatesV2.recCanUuid, parent.recCanUuid), eq(recruitmentCandidatesV2.isDeleted, false))).limit(1))[0];
       if (!candidate) throw new InterviewError("Active B6 interview item not found", 404);
       const exists = (await tx.select({ id: crewInterviewSubmissions.id }).from(crewInterviewSubmissions).where(eq(crewInterviewSubmissions.interviewItemUuid, input.interviewItemUuid)).limit(1))[0];
       if (exists) throw new InterviewError("This B6 interview item already has a Crew Interview submission", 409);

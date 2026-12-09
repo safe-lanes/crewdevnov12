@@ -1,4 +1,4 @@
-import { foreignKey, pgTable, serial, text, boolean, timestamp, integer, uniqueIndex, date, jsonb } from "drizzle-orm/pg-core";
+import { check, foreignKey, pgTable, serial, text, boolean, timestamp, integer, uniqueIndex, date, jsonb } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { frmSubjectStages, frmSubjectTypes } from "../forms-engine/subjectRegistry";
 
@@ -107,6 +107,8 @@ export const admRankGroupsV2 = pgTable("adm_rank_groups_v2", {
   formId: integer("form_id").notNull(),
   name: text("name").notNull(),
   ranks: text("ranks").notNull(),
+  // Rank Master codes aligned with `ranks` (null = no single match); kept in step by a database trigger.
+  rankCodes: text("rank_codes"),
   archivedAt: timestamp("archived_at"),
   configuration: text("configuration"),
   ...auditColumns,
@@ -130,9 +132,28 @@ export const admPromotionHierarchiesV2 = pgTable("adm_promotion_hierarchies_v2",
   phUuid: text("ph_uuid").notNull().unique(),
   groupName: text("group_name").notNull(),
   rankPath: text("rank_path").notNull(),
+  rankPriorities: jsonb("rank_priorities").$type<Record<string, "primary" | "secondary">>(),
+  // Rank Master codes aligned with rankPath; maintained by a database trigger.
+  rankPathCodes: text("rank_path_codes"),
   isActive: boolean("is_active").default(true),
   ...auditColumns,
 });
+
+// Alternatives belong to a source rank, not to a position in an ordered ladder.
+export const admPromotionDestinationsV2 = pgTable("adm_promotion_destinations_v2", {
+  destinationUuid: text("destination_uuid").primaryKey(),
+  sourceRankUuid: text("source_rank_uuid").notNull(),
+  targetRankUuid: text("target_rank_uuid").notNull(),
+  priority: text("priority").notNull(),
+  ...auditColumns,
+}, (table) => ({
+  activeSlot: uniqueIndex("uq_promotion_destination_slot").on(table.sourceRankUuid, table.priority)
+    .where(sql`COALESCE(${table.isDeleted}, false) = false`),
+  activeTarget: uniqueIndex("uq_promotion_destination_target").on(table.sourceRankUuid, table.targetRankUuid)
+    .where(sql`COALESCE(${table.isDeleted}, false) = false`),
+  priorityValid: check("promotion_destination_priority", sql`${table.priority} IN ('primary', 'secondary')`),
+  distinctRanks: check("promotion_destination_distinct", sql`${table.sourceRankUuid} <> ${table.targetRankUuid}`),
+}));
 
 export const admTrainingMasterV2 = pgTable("adm_training_master_v2", {
   id: serial("id").primaryKey(),

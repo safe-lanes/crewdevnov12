@@ -19,6 +19,7 @@ import {
 import { Plus, Pencil, Trash2, MessageSquare, ChevronDown, Users } from "lucide-react";
 import { PartFProps } from "./types";
 import { RequiredMark } from "./RequiredMark";
+import { usePrimaryAppraiserLabel } from "./primaryAppraiserOptions";
 
 const PartFComponent: React.FC<PartFProps> = ({
   form,
@@ -70,20 +71,12 @@ const PartFComponent: React.FC<PartFProps> = ({
   // Task #513: lock-form flag gates all post-stage locking.
   const lockSection = !!isLockForm && (isPostStage2 || isPostStage3);
 
-  // Map primaryAppraiser value to rank name
-  const primaryAppraiserToRank: Record<string, string> = {
-    "master": "Master",
-    "chief-officer": "Chief Officer",
-    "chief-engineer": "Chief Engineer",
-    "2nd-engineer": "2nd Engineer",
-    "marine-superintendent": "Marine Superintendent",
-    "technical-superintendent": "Technical Superintendent",
-    "crew-manager": "Crew Manager",
-  };
+  // Map primaryAppraiser value to rank name (ranks shown as the current Rank Master label)
+  const primaryAppraiserLabel = usePrimaryAppraiserLabel();
 
   // Get the primary appraiser rank from Part A selection
   const primaryAppraiserValue = form.watch("primaryAppraiser");
-  const primaryAppraiserRank = primaryAppraiserToRank[primaryAppraiserValue || ""] || "";
+  const primaryAppraiserRank = primaryAppraiserLabel(primaryAppraiserValue);
 
   return (
     <fieldset disabled={lockSection} className="min-w-0 border-0 p-0 m-0" data-testid="fieldset-part-f-lock">

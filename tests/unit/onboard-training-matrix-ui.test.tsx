@@ -467,16 +467,16 @@ describe("server-computed onboard matrix presentation", () => {
       expect(within(legend).queryByText(retired, { exact: true })).toBeNull();
     }
     expect(within(legend).getAllByText(/^(Valid|Expires during contract|Expired at joining|Not held|Expiry not recorded)$/)).toHaveLength(5);
-    expect(screen.getByRole("columnheader", { name: /Captured master/ }).className).toContain("bg-[#52baf3]");
+    expect(screen.getByRole("columnheader", { name: /Captured Master/ }).className).toContain("bg-[#52baf3]");
   });
 
-  it("uses sentence-case rank-first headers and truncates the crew name while preserving its full title", async () => {
+  it("shows the rank exactly as written in Rank Master, rank-first, and truncates the crew name while preserving its full title", async () => {
     const longCrewName = "TEST ONLY MARINER WITH AN EXCEPTIONALLY LONG RECORDED NAME";
     payload.crew[0].context = { ...payload.crew[0].context, crewName: longCrewName, contractRankLabel: "CHIEF OFFICER" };
     mount();
-    const header = await screen.findByRole("columnheader", { name: /Chief officer/ });
+    const header = await screen.findByRole("columnheader", { name: /CHIEF OFFICER/ });
     const children = Array.from(header.children);
-    expect(children[0].textContent).toBe("Chief officer");
+    expect(children[0].textContent).toBe("CHIEF OFFICER");
     expect(children[0].className).not.toContain("uppercase");
     const name = within(header).getByRole("button", { name: longCrewName });
     expect(name.title).toBe(longCrewName);
@@ -486,11 +486,11 @@ describe("server-computed onboard matrix presentation", () => {
     expect(name.className).toContain("underline");
     expect(header.className).toContain("min-w-[142px]");
   });
-  it("sentence-cases mixed-case visible headings without changing identity or approved popup data", async () => {
+  it("keeps the rank as written and title-cases crew names without changing identity or approved popup data", async () => {
     payload.crew[0].context = { ...payload.crew[0].context,
       crewName: "Test ONLY Mariner", contractRankLabel: "Chief Officer" };
     mount();
-    const header = await screen.findByRole("columnheader", { name: /Chief officer/ });
+    const header = await screen.findByRole("columnheader", { name: /Chief Officer/ });
     const name = within(header).getByRole("button", { name: "Test ONLY Mariner" });
     expect(name.textContent?.trim()).toBe("Test Only Mariner");
     expect(name.title).toBe("Test ONLY Mariner");
@@ -499,16 +499,16 @@ describe("server-computed onboard matrix presentation", () => {
     expect(payload.crew[0].context.crewName).toBe("Test ONLY Mariner");
   });
 
-  it("title-cases each name part including hyphens and apostrophes while keeping ranks sentence case", async () => {
+  it("title-cases each name part including hyphens and apostrophes while keeping ranks as written", async () => {
     payload.crew[0].context = {
       ...payload.crew[0].context,
       crewName: "mArIa o'neIL-smIth",
       contractRankLabel: "CHIEF COOK",
     };
     mount();
-    const header = await screen.findByRole("columnheader", { name: /Chief cook/ });
+    const header = await screen.findByRole("columnheader", { name: /CHIEF COOK/ });
     const name = within(header).getByRole("button", { name: "mArIa o'neIL-smIth" });
-    expect(within(header).getByText("Chief cook")).toBeTruthy();
+    expect(within(header).getByText("CHIEF COOK")).toBeTruthy();
     expect(name.textContent).toBe("Maria O'Neil-Smith");
     expect(name.title).toBe("mArIa o'neIL-smIth");
     expect(name.className).toContain("text-center");

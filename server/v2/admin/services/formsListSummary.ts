@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { getDb } from "../../db";
 import { admFormVersionsV2, admRankGroupsV2 } from "../../../../shared/v2/admin/schema";
+import { liveRankGroupColumns } from "../../shared/ranks/liveRankColumns";
 import { frmFormParts } from "../../../../shared/v2/forms-engine/schema";
 import type { AdmFormV2, AdmFormVersionV2, AdmRankGroupV2 } from "../../../../shared/v2/admin/types";
 
@@ -61,7 +62,7 @@ export async function loadFormListSummaries(forms: AdmFormV2[]) {
       versionDate: admFormVersionsV2.versionDate, status: admFormVersionsV2.status,
     }).from(admFormVersionsV2).where(and(inArray(admFormVersionsV2.formId, ids),
       eq(admFormVersionsV2.isDeleted, false))),
-    db.select().from(admRankGroupsV2).where(and(inArray(admRankGroupsV2.formId, ids),
+    db.select(liveRankGroupColumns).from(admRankGroupsV2).where(and(inArray(admRankGroupsV2.formId, ids),
       eq(admRankGroupsV2.isDeleted, false))),
     db.select({
       formPartUuid: frmFormParts.formPartUuid, formUuid: frmFormParts.formUuid,

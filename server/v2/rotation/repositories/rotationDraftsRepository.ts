@@ -16,6 +16,8 @@ import type {
   InsertRotationDraftRanksV2
 } from "../../../../shared/v2/rotation/schema";
 import { v4 as uuidv4 } from "uuid";
+import { getTableColumns } from "drizzle-orm";
+import { liveRotationDraftRankColumns, liveVesselRankText, rankNameIs } from "../../shared/ranks/liveVesselRankColumns";
 
 export class RotationDraftsRepository {
   async findAll(filters?: { planStatus?: string }): Promise<RotationDraftsV2[]> {
@@ -190,7 +192,8 @@ export class RotationDraftRanksRepository {
   async findByDraftUuid(draftUuid: string): Promise<RotationDraftRanksV2[]> {
     const db = getDb();
     return db
-      .select()
+      // Rank ID conversion, Stage 4: rank name as shown now.
+      .select(liveRotationDraftRankColumns)
       .from(rotationDraftRanksV2)
       .where(
         and(
@@ -219,7 +222,7 @@ export class RotationDraftRanksRepository {
     const db = getDb();
     const conditions = [
       eq(rotationDraftRanksV2.draftUuid, draftUuid),
-      eq(rotationDraftRanksV2.rankName, rankName),
+      rankNameIs(rotationDraftRanksV2.rankName, rotationDraftRanksV2.rankCode, rankName),
     ];
     if (!includeDeleted) {
       conditions.push(eq(rotationDraftRanksV2.isDeleted, false));
@@ -231,14 +234,18 @@ export class RotationDraftRanksRepository {
     return results[0];
   }
 
-  async findAllByDraftUuid(draftUuid: string, includeDeleted = false): Promise<RotationDraftRanksV2[]> {
+  async findAllByDraftUuid(
+    draftUuid: string,
+    includeDeleted = false,
+  ): Promise<Array<RotationDraftRanksV2 & { liveRankName: string }>> {
     const db = getDb();
     const conditions = [eq(rotationDraftRanksV2.draftUuid, draftUuid)];
     if (!includeDeleted) {
       conditions.push(eq(rotationDraftRanksV2.isDeleted, false));
     }
     return db
-      .select()
+      // Names exactly as saved (used to match saved ranks); liveRankName = name as shown now.
+      .select({ ...getTableColumns(rotationDraftRanksV2), liveRankName: liveVesselRankText.draftRankName })
       .from(rotationDraftRanksV2)
       .where(and(...conditions))
       .orderBy(rotationDraftRanksV2.sortOrder);

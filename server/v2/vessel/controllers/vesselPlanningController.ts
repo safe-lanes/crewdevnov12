@@ -217,7 +217,8 @@ export const vesselPlanningController = {
         contractPeriod: crewAssignments.contractPeriod,
         portOfJoiningUuid: crewAssignments.portOfJoiningUuid,
         contractRankUuid: sql<string | null>`(SELECT contract_rank_uuid FROM crew_assignment_rule_context WHERE assign_uuid=${crewAssignments.assignUuid})`,
-        contractRankLabel: sql<string | null>`(SELECT contract_rank_label FROM crew_assignment_rule_context WHERE assign_uuid=${crewAssignments.assignUuid})`,
+        contractRankLabel: sql<string | null>`(SELECT rank_live_text(contract_rank_label,CASE WHEN contract_rank_label<>''
+          THEN resolve_rank_code(contract_rank_uuid) END) FROM crew_assignment_rule_context WHERE assign_uuid=${crewAssignments.assignUuid})`,
         plannedJoiningDate: vesselPlanningV2.relieverSignOnDate,
         contractRangeEndMonths: vesselPlanningV2.relieverContractEndRangeEndMonths,
       }).from(vesselPlanningV2)

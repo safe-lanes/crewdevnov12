@@ -3,7 +3,9 @@ import { draftSaveMetadata, draftSaveReceipt } from "../shared/draftSave";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { v4 as uuid } from "uuid";
 import { getDb } from "../db";
+import { liveCrewDebriefingColumns } from "../shared/ranks/liveCrewRankColumns";
 import { getBaseRank } from "../../../shared/crew-mapping";
+import { rankListEntries, resolveRankEntries, sameRank, liveRankGroupColumns } from "../shared/ranks/liveRankColumns";
 import { masterNationalities, masterUsers, masterVessels, masterVesselTypes } from "../../../shared/schema";
 import { resolveRequestRole } from "../auth/roleResolutionService";
 import { fileStorageService, MAX_ATTACHMENT_BYTES } from "../shared/fileStorageService";
@@ -54,20 +56,21 @@ export async function resolveDebriefingCreationTarget(input: {
   // Do not consult the legacy adm_forms_v2.rank_group metadata or present rank.
   const candidates = await executor.select({
     form: admFormsV2,
-    group: admRankGroupsV2,
+    group: liveRankGroupColumns,
   }).from(admRankGroupsV2).innerJoin(admFormsV2, eq(admFormsV2.id, admRankGroupsV2.formId))
     // Mirrors Forms: newest forms first, then the stable ascending group ID.
     .orderBy(desc(admFormsV2.createdAt), asc(admRankGroupsV2.id))
     .where(and(eq(admRankGroupsV2.isDeleted, false), isNull(admRankGroupsV2.archivedAt), eq(admFormsV2.isDeleted, false),
       sql`lower(btrim(${admFormsV2.category})) = 'debriefing'`));
   // Preserve Forms' literal-then-base-rank precedence while deriving all
-  // membership solely from adm_rank_groups_v2.ranks.
-  const labels = [rank, getBaseRank(rank)].filter((item, index, all) =>
-    !!item && all.indexOf(item) === index).map((item) => item.toLowerCase());
+  // membership solely from adm_rank_groups_v2 (Rank Master codes; names only
+  // for names without a code — Rank ID conversion).
+  const labels = await resolveRankEntries([rank, getBaseRank(rank)].filter((item, index, all) =>
+    !!item && all.indexOf(item) === index), executor);
   // Do not let a base-rank match in an earlier row eclipse a literal match.
   const matching = labels.map((label) => candidates.filter((candidate: any) =>
-    parseDebriefingRankGroupRanks(candidate.group.ranks)
-      .some((member) => member.toLowerCase() === label))).find((items) => items.length > 0) ?? [];
+    rankListEntries(parseDebriefingRankGroupRanks(candidate.group.ranks), candidate.group.rankCodes)
+      .some((member) => sameRank(member, label, true)))).find((items) => items.length > 0) ?? [];
   if (!matching.length) {
     throw new DebriefingError(
       `No Debriefing Rank Group assigned from Admin Module for rank ${rank}. Please configure rank groups in Admin > Forms Configuration.`,
@@ -216,7 +219,7 @@ export const debriefingService = {
     const id = uuid(), db = getDb();
     const target = await db.transaction(async (tx: any) => {
       await tx.execute(sql`SELECT 1 FROM crew_debriefings WHERE debriefing_uuid = ${input.debriefingUuid} FOR UPDATE`);
-      const g1 = (await tx.select().from(crewDebriefings).where(and(
+      const g1 = (await tx.select(liveCrewDebriefingColumns).from(crewDebriefings).where(and(
         eq(crewDebriefings.debriefingUuid, input.debriefingUuid),
         eq(crewDebriefings.isDeleted, false),
       )).limit(1))[0];

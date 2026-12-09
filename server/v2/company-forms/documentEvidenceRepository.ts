@@ -128,6 +128,33 @@ export async function captureDocumentSignature(input: {
       ${sha256(bytes)},${bytes.length},${at.toISOString()},${String(actorUserId)})`);
 }
 
+/**
+ * The PDF prints the Rank Label current at completion, looked up through the rank link
+ * (the assignment's contract rank, and the saved Rank field link). Saved records are only
+ * read; "Not recorded" and ranks that can no longer be found keep the saved text.
+ */
+async function currentRankLabels(tx: any, s: any, header: FrozenDocumentHeader, systemSnapshots: any[]) {
+  const labelOf = async (arUuid: unknown) => typeof arUuid === "string" && arUuid
+    ? (await tx.execute(sql`SELECT coalesce(nullif(btrim(label),''),name) AS label
+        FROM adm_available_ranks_v2 WHERE ar_uuid=${arUuid} AND NOT is_deleted`)).rows[0]?.label ?? null
+    : null;
+  let printedHeader = header;
+  if (s.subjectType === "crew_assignment" && header.subject.fields.some(f => f.label === "Contract rank"
+    && f.value && f.value !== "Not recorded")) {
+    const link = (await tx.execute(sql`SELECT contract_rank_uuid FROM crew_assignment_rule_context
+      WHERE assign_uuid=${s.subjectRef}`)).rows[0]?.contract_rank_uuid;
+    const label = await labelOf(link);
+    if (label) printedHeader = { ...header, subject: { ...header.subject, fields: header.subject.fields.map(f =>
+      f.label === "Contract rank" && f.value && f.value !== "Not recorded" ? { ...f, value: label } : f) } };
+  }
+  const printedSystemFields = await Promise.all(systemSnapshots.map(async (snapshot: any) => {
+    if (snapshot.fieldKey !== "rank" || snapshot.value === "Not recorded") return snapshot;
+    const label = await labelOf(snapshot.systemValue);
+    return label ? { ...snapshot, value: label } : snapshot;
+  }));
+  return { printedHeader, printedSystemFields };
+}
+
 /** Called ONLY under the lifecycle's subject/submission locks, in its transaction. */
 export async function recordCompletedDocument(input: {
   tx: any; submissionUuid: string; actorUserId: number; at: Date;
@@ -158,6 +185,7 @@ export async function recordCompletedDocument(input: {
   if (!reason && header) {
     snapshotUuid = randomUUID();
     const s = pinned.submission;
+    const { printedHeader, printedSystemFields } = await currentRankLabels(tx, s, header, pinned.systemSnapshots);
     const document: FrozenDocumentInput = {
       schemaVersion: 1,
       source: {
@@ -167,9 +195,9 @@ export async function recordCompletedDocument(input: {
         origin: s.origin, requirementUuid: s.requirementUuid,
         completedAt: at.toISOString(),
       },
-      header,
+      header: printedHeader,
       applicableSectionUuids: s.applicableSectionUuids ?? [],
-      systemFields: pinned.systemSnapshots,
+      systemFields: printedSystemFields,
       answers: pinned.answers,
       sectionStates: pinned.states,
       signatures: pinned.signatures.map((row: any) => {

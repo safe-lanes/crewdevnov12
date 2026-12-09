@@ -9,6 +9,8 @@ type HistoryEntry = {
   recordedAt: string;
   fingerprint: string;
   actor: unknown;
+  /** Current Rank Label resolved through the saved rank link; evidence stays as saved. */
+  currentContractRankLabel?: string | null;
   evidence: {
     check?: {
       calculationVersion?: string;
@@ -92,7 +94,7 @@ export function AcceptedChecklistHistory({ planUuid, open, onOpenChange }: {
                       <HistoryField label={check?.contractEndSource === "contract_period" ? "Contract end (based on contract period)" : "Contract end"} value={utcDate(check?.contractEnd)} />
                       <HistoryField label="Seafarer" value={entry.evidence.header?.crewName || "Not recorded"} />
                       <HistoryField label="Vessel" value={entry.evidence.header?.vesselName || "Not recorded"} />
-                      <HistoryField label="Contract rank" value={entry.evidence.header?.contractRankLabel || "Not recorded"} />
+                      <HistoryField label="Contract rank" value={entry.currentContractRankLabel || entry.evidence.header?.contractRankLabel || "Not recorded"} />
                       <HistoryField label="Expiring certificates block deployment" value={entry.evidence?.blockExpiringDuringContract === undefined ? "Not recorded" : entry.evidence.blockExpiringDuringContract ? "Yes" : "No"} />
                       <HistoryField label="Missing expiry blocks deployment" value={entry.evidence.blockMissingExpiry == null ? "Not recorded" : entry.evidence.blockMissingExpiry ? "Yes" : "No"} />
                     </section>

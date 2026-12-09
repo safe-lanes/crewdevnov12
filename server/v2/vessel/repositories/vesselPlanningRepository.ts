@@ -1,8 +1,9 @@
-import { eq, and, desc, isNull, sql, inArray } from "drizzle-orm";
+import { eq, and, desc, isNull, sql, inArray, getTableColumns } from "drizzle-orm";
+import { liveVesselPlanningColumns, liveVesselRankText, rankNameIs } from "../../shared/ranks/liveVesselRankColumns";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "../../db";
 import { vesselPlanningV2, vesselPlanningAttachmentsV2 } from "../../../../shared/v2/vessel/schema";
-import { crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
+import { crewMembersV2, crewPersonalDetails } from "../../../../shared/v2/crew-pool/schema";
 import { masterPorts, masterNationalities } from "../../../../shared/schema";
 import { admCompanyRanksV2 } from "../../../../shared/v2/admin/schema";
 import type { VesselPlanningV2, InsertVesselPlanningV2, VesselPlanningAttachmentsV2, InsertVesselPlanningAttachmentsV2 } from "../../../../shared/v2/vessel/schema";
@@ -88,8 +89,10 @@ export class VesselPlanningRepository {
   async findByVesselUuidBatch(vesselUuids: string[]): Promise<any[]> {
     if (vesselUuids.length === 0) return [];
     const db = getDb();
+    // Rank names stay as saved (the import compares and saves them); liveRank is the name
+    // shown now (Rank ID conversion, Stage 4).
     return db
-      .select()
+      .select({ ...getTableColumns(vesselPlanningV2), liveRank: liveVesselRankText.planningRank })
       .from(vesselPlanningV2)
       .where(
         and(
@@ -109,11 +112,14 @@ export class VesselPlanningRepository {
     
     const results = await db
       .select({
-        planning: vesselPlanningV2,
+        planning: liveVesselPlanningColumns,
+        // The name exactly as saved: duplicate empty positions are found on it, as before.
+        savedRank: vesselPlanningV2.rank,
         crewFirstName: crewMembersV2.firstName,
         crewMiddleName: crewMembersV2.middleName,
         crewFamilyName: crewMembersV2.familyName,
         crewEmpNo: crewMembersV2.empNo,
+        manningAgent: crewPersonalDetails.manningAgent,
         crewNationalityName: crewNationality.nationality,
         relieverFirstName: relieverCrew.firstName,
         relieverMiddleName: relieverCrew.middleName,
@@ -124,6 +130,7 @@ export class VesselPlanningRepository {
       })
       .from(vesselPlanningV2)
       .leftJoin(crewMembersV2, eq(vesselPlanningV2.crewUuid, crewMembersV2.crewUuid))
+      .leftJoin(crewPersonalDetails, eq(crewMembersV2.crewUuid, crewPersonalDetails.crewUuid))
       .leftJoin(relieverCrew, eq(vesselPlanningV2.relieverCrewUuid, relieverCrew.crewUuid))
       .leftJoin(signOffPort, eq(vesselPlanningV2.signOffPortUuid, signOffPort.portUuid))
       .leftJoin(joiningPort, eq(vesselPlanningV2.joiningPortUuid, joiningPort.portUuid))
@@ -141,7 +148,7 @@ export class VesselPlanningRepository {
     results.forEach((row: any) => {
       const p = row.planning;
       if (!p.crewUuid && !p.relieverCrewUuid && !p.isDeleted) {
-        const key = (p.rank || "").toLowerCase().trim();
+        const key = (row.savedRank || "").toLowerCase().trim();
         if (!vacantRankMap.has(key)) vacantRankMap.set(key, []);
         vacantRankMap.get(key)!.push(p.planUuid);
       }
@@ -187,15 +194,23 @@ export class VesselPlanningRepository {
     // Load company ranks to establish rank hierarchy sorting order
     const companyRanks = await db.select().from(admCompanyRanksV2).where(eq(admCompanyRanksV2.isDeleted, false));
     const rankOrderMap = new Map<string, number>();
+    // Rank ID conversion, Stage 4: the same order keyed by Rank Master code, used first so
+    // the order does not depend on names; names (below) remain the fallback.
+    const codeOrderMap = new Map<string, number>();
     companyRanks.forEach((cr: any, idx: number) => {
       const rName = (cr.rank || "").toLowerCase().trim();
       if (rName && !rankOrderMap.has(rName)) {
         rankOrderMap.set(rName, idx);
       }
+      if (cr.rankId && !codeOrderMap.has(cr.rankId)) {
+        codeOrderMap.set(cr.rankId, idx);
+      }
     });
 
     const mapped = validResults.map((row: any) => ({
       ...row.planning,
+      // Name exactly as saved (Rank ID conversion, Stage 4); `rank` is the name shown now.
+      savedRank: row.savedRank,
       crewFirstName: row.crewFirstName ?? null,
       crewMiddleName: row.crewMiddleName ?? null,
       crewFamilyName: row.crewFamilyName ?? null,
@@ -205,6 +220,7 @@ export class VesselPlanningRepository {
           .filter(Boolean)
           .join(' ') || null,
       crewEmpNo: row.crewEmpNo,
+      manningAgent: row.manningAgent || '',
       nationality: row.crewNationalityName || null,
       relieverFirstName: row.relieverFirstName ?? null,
       relieverMiddleName: row.relieverMiddleName ?? null,
@@ -225,8 +241,8 @@ export class VesselPlanningRepository {
       const rA = (a.rank || "").toLowerCase().trim();
       const rB = (b.rank || "").toLowerCase().trim();
 
-      const orderA = getRankSortIndex(rA, rankOrderMap);
-      const orderB = getRankSortIndex(rB, rankOrderMap);
+      const orderA = codeOrderMap.get(a.rankCode) ?? getRankSortIndex(rA, rankOrderMap);
+      const orderB = codeOrderMap.get(b.rankCode) ?? getRankSortIndex(rB, rankOrderMap);
 
       if (orderA !== orderB) return orderA - orderB;
 
@@ -248,7 +264,7 @@ export class VesselPlanningRepository {
 
     const results = await db
       .select({
-        planning: vesselPlanningV2,
+        planning: liveVesselPlanningColumns,
         crewFirstName: crewMembersV2.firstName,
         crewMiddleName: crewMembersV2.middleName,
         crewFamilyName: crewMembersV2.familyName,
@@ -334,7 +350,7 @@ export class VesselPlanningRepository {
       eq(vesselPlanningV2.isArchived, false),
     ];
     if (rankName) {
-      conditions.push(eq(vesselPlanningV2.rank, rankName));
+      conditions.push(rankNameIs(vesselPlanningV2.rank, vesselPlanningV2.rankCode, rankName));
     }
     const results = await db
       .select()
@@ -361,7 +377,7 @@ export class VesselPlanningRepository {
       eq(vesselPlanningV2.isArchived, false),
     ];
     if (rank) {
-      conditions.push(eq(vesselPlanningV2.rank, rank));
+      conditions.push(rankNameIs(vesselPlanningV2.rank, vesselPlanningV2.rankCode, rank));
     }
     const results = await db
       .select()
@@ -403,7 +419,7 @@ export class VesselPlanningRepository {
       eq(vesselPlanningV2.isArchived, false),
     ];
     if (rank) {
-      conditions.push(eq(vesselPlanningV2.rank, rank));
+      conditions.push(rankNameIs(vesselPlanningV2.rank, vesselPlanningV2.rankCode, rank));
     }
     const results = await db
       .select()

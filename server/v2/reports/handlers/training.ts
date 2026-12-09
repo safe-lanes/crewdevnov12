@@ -2,10 +2,14 @@ import { z } from "zod";
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { getDb } from "../../db";
+import { liveRankText } from "../../shared/ranks/liveCrewRankColumns";
 import { crewLicenses, crewMembersV2, crewTrainingCourses } from "../../../../shared/v2/crew-pool/schema";
 import type { ReportHandler } from "../types";
 import type { ReportColumn } from "../../../../shared/v2/reports/types";
-import { dateExpr, fullNameExpr } from "./_shared";
+import { dateExpr, fullNameExpr, rankFilterExpr } from "./_shared";
+
+// Ranks shown now (Rank ID conversion, Stage 8).
+const crewRankLive = liveRankText.crewPresentRank;
 
 const nameExpr = fullNameExpr(crewMembersV2.firstName, crewMembersV2.middleName, crewMembersV2.familyName);
 const expiryDate = dateExpr(crewLicenses.expiry);
@@ -56,7 +60,7 @@ export const certsExpiringReport: ReportHandler<z.infer<typeof certFilters>> = {
       sql`${expiryDate} IS NOT NULL`,
       sql`${expiryDate} <= CURRENT_DATE + (${n} || ' days')::interval`,
     ];
-    if (filters.rank) conds.push(eq(crewMembersV2.presentRank, filters.rank));
+    if (filters.rank) conds.push(rankFilterExpr(crewMembersV2.presentRank, crewRankLive, filters.rank));
     if (filters.onBoard === "onboard") conds.push(sql`${currentVesselNameExpr} IS NOT NULL`);
     if (filters.onBoard === "onleave") conds.push(sql`${currentVesselNameExpr} IS NULL`);
     const where = and(...conds);
@@ -71,7 +75,7 @@ export const certsExpiringReport: ReportHandler<z.infer<typeof certFilters>> = {
     const sortMap: Record<string, PgColumn | SQL> = {
       empNo: crewMembersV2.empNo,
       name: crewMembersV2.firstName,
-      presentRank: crewMembersV2.presentRank,
+      presentRank: crewRankLive,
       certificate: sql`COALESCE(NULLIF(TRIM(${crewLicenses.certificateDocument}), ''), ${crewLicenses.abbr})`,
       certificateNo: crewLicenses.certificateNo,
       expiry: expiryDate,
@@ -84,7 +88,7 @@ export const certsExpiringReport: ReportHandler<z.infer<typeof certFilters>> = {
       .select({
         empNo: crewMembersV2.empNo,
         name: nameExpr,
-        presentRank: crewMembersV2.presentRank,
+        presentRank: crewRankLive,
         certificate: sql<string | null>`COALESCE(NULLIF(TRIM(${crewLicenses.certificateDocument}), ''), ${crewLicenses.abbr})`,
         certificateNo: crewLicenses.certificateNo,
         expiry: crewLicenses.expiry,
@@ -138,7 +142,7 @@ export const trainingExpiringReport: ReportHandler<z.infer<typeof certFilters>> 
       sql`${trainingExpiryDate} IS NOT NULL`,
       sql`${trainingExpiryDate} <= CURRENT_DATE + (${n} || ' days')::interval`,
     ];
-    if (filters.rank) conds.push(eq(crewMembersV2.presentRank, filters.rank));
+    if (filters.rank) conds.push(rankFilterExpr(crewMembersV2.presentRank, crewRankLive, filters.rank));
     if (filters.onBoard === "onboard") conds.push(sql`${currentVesselNameExpr} IS NOT NULL`);
     if (filters.onBoard === "onleave") conds.push(sql`${currentVesselNameExpr} IS NULL`);
     const where = and(...conds);
@@ -153,7 +157,7 @@ export const trainingExpiringReport: ReportHandler<z.infer<typeof certFilters>> 
     const sortMap: Record<string, PgColumn | SQL> = {
       empNo: crewMembersV2.empNo,
       name: crewMembersV2.firstName,
-      presentRank: crewMembersV2.presentRank,
+      presentRank: crewRankLive,
       trainingCourse: crewTrainingCourses.trainingCourse,
       certificateNo: crewTrainingCourses.certificateNo,
       expiry: trainingExpiryDate,
@@ -166,7 +170,7 @@ export const trainingExpiringReport: ReportHandler<z.infer<typeof certFilters>> 
       .select({
         empNo: crewMembersV2.empNo,
         name: nameExpr,
-        presentRank: crewMembersV2.presentRank,
+        presentRank: crewRankLive,
         trainingCourse: crewTrainingCourses.trainingCourse,
         certificateNo: crewTrainingCourses.certificateNo,
         expiry: crewTrainingCourses.expiry,

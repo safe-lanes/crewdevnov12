@@ -4,6 +4,7 @@ import { apprAppraiserCommentsV2 } from "../../../../shared/v2/appraisals/schema
 import type { ApprAppraiserCommentV2 } from "../../../../shared/v2/appraisals/types";
 import type { AppraisalSectionChanges } from "../../../../shared/v2/appraisals/appraisalChanges";
 import { syncChildRows, textField, type ChildTableConfig } from "./childRowSync";
+import { keepSavedRank, liveAppraiserCommentColumns } from "../../shared/ranks/liveAppraisalPromotionRankColumns";
 
 // A transaction (tx) or the default connection.
 type Executor = any;
@@ -11,9 +12,16 @@ type Executor = any;
 const ROWS: ChildTableConfig = {
   table: apprAppraiserCommentsV2,
   uuidKey: "appraiserCommentUuid",
+  shown: { shownRank: liveAppraiserCommentColumns.rank },
   fields: [
     textField("name"),
-    textField("rank"),
+    // Re-saving the name shown now keeps it exactly as saved (Rank ID conversion).
+    {
+      column: "rank",
+      from: ["rank"],
+      normalize: (row, current, shown) =>
+        (keepSavedRank(row.rank || null, shown?.shownRank, current?.rank) as string | null) || null,
+    },
     textField("comment"),
   ],
 };
@@ -23,7 +31,7 @@ export class ApprAppraiserCommentsRepository {
     if (appraisalUuids.length === 0) return new Map();
     const db = getDb();
     const rows = await db
-      .select()
+      .select(liveAppraiserCommentColumns)
       .from(apprAppraiserCommentsV2)
       .where(and(
         inArray(apprAppraiserCommentsV2.appraisalUuid, appraisalUuids),

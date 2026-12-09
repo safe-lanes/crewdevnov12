@@ -19,7 +19,12 @@ export async function getTrainingChecklistHistory(req: Request, res: Response) {
       await authorizeAttachmentSubject(req, "Crew Database", plan.reliever_crew_uuid);
       // History only for this exact reliever, not earlier occupants of this plan.
       return (await tx.execute(sql`SELECT s.snapshot_uuid AS "snapshotUuid",s.recorded_at AS "recordedAt",
-        s.actor,s.evidence,s.evidence_sha256 AS fingerprint FROM training_checklist_snapshots s
+        s.actor,s.evidence,s.evidence_sha256 AS fingerprint,
+        -- Current Rank Label via the saved rank link; the saved evidence itself is never altered.
+        rank_live_text(s.evidence->'header'->>'contractRankLabel',
+          CASE WHEN s.evidence->'header'->>'contractRankLabel'<>'' THEN resolve_rank_code(coalesce(
+            s.evidence->'check'->>'contractRankUuid',s.evidence->'canonical'->>'contractRankUuid')) END) AS "currentContractRankLabel"
+        FROM training_checklist_snapshots s
         JOIN vessel_planning_v2 p ON p.plan_uuid=s.plan_uuid AND p.reliever_assign_uuid=s.assignment_uuid
         WHERE s.plan_uuid=${req.params.planUuid} ORDER BY s.recorded_at DESC`)).rows;
     }, { isolationLevel: "repeatable read", accessMode: "read only" });

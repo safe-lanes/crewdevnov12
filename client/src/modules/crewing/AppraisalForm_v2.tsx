@@ -41,6 +41,7 @@ import { useCompanyTrainings } from "@/hooks/useCompanyTrainings";
 
 // Import extracted Part components for code splitting
 import { PartA, PartB, PartC, PartD, PartE, PartF, PartG, RequiredMark } from "@/components/appraisal-form-parts";
+import { usePrimaryAppraiserLabel } from "@/components/appraisal-form-parts/primaryAppraiserOptions";
 
 // Comprehensive list of world nationalities
 const NATIONALITIES = [
@@ -532,6 +533,7 @@ const AppraisalFormContent: React.FC<AppraisalFormProps> = ({ crewMember, apprai
 
   // Fetch vessels and ranks from persistent storage
   const { vessels, getVesselId } = useVesselLookup();
+  const primaryAppraiserLabel = usePrimaryAppraiserLabel();
   const { data: availableRanks = [] } = useQuery<Array<{ id: number; name: string; category: string }>>({
     queryKey: ['/api/v2/admin/available-ranks'],
   });
@@ -2005,19 +2007,10 @@ const AppraisalFormContent: React.FC<AppraisalFormProps> = ({ crewMember, apprai
       form.setValue('trainingFollowups', updatedTrainingFollowups, { shouldDirty: false });
     }
 
-    const appraiserLabels: Record<string, string> = {
-      "master": "Master",
-      "chief-officer": "Chief Officer",
-      "chief-engineer": "Chief Engineer",
-      "2nd-engineer": "2nd Engineer",
-      "marine-superintendent": "Marine Superintendent",
-      "technical-superintendent": "Technical Superintendent",
-      "crew-manager": "Crew Manager"
-    };
     const updatedAppraiserComments = (data.appraiserComments ?? []).map((c, index) => {
       if (index === 0) {
         const appraiserValue = data.primaryAppraiser;
-        const resolvedRank = appraiserValue ? (appraiserLabels[appraiserValue] || appraiserValue) : c.rank;
+        const resolvedRank = appraiserValue ? (primaryAppraiserLabel(appraiserValue) || appraiserValue) : c.rank;
         return { ...c, name: 'Primary Appraiser', rank: resolvedRank || c.rank };
       }
       return c;
@@ -4295,16 +4288,7 @@ const AppraisalFormContent: React.FC<AppraisalFormProps> = ({ crewMember, apprai
                                     <p className="font-medium text-[14px] text-[#3164f4]">
                                       {index === 0 ? (() => {
                                         const appraiserValue = form.watch("primaryAppraiser");
-                                        const appraiserLabels: Record<string, string> = {
-                                          "master": "Master",
-                                          "chief-officer": "Chief Officer",
-                                          "chief-engineer": "Chief Engineer",
-                                          "2nd-engineer": "2nd Engineer",
-                                          "marine-superintendent": "Marine Superintendent",
-                                          "technical-superintendent": "Technical Superintendent",
-                                          "crew-manager": "Crew Manager"
-                                        };
-                                        return appraiserValue ? `Primary Appraiser, ${appraiserLabels[appraiserValue] || appraiserValue}` : "Select Primary Appraiser";
+                                        return appraiserValue ? `Primary Appraiser, ${primaryAppraiserLabel(appraiserValue) || appraiserValue}` : "Select Primary Appraiser";
                                       })() : `${appraiser.name}, ${appraiser.rank}`}
                                     </p>
                                   </div>

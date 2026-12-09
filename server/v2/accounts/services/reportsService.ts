@@ -6,6 +6,7 @@ import {
   type ReportElementInfo,
 } from "../repositories/reportsRepository";
 import { tenantConfigService } from "./tenantConfigService";
+import { withLedgerRankCodes } from "../../shared/ranks/liveTrainingAccountsRankColumns";
 import type {
   AccWageLedgerV2,
   AccEngagementV2,
@@ -272,11 +273,28 @@ async function buildPayslip(
       )
     : null;
 
+  // Rank ID conversion, Stage 8 (display only): a rank saved as a name (older wage ledger
+  // lines, or the crew's present rank when no line has a rank) is shown by the Rank Master
+  // code it matches, so the payslip shows the current rank name. Unmatched values are kept.
+  const lineItems = [
+    ...sections.earnings,
+    ...sections.deductions,
+    ...sections.settlementAccruals,
+    ...sections.fundRemittances,
+  ];
+  const shownRanks = await withLedgerRankCodes([
+    { rankId: rankId ?? crew?.presentRank ?? null },
+    ...lineItems.map((item) => ({ rankId: item.rankId })),
+  ]);
+  lineItems.forEach((item, i) => {
+    item.rankId = shownRanks[i + 1].rankId;
+  });
+
   const portageStatus = portage?.status ?? null;
   return {
     crewUuid: engagement.crewUuid,
     crewName: crew?.name ?? engagement.crewUuid,
-    rankId: rankId ?? crew?.presentRank ?? null,
+    rankId: shownRanks[0].rankId,
     nationalityUuid: crew?.nationalityUuid ?? null,
     engagementUuid: engagement.engagementUuid,
     engagementStart: engagement.startDate ?? null,

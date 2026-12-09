@@ -1602,8 +1602,9 @@ const AdminModuleInner = (): JSX.Element => {
 
     // PERFORMANCE FIX: Only sync if data actually changed (prevent infinite loops)
     // Use stable IDs instead of full objects to prevent new array references from triggering re-syncs
-    const allRankIds = allRanks.map(r => r.id).sort().join(',');
-    const savedRankIds = savedCompanyRanks.map(r => r.id).sort().join(',');
+    // Names are part of the key so a rank rename refreshes Company Ranks (and its positions)
+    const allRankIds = allRanks.map(r => `${r.id}=${r.label || r.rank}`).sort().join(',');
+    const savedRankIds = savedCompanyRanks.map(r => `${r.id}=${r.rank}|${r.role ?? ''}`).sort().join(',');
     const syncKey = `${allRankIds}:${savedRankIds}`;
     if (prevCompanyRankSyncRef.current === syncKey && isInitialSyncCompleted.current) {
       return; // No change and initial sync done, skip sync
@@ -2222,6 +2223,8 @@ const AdminModuleInner = (): JSX.Element => {
 
   const handleSaveRank = async () => {
     try {
+      // A label change shows the new name on every screen (names are read live)
+      let renamedAny = false;
 
       // Process deletions first
       for (const deletedId of Array.from(deletedRanks)) {
@@ -2266,9 +2269,13 @@ const AdminModuleInner = (): JSX.Element => {
                 applicableToCompany: rankData.applicableToCompany
               }
             });
+            if ((rankData.label || '') !== (originalRank?.label || '')) renamedAny = true;
           }
         }
       }
+
+      // The new name appears on many screens: refresh all loaded data
+      if (renamedAny) await rq.invalidateQueries();
 
       // Clear change tracking
       setChangedRanks(new Set());
@@ -2283,9 +2290,14 @@ const AdminModuleInner = (): JSX.Element => {
 
     } catch (error) {
       console.error('Error saving ranks:', error);
+      const serverMessage = (() => {
+        const match = /^\d{3}: (.*)$/s.exec((error as Error)?.message ?? "");
+        if (!match) return null;
+        try { return JSON.parse(match[1])?.error ?? null; } catch { return null; }
+      })();
       toast({
         title: "Error",
-        description: "Failed to save rank changes",
+        description: serverMessage ?? "Failed to save rank changes",
         variant: "destructive",
       });
     }

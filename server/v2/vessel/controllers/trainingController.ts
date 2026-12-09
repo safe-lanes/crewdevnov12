@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { eq, and, isNotNull, isNull } from "drizzle-orm";
 import { getDb } from "../../db";
 import { crewTrainingCourses } from "../../../../shared/v2/crew-pool/schema";
+import { liveVesselRankText } from "../../shared/ranks/liveVesselRankColumns";
 import { vesselPlanningV2 } from "../../../../shared/v2/vessel/schema";
 
 interface CrewTrainingData {
@@ -25,7 +26,8 @@ export const trainingController = {
       const planningEntries = await db
         .select({
           crewUuid: vesselPlanningV2.crewUuid,
-          rank: vesselPlanningV2.rank,
+          // Rank name as shown now (Rank ID conversion, Stage 4).
+          rank: liveVesselRankText.planningRank,
         })
         .from(vesselPlanningV2)
         .where(

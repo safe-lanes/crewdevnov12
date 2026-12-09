@@ -10,6 +10,7 @@ import { frmSubjectStages } from "../../../../shared/v2/forms-engine/subjectRegi
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { AdmFormV2, InsertAdmFormV2, AdmFormVersionV2, InsertAdmFormVersionV2, CreateCompanyFormV2Response } from "../../../../shared/v2/admin/types";
 import { getBaseRank } from "../../../../shared/crew-mapping";
+import { rankListEntries, resolveRankEntries, sameRank, type RankListEntry } from "../../shared/ranks/liveRankColumns";
 import { validateStoredEffectivenessConfiguration } from "../../../../shared/appraisal-effectiveness";
 import { v4 as uuidv4 } from "uuid";
 import { validatePersistedCompanyFormLifecycle } from "../../company-forms/lifecyclePolicy";
@@ -346,19 +347,19 @@ export const formsService = {
     let rankGroupName: string | null = null;
     let matchedReleasedVersion: { id: number; fvUuid: string } | null = null;
 
-    const literal = rankLabel.toLowerCase();
-    const baseRank = getBaseRank(rankLabel).toLowerCase();
+    // Rank ID conversion: compare Rank Master codes (names only for names without a code).
+    const [literal, baseRank] = await resolveRankEntries([rankLabel, getBaseRank(rankLabel)]);
 
     // Two-pass match: literal (case-insensitive exact) wins over base-rank
     // fallback. This preserves Task #362 precedence — admins who explicitly
     // listed a suffixed rank like "AB_3" keep their mapping even if another
     // active group covers the base "AB".
-    type MatchPass = { label: string; predicate: (lowerRanks: string[]) => boolean };
+    type MatchPass = { label: string; predicate: (ranks: RankListEntry[]) => boolean };
     const passes: MatchPass[] = [
-      { label: 'literal', predicate: (lr) => lr.includes(literal) },
+      { label: 'literal', predicate: (ranks) => ranks.some(r => sameRank(r, literal, true)) },
     ];
-    if (baseRank && baseRank !== literal) {
-      passes.push({ label: 'base', predicate: (lr) => lr.includes(baseRank) });
+    if (baseRank.text && baseRank.text.toLowerCase() !== literal.text.toLowerCase()) {
+      passes.push({ label: 'base', predicate: (ranks) => ranks.some(r => sameRank(r, baseRank, true)) });
     }
 
     passLoop:
@@ -371,8 +372,7 @@ export const formsService = {
           try {
             const ranks = JSON.parse(rg.ranks);
             if (!Array.isArray(ranks)) continue;
-            const lowerRanks = ranks.map((r: unknown) => String(r).toLowerCase());
-            if (pass.predicate(lowerRanks)) {
+            if (pass.predicate(rankListEntries(ranks, rg.rankCodes))) {
               matchingGroups.push({ id: rg.id, name: rg.name, configuration: rg.configuration, rgUuid: rg.rgUuid });
             }
           } catch (e) {}

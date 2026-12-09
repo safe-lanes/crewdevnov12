@@ -494,7 +494,7 @@ async function createMissingEngagements(ctx: {
   }>;
   existingByAssignment: Set<string | null>;
   crewEngagements: AccEngagementV2[];
-  crewInfo: Map<string, { name?: string | null; presentRank?: string | null }>;
+  crewInfo: Map<string, { name?: string | null; savedPresentRank?: string | null }>;
   crewLabel: (crewUuid: string) => string;
   resolveRankCode: (raw: string) => string | null;
   typeCtx: VesselTypeContext;
@@ -571,7 +571,7 @@ async function createMissingEngagements(ctx: {
       });
       continue;
     }
-    const rawRank = crewInfo.get(assignment.crewUuid)?.presentRank ?? null;
+    const rawRank = crewInfo.get(assignment.crewUuid)?.savedPresentRank ?? null;
     if (!rawRank) {
       result.errors.push({
         assignUuid: assignment.assignUuid,
@@ -1330,7 +1330,9 @@ export const engagementsService = {
       rankSortOrders,
       (r) =>
         r.engagement?.rankIdAtStart ??
-        (r.presentRank ? resolveRank(r.presentRank) : null),
+        (crewInfo.get(r.crewUuid)?.savedPresentRank
+          ? resolveRank(crewInfo.get(r.crewUuid)!.savedPresentRank!)
+          : null),
       (r) => r.crewName,
     );
   },

@@ -29,6 +29,9 @@ export const crewMembersV2 = pgTable("crew_members_v2", {
   vesselTypeUuid: text("vessel_type_uuid"),
   presentRank: text("present_rank"),
   rankAppliedFor: text("rank_applied_for"),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  presentRankId: text("present_rank_id"),
+  rankAppliedForId: text("rank_applied_for_id"),
   status: text("status"),
   recruitmentDate: text("recruitment_date"),
   availability: text("availability"),
@@ -67,6 +70,8 @@ export const crewTerminations = pgTable("crew_terminations", {
   submittedByRole: text("submitted_by_role"),
   // Snapshots of identifiers at the time of termination (for retention reporting)
   rankIdSnapshot: text("rank_id_snapshot"),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  rankSnapshotId: text("rank_snapshot_id"),
   poolIdSnapshot: text("pool_id_snapshot"),
   manningAgentIdSnapshot: text("manning_agent_id_snapshot"),
   ...auditColumns,
@@ -376,6 +381,8 @@ export const crewSeaService = pgTable("crew_sea_service", {
   engineTypePower: text("engine_type_power"),
   ownerOperator: text("owner_operator"),
   rank: text("rank"),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  rankId: text("rank_id"),
   fromDate: text("from_date"),
   toDate: text("to_date"),
   periodMonths: text("period_months"),
@@ -478,6 +485,8 @@ export const crewBriefings = pgTable("crew_briefings", {
   vesselUuid: text("vessel_uuid"),
   vesselName: text("vessel_name"),
   joiningRank: text("joining_rank"),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  joiningRankId: text("joining_rank_id"),
   dateSignOn: text("date_sign_on"),
   sortOrder: integer("sort_order").default(0),
   ...auditColumns,
@@ -505,6 +514,8 @@ export const crewDebriefings = pgTable("crew_debriefings", {
   vesselUuid: text("vessel_uuid"),
   vesselName: text("vessel_name"),
   rankServed: text("rank_served"),
+  // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+  rankServedId: text("rank_served_id"),
   dateSignOn: text("date_sign_on"),
   dateSignedOff: text("date_signed_off"),
   reasonForSignOff: text("reason_for_sign_off"),

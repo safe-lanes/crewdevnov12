@@ -18,6 +18,7 @@ import {
 } from "../../../shared/v2/forms-engine/submissions";
 import { getDb } from "../db";
 import { readDocumentEvidenceStatus } from "./documentEvidenceRepository";
+import { liveSectionSignatureColumns } from "../shared/ranks/liveAppraisalPromotionRankColumns";
 
 type Executor = any;
 
@@ -165,7 +166,7 @@ export class CompanyFormSubmissionRenderRepository {
           eq(frmSections.isDeleted, false),
         )),
       executor.select({
-        signature: frmSectionSignatures,
+        signature: liveSectionSignatureColumns,
         attachment: frmSignatureAttachments,
         state: frmSectionStates,
         section: frmSections,

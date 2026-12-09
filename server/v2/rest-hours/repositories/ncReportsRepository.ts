@@ -5,6 +5,7 @@ import type {
   RhNcReportV2,
   InsertRhNcReportV2,
 } from "../../../../shared/v2/rest-hours/types";
+import { liveRhNcReportColumns } from "../../shared/ranks/liveRestHoursRankColumns";
 import { v4 as uuidv4 } from "uuid";
 import { ncReportUpdatePatch } from "../services/ncReportWorkflow";
 import { captureChange } from "../../sync/changeCapture";
@@ -30,7 +31,7 @@ export class NcReportsRepository {
     }
 
     const results = await db
-      .select()
+      .select(liveRhNcReportColumns)
       .from(rhNcReportsV2)
       .where(and(...conditions))
       .orderBy(desc(rhNcReportsV2.createdAt));
@@ -41,7 +42,7 @@ export class NcReportsRepository {
   async findByUuid(ncReportUuid: string): Promise<RhNcReportV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveRhNcReportColumns)
       .from(rhNcReportsV2)
       .where(
         and(

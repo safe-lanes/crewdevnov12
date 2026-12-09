@@ -1,12 +1,14 @@
 import { z } from "zod";
 import { and, asc, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { getDb } from "../../db";
+import { liveRankText } from "../../shared/ranks/liveCrewRankColumns";
 import { crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
 import type { ReportHandler } from "../types";
 import type {
   ReportColumn,
   ReportResultRow,
 } from "../../../../shared/v2/reports/types";
+import { rankFilterExpr } from "./_shared";
 
 const filterSchema = z
   .object({
@@ -23,8 +25,11 @@ const COLUMNS: ReportColumn[] = [
   { key: "total", label: "Total", type: "number", align: "right", width: 110 },
 ];
 
-// Group key normalises NULL/empty rank to em-dash so the row is stable.
-const rankExpr = sql<string>`COALESCE(NULLIF(TRIM(${crewMembersV2.presentRank}), ''), '—')`;
+// Group key normalises NULL/empty rank to em-dash so the row is stable. Crew are grouped by
+// the rank as shown now (Rank ID conversion, Stage 8): one row per Rank Master rank, so names
+// saved differently for the same rank (for example its official name) are counted together.
+const crewRankLive = liveRankText.crewPresentRank;
+const rankExpr = sql<string>`COALESCE(NULLIF(TRIM(${crewRankLive}), ''), '—')`;
 const activeCountExpr = sql<number>`COUNT(*) FILTER (WHERE ${crewMembersV2.isActive} = TRUE)`;
 const inactiveCountExpr = sql<number>`COUNT(*) FILTER (WHERE ${crewMembersV2.isActive} = FALSE)`;
 const totalCountExpr = sql<number>`COUNT(*)`;
@@ -44,7 +49,7 @@ export const crewByRankReport: ReportHandler<Filters> = {
       sql`(${crewMembersV2.status} IS NULL OR ${crewMembersV2.status} NOT ILIKE 'Terminated%')`,
     ];
     if (filters.rank) {
-      conditions.push(eq(crewMembersV2.presentRank, filters.rank));
+      conditions.push(rankFilterExpr(crewMembersV2.presentRank, crewRankLive, filters.rank));
     }
 
     const sortKey = ctx.sort?.key ?? "rank";

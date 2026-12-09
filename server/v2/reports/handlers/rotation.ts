@@ -2,12 +2,16 @@ import { z } from "zod";
 import { and, asc, desc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { getDb } from "../../db";
+import { liveVesselRankText } from "../../shared/ranks/liveVesselRankColumns";
 import { crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
 import { masterVessels } from "../../../../shared/schema";
 import { vesselPlanningV2 } from "../../../../shared/v2/vessel/schema";
 import type { ReportHandler } from "../types";
 import type { ReportColumn, ReportResultRow } from "../../../../shared/v2/reports/types";
-import { dateExpr, fullNameExpr, noSignOffExpr } from "./_shared";
+import { dateExpr, fullNameExpr, noSignOffExpr, rankFilterExpr } from "./_shared";
+
+// Ranks shown now (Rank ID conversion, Stage 8).
+const vpRankLive = liveVesselRankText.planningRank;
 
 const nameExpr = fullNameExpr(crewMembersV2.firstName, crewMembersV2.middleName, crewMembersV2.familyName);
 const reliefDueDate = dateExpr(vesselPlanningV2.reliefDue);
@@ -28,7 +32,7 @@ const overdueCols: ReportColumn[] = [
 const sortMap: Record<string, PgColumn | SQL> = {
   empNo: crewMembersV2.empNo,
   name: crewMembersV2.firstName,
-  presentRank: vesselPlanningV2.rank,
+  presentRank: vpRankLive,
   vesselName: masterVessels.vessel,
   reliefDue: reliefDueDate,
 };
@@ -60,7 +64,7 @@ export const rotationOverdueReliefReport: ReportHandler<z.infer<typeof overdueFi
       sql`${reliefDueDate} < CURRENT_DATE - (${n} || ' days')::interval`,
       eq(crewMembersV2.isDeleted, false),
     ];
-    if (filters.rank) conds.push(eq(vesselPlanningV2.rank, filters.rank));
+    if (filters.rank) conds.push(rankFilterExpr(vesselPlanningV2.rank, vpRankLive, filters.rank));
     const where = and(...conds);
 
     const totalRes = await db
@@ -79,7 +83,7 @@ export const rotationOverdueReliefReport: ReportHandler<z.infer<typeof overdueFi
       .select({
         empNo: crewMembersV2.empNo,
         name: nameExpr,
-        presentRank: vesselPlanningV2.rank,
+        presentRank: vpRankLive,
         vesselName: masterVessels.vessel,
         reliefDue: vesselPlanningV2.reliefDue,
         daysOverdue: daysOverdueExpr,
@@ -146,7 +150,7 @@ const plannedCols: ReportColumn[] = [
 const plannedSortMap: Record<string, PgColumn | SQL> = {
   empNo: crewMembersV2.empNo,
   name: crewMembersV2.firstName,
-  presentRank: vesselPlanningV2.rank,
+  presentRank: vpRankLive,
   vesselName: masterVessels.vessel,
   reliefStatus: vesselPlanningV2.reliefStatus,
   plannedSignOffDate: plannedSignOffDate,
@@ -164,7 +168,7 @@ const plannedSignOnCols: ReportColumn[] = [
 const plannedSignOnSortMap: Record<string, PgColumn | SQL> = {
   empNo: crewMembersV2.empNo,
   name: crewMembersV2.firstName,
-  presentRank: vesselPlanningV2.rank,
+  presentRank: vpRankLive,
   vesselName: masterVessels.vessel,
   signOnStatus: vesselPlanningV2.joiningStatus,
   plannedSignOnDate: plannedSignOnDate,
@@ -207,7 +211,7 @@ export const rotationPlannedSignOnsReport: ReportHandler<z.infer<typeof plannedF
       .select({
         empNo: crewMembersV2.empNo,
         name: nameExpr,
-        presentRank: vesselPlanningV2.rank,
+        presentRank: vpRankLive,
         vesselName: masterVessels.vessel,
         signOnStatus: vesselPlanningV2.joiningStatus,
         plannedSignOnDate: sql<string>`TO_CHAR(${plannedSignOnDate}, 'YYYY-MM-DD')`,
@@ -269,7 +273,7 @@ export const rotationPlannedReliefsReport: ReportHandler<z.infer<typeof plannedF
       .select({
         empNo: crewMembersV2.empNo,
         name: nameExpr,
-        presentRank: vesselPlanningV2.rank,
+        presentRank: vpRankLive,
         vesselName: masterVessels.vessel,
         reliefStatus: vesselPlanningV2.reliefStatus,
         plannedSignOffDate: vesselPlanningV2.signOffDate,

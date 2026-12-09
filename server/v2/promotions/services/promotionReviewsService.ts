@@ -43,10 +43,21 @@ import {
   type PromotionChanges,
   type ChecklistChanges,
 } from "../../../../shared/v2/promotions/promotionChanges";
+import { promotionDestinationsService, DestinationError } from "./promotionDestinationsService";
+import { destinationChangeReason, promotionSubmitted, promotionRankKey } from "../../../../shared/promotion-destinations";
+import { withPromotionDb } from "../promotionDbScope";
+import { liveRankText, toLiveRankNames } from "../../shared/ranks/liveCrewRankColumns";
+import { liveVesselPlanningColumns } from "../../shared/ranks/liveVesselRankColumns";
+import {
+  keepSavedRank,
+  livePromotionReviewColumns,
+  savedPromotionToRankOf,
+} from "../../shared/ranks/liveAppraisalPromotionRankColumns";
 
 export const promotionReviewWritableSchema = z.object({
   crewMemberId: z.string().optional(),
   promotionToRank: z.string().optional(),
+  expectedPromotionToRank: z.string().optional(),
   selectedPosition: z.string().nullable().optional(),
   selectedVesselTypeForA2_3b: z.string().nullable().optional(),
   selectedVesselTypeForA23b: z.string().nullable().optional(),
@@ -466,6 +477,9 @@ function assembleV1Response(
     reviewUuid: review.reviewUuid,
     crewMemberId: review.crewMemberId,
     promotionToRank: review.promotionToRank,
+    sourceRank: review.sourceRank,
+    sourceRankUuid: review.sourceRankUuid,
+    targetRankUuid: review.targetRankUuid,
     selectedPosition: review.selectedPosition || null,
     selectedVesselTypeForA2_3b: review.selectedVesselTypeForA23b || null,
     criteriaVerifiedStatus: JSON.stringify(criteriaVerifiedStatus),
@@ -548,6 +562,49 @@ type SaveReviewParams = {
 };
 
 export class PromotionReviewsService {
+  // Crew lock shared by auto-create, manual create, ordinary saves and target
+  // changes. Repositories and children resolve the same scoped transaction.
+  private async withCrewWrite<T>(crewMemberId: string, task: () => Promise<T>): Promise<T> {
+    const db = getDb();
+    try {
+      return await db.transaction(async (tx: any) => {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('promotion-crew-write'), hashtext(${crewMemberId}))`);
+        return withPromotionDb(db, tx, task);
+      });
+    } catch (error: any) {
+      if (error instanceof DestinationError) throw new PromotionGuardError(error.message);
+      if (error?.code === "23505" || error?.cause?.code === "23505") {
+        throw new PromotionGuardError("A promotion review already exists for this crew and destination. Refresh and open the existing review.");
+      }
+      throw error;
+    }
+  }
+
+  async getDestinationOptions(crewMemberId: string, reviewUuid?: string) {
+    const review = reviewUuid ? await reviewsRepo.findByUuid(reviewUuid) : null;
+    if (reviewUuid && (!review || review.crewMemberId !== crewMemberId)) {
+      throw new PromotionGuardError("Promotion review not found for this crew member.");
+    }
+    const sourceRank = review?.sourceRank || await promotionDestinationsService.crewSource(crewMemberId);
+    const reason = review ? destinationChangeReason(await this.getReviewByUuid(review.reviewUuid)) : null;
+    // A removed or unavailable target must not prevent opening a submitted
+    // historical review. Its destination is locked and its version is pinned.
+    if (review && promotionSubmitted(review.status)) {
+      return { sourceRank, choices: [], canChange: false, reason };
+    }
+    const resolved = await promotionDestinationsService.resolve(sourceRank, review?.sourceRankUuid);
+    return { ...resolved, canChange: !reason, reason };
+  }
+
+  private async destinationSnapshot(crewMemberId: string, target: string, existing?: PromotionReviewV2) {
+    const sourceRank = existing?.sourceRank || await promotionDestinationsService.crewSource(crewMemberId);
+    const resolved = await promotionDestinationsService.resolve(sourceRank, existing?.sourceRankUuid);
+    const selected = resolved.choices.find(c => promotionRankKey(c.rank) === promotionRankKey(target));
+    if (!selected) throw new PromotionGuardError(
+      `The destination "${target}" is not currently allowed for "${sourceRank}". Check promotion destination configuration.`);
+    return { sourceRank, sourceRankUuid: resolved.sourceRankUuid, targetRankUuid: selected.rankUuid, promotionToRank: selected.rank };
+  }
+
   async getCriteriaMaster() {
     return criteriaMasterRepo.findAll();
   }
@@ -587,7 +644,7 @@ export class PromotionReviewsService {
     if (empToCrew.size === 0) return result;
 
     const reviews = await db
-      .select()
+      .select(livePromotionReviewColumns)
       .from(promotionReviewsV2)
       .where(
         and(
@@ -622,16 +679,18 @@ export class PromotionReviewsService {
     const db = getDb();
 
     const reviews = await db
-      .select()
+      .select(livePromotionReviewColumns)
       .from(promotionReviewsV2)
       .where(
         or(eq(promotionReviewsV2.isDeleted, false), isNull(promotionReviewsV2.isDeleted)),
       );
 
+    // Matches the target rank as shown now or exactly as saved.
     const matched = reviews.filter(
       (r: any) =>
         isApprovedPriorJoining(r) &&
-        (r.promotionToRank ?? "").trim().toLowerCase() === wanted,
+        ((r.promotionToRank ?? "").trim().toLowerCase() === wanted ||
+          savedPromotionToRankOf(r).trim().toLowerCase() === wanted),
     );
     if (matched.length === 0) return [];
 
@@ -673,7 +732,7 @@ export class PromotionReviewsService {
       const [v2CrewMembers, hierarchies, existingReviews, deletedReviews] = await Promise.all([
         db.select({
           empNo: crewMembersV2.empNo,
-          presentRank: crewMembersV2.presentRank,
+          presentRank: liveRankText.crewPresentRank,
           status: crewMembersV2.status,
         })
         .from(crewMembersV2)
@@ -688,29 +747,35 @@ export class PromotionReviewsService {
       ]);
 
       // A deleted review counts too, so it is not made again with a new uuid (PRD-12).
+      // A review counts as existing whether its target rank matches as shown now or as saved.
       const existingKeys = new Set(
-        [...existingReviews, ...deletedReviews].map(r => `${r.crewMemberId}__${r.promotionToRank}`)
+        [...existingReviews, ...deletedReviews].flatMap(r => [
+          `${r.crewMemberId}__${r.promotionToRank}`,
+          `${r.crewMemberId}__${savedPromotionToRankOf(r)}`,
+        ])
       );
 
-      const ranksInHierarchies = new Set<string>();
-      for (const h of hierarchies) {
-        const rankPath: string[] = typeof h.rankPath === 'string'
-          ? JSON.parse(h.rankPath)
-          : h.rankPath || [];
-        rankPath.forEach(r => ranksInHierarchies.add(r));
-      }
-
       const reviewsToCreate: { crewMemberId: string; promotionToRank: string }[] = [];
+      const destinationCache = new Map<string, Awaited<ReturnType<typeof promotionDestinationsService.resolve>>>();
 
       for (const crew of v2CrewMembers) {
         // Never auto-create promotion reviews for terminated crew.
         if ((crew.status || '').startsWith('Terminated')) continue;
         const currentRank = crew.presentRank || '';
-        if (!currentRank || !ranksInHierarchies.has(currentRank)) continue;
-        const nextRank = findNextPromotionRank(currentRank, hierarchies);
+        if (!currentRank) continue;
+        const cacheKey = promotionRankKey(currentRank);
+        let resolved = destinationCache.get(cacheKey);
+        if (!resolved) {
+          resolved = await promotionDestinationsService.resolve(currentRank);
+          destinationCache.set(cacheKey, resolved);
+        }
+        const nextRank = resolved.choices.find(c => c.priority === "primary")?.rank;
         if (!nextRank) continue;
         const key = `${crew.empNo}__${nextRank}`;
-        if (existingKeys.has(key)) {
+        if (existingKeys.has(key) || existingReviews.some(r =>
+          r.crewMemberId === crew.empNo && statusRank(r.status) < statusRank("completed") &&
+          (r.sourceRank ? promotionRankKey(r.sourceRank) === promotionRankKey(currentRank)
+            : resolved.choices.some(c => promotionRankKey(c.rank) === promotionRankKey(r.promotionToRank))))) {
           existing++;
           continue;
         }
@@ -721,14 +786,14 @@ export class PromotionReviewsService {
         try {
           // Pin-at-submission rule: auto-created reviews start UNPINNED so they
           // live-follow the latest released version until Submit for Approval.
-          await reviewsRepo.create({
+          await this.createReview({
             crewMemberId: reviewData.crewMemberId,
             promotionToRank: reviewData.promotionToRank,
             status: 'In Progress',
           });
           created++;
         } catch (error: any) {
-          if (error?.code === '23505') {
+          if (error?.code === '23505' || error instanceof PromotionGuardError) {
             existing++;
           } else {
             console.error(`Failed to create V2 promotion review for ${reviewData.crewMemberId}:`, error);
@@ -993,7 +1058,7 @@ export class PromotionReviewsService {
   private async getActivePlanningRows(vesselUuid: string): Promise<VesselPlanningV2[]> {
     const db = getDb();
     return db
-      .select()
+      .select(liveVesselPlanningColumns)
       .from(vesselPlanningV2)
       .where(
         and(
@@ -1009,11 +1074,10 @@ export class PromotionReviewsService {
     promotionToRank: string;
     selectedPosition?: string | null;
   }): Promise<OnboardPromotionExecutionContext> {
-    const {
-      crewMemberId,
-      promotionToRank,
-      selectedPosition,
-    } = params;
+    const { crewMemberId, selectedPosition } = params;
+    // Compared with vessel positions as they are shown now (a name saved earlier follows renames).
+    const promotionToRank =
+      (await toLiveRankNames([params.promotionToRank])).get(params.promotionToRank) ?? params.promotionToRank;
     const db = getDb();
     const [crew] = await db
       .select({
@@ -1233,32 +1297,25 @@ export class PromotionReviewsService {
 
     // 2. Next-rank-only — validated when the review actually advances into
     //    submitted/approved/completed (not on idempotent re-saves or drafts).
-    if (isForwardTransition && incomingRank >= statusRank("submitted") && crewMemberId && promotionToRank) {
+    if (isForwardTransition && incomingRank >= statusRank("submitted") &&
+        existingRank < statusRank("submitted") && crewMemberId && promotionToRank) {
       const db = getDb();
       const [crew] = await db
-        .select({ presentRank: crewMembersV2.presentRank })
+        .select({ presentRank: liveRankText.crewPresentRank })
         .from(crewMembersV2)
         .where(eq(crewMembersV2.empNo, crewMemberId));
       const presentRank = crew?.presentRank?.trim();
       if (presentRank) {
-        const hierarchies = await hierarchiesRepo.findAll();
-        const expectedNext = findNextPromotionRank(presentRank, hierarchies);
-        if (!expectedNext) {
-          // No next rank resolvable — either the crew is already at the most
-          // senior rank, or the current rank is not mapped in any hierarchy.
-          // Either way the next-rank-only rule cannot be satisfied, so reject.
-          if (isRankInHierarchies(presentRank, hierarchies)) {
-            throw new PromotionGuardError(
-              `"${presentRank}" is already the most senior rank in the hierarchy and cannot be promoted further.`
-            );
-          }
+        const resolved = await promotionDestinationsService.resolve(presentRank);
+        // Saved targets may still carry a former Rank Master name.
+        const matchesTarget = (target: string) => resolved.choices.some(c =>
+          promotionRankKey(c.rank) === promotionRankKey(target));
+        const liveTargetRank = matchesTarget(promotionToRank)
+          ? promotionToRank
+          : (await toLiveRankNames([promotionToRank])).get(promotionToRank) ?? promotionToRank;
+        if (!matchesTarget(liveTargetRank)) {
           throw new PromotionGuardError(
-            `The next rank for "${presentRank}" could not be determined. Check the promotion hierarchy configuration before promoting.`
-          );
-        }
-        if (promotionToRank.trim() !== expectedNext.trim()) {
-          throw new PromotionGuardError(
-            `Only the next rank in the hierarchy can be promoted. Expected "${expectedNext}" for the current rank "${presentRank}".`
+            `The destination "${promotionToRank}" is not currently allowed for "${presentRank}". Check promotion destination configuration.`
           );
         }
       }
@@ -1329,7 +1386,9 @@ export class PromotionReviewsService {
   ): Promise<PromotionExecution | null> {
     const reviewUuid = review.reviewUuid;
     const empNo = (review.crewMemberId ?? "").trim();
-    const toRank = (review.promotionToRank ?? "").trim();
+    // The target rank is copied exactly as saved; the name shown now is used only to compare.
+    const toRank = savedPromotionToRankOf(review).trim();
+    const liveToRank = (review.promotionToRank ?? "").trim();
 
     if (!empNo || !toRank) {
       console.warn(
@@ -1385,7 +1444,7 @@ export class PromotionReviewsService {
 
     // Flip the rank only when it actually differs (the present_rank column is
     // the single source of truth read by Crew Pool, Reports, Promotions, etc.).
-    if (fromRank !== toRank) {
+    if (fromRank !== toRank && fromRank !== liveToRank) {
       await crewMembersRepo.setPresentRank(crew.crewUuid, toRank, actorUuid, tx);
     }
 
@@ -1623,7 +1682,10 @@ export class PromotionReviewsService {
           onboardContext,
         );
 
-        if (fromRank && fromRank !== toRank) {
+        // Both ranks are compared as they are shown now (either may be saved under an earlier name).
+        const shownNames = await toLiveRankNames([fromRank, toRank]);
+        const sameRank = (shownNames.get(fromRank) ?? fromRank) === (shownNames.get(toRank) ?? toRank);
+        if (fromRank && !sameRank) {
           await this.signOffPromoteeOldRank(
             review,
             onboardContext,
@@ -1901,31 +1963,44 @@ export class PromotionReviewsService {
   // row with a fixed uuid, so a second POST (retry after a timeout, double
   // click, queued offline request) is applied as an update of that row.
   async createReview(data: any) {
-    const crewMemberId = data?.crewMemberId;
-    const promotionToRank = data?.promotionToRank;
-    if (crewMemberId && promotionToRank) {
-      const existing = await reviewsRepo.findByCrewAndRank(crewMemberId, promotionToRank);
-      if (existing) return this.updateReview(existing.reviewUuid, data);
+    if (!data?.crewMemberId || !data?.promotionToRank) {
+      throw new PromotionGuardError("Crew member and promotion destination are required.");
     }
-    try {
-      return await this.createNewReview(data);
-    } catch (error: any) {
-      // Two creates at the same moment: the other one won, so update its row.
-      if (error?.code === "23505" && crewMemberId && promotionToRank) {
-        const existing = await reviewsRepo.findByCrewAndRank(crewMemberId, promotionToRank);
-        if (existing) return this.updateReview(existing.reviewUuid, data);
+    const hooks: Array<() => Promise<void>> = [];
+    const outcome: { existingUuid?: string } = {};
+    // The crew lock (one write per crew member at a time) is held for the whole
+    // save; everything after the commit (splits, on-board placement) runs below.
+    const review = await this.withCrewWrite(String(data.crewMemberId), async () => {
+      const existing = await reviewsRepo.findByCrewAndRank(data.crewMemberId, data.promotionToRank);
+      if (existing) {
+        outcome.existingUuid = existing.reviewUuid;
+        return null;
       }
-      throw error;
-    }
+      return this.createReviewLocked(data, hooks);
+    });
+    if (outcome.existingUuid) return this.updateReview(outcome.existingUuid, data);
+    for (const hook of hooks) await hook();
+    return review ? this.getReviewByUuid(review.reviewUuid) : null;
   }
 
-  private async createNewReview(data: any) {
+  private async createReviewLocked(data: any, afterCommit: Array<() => Promise<void>>) {
     assertNoLegacyLists(data);
     const auditedData = applyAuditUser(data, true);
     const { criteriaVerifiedStatus, criteriaMeetsStatus, changes, checklistProgressData, checklistChanges,
       selectedVesselTypeForA2_3b: _svt,
       b2VesselTypes, b2FleetGroups,
       ...coreFields } = auditedData;
+    delete coreFields.expectedPromotionToRank;
+
+    // Identity snapshots are authoritative; never trust a client-supplied source.
+    Object.assign(coreFields, await this.destinationSnapshot(coreFields.crewMemberId, coreFields.promotionToRank));
+    const existingReviews = await reviewsRepo.findByCrewMemberId(coreFields.crewMemberId);
+    const resolved = await promotionDestinationsService.resolve(coreFields.sourceRank, coreFields.sourceRankUuid);
+    if (existingReviews.some(r => r.status?.toLowerCase() !== "completed" &&
+      (r.sourceRank ? promotionRankKey(r.sourceRank) === promotionRankKey(coreFields.sourceRank)
+        : resolved.choices.some(c => promotionRankKey(c.rank) === promotionRankKey(r.promotionToRank))))) {
+      throw new PromotionGuardError("This crew member already has a review for this promotion. Open the existing review.");
+    }
 
     if (_svt !== undefined && coreFields.selectedVesselTypeForA23b === undefined) {
       coreFields.selectedVesselTypeForA23b = _svt;
@@ -1948,7 +2023,7 @@ export class PromotionReviewsService {
       reviewUuid: null,
     });
 
-    return this.saveReviewInTransaction({
+    const saved = await this.saveReviewCore({
       onboardContext,
       resolveLockedContext: () => this.resolveOnboardPromotionContext({
         crewMemberId: coreFields.crewMemberId,
@@ -1985,10 +2060,31 @@ export class PromotionReviewsService {
       },
       auditUserUuid: coreFields.updatedByUuid ?? null,
     });
+    if (!saved) return null;
+    afterCommit.push(() => this.runAfterCompletionCommit(
+      saved.review, saved.executed, coreFields.updatedByUuid ?? null, saved.lockedContext,
+    ));
+    return saved.review;
   }
 
   async updateReview(reviewUuid: string, data: any) {
-    return this.saveReviewInTransaction(await this.buildReviewUpdate(reviewUuid, data));
+    const existing = await reviewsRepo.findByUuid(reviewUuid);
+    if (!existing) return null;
+    const hooks: Array<() => Promise<void>> = [];
+    // Same crew lock as create and target changes; the save itself is one
+    // transaction (PRD-04) inside it. Post-commit steps run after it ends.
+    const review = await this.withCrewWrite(existing.crewMemberId, async () => {
+      const params = await this.buildReviewUpdate(reviewUuid, data);
+      if (!params) return null;
+      const saved = await this.saveReviewCore(params);
+      if (!saved) return null;
+      hooks.push(() => this.runAfterCompletionCommit(
+        saved.review, saved.executed, params.auditUserUuid, saved.lockedContext,
+      ));
+      return saved.review;
+    });
+    for (const hook of hooks) await hook();
+    return review ? this.getReviewByUuid(review.reviewUuid) : null;
   }
 
   // VS-03: same save as updateReview, but on the caller's transaction (the
@@ -2002,6 +2098,7 @@ export class PromotionReviewsService {
     tx: any,
   ): Promise<{ review: PromotionReviewV2; afterCommit: () => Promise<void> } | null> {
     const params = await this.buildReviewUpdate(reviewUuid, data);
+    if (!params) return null;
     const saved = await this.saveReviewCore(params, tx);
     if (!saved) return null;
     return {
@@ -2014,7 +2111,7 @@ export class PromotionReviewsService {
 
   // Everything updateReview decides before it writes: input clean-up and the
   // workflow guards. Returns the save parameters; writes nothing.
-  private async buildReviewUpdate(reviewUuid: string, data: any): Promise<SaveReviewParams> {
+  private async buildReviewUpdate(reviewUuid: string, data: any): Promise<SaveReviewParams | null> {
     assertNoLegacyLists(data);
     const auditedData = applyAuditUser(data);
     const { criteriaVerifiedStatus, criteriaMeetsStatus, changes, checklistProgressData, checklistChanges,
@@ -2028,6 +2125,45 @@ export class PromotionReviewsService {
     }
 
     const existing = await reviewsRepo.findByUuid(reviewUuid);
+    if (!existing) return null;
+    if (coreFields.crewMemberId !== undefined && coreFields.crewMemberId !== existing.crewMemberId) {
+      throw new PromotionGuardError("The crew member of an existing promotion review cannot be changed.");
+    }
+    // Check evidence identity even when this PATCH doesn't change the target.
+    // A checklist can remain open while another tab retargets an empty review.
+    const expectedDestination = data.expectedPromotionToRank ?? data.promotionToRank;
+    const containsDestinationInput = [
+      "criteriaVerifiedStatus", "criteriaMeetsStatus", "cesTestsData", "criteriaComments",
+      "trainingNeeds", "approvalData", "selectedApproversForSubmission", "checklistProgressData",
+      "partANotes", "partBNotes", "partCNotes", "b2VesselTypes", "b2FleetGroups",
+      "selectedVesselTypeForA2_3b", "selectedVesselTypeForA23b",
+    ].some(key => data[key] !== undefined) ||
+      (!promotionSubmitted(existing.status) && data.status && statusRank(data.status) > statusRank(existing.status));
+    if ((expectedDestination !== undefined && expectedDestination !== existing.promotionToRank) ||
+      (containsDestinationInput && expectedDestination === undefined)) {
+      throw new PromotionGuardError("The promotion destination changed since this form was opened or could not be verified. Your changes were not saved. Refresh and reopen the review.");
+    }
+    delete coreFields.sourceRank;
+    delete coreFields.sourceRankUuid;
+    delete coreFields.targetRankUuid;
+    const targetChanged = coreFields.promotionToRank !== undefined &&
+      coreFields.promotionToRank !== existing.promotionToRank;
+    if (targetChanged) {
+      if (data.expectedPromotionToRank !== existing.promotionToRank) {
+        throw new PromotionGuardError("The promotion destination changed since this form was opened. Refresh before changing it.");
+      }
+      const reason = destinationChangeReason(await this.getReviewByUuid(reviewUuid));
+      if (reason) throw new PromotionGuardError(reason);
+      const duplicate = await reviewsRepo.findByCrewAndRank(existing.crewMemberId, coreFields.promotionToRank);
+      if (duplicate && duplicate.reviewUuid !== reviewUuid) {
+        throw new PromotionGuardError("A review already exists for this crew and destination. No records were changed.");
+      }
+      Object.assign(coreFields, await this.destinationSnapshot(existing.crewMemberId, coreFields.promotionToRank, existing));
+    } else if (coreFields.status && statusRank(coreFields.status) >= 1 && statusRank(existing.status) < 1) {
+      // Removed destinations block first submission, not ordinary draft saves.
+      Object.assign(coreFields, await this.destinationSnapshot(existing.crewMemberId, existing.promotionToRank, existing));
+    }
+    delete coreFields.expectedPromotionToRank;
     const existingStatusRaw = existing?.status ?? null;
     const selectedPositionWasProvided =
       Object.prototype.hasOwnProperty.call(coreFields, "selectedPosition");
@@ -2051,7 +2187,8 @@ export class PromotionReviewsService {
       const immutableFieldChanged =
         (
           data.promotionToRank !== undefined &&
-          data.promotionToRank !== existing?.promotionToRank
+          data.promotionToRank !== existing?.promotionToRank &&
+          data.promotionToRank !== existing?.savedPromotionToRank
         ) ||
         (
           data.promotionTiming !== undefined &&
@@ -2063,7 +2200,8 @@ export class PromotionReviewsService {
         ) ||
         (
           data.selectedPosition !== undefined &&
-          data.selectedPosition !== existing?.selectedPosition
+          data.selectedPosition !== existing?.selectedPosition &&
+          data.selectedPosition !== existing?.savedSelectedPosition
         );
       if (immutableFieldChanged) {
         throw new PromotionGuardError(
@@ -2138,6 +2276,18 @@ export class PromotionReviewsService {
         if (pin) {
           coreFields.formVersionId = pin.formVersionId;
           coreFields.formVersionUuid = pin.formVersionUuid;
+        }
+
+        // Re-saving the names shown now keeps them exactly as saved.
+        if (existing) {
+          if (coreFields.promotionToRank !== undefined) {
+            coreFields.promotionToRank = keepSavedRank(
+              coreFields.promotionToRank, existing.promotionToRank, existing.savedPromotionToRank);
+          }
+          if (coreFields.selectedPosition !== undefined) {
+            coreFields.selectedPosition = keepSavedRank(
+              coreFields.selectedPosition, existing.selectedPosition, existing.savedSelectedPosition);
+          }
         }
 
         return reviewsRepo.update(reviewUuid, coreFields, tx);

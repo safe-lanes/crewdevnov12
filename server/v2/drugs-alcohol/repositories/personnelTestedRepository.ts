@@ -5,13 +5,14 @@ import type {
   DaPersonnelTestedV2,
   InsertDaPersonnelTestedV2,
 } from "../../../../shared/v2/drugs-alcohol/schema";
+import { liveDaPersonnelTestedColumns } from "../../shared/ranks/liveRestHoursRankColumns";
 import { v4 as uuidv4 } from "uuid";
 
 export class PersonnelTestedRepository {
   async findByTestRecordUuid(testRecordUuid: string): Promise<DaPersonnelTestedV2[]> {
     const db = getDb();
     return db
-      .select()
+      .select(liveDaPersonnelTestedColumns)
       .from(daPersonnelTestedV2)
       .where(
         and(
@@ -25,7 +26,7 @@ export class PersonnelTestedRepository {
   async findByUuid(ptUuid: string): Promise<DaPersonnelTestedV2 | null> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveDaPersonnelTestedColumns)
       .from(daPersonnelTestedV2)
       .where(
         and(
@@ -44,7 +45,7 @@ export class PersonnelTestedRepository {
         ...data,
         ptUuid: uuidv4(),
       })
-      .returning();
+      .returning(liveDaPersonnelTestedColumns);
     return results[0];
   }
 
@@ -59,7 +60,7 @@ export class PersonnelTestedRepository {
           eq(daPersonnelTestedV2.isDeleted, false)
         )
       )
-      .returning();
+      .returning(liveDaPersonnelTestedColumns);
     return results[0];
   }
 

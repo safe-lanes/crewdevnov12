@@ -153,7 +153,7 @@ function AuthenticatedApp() {
                     <ProtectedRoute menuName="Training & Ret."><TrainingRetentionModuleComponent /></ProtectedRoute>
                   </Route>
                   <Route path="/reports">
-                    <ProtectedRoute menuName="Reports" companyFormsReports><ReportsPage /></ProtectedRoute>
+                    <ProtectedRoute menuName="Reports"><ReportsPage /></ProtectedRoute>
                   </Route>
                   {/* Sync history and problems: read-only; the server checks the same 'Sync' permission. */}
                   <Route path="/sync/conflicts">

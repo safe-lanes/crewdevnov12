@@ -25,6 +25,7 @@ import { eq, and, isNull, isNotNull } from "drizzle-orm";
 import { sendEmail, logEmailEvent } from "../../shared/emailService";
 import { buildAppraisalReviewEmail } from "../templates/appraisalReviewNotificationTemplate";
 import { apprOfficeReviewsV2 } from "../../../../shared/v2/appraisals/schema";
+import { keepSavedSeafarersRank } from "../../shared/ranks/liveAppraisalPromotionRankColumns";
 import {
   DERIVED_RATING_FIELDS,
   HEADER_FIELDS,
@@ -794,13 +795,19 @@ export class AppraisalResultsService {
       if ((PART_A_FIELDS as readonly string[]).includes(field)) value = value || null;
       // Required columns: an empty value never clears them.
       else if (REQUIRED_HEADER_FIELDS.has(field) && !value) continue;
+      // Re-saving the rank shown now keeps it exactly as saved (Rank ID conversion).
+      if (field === "seafarersRank") value = keepSavedSeafarersRank(value || null, existing) || null;
       // APD-17: status only moves forward, as in submitStage. A lower status
       // (a stale form, or a sync replay) is ignored; the rest of the save applies.
       if (field === "status" && isAppraisalStatusRegression(existing.status, value)) continue;
       // APD-56: stored as master keys, not names.
       if (field === "appraisalType") value = await resolveAppraisalTypeRef(value, existing.appraisalType);
       else if (field === "vessel") value = await resolveAppraisalVesselRef(value, existing.vessel);
-      if (!sameValue((existing as any)[field], value)) updateFields[field] = value;
+      // The rank column is compared as saved, not as shown now.
+      const stored = field === "seafarersRank"
+        ? ((existing as any).savedSeafarersRank ?? existing.seafarersRank)
+        : (existing as any)[field];
+      if (!sameValue(stored, value)) updateFields[field] = value;
     }
 
     const ratingVersion = await this.resolveAppraisalRatingVersion({
@@ -1054,7 +1061,7 @@ export class AppraisalResultsService {
       stageUpdate.stage1SubmittedAt = new Date().toISOString();
       stageUpdate.stage1SubmittedBy = submittedBy;
       stageUpdate.seafarersName = data.seafarersName;
-      stageUpdate.seafarersRank = data.seafarersRank;
+      stageUpdate.seafarersRank = keepSavedSeafarersRank(data.seafarersRank, appraisal);
       stageUpdate.nationality = data.nationality;
       // APD-56: vessel and type are stored as master keys, not names.
       stageUpdate.vessel = await resolveAppraisalVesselRef(data.vessel, appraisal.vessel);

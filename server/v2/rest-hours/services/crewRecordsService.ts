@@ -16,6 +16,8 @@ import {
 } from "../utils/violationHelpers";
 import { detectActivityConflict } from "../utils/activityConflictHelpers";
 import { rankResolutionService } from "./rankResolutionService";
+import { liveRankText, toLiveRankNames } from "../../shared/ranks/liveCrewRankColumns";
+import { savedRankOf } from "../../shared/ranks/liveRestHoursRankColumns";
 
 const crewRecordsRepository = new CrewRecordsRepository();
 const dailyRecordsRepository = new DailyRecordsRepository();
@@ -659,7 +661,8 @@ export const crewRecordsService = {
             firstName: crewMembersV2.firstName,
             middleName: crewMembersV2.middleName,
             familyName: crewMembersV2.familyName,
-            presentRank: crewMembersV2.presentRank,
+            // Name shown now (Rank ID conversion, Stage 5).
+            presentRank: liveRankText.crewPresentRank,
             empNo: crewMembersV2.empNo,
           })
           .from(crewAssignments)
@@ -905,6 +908,12 @@ export const crewRecordsService = {
         const rankAsOfMonthEnd = placeholderCrewIds.length > 0
           ? await rankResolutionService.resolveRanksAsOfDate(placeholderCrewIds, lastDay)
           : {};
+        // Shown as the current Rank Master label (Rank ID conversion, Stage 5).
+        const liveAsOfNames = await toLiveRankNames(Object.values(rankAsOfMonthEnd));
+        const liveAsOf = (crewId: string): string | undefined => {
+          const name = rankAsOfMonthEnd[crewId];
+          return name ? liveAsOfNames.get(name) ?? name : undefined;
+        };
 
         for (const { key, crewId, assignment } of resolvedAssignments) {
           if (matchedKeys.has(key)) continue;
@@ -923,7 +932,8 @@ export const crewRecordsService = {
             rhCrewRecordUuid: `placeholder-${assignment.crewUuid}-${assignment.signOnDate || ''}-${monthValue}`,
             vesselId: vesselId,
             crewMemberId: crewId,
-            rank: rankForAssignment(crewId, assignment.signOnDate, effectiveSignOffDate) || rankAsOfMonthEnd[crewId] || assignment.presentRank || 'Unknown',
+            rank: rankForAssignment(crewId, assignment.signOnDate, effectiveSignOffDate) || liveAsOf(crewId) || assignment.presentRank || 'Unknown',
+            rankCode: null,
             name: [assignment.firstName, assignment.middleName, assignment.familyName].filter(Boolean).join(' ').trim() || 'Unknown',
             month: formatMonthDisplay(monthValue),
             monthValue: monthValue,
@@ -958,8 +968,9 @@ export const crewRecordsService = {
     }
 
     if (ranks && ranks.length > 0) {
+      // Name shown now or exactly as saved (Rank ID conversion, Stage 5).
       allRecords = allRecords.filter((record) =>
-        ranks.includes(record.rank || "")
+        ranks.includes(record.rank || "") || ranks.includes(savedRankOf(record) || "")
       );
     }
 

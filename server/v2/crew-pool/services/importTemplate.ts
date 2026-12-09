@@ -16,6 +16,7 @@ import {
   masterVessels,
 } from "../../../../shared/schema";
 import { admCompanyRanksV2, admVesselOrgChartV2 } from "../../../../shared/v2/admin/schema";
+import { liveCompanyRankColumns } from "../../shared/ranks/liveRankColumns";
 import { and, eq } from "drizzle-orm";
 
 // Maximum number of data rows for the main data sheets (crew details, sea service, etc.).
@@ -215,7 +216,7 @@ async function fetchReferenceData() {
     db.select({ name: masterVesselTypes.vesselType }).from(masterVesselTypes).where(and(eq(masterVesselTypes.isDeleted, false), eq(masterVesselTypes.isActive, true))),
     db.select({ name: masterCountries.countryName }).from(masterCountries).where(eq(masterCountries.isDeleted, false)),
     db.select({ name: masterLanguages.languageName }).from(masterLanguages).where(eq(masterLanguages.isDeleted, false)),
-    db.select({ name: admCompanyRanksV2.rank, rankId: admCompanyRanksV2.rankId }).from(admCompanyRanksV2).where(eq(admCompanyRanksV2.isDeleted, false)),
+    db.select({ name: liveCompanyRankColumns.rank, rankId: admCompanyRanksV2.rankId }).from(admCompanyRanksV2).where(eq(admCompanyRanksV2.isDeleted, false)),
     db.select({ rankId: admVesselOrgChartV2.rankId, sortOrder: admVesselOrgChartV2.sortOrder }).from(admVesselOrgChartV2).where(eq(admVesselOrgChartV2.isDeleted, false)),
     db.select({ name: masterManningAgents.name }).from(masterManningAgents).where(eq(masterManningAgents.isDeleted, false)),
     // Intentionally no is_active/is_deleted filter — the Company Vessels reference list must

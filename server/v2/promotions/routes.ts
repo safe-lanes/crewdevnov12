@@ -10,6 +10,7 @@ router.use(redactAttachmentJson);
 router.use(promotionAggregateAttachmentAccess);
 const controller = new PromotionReviewsController();
 
+router.get("/destinations/crew/:crewMemberId", (req, res) => controller.getDestinationOptions(req, res));
 router.get("/criteria-master", (req, res) => controller.getCriteriaMaster(req, res));
 router.get("/reviews", (req, res) => controller.getAllReviews(req, res));
 router.get("/reviews/by-uuid/:reviewUuid", (req, res) => controller.getReviewByUuid(req, res));

@@ -76,3 +76,11 @@ export function fullNameExpr(
 ): SQL<string> {
   return sql<string>`TRIM(BOTH ' ' FROM CONCAT_WS(' ', NULLIF(${first}, ''), NULLIF(${middle}, ''), NULLIF(${family}, '')))`;
 }
+
+// Rank ID conversion, Stage 8: a report's rank filter matches the rank exactly as saved (as
+// before) or the rank as shown now (its current Rank Master name, found through the record's
+// code). `live` is the record's live rank expression from the module's shared rank columns.
+// A position number such as AB_2 is kept on both sides, so positions stay distinct.
+export function rankFilterExpr(saved: PgColumn | SQL, live: SQL, value: string): SQL {
+  return sql`(${saved} = ${value} OR ${live} = rank_live_text(${value}::text, resolve_rank_code(${value}::text)))`;
+}

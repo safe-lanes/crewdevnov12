@@ -7,13 +7,19 @@ import type { ReportHandler, ReportHandlerContext } from "../types";
 import type { ReportColumn } from "../../../../shared/v2/reports/types";
 import { dateExpr, dateFilter, numericExpr, vesselMatchCond, vesselNameExpr, vesselScopeCond } from "./_shared";
 import { getRankNameGroup } from "../../../../shared/crew-mapping";
+import { liveAppraisalResultColumns } from "../../shared/ranks/liveAppraisalPromotionRankColumns";
 
 // Base-rank comparison: strips a trailing "_<number>" variant suffix and
 // matches case-insensitively against the selected rank + known synonyms.
 const baseRankExpr = sql`LOWER(TRIM(regexp_replace(COALESCE(${appraisalResultsV2.seafarersRank}, ''), '_[0-9]+$', '')))`;
+// Rank ID conversion, Stage 8: the rank as shown now, and a match on the selected rank's
+// Rank Master code (a row without a saved code is resolved from its name; a position number
+// such as AB_2 belongs to its rank, as above). Saved names still match as before.
+const rankLive = liveAppraisalResultColumns.seafarersRank;
+const rankCodeExpr = sql`coalesce(${appraisalResultsV2.seafarersRankCode}, resolve_rank_code(${appraisalResultsV2.seafarersRank}))`;
 const rankGroupCond = (rank: string): SQL => {
   const names = getRankNameGroup(rank);
-  return sql`${baseRankExpr} IN (${sql.join(names.map((n) => sql`${n}`), sql`, `)})`;
+  return sql`(${baseRankExpr} IN (${sql.join(names.map((n) => sql`${n}`), sql`, `)}) OR ${rankCodeExpr} = resolve_rank_code(${rank}::text))`;
 };
 
 const apprDate = dateExpr(appraisalResultsV2.appraisalDate);
@@ -73,7 +79,7 @@ export const apprPendingReport: ReportHandler<z.infer<typeof pendingFilters>> = 
 
     const sortMap: Record<string, PgColumn | SQL> = {
       name: appraisalResultsV2.seafarersName,
-      rank: appraisalResultsV2.seafarersRank,
+      rank: rankLive,
       vessel: apprVesselName,
       appraisalDate: apprDate,
       status: appraisalResultsV2.status,
@@ -84,7 +90,7 @@ export const apprPendingReport: ReportHandler<z.infer<typeof pendingFilters>> = 
     const rows = await db
       .select({
         name: appraisalResultsV2.seafarersName,
-        rank: appraisalResultsV2.seafarersRank,
+        rank: rankLive,
         vessel: apprVesselName,
         appraisalDate: appraisalResultsV2.appraisalDate,
         status: appraisalResultsV2.status,
@@ -127,7 +133,9 @@ const scoresCols: ReportColumn[] = [
   { key: "avgBehavioral", label: "Avg Behavioural", type: "number", align: "right", width: 150 },
 ];
 
-const rankExpr = sql<string>`COALESCE(NULLIF(TRIM(${appraisalResultsV2.seafarersRank}), ''), '—')`;
+// Grouped by the rank as shown now (Stage 8): names saved differently for the same rank are
+// counted together; position numbers (AB_2) stay separate rows as before.
+const rankExpr = sql<string>`COALESCE(NULLIF(TRIM(${rankLive}), ''), '—')`;
 const countExpr = sql<number>`COUNT(*)`;
 // Ratings are text; a value that is not a plain number counts as no rating.
 const avgOverallExpr = sql<number>`ROUND(AVG(${numericExpr(appraisalResultsV2.overallRating)}), 2)`;

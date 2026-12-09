@@ -10,8 +10,9 @@ import { VesselRevisionsRepository } from "../../admin/repositories/vesselRevisi
 import { vesselDraftsService } from "../../admin/services/vesselDraftsService";
 import { vesselPlanningRepository } from "../repositories/vesselPlanningRepository";
 import { recordImportedCompanyService, type ImportSeaServiceOutcome } from "./crewImportSeaService";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { capturedInsert, capturedUpdate } from "../../sync/capturedWrite";
+import { liveVesselRankText } from "../../shared/ranks/liveVesselRankColumns";
 import { parseDateString } from "../utils/dateUtils";
 import { resolveAssignmentVesselUuid } from "../../crew-pool/services/assignmentVesselValidation";
 
@@ -53,6 +54,12 @@ function norm(str: string | null | undefined): string {
   // names stored with one encoding (e.g. é as U+00E9) match those extracted
   // from DOCX files that use the decomposed form (e + U+0301).
   return (str || "").normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/** A planning slot's name matches: as saved (as before) or as shown now (Rank ID conversion, Stage 4). */
+function positionNameIs(p: { rank?: string | null; liveRank?: string | null }, name: string | null | undefined): boolean {
+  const wanted = norm(name);
+  return norm(p.rank) === wanted || (p.liveRank != null && norm(p.liveRank) === wanted);
 }
 
 function getCellValue(cell: ExcelJS.Cell | undefined): string {
@@ -374,8 +381,9 @@ export async function importVesselRankHierarchy(
 
     for (const [vesselUuid, group] of vesselRowsMap.entries()) {
       const existingPlanning = planningByVessel.get(vesselUuid) || [];
+      // Saved names (as before) plus the names shown now (Rank ID conversion, Stage 4).
       const existingRanksSet = new Set<string>(
-        existingPlanning.map((p) => norm(p.rank)),
+        existingPlanning.flatMap((p) => [norm(p.rank), norm(p.liveRank ?? p.rank)]),
       );
 
       const activeRankRoles = new Set<string>();
@@ -913,8 +921,8 @@ export async function importCrewAssignments(
         const matchedSlot = existingPlanning.find(
           (p: any) =>
             (p.role && norm(p.role) === norm(targetPos)) ||
-            norm(p.rank) === norm(targetPos) ||
-            norm(p.rank) === norm(rank),
+            positionNameIs(p, targetPos) ||
+            positionNameIs(p, rank),
         );
         if (!matchedSlot) {
           // A new slot will need to be created — resolve rankId now
@@ -1085,7 +1093,7 @@ export async function importCrewAssignments(
       // that would allow two concurrent uploads to both insert a duplicate slot.
       const txPlanningRows = uniqueVesselUuids.length > 0
         ? await tx
-            .select()
+            .select({ ...getTableColumns(vesselPlanningV2), liveRank: liveVesselRankText.planningRank })
             .from(vesselPlanningV2)
             .where(
               and(
@@ -1171,8 +1179,8 @@ export async function importCrewAssignments(
           (p: any) =>
             !p.isArchived &&
             ((p.role && norm(p.role) === norm(targetPos)) ||
-              norm(p.rank) === norm(targetPos) ||
-              norm(p.rank) === norm(item.rank)),
+              positionNameIs(p, targetPos) ||
+              positionNameIs(p, item.rank)),
         );
         // A signed-on reliever creates a legitimate second active slot at
         // this rank. Prefer the exact onboard/reliever crew; for a new crew,

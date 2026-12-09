@@ -2,12 +2,18 @@ import { z } from "zod";
 import { and, asc, desc, eq, inArray, isNull, isNotNull, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { getDb } from "../../db";
+import { liveRankText } from "../../shared/ranks/liveCrewRankColumns";
+import { liveVesselRankText } from "../../shared/ranks/liveVesselRankColumns";
 import { crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
 import { masterNationalities, masterVessels } from "../../../../shared/schema";
 import { vesselPlanningV2 } from "../../../../shared/v2/vessel/schema";
 import type { ReportHandler } from "../types";
 import type { ReportColumn, ReportResultRow } from "../../../../shared/v2/reports/types";
-import { dateExpr, dateFilter, fullNameExpr, noSignOffExpr } from "./_shared";
+import { dateExpr, dateFilter, fullNameExpr, noSignOffExpr, rankFilterExpr } from "./_shared";
+
+// Ranks shown now (Rank ID conversion, Stage 8).
+const crewRankLive = liveRankText.crewPresentRank;
+const vpRankLive = liveVesselRankText.planningRank;
 
 const baseCrewConditions = (): SQL[] => [
   eq(crewMembersV2.isDeleted, false),
@@ -90,7 +96,7 @@ const onLeaveCols: ReportColumn[] = [
 const onLeaveSort: Record<string, PgColumn | SQL> = {
   empNo: crewMembersV2.empNo,
   name: crewMembersV2.firstName,
-  presentRank: crewMembersV2.presentRank,
+  presentRank: crewRankLive,
   nationalityName: masterNationalities.nationality,
   nextAvailability: crewMembersV2.nextAvailability,
 };
@@ -112,7 +118,7 @@ export const crewOnLeaveReport: ReportHandler<z.infer<typeof onLeaveFilters>> = 
       sql`NULLIF(${cpPlanVesselExpr}, '') IS NULL`,
       sql`NULLIF(${cpAssignmentVesselExpr}, '') IS NULL`,
     ];
-    if (filters.rank) conds.push(eq(crewMembersV2.presentRank, filters.rank));
+    if (filters.rank) conds.push(rankFilterExpr(crewMembersV2.presentRank, crewRankLive, filters.rank));
     if (filters.nationality) conds.push(eq(masterNationalities.nationality, filters.nationality));
 
     const where = and(...conds);
@@ -130,7 +136,7 @@ export const crewOnLeaveReport: ReportHandler<z.infer<typeof onLeaveFilters>> = 
       .select({
         empNo: crewMembersV2.empNo,
         name: nameExpr,
-        presentRank: crewMembersV2.presentRank,
+        presentRank: crewRankLive,
         nationalityName: masterNationalities.nationality,
         nextAvailability: crewMembersV2.nextAvailability,
       })
@@ -177,7 +183,7 @@ export const crewAvailableToJoinReport: ReportHandler<z.infer<typeof availFilter
       sql`${dateExpr(crewMembersV2.nextAvailability)} IS NOT NULL`,
       sql`${dateExpr(crewMembersV2.nextAvailability)} <= CURRENT_DATE + (${n} || ' days')::interval`,
     ];
-    if (filters.rank) conds.push(eq(crewMembersV2.presentRank, filters.rank));
+    if (filters.rank) conds.push(rankFilterExpr(crewMembersV2.presentRank, crewRankLive, filters.rank));
     const where = and(...conds);
 
     const totalRes = await db
@@ -194,7 +200,7 @@ export const crewAvailableToJoinReport: ReportHandler<z.infer<typeof availFilter
       .select({
         empNo: crewMembersV2.empNo,
         name: nameExpr,
-        presentRank: crewMembersV2.presentRank,
+        presentRank: crewRankLive,
         nationalityName: masterNationalities.nationality,
         nextAvailability: crewMembersV2.nextAvailability,
       })
@@ -267,7 +273,7 @@ export const crewTerminatedReport: ReportHandler<z.infer<typeof termFilters>> = 
       eq(crewMembersV2.isActive, false),
       sql`${crewMembersV2.status} ILIKE 'Terminated%'`,
     ];
-    if (filters.rank) conds.push(eq(crewMembersV2.presentRank, filters.rank));
+    if (filters.rank) conds.push(rankFilterExpr(crewMembersV2.presentRank, crewRankLive, filters.rank));
     if (filters.nationality) conds.push(eq(masterNationalities.nationality, filters.nationality));
     if (filters.dateFrom) conds.push(sql`COALESCE(NULLIF(TRIM(${crewMembersV2.lastTerminationDate}), '')::date, ${crewMembersV2.archivedAt}::date, ${crewMembersV2.updatedAt}::date) >= ${filters.dateFrom}::date`);
     if (filters.dateTo) conds.push(sql`COALESCE(NULLIF(TRIM(${crewMembersV2.lastTerminationDate}), '')::date, ${crewMembersV2.archivedAt}::date, ${crewMembersV2.updatedAt}::date) <= ${filters.dateTo}::date`);
@@ -283,7 +289,7 @@ export const crewTerminatedReport: ReportHandler<z.infer<typeof termFilters>> = 
     const sortMap: Record<string, PgColumn | SQL> = {
       empNo: crewMembersV2.empNo,
       name: crewMembersV2.firstName,
-      presentRank: crewMembersV2.presentRank,
+      presentRank: crewRankLive,
       nationalityName: masterNationalities.nationality,
       status: terminatedStatusExpr,
       terminatedAt: terminatedAtExpr,
@@ -295,7 +301,7 @@ export const crewTerminatedReport: ReportHandler<z.infer<typeof termFilters>> = 
       .select({
         empNo: crewMembersV2.empNo,
         name: nameExpr,
-        presentRank: crewMembersV2.presentRank,
+        presentRank: crewRankLive,
         nationalityName: masterNationalities.nationality,
         status: terminatedStatusExpr,
         terminatedAt: terminatedAtExpr,
@@ -358,7 +364,7 @@ export const crewNotForRehireReport: ReportHandler<z.infer<typeof nfrFilters>> =
       eq(crewMembersV2.notForHire, true),
       eq(crewMembersV2.status, "Terminated"),
     ];
-    if (filters.rank) conds.push(eq(crewMembersV2.presentRank, filters.rank));
+    if (filters.rank) conds.push(rankFilterExpr(crewMembersV2.presentRank, crewRankLive, filters.rank));
     if (filters.nationality) conds.push(eq(masterNationalities.nationality, filters.nationality));
     if (filters.dateFrom) conds.push(sql`COALESCE(NULLIF(TRIM(${crewMembersV2.lastTerminationDate}), '')::date, ${crewMembersV2.archivedAt}::date, ${crewMembersV2.updatedAt}::date) >= ${filters.dateFrom}::date`);
     if (filters.dateTo) conds.push(sql`COALESCE(NULLIF(TRIM(${crewMembersV2.lastTerminationDate}), '')::date, ${crewMembersV2.archivedAt}::date, ${crewMembersV2.updatedAt}::date) <= ${filters.dateTo}::date`);
@@ -374,7 +380,7 @@ export const crewNotForRehireReport: ReportHandler<z.infer<typeof nfrFilters>> =
     const sortMap: Record<string, PgColumn | SQL> = {
       empNo: crewMembersV2.empNo,
       name: crewMembersV2.firstName,
-      presentRank: crewMembersV2.presentRank,
+      presentRank: crewRankLive,
       nationalityName: masterNationalities.nationality,
       status: terminatedStatusExpr,
       terminatedAt: terminatedAtExpr,
@@ -386,7 +392,7 @@ export const crewNotForRehireReport: ReportHandler<z.infer<typeof nfrFilters>> =
       .select({
         empNo: crewMembersV2.empNo,
         name: nameExpr,
-        presentRank: crewMembersV2.presentRank,
+        presentRank: crewRankLive,
         nationalityName: masterNationalities.nationality,
         status: terminatedStatusExpr,
         terminatedAt: terminatedAtExpr,
@@ -455,7 +461,7 @@ export const crewContactDetailsReport: ReportHandler<z.infer<typeof contactFilte
       ...baseCrewConditions(),
       sql`(${crewMembersV2.status} IS NULL OR ${crewMembersV2.status} NOT ILIKE 'Terminated%')`,
     ];
-    if (filters.rank) conds.push(eq(crewMembersV2.presentRank, filters.rank));
+    if (filters.rank) conds.push(rankFilterExpr(crewMembersV2.presentRank, crewRankLive, filters.rank));
     if (filters.vessel) conds.push(sql`${currentVesselNameExpr} = ${filters.vessel}`);
     const where = and(...conds);
 
@@ -468,7 +474,7 @@ export const crewContactDetailsReport: ReportHandler<z.infer<typeof contactFilte
     const sortMap: Record<string, PgColumn | SQL> = {
       empNo: crewMembersV2.empNo,
       name: crewMembersV2.firstName,
-      presentRank: crewMembersV2.presentRank,
+      presentRank: crewRankLive,
       mobile: mobileExpr,
       email: emailExpr,
       vesselName: currentVesselNameExpr,
@@ -480,7 +486,7 @@ export const crewContactDetailsReport: ReportHandler<z.infer<typeof contactFilte
       .select({
         empNo: crewMembersV2.empNo,
         name: nameExpr,
-        presentRank: crewMembersV2.presentRank,
+        presentRank: crewRankLive,
         mobile: mobileExpr,
         email: emailExpr,
         vesselName: currentVesselNameExpr,
@@ -543,7 +549,7 @@ export const crewContractExpiryReport: ReportHandler<z.infer<typeof expiryFilter
       sql`${reliefDueDate} <= CURRENT_DATE + (${n} || ' days')::interval`,
       eq(crewMembersV2.isDeleted, false),
     ];
-    if (filters.rank) conds.push(eq(vesselPlanningV2.rank, filters.rank));
+    if (filters.rank) conds.push(rankFilterExpr(vesselPlanningV2.rank, vpRankLive, filters.rank));
     const where = and(...conds);
 
     const totalRes = await db
@@ -556,7 +562,7 @@ export const crewContractExpiryReport: ReportHandler<z.infer<typeof expiryFilter
     const sortMap: Record<string, PgColumn | SQL> = {
       empNo: crewMembersV2.empNo,
       name: crewMembersV2.firstName,
-      presentRank: vesselPlanningV2.rank,
+      presentRank: vpRankLive,
       vesselName: masterVessels.vessel,
       reliefDue: reliefDueDate,
     };
@@ -567,7 +573,7 @@ export const crewContractExpiryReport: ReportHandler<z.infer<typeof expiryFilter
       .select({
         empNo: crewMembersV2.empNo,
         name: nameExpr,
-        presentRank: vesselPlanningV2.rank,
+        presentRank: vpRankLive,
         vesselName: masterVessels.vessel,
         reliefDue: vesselPlanningV2.reliefDue,
       })
