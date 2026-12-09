@@ -141,6 +141,21 @@ async function lockWritableSubmission(tx: any, submissionUuid: string) {
   return submission;
 }
 
+async function lockPartCSubmission(tx: any, submissionUuid: string) {
+  await tx.execute(sql`
+    SELECT 1 FROM crew_debriefing_submissions
+    WHERE debriefing_submission_uuid = ${submissionUuid} AND COALESCE(is_deleted, false) = false
+    FOR UPDATE
+  `);
+  const submission = (await tx.select().from(crewDebriefingSubmissions).where(and(
+    eq(crewDebriefingSubmissions.debriefingSubmissionUuid, submissionUuid),
+    eq(crewDebriefingSubmissions.isDeleted, false),
+  )).limit(1))[0];
+  if (!submission) throw new DebriefingError("Debriefing submission not found", 404);
+  if (submission.officeReviewedAt) throw new DebriefingError("Office review has already been completed and is read-only", 409);
+  return submission;
+}
+
 export function isMandatoryDebriefingAnswerPresent(
   responseType: string,
   answerValue: string | null,
@@ -469,12 +484,18 @@ export const debriefingService = {
     const reviewedAt = new Date();
     const db = getDb();
     await db.transaction(async (tx: any) => {
-      await lockWritableSubmission(tx, submissionUuid);
+      const submission = await lockPartCSubmission(tx, submissionUuid);
+      const states = await tx.select({ status: frmSectionStates.status }).from(frmSectionStates).where(and(
+        eq(frmSectionStates.submissionUuid, submissionUuid),
+        eq(frmSectionStates.isDeleted, false),
+      ));
+      const allSectionsDone = states.every((item: { status: string }) => item.status === "submitted" || item.status === "not_applicable");
       await tx.update(crewDebriefingSubmissions).set({
         officeReviewComments: input.officeReviewComments,
         officeReviewedByUuid: user.userUuid ?? String(user.id),
         officeReviewedByName: reviewerName,
         officeReviewedAt: reviewedAt,
+        ...(allSectionsDone ? { status: "completed", completedAt: submission.completedAt ?? reviewedAt } : {}),
         updatedByUuid: String(req.user!.id),
         updatedAt: reviewedAt,
       }).where(eq(crewDebriefingSubmissions.debriefingSubmissionUuid, submissionUuid));
@@ -696,7 +717,7 @@ export const debriefingService = {
       if (missingType) throw new DebriefingError(`A ${missingType} signature is required`);
       await tx.update(frmSectionStates).set({ status:"submitted", sectionComment:comment ?? null, submittedByUuid: user.userUuid ?? String(user.id), submittedByName:user.fullname ?? user.displayName ?? `${user.firstname ?? ""} ${user.lastname ?? ""}`.trim(), submittedAt:new Date(), updatedByUuid: String(req.user!.id), updatedAt: new Date() }).where(eq(frmSectionStates.sectionStateUuid, locked.state.sectionStateUuid));
       const states = await tx.select({ status: frmSectionStates.status }).from(frmSectionStates).where(and(eq(frmSectionStates.submissionUuid, submissionUuid), eq(frmSectionStates.isDeleted, false)));
-      if (states.every((item: { status: string }) => item.status === "submitted" || item.status === "not_applicable")) {
+      if (locked.submission.officeReviewedAt && states.every((item: { status: string }) => item.status === "submitted" || item.status === "not_applicable")) {
         await tx.update(crewDebriefingSubmissions).set({ status:"completed", completedAt:new Date(), updatedByUuid: String(req.user!.id), updatedAt: new Date() }).where(eq(crewDebriefingSubmissions.debriefingSubmissionUuid, submissionUuid));
       }
     });

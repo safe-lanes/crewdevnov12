@@ -117,6 +117,21 @@ async function lockWritableSubmission(tx: any, submissionUuid: string) {
   return submission;
 }
 
+async function lockPartCSubmission(tx: any, submissionUuid: string) {
+  await tx.execute(sql`
+    SELECT 1 FROM crew_briefing_submissions
+    WHERE briefing_submission_uuid = ${submissionUuid} AND COALESCE(is_deleted, false) = false
+    FOR UPDATE
+  `);
+  const submission = (await tx.select().from(crewBriefingSubmissions).where(and(
+    eq(crewBriefingSubmissions.briefingSubmissionUuid, submissionUuid),
+    eq(crewBriefingSubmissions.isDeleted, false),
+  )).limit(1))[0];
+  if (!submission) throw new BriefingError("Briefing submission not found", 404);
+  if (submission.officeReviewedAt) throw new BriefingError("Office review has already been completed and is read-only", 409);
+  return submission;
+}
+
 export function isMandatoryBriefingAnswerPresent(
   responseType: string,
   answerValue: string | null,
@@ -441,12 +456,18 @@ export const briefingService = {
     const reviewedAt = new Date();
     const db = getDb();
     await db.transaction(async (tx: any) => {
-      await lockWritableSubmission(tx, submissionUuid);
+      const submission = await lockPartCSubmission(tx, submissionUuid);
+      const states = await tx.select({ status: frmSectionStates.status }).from(frmSectionStates).where(and(
+        eq(frmSectionStates.submissionUuid, submissionUuid),
+        eq(frmSectionStates.isDeleted, false),
+      ));
+      const allSectionsDone = states.every((item: { status: string }) => item.status === "submitted" || item.status === "not_applicable");
       await tx.update(crewBriefingSubmissions).set({
         officeReviewComments: input.officeReviewComments,
         officeReviewedByUuid: user.userUuid ?? String(user.id),
         officeReviewedByName: reviewerName,
         officeReviewedAt: reviewedAt,
+        ...(allSectionsDone ? { status: "completed", completedAt: submission.completedAt ?? reviewedAt } : {}),
         updatedByUuid: String(req.user!.id),
         updatedAt: reviewedAt,
       }).where(eq(crewBriefingSubmissions.briefingSubmissionUuid, submissionUuid));
@@ -666,7 +687,7 @@ export const briefingService = {
       if (missingType) throw new BriefingError(`A ${missingType} signature is required`);
       await tx.update(frmSectionStates).set({ status:"submitted", sectionComment:comment ?? null, submittedByUuid: user.userUuid ?? String(user.id), submittedByName:user.fullname ?? user.displayName ?? `${user.firstname ?? ""} ${user.lastname ?? ""}`.trim(), submittedAt:new Date(), updatedByUuid: String(req.user!.id), updatedAt: new Date() }).where(eq(frmSectionStates.sectionStateUuid, locked.state.sectionStateUuid));
       const states = await tx.select({ status: frmSectionStates.status }).from(frmSectionStates).where(and(eq(frmSectionStates.submissionUuid, submissionUuid), eq(frmSectionStates.isDeleted, false)));
-      if (states.every((item: { status: string }) => item.status === "submitted" || item.status === "not_applicable")) {
+      if (locked.submission.officeReviewedAt && states.every((item: { status: string }) => item.status === "submitted" || item.status === "not_applicable")) {
         await tx.update(crewBriefingSubmissions).set({ status:"completed", completedAt:new Date(), updatedByUuid: String(req.user!.id), updatedAt: new Date() }).where(eq(crewBriefingSubmissions.briefingSubmissionUuid, submissionUuid));
       }
     });
