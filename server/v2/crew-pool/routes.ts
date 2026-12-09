@@ -1,4 +1,5 @@
 import { Router, raw } from "express";
+import { requirePermission, requireAnyPermission } from "../../middleware/requirePermission";
 import { crewAttachmentAccess } from "../shared/attachmentAccess";
 import { redactAttachmentJson } from "../shared/attachmentJsonAccess";
 import { crewAggregateAttachmentAccess } from "../shared/attachmentAggregateAccess";
@@ -60,7 +61,11 @@ router.get("/crew/details", crewMembersController.getAllWithDetails);
 router.post("/crew", crewMembersController.create);
 router.post("/crew/with-data", crewMembersController.createWithRelatedData);
 router.get("/crew/by-emp-no/:empNo", crewMembersController.getByEmpNo);
-router.get("/crew/by-emp-no/:empNo/dashboard", dashboardController.getDashboardByEmpNo);
+router.get(
+  "/crew/by-emp-no/:empNo/dashboard",
+  requireAnyPermission(["Promotions", "Promotions All"], "view"),
+  dashboardController.getDashboardByEmpNo,
+);
 router.get("/crew/:crewUuid", crewMembersController.getByUuid);
 router.get("/crew/:crewUuid/profile", crewMembersController.getFullProfile);
 router.get("/crew/:crewUuid/dashboard", dashboardController.getDashboardSummary);
@@ -73,7 +78,11 @@ router.post("/crew/:crewUuid/terminations", crewMembersController.terminateEmplo
 // ============================================
 // DASHBOARD (crew-pool charts)
 // ============================================
-router.post("/dashboard/ranks-as-of", dashboardController.getRanksAsOf);
+router.post(
+  "/dashboard/ranks-as-of",
+  requirePermission("Dashboard", "view"),
+  dashboardController.getRanksAsOf,
+);
 
 // ============================================
 // ASSIGNMENTS

@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { dashboardService } from "../services/dashboardService";
 import { crewMembersService } from "../services";
 import { rankResolutionService } from "../../rest-hours/services/rankResolutionService";
+import { requestDashboardReadAccess } from "../dashboardReadScope";
 
 export const dashboardController = {
   async getDashboardSummary(req: Request, res: Response) {
@@ -12,15 +13,32 @@ export const dashboardController = {
         return res.status(400).json({ error: "Crew UUID is required" });
       }
 
+      let access;
+      try {
+        access = await requestDashboardReadAccess(req);
+      } catch (accessError) {
+        console.error("[DashboardPermissions] Unable to establish Part A access", accessError);
+        return res.status(503).json({
+          error: "Restricted",
+          message: "Part A access could not be verified.",
+        });
+      }
+
+      res.set("Cache-Control", "private, no-store, no-cache, must-revalidate, proxy-revalidate");
+      res.set("Pragma", "no-cache");
+      res.set("Expires", "0");
+      res.set("X-Crew-Dashboard", access.allowed ? "Allowed" : "Restricted");
+
+      if (!access.allowed) {
+        return res.status(403).json({ error: "Restricted" });
+      }
+
       const dashboard = await dashboardService.getDashboardSummary(crewUuid);
 
       if (!dashboard) {
         return res.status(404).json({ error: "Crew member not found" });
       }
 
-      res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-      res.set('Pragma', 'no-cache');
-      res.set('Expires', '0');
       return res.json(dashboard);
     } catch (error: any) {
       console.error("Error fetching crew dashboard:", error);
