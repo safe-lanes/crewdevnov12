@@ -547,6 +547,22 @@ function responseLabel(responseType: string): string {
   return RESPONSE_TYPES.find(([value]) => value === responseType)?.[1] || responseType;
 }
 
+function bulkSectionKey(section: SectionModel): string {
+  return section.section_uuid || section.clientKey;
+}
+
+function defaultBulkResponseType(section: SectionModel): string {
+  if (section.questions.length === 0) return "single_select";
+  const firstType = section.questions[0].response_type;
+  if (
+    RESPONSE_TYPES.some(([value]) => value === firstType)
+    && section.questions.every((question) => question.response_type === firstType)
+  ) {
+    return firstType;
+  }
+  return "single_select";
+}
+
 function departmentOption(department: DepartmentRow): { value: string; label: string } | null {
   if (typeof department === "string") {
     const value = department.trim();
@@ -669,6 +685,8 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
   const [scaleValues, setScaleValues] = useState({ start: "", end: "", firstLabel: "", lastLabel: "" });
   const [scaleError, setScaleError] = useState("");
   const [bulkResponseTypes, setBulkResponseTypes] = useState<Record<string, string>>({});
+  const getBulkResponseType = (section: SectionModel): string =>
+    bulkResponseTypes[bulkSectionKey(section)] || defaultBulkResponseType(section);
   const [showLeaveDialog, setShowLeaveDialog] = useState(false);
   const [releaseConfirmOpen, setReleaseConfirmOpen] = useState(false);
   const [pendingVersionUuid, setPendingVersionUuid] = useState<string | null>(null);
@@ -1624,6 +1642,31 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
       setAuthoritativeVersion(draft);
       setSelectedVersionUuid(draft.fvUuid);
       setIsEditing(true);
+      setBulkResponseTypes((current) => {
+        const next = { ...current };
+        const remappedOldKeys = new Set<string>();
+        const writtenNewKeys = new Set<string>();
+        for (const part of draftConfigurableParts) {
+          const sourcePartUuid = sourcePartByCode.get(part.partCode)!.formPartUuid;
+          const beforeSections = treesAtSave[sourcePartUuid] || [];
+          const afterSections = savedTrees[part.formPartUuid] || [];
+          beforeSections.forEach((beforeSection, index) => {
+            const afterSection = afterSections[index];
+            if (!afterSection) return;
+            const oldKey = bulkSectionKey(beforeSection);
+            const newKey = bulkSectionKey(afterSection);
+            if (oldKey !== newKey && current[oldKey]) {
+              next[newKey] = current[oldKey];
+              writtenNewKeys.add(newKey);
+              remappedOldKeys.add(oldKey);
+            }
+          });
+        }
+        remappedOldKeys.forEach((oldKey) => {
+          if (!writtenNewKeys.has(oldKey)) delete next[oldKey];
+        });
+        return next;
+      });
       setTrees(savedTrees);
       setOptionSets(savedOptionSets);
       baselineRef.current = JSON.stringify({ trees: savedTrees, optionSets: savedOptionSets });
@@ -2583,12 +2626,15 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
                                   </Select>
                                 </div>
                                 <div className="flex items-center gap-2 rounded-md border bg-white px-2 py-1">
-                                  <Select value={bulkResponseTypes[section.clientKey] || "single_select"} onValueChange={(value) => setBulkResponseTypes((current) => ({ ...current, [section.clientKey]: value }))}>
+                                  <Select
+                                    value={getBulkResponseType(section)}
+                                    onValueChange={(value) => setBulkResponseTypes((current) => ({ ...current, [bulkSectionKey(section)]: value }))}
+                                  >
                                     <SelectTrigger className="h-7 w-[155px] text-xs" data-testid={`select-bulk-response-type-${sectionIndex + 1}`}><SelectValue /></SelectTrigger>
                                      <SelectContent>{RESPONSE_TYPES.filter(([value]) => isCompanyForm || (value !== "content" && value !== "system_field")).map(([value, label]) => <SelectItem value={value} key={value}>{label}</SelectItem>)}</SelectContent>
                                   </Select>
                                   <Button variant="ghost" size="sm" onClick={() => {
-                                    const type = bulkResponseTypes[section.clientKey] || "single_select";
+                                    const type = getBulkResponseType(section);
                                     requestDelete(
                                       "Change response type for all points?",
                                       `${section.questions.length} point${section.questions.length === 1 ? "" : "s"} will change to ${responseLabel(type)}.`,
