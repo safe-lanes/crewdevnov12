@@ -13,6 +13,16 @@ export const tenants = pgTable("tenants", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Which company each ship belongs to, and the ship's key (encrypted). Master database only.
+export const tenantInstances = pgTable("tenant_instances", {
+  instanceId: text("instance_id").primaryKey(),
+  vesselId: text("vessel_id"),
+  domain: text("domain").notNull(),
+  syncApiKey: text("sync_api_key"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 export const insertTenantSchema = createInsertSchema(tenants).omit({
   id: true,
   createdAt: true,
