@@ -33,6 +33,11 @@ export const crewPoolApiV2 = {
     return response.json();
   },
 
+  async getCrewExportDetails(crewUuids: string[]) {
+    const response = await apiRequest('POST', `${V2_BASE}/crew-export-details`, { crewUuids });
+    return response.json();
+  },
+
   async terminateEmployment(crewUuid: string, payload: any) {
     const response = await apiRequest('POST', `${V2_BASE}/crew/${crewUuid}/terminations`, payload);
     if (!response.ok) {

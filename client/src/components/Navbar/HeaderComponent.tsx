@@ -205,8 +205,7 @@ export default function HeaderComponent({
     const viewport = useViewport();
     const layoutConfig = getLayoutConfig(viewport);
     const { canView, canCompanyFormAction, permissions } = usePermissions();
-
-    const canViewMyFiles = useMyFilesAccess("Crewing"); // exact sails auditmodules.shortname
+    const canViewMyFiles = useMyFilesAccess("Crewing");
 
     const filteredNavItems = useMemo(() => {
         const own = permissions.length === 0
