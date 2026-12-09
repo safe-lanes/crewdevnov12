@@ -21,11 +21,13 @@
 // - Nothing thrown inside a tick may kill the timer: the loop always plans the next one.
 // - stop() cancels the timer and makes a tick that is already running plan nothing.
 
+import { tenantConnectionManager } from "../../utils/tenantConnectionManager";
 import { getBaseDb } from "../db";
 import { syncNow, type DrainResult } from "./syncEngine";
 import { getSyncSettings } from "./syncRepository";
 import { getEffectiveInstanceId, isShipInstance } from "./syncRole";
 import { SyncRequestError, type Db } from "./syncService";
+import { syncDiag } from "./syncDiag";
 
 export const MIN_INTERVAL_MINUTES = 5;
 export const MAX_INTERVAL_MINUTES = 10_080; // one week
@@ -171,6 +173,7 @@ export function createAutoSyncScheduler(deps: SchedulerDeps = {}) {
       lastStatus = status;
       failures = status === "failed" ? failures + 1 : status === "ok" || status === "partial" ? 0 : failures;
       const wait = delayAfterRun(status, failures, intervalMs);
+      syncDiag(`AUTO SYNC ${status}; next run in ${Math.max(1, Math.round(wait / 60_000))} min`);
       retryAt = status === "ok" || status === "partial" ? null : lastRunAt + wait;
       plan(wait, myEpoch);
     } catch (err) {
@@ -184,6 +187,11 @@ export function createAutoSyncScheduler(deps: SchedulerDeps = {}) {
     // Starts the timer on a ship; does nothing on the office. Returns whether it started.
     async start(): Promise<boolean> {
       if (on) return true;
+      // A multi-company installation is an office (a ship holds one company): it answers ships.
+      if (!deps.getDb && tenantConnectionManager.isMultiTenantEnabled) {
+        log("Automatic sync not started: this is a multi-company office. Ships start every sync.");
+        return false;
+      }
       try {
         const id = await getEffectiveInstanceId(getDb());
         if (!isShipInstance(id)) {

@@ -56,6 +56,10 @@ export function createShoreClient(opts: ShoreClientOptions): ShoreClient {
   const delays = opts.retryDelaysMs ?? RETRY_DELAYS_MS;
   const timeoutMs = clampTimeout(opts.timeoutMs);
   const base = opts.baseUrl.replace(/\/+$/, "");
+  const identity = (): Record<string, string> => ({
+    "X-Sync-Instance-Id": opts.instanceId,
+    "X-Sync-Api-Key": opts.apiKey,
+  });
 
   async function once(path: string, payload: string): Promise<any> {
     const ctl = new AbortController();
@@ -65,8 +69,7 @@ export function createShoreClient(opts: ShoreClientOptions): ShoreClient {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Sync-Instance-Id": opts.instanceId,
-          "X-Sync-Api-Key": opts.apiKey,
+          ...identity(),
         },
         body: payload,
         signal: ctl.signal,
@@ -102,7 +105,7 @@ export function createShoreClient(opts: ShoreClientOptions): ShoreClient {
       try {
         const res = await doFetch(`${base}${path}`, {
           method: "GET",
-          headers: { "X-Sync-Instance-Id": opts.instanceId, "X-Sync-Api-Key": opts.apiKey },
+          headers: identity(),
           signal: ctl.signal,
         });
         let body: any = null;

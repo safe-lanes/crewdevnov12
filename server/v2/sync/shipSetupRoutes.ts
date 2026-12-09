@@ -12,15 +12,23 @@
 
 import express, { Router, type Request, type RequestHandler, type Response } from "express";
 import { getBaseDb } from "../db";
+import { tenantConnectionManager } from "../../utils/tenantConnectionManager";
 import { importBundleFile, isShipBlank } from "./provisioning";
 import { getEffectiveInstanceId, isShipInstance } from "./syncRole";
 import { SyncRequestError, type Db } from "./syncService";
 
 interface Deps {
   getDb: () => Db;
+  // A multi-company office has no single database and is never a ship (test seam).
+  multiCompany?: () => boolean;
 }
 
-const defaultDeps = (): Deps => ({ getDb: () => getBaseDb() as unknown as Db });
+const defaultDeps = (): Deps => ({ getDb: () => getBaseDb() as unknown as Db, multiCompany: () => tenantConnectionManager.isMultiTenantEnabled });
+
+const NOT_A_SHIP: SetupState = {
+  role: "office", instanceId: null, canSetup: false,
+  message: "This is an office that serves several companies. A provisioning file is imported on the ship.",
+};
 
 export interface SetupState {
   role: "ship" | "office" | "unknown";
@@ -67,9 +75,10 @@ function handle(fn: (req: Request, res: Response) => Promise<unknown>): RequestH
 export function createShipSetupRouter(deps: Deps = defaultDeps()): Router {
   const router = Router();
 
-  router.get("/state", handle(async () => getSetupState(deps.getDb())));
+  router.get("/state", handle(async () => (deps.multiCompany?.() ? NOT_A_SHIP : getSetupState(deps.getDb()))));
 
   router.post("/import", express.raw({ type: () => true, limit: "50mb" }), handle(async (req, res) => {
+    if (deps.multiCompany?.()) return void res.status(403).json({ error: NOT_A_SHIP.message });
     const db = deps.getDb();
     const state = await getSetupState(db);
     if (!state.canSetup) return void res.status(403).json({ error: state.message });

@@ -20,7 +20,8 @@ export interface SettingsInput {
 
 export const SHIP_ONLY_KEYS = ["autoSyncEnabled", "intervalMinutes", "shoreUrl", "chunkSize", "requestTimeoutMs"] as const;
 export const CHUNK_MIN = 10;
-export const CHUNK_MAX = 2000;
+// The one maximum: a ship's setting, and the most rows the office returns per pull call.
+export const CHUNK_MAX = 1000;
 export const TIMEOUT_MIN_MS = 60_000;
 export const TIMEOUT_MAX_MS = 600_000;
 

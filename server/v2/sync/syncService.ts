@@ -18,12 +18,16 @@ import { RH_MONTH_COLUMN } from "./fieldOwnership";
 import { getTableSyncConfig, tablesByCategory, type TableSyncConfig } from "./syncConfig";
 import { checkClock, type ClockReport } from "./syncClock";
 import { generateApiKey, hashApiKey } from "./syncAuth";
+import { CHUNK_MAX } from "./syncSettings";
+import { inApplyOrder } from "./applyOrder";
+import { assertInstanceAvailable, publishShipToMaster } from "./tenantInstances";
 import {
   advanceCheckpoint,
   countFailedRows,
   countUnsyncedFieldLogs,
   createBatch,
   finishBatch,
+  findShipWithHash,
   getCheckpoint,
   getSyncSettings,
   getUnsyncedFieldLogs,
@@ -52,7 +56,7 @@ import type {
 export type Db = Queryable & { transaction: <T>(fn: (tx: any) => Promise<T>) => Promise<T> };
 
 export class SyncRequestError extends Error {
-  constructor(public readonly status: 400 | 404 | 409, message: string) {
+  constructor(public readonly status: 400 | 404 | 409 | 500, message: string) {
     super(message);
     this.name = "SyncRequestError";
   }
@@ -122,10 +126,12 @@ export function parsePushBody(body: unknown): PushBody {
         ["logUuid", "instanceId", "tableName", "rowUuid", "fieldName", "changedAt"].every(
           (k) => typeof l[k] === "string" && (l[k] as string).length > 0,
         ) &&
-        ["I", "U", "D"].includes(l.op as string) &&
+        ["I", "U"].includes(l.op as string) &&
         !Number.isNaN(Date.parse(l.changedAt as string)) &&
         (l.newValue === null || typeof l.newValue === "string") &&
         (l.oldValue === null || l.oldValue === undefined || typeof l.oldValue === "string");
+      // Deletes are soft deletes (an update of is_deleted), so there is no "D" on the wire.
+      if (isObj(l) && l.op === "D") throw new SyncRequestError(400, "Operation D is not accepted: a delete is a soft delete.");
       if (!ok) throw new SyncRequestError(400, "A field log is malformed.");
       fieldLogs.push({
         logUuid: l.logUuid as string, instanceId: l.instanceId as string, tableName: l.tableName as string,
@@ -197,7 +203,7 @@ export async function receivePush(
     const changed: Array<{ table: string; rowUuid: string }> = [];
     const aliases: RowAlias[] = [];
 
-    for (const [table, rows] of Object.entries(body.rows)) {
+    for (const [table, rows] of await inApplyOrder(tx, Object.entries(body.rows))) {
       const cfg = await getTableSyncConfig(tx, table);
       // The ship writes its own data and the shared BOTH_EDITABLE rows. An
       // office-owned (ONE_WAY) table is never accepted from a ship.
@@ -296,7 +302,7 @@ export async function preparePull(
 ) {
   if (body.batchId) await assertOwnBatch(db, ship, body.batchId);
   const settings = await getSyncSettings(db);
-  const limit = Math.min(Math.max(Math.trunc(Number(body.limit) || settings.chunkSize), 1), 1000);
+  const limit = Math.min(Math.max(Math.trunc(Number(body.limit) || settings.chunkSize), 1), CHUNK_MAX);
 
   const rows: WireRows = {};
   const watermarks: Record<string, string> = {};
@@ -461,6 +467,8 @@ export async function registerShip(db: Db, input: { instanceId: unknown; vesselU
   if (!vesselUuid) throw new SyncRequestError(400, "vesselUuid is required.");
   const found = await db.execute(sql`SELECT 1 FROM master_vessels WHERE vessel_uuid = ${vesselUuid} LIMIT 1`);
   if ((((found as any)?.rows ?? found) as unknown[]).length === 0) throw new SyncRequestError(400, "That vessel does not exist.");
+  // Multi-company: another company may already hold this ship id (nothing is written for it here).
+  await assertInstanceAvailable(instanceId);
   const apiKey = generateApiKey();
   try {
     await insertShip(db, { instanceId, vesselUuid, apiKeyHash: hashApiKey(apiKey), apiKey });
@@ -470,6 +478,7 @@ export async function registerShip(db: Db, input: { instanceId: unknown; vesselU
     }
     throw err;
   }
+  await publishShipToMaster({ instanceId, vesselUuid, apiKey });
   return { instanceId, vesselUuid, apiKey };
 }
 
@@ -477,6 +486,8 @@ export async function rotateShipKey(db: Db, instanceIdRaw: string) {
   const instanceId = instanceIdRaw.trim().toUpperCase();
   const apiKey = generateApiKey();
   if (!(await setShipKey(db, instanceId, apiKey, hashApiKey(apiKey)))) throw new SyncRequestError(404, "Unknown ship.");
+  const ship = await findShipWithHash(db, instanceId);
+  await publishShipToMaster({ instanceId, vesselUuid: ship?.vesselUuid ?? null, apiKey });
   return { instanceId, apiKey };
 }
 

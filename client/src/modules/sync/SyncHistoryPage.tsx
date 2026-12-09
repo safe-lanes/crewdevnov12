@@ -262,7 +262,7 @@ export default function SyncHistoryPage() {
   });
   const latest = usePaged<BatchItem>("/batches", {}, 1, status.isSuccess);
   const conflictCount = useQuery<Page<ConflictItem>>({
-    queryKey: [BASE, "/conflicts", "count"], queryFn: () => getJson("/conflicts", { pageSize: 1 }), enabled: status.isSuccess, retry: false,
+    queryKey: [BASE, "/conflicts", "count", "open"], queryFn: () => getJson("/conflicts", { pageSize: 1, status: "open" }), enabled: status.isSuccess, retry: false,
   });
 
   const run = useMutation<SyncRunResult, Error>({
@@ -319,7 +319,7 @@ export default function SyncHistoryPage() {
           <Stat testId="stat-result" label="Last result" tone={lastTone?.tone} value={lastTone ? lastTone.label : "—"} onClick={() => setTab("history")} />
           <Stat testId="stat-waiting" label="Waiting to send" tone={s.pendingLogs > 0 ? "warning" : undefined} value={s.pendingLogs} onClick={() => setTab("problems")} />
           <Stat testId="stat-stuck" label="Cannot be applied yet" tone={s.failedRows.count > 0 ? "warning" : undefined} value={s.failedRows.count} onClick={() => setTab("problems")} />
-          <Stat testId="stat-conflicts" label="Conflicts recorded" value={conflictCount.data?.total ?? "—"} onClick={() => navigate("/sync/conflicts")} />
+          <Stat testId="stat-conflicts" label="Conflicts to review" tone={(conflictCount.data?.total ?? 0) > 0 ? "warning" : undefined} value={conflictCount.data?.total ?? "—"} onClick={() => navigate("/sync/conflicts")} />
           <Stat testId="stat-clock" label="Clock" tone={s.clock.ok ? undefined : "error"} value={s.clock.ok ? <span className="flex items-center gap-1"><CheckCircle2 className="h-4 w-4 text-green-600" />OK</span> : "Not OK"} />
         </div>
 

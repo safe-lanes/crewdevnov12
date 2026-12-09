@@ -1,4 +1,5 @@
 import { pgTable, serial, text, boolean, timestamp, integer, uniqueIndex } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 // ============================================
 // STANDARD AUDIT COLUMNS (add to ALL tables)
@@ -95,12 +96,13 @@ export const rhDailyRecordsV2 = pgTable("rh_daily_records_v2", {
   applicableTo: text("applicable_to"),
   ...auditColumns,
 }, (table) => ({
-  uniqueCrewVesselMonth: uniqueIndex("rh_daily_records_v2_unique_idx").on(
+  // One live record per key (migration 0291). Soft-deleted rows do not hold it.
+  uniqueCrewVesselMonth: uniqueIndex("rh_daily_records_v2_natural_key_idx").on(
     table.crewMemberId,
     table.vesselId,
     table.monthYear,
     table.rank
-  ),
+  ).where(sql`is_deleted = false`),
 }));
 
 // ============================================

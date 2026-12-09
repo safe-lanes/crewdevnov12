@@ -144,7 +144,7 @@ export function formFromView(v: SettingsView): SettingsForm {
 }
 
 // The limits match the server (syncSettings.ts); the server checks them again.
-export const LIMITS = { chunkMin: 10, chunkMax: 2000, timeoutMinSec: 60, timeoutMaxSec: 600, retentionMax: 3650 };
+export const LIMITS = { chunkMin: 10, chunkMax: 1000, timeoutMinSec: 60, timeoutMaxSec: 600, retentionMax: 3650 };
 
 const whole = (text: string): number | null => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : null);
 

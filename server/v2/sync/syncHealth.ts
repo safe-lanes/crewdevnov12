@@ -133,7 +133,8 @@ export async function runHealthCheck(db: Queryable, instanceId: string, deps: He
 export interface TableStats {
   fieldLog: { total: number; waiting: number };
   batches: { total: number; running: number };
-  conflicts: { total: number };
+  // open: conflicts nobody has resolved or dismissed yet (migration 0293).
+  conflicts: { total: number; open: number };
   failedRows: { total: number };
 }
 
@@ -141,12 +142,12 @@ export async function getTableStats(db: Queryable): Promise<TableStats> {
   const one = async (q: any): Promise<any> => rowsOf(await db.execute(q))[0] ?? {};
   const fl = await one(sql`SELECT count(*)::int AS total, count(*) FILTER (WHERE is_synced = false)::int AS waiting FROM sync_field_log`);
   const b = await one(sql`SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'started')::int AS running FROM sync_batches`);
-  const c = await one(sql`SELECT count(*)::int AS total FROM sync_conflict_log`);
+  const c = await one(sql`SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'open')::int AS open_n FROM sync_conflict_log`);
   const f = await one(sql`SELECT count(*)::int AS total FROM sync_failed_rows`);
   return {
     fieldLog: { total: Number(fl.total ?? 0), waiting: Number(fl.waiting ?? 0) },
     batches: { total: Number(b.total ?? 0), running: Number(b.running ?? 0) },
-    conflicts: { total: Number(c.total ?? 0) },
+    conflicts: { total: Number(c.total ?? 0), open: Number(c.open_n ?? 0) },
     failedRows: { total: Number(f.total ?? 0) },
   };
 }

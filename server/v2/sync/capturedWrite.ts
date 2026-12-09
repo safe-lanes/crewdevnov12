@@ -23,6 +23,16 @@ export async function lockByUuid(db: any, table: any, uuidKey: string, rowUuid: 
   return row;
 }
 
+// The row read back with a caller-chosen column list (for example the live Rank
+// Master rank columns), on the same transaction. Capture always sees the raw
+// saved row; only what the caller gets back is shaped by `columns`.
+export async function readWithColumns<T = any>(
+  db: any, table: any, uuidKey: string, rowUuid: string, columns: Row, fallback?: unknown,
+): Promise<T | undefined> {
+  const [row] = await db.select(columns).from(table).where(eq(table[uuidKey], rowUuid));
+  return (row ?? fallback) as T | undefined;
+}
+
 export function actorOf(data: unknown): string | null {
   const d = (data ?? {}) as Row;
   return ((d.updatedByUuid ?? d.createdByUuid ?? null) as string | null) || null;
@@ -31,12 +41,14 @@ export function actorOf(data: unknown): string | null {
 // Insert one row with a generated uuid and capture it as an insert.
 export async function capturedInsert<T = any>(
   tx: any, table: any, uuidKey: string, values: Row, actorUuid?: string | null,
+  readColumns?: Row,
 ): Promise<T> {
   return inTx(tx, async (db) => {
     const [row] = await db.insert(table).values(values).returning();
     await captureChange(db, {
       table, rowUuid: row[uuidKey], oldRow: null, newRow: row, actorUuid: actorUuid ?? actorOf(values),
     });
+    if (readColumns) return (await readWithColumns<T>(db, table, uuidKey, row[uuidKey], readColumns, row)) as T;
     return row as T;
   });
 }
@@ -45,7 +57,7 @@ export async function capturedInsert<T = any>(
 // Returns the new row, or undefined when no row matched (nothing is captured).
 export async function capturedUpdate<T = any>(
   tx: any, table: any, uuidKey: string, rowUuid: string, set: Row,
-  actorUuid?: string | null, extraWhere?: any,
+  actorUuid?: string | null, extraWhere?: any, readColumns?: Row,
 ): Promise<T | undefined> {
   return inTx(tx, async (db) => {
     const old = await lockByUuid(db, table, uuidKey, rowUuid);
@@ -54,6 +66,7 @@ export async function capturedUpdate<T = any>(
     await captureChange(db, {
       table, rowUuid, oldRow: old ?? null, newRow: row, actorUuid: actorUuid ?? actorOf(set),
     });
+    if (row && readColumns) return readWithColumns<T>(db, table, uuidKey, rowUuid, readColumns, row);
     return row as T | undefined;
   });
 }

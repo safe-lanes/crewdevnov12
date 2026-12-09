@@ -9,10 +9,19 @@ export interface BatchItem {
   pushed: number; pulled: number; skipped: number; conflicts: number; error: string | null;
   startedAt: string | null; completedAt: string | null; durationMs: number | null;
 }
+// Where a conflict stands in the review (migration 0293): new ones are open.
+export type ConflictStatus = "open" | "resolved" | "dismissed";
 export interface ConflictItem {
   id: string; createdAt: string | null; table: string; rowUuid: string; recordLabel: string | null; field: string | null;
   localValue: string | null; incomingValue: string | null; localChangedAt: string | null;
-  incomingChangedAt: string | null; resolution: string; sender: string | null; receiver: string; batchId: string | null;
+  incomingChangedAt: string | null;
+  // The person who made each change: a name when known, otherwise the id it was logged with.
+  localChangedBy: string | null; incomingChangedBy: string | null;
+  resolution: string; sender: string | null; receiver: string; batchId: string | null;
+  status: ConflictStatus; resolvedChoice: "local" | "incoming" | null; resolvedBy: string | null; resolvedAt: string | null;
+  note: string | null;
+  // Open and about one field: a value can be chosen. (The dialog asks the server whether it can be done now.)
+  canChoose: boolean;
 }
 export interface PendingLogItem {
   id: string; table: string; rowUuid: string; field: string; op: string; newValue: string | null;
@@ -97,6 +106,9 @@ export const RESOLUTION_LABELS: Record<string, string> = {
 export const resolutionLabel = (r: string) => RESOLUTION_LABELS[r] ?? r;
 export const RESOLUTION_OPTIONS = Object.entries(RESOLUTION_LABELS).map(([value, label]) => ({ value, label }));
 
+export const CONFLICT_STATUS_LABELS: Record<ConflictStatus, string> = { open: "Open", resolved: "Resolved", dismissed: "Dismissed" };
+export const conflictStatusLabel = (s: string) => CONFLICT_STATUS_LABELS[s as ConflictStatus] ?? s;
+
 const TABLE_LABELS: Record<string, string> = {
   rh_vessel_records_v2: "Rest hours: vessel month",
   rh_crew_records_v2: "Rest hours: crew summary",
@@ -155,10 +167,14 @@ export const CONFLICT_CSV_COLUMNS = [
   { key: "recordLabel", label: "Row description" },
   { key: "field", label: "Field" }, { key: "localValue", label: "This side" }, { key: "incomingValue", label: "Other side" },
   { key: "localChangedAt", label: "This side changed (UTC)" }, { key: "incomingChangedAt", label: "Other side changed (UTC)" },
+  { key: "localChangedBy", label: "This side changed by" }, { key: "incomingChangedBy", label: "Other side changed by" },
   { key: "outcome", label: "What happened" }, { key: "sender", label: "Sent by" },
+  { key: "statusLabel", label: "Status" }, { key: "choice", label: "Value chosen" },
+  { key: "resolvedBy", label: "Settled by" }, { key: "resolvedAt", label: "Settled (UTC)" }, { key: "note", label: "Note" },
 ];
 export const conflictCsvRow = (c: ConflictItem): Record<string, unknown> => ({
-  ...c, tableLabel: tableLabel(c.table), outcome: resolutionLabel(c.resolution),
+  ...c, tableLabel: tableLabel(c.table), outcome: resolutionLabel(c.resolution), statusLabel: conflictStatusLabel(c.status),
+  choice: c.resolvedChoice === "local" ? "This side's" : c.resolvedChoice === "incoming" ? "Other side's" : "",
 });
 
 export const PENDING_CSV_COLUMNS = [

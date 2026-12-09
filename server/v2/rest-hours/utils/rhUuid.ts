@@ -50,3 +50,22 @@ export function rhCrewMonthRankUuid(
     { optional: rank ?? "" },
   ]);
 }
+
+/**
+ * rh_daily_records_v2: one live row per vessel, crew member, month and rank
+ * (G18). The rank is the name as saved on the row. Never change the tag or the
+ * part order.
+ */
+export function rhDailyMonthRankUuid(
+  vesselId: string,
+  crewMemberId: string,
+  monthYear: string,
+  rank: string | null | undefined,
+): string {
+  return build("daily-month-rank", [
+    required("Vessel ID", vesselId),
+    required("Crew member ID", crewMemberId),
+    required("Month year", monthYear),
+    { optional: rank ?? "" },
+  ]);
+}

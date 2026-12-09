@@ -7,16 +7,20 @@
 //                      than the retention. A change that is still waiting is never deleted.
 //   sync_batches       finished batches (completed, partial, failed) older than the retention.
 //                      A batch still marked 'started' is left alone.
-//   sync_conflict_log  recorded conflicts older than the retention.
+//   sync_conflict_log  recorded conflicts older than the retention, unless still OPEN: a
+//                      conflict nobody has resolved or dismissed is kept until someone does.
 //   sync_failed_rows   never pruned: each one is a live problem, retried at every sync.
 //
 // Retention is in days, per table group, kept in sync_settings (keys below). 0 means "keep
 // for ever" for that group. Defaults: 90 / 365 / 180. A dry run counts and deletes nothing.
-// The scheduler runs once a day on a ship and on the office.
+// The scheduler runs once a day on a ship and on the office. On an office it visits the companies one
+// after another and gives each a time limit (SYNC_PRUNE_COMPANY_TIMEOUT_MS), so one that hangs does
+// not hold up the others.
 
+import { forEachSyncDatabase } from "./tenantRunner";
 import { sql } from "drizzle-orm";
-import { getBaseDb } from "../db";
 import { getSetting, type Queryable } from "./syncRepository";
+import { syncDiag } from "./syncDiag";
 
 export interface Retention {
   fieldLogDays: number;
@@ -85,17 +89,58 @@ export async function pruneSyncData(
   const batches = await run(db, dryRun, "sync_batches", retention.batchDays,
     (cut: any) => sql`status IN ('completed', 'partial', 'failed') AND started_at < ${cut}`);
   const conflicts = await run(db, dryRun, "sync_conflict_log", retention.conflictDays,
-    (cut: any) => sql`created_at < ${cut}`);
+    (cut: any) => sql`created_at < ${cut} AND status <> 'open'`);
 
-  return {
+  const result: PruneResult = {
     dryRun, fieldLogs, batches, conflicts, total: fieldLogs + batches + conflicts,
     retention, durationMs: Date.now() - started, at: new Date().toISOString(),
   };
+  if (!dryRun) syncDiag(`PRUNE: removed ${fieldLogs} field logs, ${batches} batches, ${conflicts} conflicts in ${result.durationMs} ms`);
+  return result;
+}
+
+// ------------------------------------------------------- batches that never ended
+
+// A batch the office opened for a ship that never got its "complete" (the ship lost power or the link in the
+// middle of a cycle) stays 'started' for ever, and the dashboard counts it as running. The daily housekeeping
+// closes such a batch as 'failed' once it is older than SYNC_STALE_BATCH_HOURS (default 6; a cycle takes
+// minutes). 0 = never.
+export const DEFAULT_STALE_BATCH_HOURS = 6;
+export const STALE_BATCH_MESSAGE = "Interrupted: no completion arrived (the ship stopped or lost the link during this sync).";
+
+export function staleBatchHours(): number {
+  const raw = process.env.SYNC_STALE_BATCH_HOURS;
+  if (raw === undefined || raw.trim() === "") return DEFAULT_STALE_BATCH_HOURS;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : DEFAULT_STALE_BATCH_HOURS;
+}
+
+export async function closeStaleBatches(db: Queryable, hours: number = staleBatchHours()): Promise<number> {
+  if (hours <= 0) return 0;
+  const n = Number(rowsOf(await db.execute(sql`
+    WITH gone AS (
+      UPDATE sync_batches SET status = 'failed', error_message = ${STALE_BATCH_MESSAGE}, completed_at = now()
+       WHERE status = 'started' AND started_at < now() - (${hours}::numeric * interval '1 hour')
+      RETURNING 1
+    ) SELECT count(*)::int AS n FROM gone
+  `))[0]?.n ?? 0);
+  if (n > 0) syncDiag(`STALE BATCHES: ${n} batch${n === 1 ? "" : "es"} still 'started' after ${hours} h closed as failed (interrupted)`);
+  return n;
 }
 
 // ---------------------------------------------------------------- scheduler
 
 const DAY_MS = 24 * 3_600_000;
+
+// One company must not hold up the others: the loop stops waiting for a company's prune after this long
+// (default 30 minutes, the limit Technical uses for its pruning; 0 = wait as long as it takes).
+const DEFAULT_COMPANY_TIMEOUT_MS = 30 * 60_000;
+function companyTimeoutMs(): number {
+  const raw = process.env.SYNC_PRUNE_COMPANY_TIMEOUT_MS;
+  if (raw === undefined || raw.trim() === "") return DEFAULT_COMPANY_TIMEOUT_MS;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : DEFAULT_COMPANY_TIMEOUT_MS;
+}
 
 export class SyncPruneScheduler {
   private first: NodeJS.Timeout | null = null;
@@ -104,14 +149,32 @@ export class SyncPruneScheduler {
   lastResult: PruneResult | null = null;
   lastError: string | null = null;
 
-  constructor(private readonly getDb: () => Queryable = () => getBaseDb() as unknown as Queryable) {}
+  // Prunes that passed the time limit and are still running, by company. The next pass leaves such a
+  // company alone until its run has really ended (a running query cannot be cancelled).
+  private readonly busy = new Map<string, Promise<unknown>>();
+
+  // `getDb` and `timeoutMs` are test seams. By default every company database is pruned (one on a
+  // single-company install), each with the time limit above.
+  constructor(private readonly getDb?: () => Queryable, private readonly timeoutMs?: number) {}
+
+  private async pruneEveryCompany(): Promise<PruneResult | null> {
+    const results: PruneResult[] = [];
+    await forEachSyncDatabase<Queryable>(async (db) => {
+      results.push(await pruneSyncData(db));
+      await closeStaleBatches(db);
+    }, { timeoutMs: this.timeoutMs ?? companyTimeoutMs(), busy: this.busy });
+    if (results.length === 0) return null;
+    const sum = (k: "fieldLogs" | "batches" | "conflicts" | "total") => results.reduce((n, r) => n + r[k], 0);
+    return { ...results[0], fieldLogs: sum("fieldLogs"), batches: sum("batches"), conflicts: sum("conflicts"), total: sum("total") };
+  }
 
   // One pass. Never throws: a failed prune is logged and tried again tomorrow.
   async runOnce(): Promise<PruneResult | null> {
     if (this.running) return null;
     this.running = true;
     try {
-      const r = await pruneSyncData(this.getDb());
+      const r = this.getDb ? await pruneSyncData(this.getDb()) : await this.pruneEveryCompany();
+      if (!r) return null;
       this.lastResult = r;
       this.lastError = null;
       if (r.total > 0) console.log(`[Sync] Pruned old sync data: ${r.fieldLogs} field logs, ${r.batches} batches, ${r.conflicts} conflicts.`);

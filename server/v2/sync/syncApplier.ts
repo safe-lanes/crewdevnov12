@@ -20,6 +20,7 @@
 //   self-heal:     a log for a row the receiver does not have is not acknowledged;
 //                  the row is reported so the sender sends it whole.
 
+import { currentTenantKey } from "./tenantKey";
 import { sql, type SQL } from "drizzle-orm";
 import { getTableSyncConfig, type TableSyncConfig } from "./syncConfig";
 import { fieldOwner, roleOfInstance } from "./fieldOwnership";
@@ -42,7 +43,13 @@ type Tx = {
 const rowsOf = (res: any): any[] => res?.rows ?? res ?? [];
 
 // Fields a log may never write, whatever the config says.
-const PROTECTED_FIELDS = new Set(["id", "is_sync"]);
+export const PROTECTED_FIELDS = new Set(["id", "is_sync"]);
+
+// Whether a received change (or a person settling a conflict) may write this field: a real
+// column, not protected, not the identity column, not a column the table's config skips.
+export function isSyncableField(cfg: TableSyncConfig, cols: Set<string>, field: string): boolean {
+  return cols.has(field) && !PROTECTED_FIELDS.has(field) && field !== cfg.identityColumn && !cfg.skipColumns.includes(field);
+}
 
 // ------------------------------------------------------------------ helpers
 
@@ -51,6 +58,7 @@ export async function enableTriggerBypass(tx: Tx): Promise<void> {
   await tx.execute(sql`SELECT set_config('sync.bypass_trigger', 'true', true)`);
 }
 
+// Keyed by company (tenantKey.ts): company databases are separate, so a cache of one must not answer for another.
 const columnCache = new Map<string, Set<string>>();
 
 export function resetApplierCaches(): void {
@@ -60,7 +68,8 @@ export function resetApplierCaches(): void {
 // The real column names of a table. Every column named in a received row or log
 // is checked against this before it is used as an identifier.
 export async function tableColumns(db: Tx, table: string): Promise<Set<string>> {
-  const hit = columnCache.get(table);
+  const cacheKey = `${currentTenantKey()}|${table}`;
+  const hit = columnCache.get(cacheKey);
   if (hit) return hit;
   const rows = rowsOf(
     await db.execute(sql`
@@ -70,7 +79,7 @@ export async function tableColumns(db: Tx, table: string): Promise<Set<string>> 
   );
   if (rows.length === 0) throw new Error(`Sync: table '${table}' does not exist here.`);
   const cols = new Set<string>(rows.map((r) => String(r.column_name)));
-  columnCache.set(table, cols);
+  columnCache.set(cacheKey, cols);
   return cols;
 }
 
@@ -346,11 +355,17 @@ export async function applyWholeRows(
           result.counts.skipped++;
           continue;
         }
-        const replaced = await savepoint(tx, async (t) => {
+        // Replacing and inserting are ONE step: if the incoming row still cannot
+        // be stored, the old holder comes back (nothing is lost, the row fails
+        // and is retried), instead of being left soft-deleted with no
+        // replacement (G18).
+        const replacedAndApplied = await savepoint(tx, async (t) => {
           const old = await replaceKeyHolder(t, cfg, row, keyCols, cols);
           if (old.length === 0) throw err; // nothing to replace: a real failure
-          return old;
+          return { old, outcome: await upsertRow(t, cfg, row, keys, !!opts.insertOnly) };
         });
+        const replaced = replacedAndApplied.old;
+        outcome = replacedAndApplied.outcome;
         for (const oldUuid of replaced) {
           await logConflict(tx, {
             receiverInstanceId: ctx.receiverInstanceId, senderInstanceId: ctx.senderInstanceId,
@@ -358,7 +373,6 @@ export async function applyWholeRows(
             localValue: oldUuid, incomingValue: rowUuid,
           });
         }
-        outcome = await savepoint(tx, (t) => upsertRow(t, cfg, row, keys, !!opts.insertOnly));
       }
       if (outcome === "applied") {
         result.counts.applied++;
@@ -391,14 +405,17 @@ async function readRowState(tx: Tx, cfg: TableSyncConfig, rowUuid: string): Prom
 // one. Equal times are not newer: a tie goes to the incoming change.
 async function newerOwnLog(tx: Tx, ctx: ApplyContext, log: WireFieldLog) {
   const res = await tx.execute(sql`
-    SELECT changed_at, new_value FROM sync_field_log
+    SELECT changed_at, new_value, changed_by_user_id FROM sync_field_log
     WHERE table_name = ${log.tableName} AND row_uuid = ${log.rowUuid} AND field_name = ${log.fieldName}
       AND instance_id = ${ctx.receiverInstanceId} AND changed_at > ${log.changedAt}::timestamptz
     ORDER BY changed_at DESC LIMIT 1
   `);
   const r = rowsOf(res)[0];
   return r
-    ? { changedAt: new Date(r.changed_at).toISOString(), newValue: r.new_value as string | null }
+    ? {
+        changedAt: new Date(r.changed_at).toISOString(), newValue: r.new_value as string | null,
+        changedBy: (r.changed_by_user_id ?? null) as string | null,
+      }
     : null;
 }
 
@@ -464,7 +481,6 @@ export async function applyFieldLogs(
           return;
         }
         const cols = await tableColumns(t, tableName);
-        const skip = new Set(cfg.skipColumns);
         let state = await readRowState(t, cfg, rowUuid); // a read error throws: retried
         if (
           state && ctx.vesselScope && cfg.scopeMode === "own" && cfg.vesselColumn &&
@@ -532,10 +548,7 @@ export async function applyFieldLogs(
             accepted.push(l.logUuid);
             continue;
           }
-          if (
-            !cols.has(l.fieldName) || PROTECTED_FIELDS.has(l.fieldName) ||
-            l.fieldName === cfg.identityColumn || skip.has(l.fieldName)
-          ) {
+          if (!isSyncableField(cfg, cols, l.fieldName)) {
             rejected.push({ logUuid: l.logUuid, reason: "field_not_syncable" });
             continue;
           }
@@ -548,6 +561,7 @@ export async function applyFieldLogs(
               batchId: ctx.batchId, tableName, rowUuid, fieldName: l.fieldName,
               localValue: newer.newValue, incomingValue: l.newValue,
               localChangedAt: newer.changedAt, incomingChangedAt: l.changedAt,
+              localChangedBy: newer.changedBy, incomingChangedBy: l.changedBy ?? null,
               resolution: senderWins ? "incoming_applied" : "local_kept",
             });
             if (!senderWins) {

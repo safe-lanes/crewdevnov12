@@ -24,6 +24,7 @@ import {
 
 import { crewReactivationController } from './controllers/crewReactivationController';
 import { crewNameMatchRouter } from './controllers/crewNameMatchController';
+import { denyShipCrewWrites } from "./middleware/denyShipCrewWrites";
 
 const router = Router();
 router.use(crewAttachmentAccess);
@@ -31,7 +32,7 @@ router.use(redactAttachmentJson);
 router.use(crewAggregateAttachmentAccess);
 router.use('/crew-name-match', crewNameMatchRouter);
 router.get('/crew/reactivated', crewReactivationController.list);
-router.post('/crew/:crewUuid/reactivate', crewReactivationController.reactivate);
+router.post('/crew/:crewUuid/reactivate', denyShipCrewWrites, crewReactivationController.reactivate);
 
 // ============================================
 // CREW MEMBERS
@@ -40,18 +41,18 @@ router.get("/crew", crewMembersController.getAll);
 router.get("/crew/enriched", crewMembersController.getAllEnriched);
 router.get("/crew/details", crewMembersController.getAllWithDetails);
 router.post("/crew-export-details", crewExportAccess, crewMembersController.getExportDetails);
-router.post("/crew", crewMembersController.create);
-router.post("/crew/with-data", crewMembersController.createWithRelatedData);
+router.post("/crew", denyShipCrewWrites, crewMembersController.create);
+router.post("/crew/with-data", denyShipCrewWrites, crewMembersController.createWithRelatedData);
 router.get("/crew/by-emp-no/:empNo", crewMembersController.getByEmpNo);
 router.get("/crew/by-emp-no/:empNo/dashboard", dashboardController.getDashboardByEmpNo);
 router.get("/crew/:crewUuid", crewMembersController.getByUuid);
 router.get("/crew/:crewUuid/profile", crewMembersController.getFullProfile);
 router.get("/crew/:crewUuid/dashboard", dashboardController.getDashboardSummary);
-router.patch("/crew/:crewUuid", crewMembersController.update);
-router.patch("/crew/:crewUuid/protected", crewMembersController.updateWithProtection);
-router.delete("/crew/:crewUuid", crewMembersController.delete);
-router.post("/crew/:crewUuid/unarchive", crewMembersController.unarchive);
-router.post("/crew/:crewUuid/terminations", crewMembersController.terminateEmployment);
+router.patch("/crew/:crewUuid", denyShipCrewWrites, crewMembersController.update);
+router.patch("/crew/:crewUuid/protected", denyShipCrewWrites, crewMembersController.updateWithProtection);
+router.delete("/crew/:crewUuid", denyShipCrewWrites, crewMembersController.delete);
+router.post("/crew/:crewUuid/unarchive", denyShipCrewWrites, crewMembersController.unarchive);
+router.post("/crew/:crewUuid/terminations", denyShipCrewWrites, crewMembersController.terminateEmployment);
 
 // ============================================
 // DASHBOARD (crew-pool charts)
@@ -64,10 +65,10 @@ router.post("/dashboard/ranks-as-of", dashboardController.getRanksAsOf);
 router.get("/crew/:crewUuid/assignments", crewAssignmentsController.getAll);
 router.get("/crew/:crewUuid/assignments/current", crewAssignmentsController.getCurrent);
 router.get("/crew/:crewUuid/assignments/history", crewAssignmentsController.getHistory);
-router.post("/crew/:crewUuid/assignments", crewAssignmentsController.create);
-router.post("/crew/:crewUuid/sign-off", crewAssignmentsController.signOff);
-router.patch("/crew/:crewUuid/assignments/:assignUuid", crewAssignmentsController.update);
-router.delete("/crew/:crewUuid/assignments/:assignUuid", crewAssignmentsController.delete);
+router.post("/crew/:crewUuid/assignments", denyShipCrewWrites, crewAssignmentsController.create);
+router.post("/crew/:crewUuid/sign-off", denyShipCrewWrites, crewAssignmentsController.signOff);
+router.patch("/crew/:crewUuid/assignments/:assignUuid", denyShipCrewWrites, crewAssignmentsController.update);
+router.delete("/crew/:crewUuid/assignments/:assignUuid", denyShipCrewWrites, crewAssignmentsController.delete);
 
 // ============================================
 // VESSEL CREW (cross-reference)
@@ -227,7 +228,7 @@ router.get("/doctor-visits/attachments/:attUuid/raw", crewMedicalController.serv
 // ============================================
 // TRANSFER FROM RECRUITMENT
 // ============================================
-router.post("/transfer/recruitment", crewTransferController.transferFromRecruitment);
+router.post("/transfer/recruitment", denyShipCrewWrites, crewTransferController.transferFromRecruitment);
 router.get("/transfer/recruitment/:recCanUuid/check-duplicate", crewTransferController.checkDuplicate);
 router.post("/transfer/validate", crewTransferController.validateTransfer);
 
@@ -245,7 +246,7 @@ const attachmentZipBodyParser = raw({
 });
 router.get("/import/template", crewImportController.downloadTemplate);
 router.post("/import/validate", importBodyParser, crewImportController.validate);
-router.post("/import/execute", importBodyParser, crewImportController.execute);
+router.post("/import/execute", denyShipCrewWrites, importBodyParser, crewImportController.execute);
 router.post("/import/attachments", attachmentZipBodyParser, crewImportController.importAttachments);
 
 // ============================================

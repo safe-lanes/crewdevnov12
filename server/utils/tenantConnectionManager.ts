@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "async_hooks";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { eq, and } from "drizzle-orm";
-import { tenants } from "@shared/v2/tenant/schema";
+import { tenants, tenantInstances } from "@shared/v2/tenant/schema";
 import { runMigrationsForTenant } from "../migrationRunner";
 
 type DrizzleInstance = ReturnType<typeof drizzle>;
@@ -28,6 +28,15 @@ export class TenantInactiveError extends Error {
         : `Company account for tenant '${identifier}' is currently inactive. Please contact your administrator.`
     );
     this.name = "TenantInactiveError";
+  }
+}
+
+// A ship id belongs to one company only: a second company cannot take it.
+export class TenantInstanceTakenError extends Error {
+  status = 409;
+  constructor(instanceId: string) {
+    super(`Ship id '${instanceId}' is already registered for another company.`);
+    this.name = "TenantInstanceTakenError";
   }
 }
 
@@ -138,6 +147,16 @@ class TenantConnectionManager {
 
       const client = await this.masterPool.connect();
       await client.query("SELECT 1");
+      // Ship-to-company map (sync). Idempotent; same text as migrations/master/0002_tenant_instances.sql.
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS tenant_instances (
+          instance_id  TEXT PRIMARY KEY,
+          vessel_id    TEXT,
+          domain       TEXT NOT NULL,
+          sync_api_key TEXT,
+          created_at   TIMESTAMP NOT NULL DEFAULT NOW(),
+          updated_at   TIMESTAMP NOT NULL DEFAULT NOW()
+        )`);
       client.release();
 
       this._isMultiTenantEnabled = true;
@@ -202,6 +221,60 @@ class TenantConnectionManager {
       if (err instanceof TenantInactiveError) throw err;
       throw new TenantDatabaseError("sails_master_crewing", (err as Error).message);
     }
+  }
+
+  /**
+   * Sync front door: find a ship's company from its instance id, WITHOUT opening any company
+   * database. Null when the ship is not registered (the caller refuses; never a default company).
+   */
+  async resolveInstanceDomain(instanceId: string): Promise<{ domain: string; syncApiKey: string | null } | null> {
+    if (!this._isMultiTenantEnabled || !this.masterDb) return null;
+    try {
+      const rows = await this.masterDb
+        .select({ domain: tenantInstances.domain, syncApiKey: tenantInstances.syncApiKey })
+        .from(tenantInstances)
+        .where(eq(tenantInstances.instanceId, instanceId))
+        .limit(1);
+      if (rows.length === 0) return null;
+      return { domain: rows[0].domain, syncApiKey: rows[0].syncApiKey ?? null };
+    } catch (err) {
+      throw new TenantDatabaseError("sails_master_crewing", (err as Error).message);
+    }
+  }
+
+  /**
+   * Record that a ship belongs to a company, with its (encrypted) key. Does nothing when
+   * multi-company mode is off. A ship id that already belongs to ANOTHER company is refused.
+   * `syncApiKey` is left unchanged when undefined.
+   *
+   * One statement decides it: the row is written when it is new or already this company's, and the
+   * WHERE on the update leaves another company's row alone (nothing comes back, so the id is taken).
+   * A read before the write is not enough: two companies registering the same id at the same moment
+   * both passed the read, and the second write took the id and the key from the first (reproduced
+   * 8 Dec 2026: 59 of 60 simultaneous tries).
+   */
+  async upsertTenantInstance(
+    instanceId: string,
+    vesselId: string | null,
+    domain: string,
+    syncApiKey?: string | null,
+  ): Promise<void> {
+    if (!this._isMultiTenantEnabled || !this.masterDb) return;
+    const written = await this.masterDb
+      .insert(tenantInstances)
+      .values({ instanceId, vesselId, domain, syncApiKey: syncApiKey ?? null })
+      .onConflictDoUpdate({
+        target: tenantInstances.instanceId,
+        set: { vesselId, domain, ...(syncApiKey !== undefined ? { syncApiKey } : {}), updatedAt: new Date() },
+        setWhere: eq(tenantInstances.domain, domain),
+      })
+      .returning({ instanceId: tenantInstances.instanceId });
+    if (written.length === 0) throw new TenantInstanceTakenError(instanceId);
+  }
+
+  /** Domain of a company by its tenant id (the master record). */
+  async domainOfTenant(tuid: string): Promise<string | null> {
+    return (await this.validateTuid(tuid)).domain;
   }
 
   async validateTuid(tuid: string): Promise<{ domain: string | null }> {

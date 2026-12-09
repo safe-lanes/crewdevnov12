@@ -7,6 +7,7 @@
 // - Checkpoints only move forward.
 
 import { sql, type SQL } from "drizzle-orm";
+import { KEY_PREFIX, decryptApiKey, encryptApiKey } from "./syncKeyCrypto";
 
 export type Queryable = { execute: (q: any) => Promise<any> };
 
@@ -381,6 +382,9 @@ export interface ConflictEntry {
   incomingValue?: string | null;
   localChangedAt?: string | null;
   incomingChangedAt?: string | null;
+  // The user id each change was logged with (sync_field_log.changed_by_user_id), when known.
+  localChangedBy?: string | null;
+  incomingChangedBy?: string | null;
   resolution: "local_kept" | "incoming_applied" | "unique_key" | "merged";
 }
 
@@ -388,11 +392,13 @@ export async function insertConflict(db: Queryable, c: ConflictEntry): Promise<v
   await db.execute(sql`
     INSERT INTO sync_conflict_log
       (receiver_instance_id, sender_instance_id, batch_id, table_name, row_uuid, field_name,
-       local_value, incoming_value, local_changed_at, incoming_changed_at, resolution)
+       local_value, incoming_value, local_changed_at, incoming_changed_at, resolution,
+       local_changed_by, incoming_changed_by)
     VALUES
       (${c.receiverInstanceId}, ${c.senderInstanceId ?? null}, ${c.batchId ?? null}, ${c.tableName},
        ${c.rowUuid}, ${c.fieldName ?? null}, ${c.localValue ?? null}, ${c.incomingValue ?? null},
-       ${c.localChangedAt ?? null}::timestamptz, ${c.incomingChangedAt ?? null}::timestamptz, ${c.resolution})
+       ${c.localChangedAt ?? null}::timestamptz, ${c.incomingChangedAt ?? null}::timestamptz, ${c.resolution},
+       ${c.localChangedBy ?? null}, ${c.incomingChangedBy ?? null})
   `);
 }
 
@@ -416,15 +422,25 @@ const mapShip = (r: any): ShipRow => ({
 });
 
 // The stored hash is read only to check a key; callers get it from here and
-// nowhere else.
-export type ShipWithKey = ShipRow & { apiKeyHash: string; apiKey: string | null };
+// nowhere else. `apiKey` is the clear key, decrypted here (the column holds it
+// encrypted, see syncKeyCrypto.ts). It is null for a ship registered before
+// migration 0290 (only its hash is known), and also null with `apiKeyUnreadable`
+// set when the stored key cannot be decrypted (secret missing or changed): a
+// caller that needs the key must refuse, never make a new one.
+export type ShipWithKey = ShipRow & { apiKeyHash: string; apiKey: string | null; apiKeyUnreadable: boolean };
 
-const mapShipWithKey = (r: any): ShipWithKey => ({
-  ...mapShip(r),
-  apiKeyHash: String(r.api_key_hash),
-  // NULL for a ship registered before migration 0290: only its hash is known.
-  apiKey: r.api_key ? String(r.api_key) : null,
-});
+const mapShipWithKey = (r: any): ShipWithKey => {
+  let apiKey: string | null = null;
+  let apiKeyUnreadable = false;
+  if (r.api_key) {
+    try {
+      apiKey = decryptApiKey(String(r.api_key));
+    } catch {
+      apiKeyUnreadable = true;
+    }
+  }
+  return { ...mapShip(r), apiKeyHash: String(r.api_key_hash), apiKey, apiKeyUnreadable };
+};
 
 export async function findShipWithHash(db: Queryable, instanceId: string): Promise<ShipWithKey | null> {
   const rows = rowsOf(await db.execute(sql`SELECT * FROM sync_ships WHERE instance_id = ${instanceId}`));
@@ -448,17 +464,32 @@ export async function insertShip(
 ): Promise<void> {
   await db.execute(sql`
     INSERT INTO sync_ships (instance_id, vessel_uuid, api_key_hash, api_key)
-    VALUES (${ship.instanceId}, ${ship.vesselUuid}, ${ship.apiKeyHash}, ${ship.apiKey})
+    VALUES (${ship.instanceId}, ${ship.vesselUuid}, ${ship.apiKeyHash}, ${encryptApiKey(ship.apiKey)})
   `);
 }
 
 // A new key replaces the old one: the hash (checked by the protocol) and the key itself (handed out again in a file).
 export async function setShipKey(db: Queryable, instanceId: string, apiKey: string, apiKeyHash: string): Promise<boolean> {
   const rows = rowsOf(await db.execute(sql`
-    UPDATE sync_ships SET api_key_hash = ${apiKeyHash}, api_key = ${apiKey}, updated_at = now()
+    UPDATE sync_ships SET api_key_hash = ${apiKeyHash}, api_key = ${encryptApiKey(apiKey)}, updated_at = now()
     WHERE instance_id = ${instanceId} RETURNING instance_id
   `));
   return rows.length > 0;
+}
+
+// Keys written before they were encrypted (clear text in api_key) are encrypted
+// now, once. Returns how many were changed. Needs SYNC_KEY_ENCRYPTION_SECRET.
+export async function encryptLegacyShipKeys(db: Queryable): Promise<number> {
+  const rows = rowsOf(await db.execute(sql`
+    SELECT instance_id, api_key FROM sync_ships WHERE api_key IS NOT NULL AND api_key NOT LIKE ${KEY_PREFIX + "%"}
+  `));
+  for (const r of rows) {
+    await db.execute(sql`
+      UPDATE sync_ships SET api_key = ${encryptApiKey(String(r.api_key))}
+      WHERE instance_id = ${String(r.instance_id)} AND api_key = ${String(r.api_key)}
+    `);
+  }
+  return rows.length;
 }
 
 export async function setShipActive(db: Queryable, instanceId: string, active: boolean): Promise<boolean> {

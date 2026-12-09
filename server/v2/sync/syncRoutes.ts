@@ -5,27 +5,36 @@
 //   /api/sync/*       protocol, ship to office. Machine auth (instance id + API
 //                     key headers), no browser session. Outside /api/v2, so the
 //                     JWT and tenant middleware do not apply; the paths are also
-//                     listed in server/middleware/exemptPaths.ts. Office only: a
-//                     ship answers 403.
+//                     listed in server/middleware/exemptPaths.ts. On a multi-company
+//                     office the ship id and key are looked up in the master table
+//                     first and pick the company (syncTenant.ts). Office only: a ship
+//                     answers 403.
 //   /api/v2/sync/*    admin, for people. JWT + an Access Control permission per
 //                     route. Ship users are refused (default deny) except on the
-//                     routes marked `ship: true` (status, the "Sync Now" trigger and
-//                     the read-only history lists): on a ship those are what the
+//                     routes marked `ship: true` (status, the "Sync Now" trigger, the
+//                     history lists and settling conflicts): on a ship those are what the
 //                     crew use. The ship registry stays office-only. Every route must be listed in
-//                     SYNC_ADMIN_ROUTES; tests/unit/sync-routes.test.ts fails if
-//                     one is added unclassified.
+//                     SYNC_ADMIN_ROUTES (there is no test that fails when one is
+//                     added unclassified yet).
 //
 // Static paths are registered before any :param path.
 
+import { syncTenantContext, type TenantGate } from "./syncTenant";
 import express, { Router, type NextFunction, type Request, type RequestHandler, type Response } from "express";
 import { requirePermission } from "../../middleware/requirePermission";
 import { getActor } from "../accounts/controllers/_auth";
 import { getBaseDb } from "../db";
 import { rhPostApply } from "./rhPostApply";
 import { autoSyncScheduler, type AutoSyncScheduler } from "./autoSyncScheduler";
-import { conflictSummary, listBatches, listConflicts, listFailedRowsPaged, listPendingLogs, parsePaging } from "./syncHistory";
+import { conflictSummary, listBatches, listConflicts, listFailedRowsPaged, listPendingLogs, lookupUserNames, parsePaging } from "./syncHistory";
+import {
+  dismissConflicts, getConflictDetail, parseConflictId, parseIds, reopenConflict, resolveConflict, type ConflictActor,
+} from "./syncConflictResolve";
 import { getSyncSettings, setSetting } from "./syncRepository";
 import { getTableStats, runHealthCheck } from "./syncHealth";
+import { tenantConnectionManager } from "../../utils/tenantConnectionManager";
+import { BadLogDateError, DEFAULT_MAX_LINES, listSyncLogs, readSyncLog, syncLogDir } from "./syncDiag";
+import { DriftOptionsError, countOpenDrift, listOpenDrift, parseDriftOptions, runDriftScan, scanResponse } from "./syncDrift";
 import { getFleetOverview } from "./syncFleet";
 import { RETENTION_DEFAULTS, RETENTION_KEYS, getRetention, pruneSyncData, type Retention } from "./syncPrune";
 import { parseSettings, shipOnlyKeysIn } from "./syncSettings";
@@ -66,8 +75,19 @@ export const SYNC_ADMIN_ROUTES: ReadonlyArray<{
   { method: "GET", path: "/batches", menu: "Sync", action: "view", ship: true },
   { method: "GET", path: "/conflicts", menu: "Sync", action: "view", ship: true },
   { method: "GET", path: "/conflicts/summary", menu: "Sync", action: "view", ship: true },
+  // Settling a conflict (G17). Each side settles the conflicts in its own database, so ships may too.
+  // Static paths first: "dismiss" must not be read as a conflict id.
+  { method: "POST", path: "/conflicts/dismiss", menu: "Sync", action: "edit", ship: true },
+  { method: "GET", path: "/conflicts/:id", menu: "Sync", action: "view", ship: true },
+  { method: "POST", path: "/conflicts/:id/resolve", menu: "Sync", action: "edit", ship: true },
+  { method: "POST", path: "/conflicts/:id/reopen", menu: "Sync", action: "edit", ship: true },
   { method: "GET", path: "/pending-logs", menu: "Sync", action: "view", ship: true },
   { method: "GET", path: "/failed-rows", menu: "Sync", action: "view", ship: true },
+  // The sync log (one text file per day) and the drift check. Both sides have them.
+  { method: "GET", path: "/diag-logs", menu: "Sync", action: "view", ship: true },
+  { method: "GET", path: "/diag-log", menu: "Sync", action: "view", ship: true },
+  { method: "GET", path: "/drift", menu: "Sync", action: "view", ship: true },
+  { method: "POST", path: "/drift/scan", menu: "Sync", action: "edit", ship: true },
   { method: "GET", path: "/ships", menu: "Sync", action: "view" },
   { method: "GET", path: "/fleet-overview", menu: "Sync", action: "view" },
   { method: "POST", path: "/ships", menu: "Sync", action: "create" },
@@ -96,6 +116,8 @@ interface Deps {
   runSyncNow?: () => Promise<DrainResult>;
   // The automatic timer (test seam; the default is the server's).
   scheduler?: Pick<AutoSyncScheduler, "reschedule" | "state">;
+  // Which company a ship's request belongs to (test seam; the default is the server's).
+  tenantGate?: TenantGate;
 }
 
 const defaultDeps = (): Deps => ({
@@ -138,6 +160,9 @@ export function createSyncProtocolRouter(deps: Deps = defaultDeps()): Router {
   const router = Router();
   const shore = async () => getEffectiveInstanceId(deps.getDb());
 
+  // Multi-company office: find the ship's company in the master table and check its key there,
+  // then run the request inside that company (G5).
+  router.use(syncTenantContext(deps.tenantGate));
   router.use(requireShoreInstance(deps.getDb));
   router.use(syncMachineAuth(deps.getDb));
 
@@ -153,11 +178,22 @@ export function createSyncProtocolRouter(deps: Deps = defaultDeps()): Router {
 
 // ----------------------------------------------------------------- admin
 
-const shipAllowed = new Set(SYNC_ADMIN_ROUTES.filter((r) => r.ship).map((r) => `${r.method} ${r.path}`));
+// "/conflicts/:id/resolve" as a pattern: each :name is one path segment (no slash), the whole path must match.
+// Case and a trailing slash are not forgiven, so anything odd is refused (default deny).
+function routePattern(path: string): RegExp {
+  const parts = path.split("/").map((seg) => (seg.startsWith(":") ? "[^/]+" : seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  return new RegExp(`^${parts.join("/")}$`);
+}
+
+const shipAllowed = SYNC_ADMIN_ROUTES.filter((r) => r.ship).map((r) => ({ method: r.method, pattern: routePattern(r.path) }));
+
+export function shipMayCall(method: string, path: string): boolean {
+  return shipAllowed.some((r) => r.method === method && r.pattern.test(path));
+}
 
 // Default deny for ship users: only the routes marked `ship: true` are open to them.
 export function denyShipUsers(req: Request, res: Response, next: NextFunction) {
-  if (getActor(req).vesselUser && !shipAllowed.has(`${req.method} ${req.path}`)) {
+  if (getActor(req).vesselUser && !shipMayCall(req.method, req.path)) {
     return void res.status(403).json({ error: "forbidden", message: "Sync administration is office-only." });
   }
   next();
@@ -234,6 +270,44 @@ export function createSyncAdminRouter(deps: Deps = defaultDeps()): Router {
   }));
   router.get("/table-stats", perm("/table-stats", "GET"), handle(async () => getTableStats(deps.getDb())));
 
+  // The sync log (syncDiag.ts) and the drift check (syncDrift.ts). On a multi-company office a company reads
+  // only the log lines written for it.
+  const multiCompany = () => tenantConnectionManager.isMultiTenantEnabled;
+  router.get("/diag-logs", perm("/diag-logs", "GET"), handle(async () => {
+    const files = listSyncLogs();
+    return multiCompany() ? { logs: files.map(({ filename, date }) => ({ filename, date })) } : { logs: files, directory: syncLogDir() };
+  }));
+  router.get("/diag-log", perm("/diag-log", "GET"), handle(async (req, res) => {
+    const date = typeof req.query.date === "string" && req.query.date ? req.query.date : new Date().toISOString().slice(0, 10);
+    const lines = Number(req.query.lines);
+    const company = multiCompany() ? tenantConnectionManager.getCurrentTenantId() : null;
+    if (multiCompany() && !company) throw new SyncRequestError(409, "No company for this request.");
+    let text: string | null;
+    try {
+      text = await readSyncLog(date, { company, maxLines: Number.isInteger(lines) && lines > 0 ? Math.min(lines, 200_000) : DEFAULT_MAX_LINES });
+    } catch (err) {
+      if (err instanceof BadLogDateError) throw new SyncRequestError(400, err.message);
+      throw err;
+    }
+    if (text === null) throw new SyncRequestError(404, `There is no sync log for ${date}.`);
+    res.type("text/plain").send(text);
+  }));
+  router.get("/drift", perm("/drift", "GET"), handle(async (req) => {
+    const db = deps.getDb();
+    const limit = Number(req.query.limit);
+    return { open: await countOpenDrift(db), findings: await listOpenDrift(db, Number.isInteger(limit) && limit > 0 ? limit : 500) };
+  }));
+  router.post("/drift/scan", perm("/drift/scan", "POST"), handle(async (req) => {
+    let options;
+    try {
+      options = parseDriftOptions(req.body);
+    } catch (err) {
+      if (err instanceof DriftOptionsError) throw new SyncRequestError(400, err.message);
+      throw err;
+    }
+    return scanResponse(await runDriftScan(deps.getDb(), options));
+  }));
+
   // Deletes old bookkeeping that is no longer needed (see syncPrune.ts). dryRun counts only.
   router.post("/prune", perm("/prune", "POST"), handle(async (req) => {
     const dryRun = req.body?.dryRun;
@@ -260,29 +334,53 @@ export function createSyncAdminRouter(deps: Deps = defaultDeps()): Router {
   router.get("/conflicts/summary", perm("/conflicts/summary", "GET"), handle(async () => conflictSummary(deps.getDb())));
   router.get("/conflicts", perm("/conflicts", "GET"), handle(async (req) =>
     listConflicts(deps.getDb(), parsePaging(req.query), {
-      resolution: req.query.resolution, table: req.query.table, from: req.query.from, to: req.query.to,
+      resolution: req.query.resolution, status: req.query.status, table: req.query.table, from: req.query.from, to: req.query.to,
     })));
+
+  // Settling conflicts (G17, see syncConflictResolve.ts). The person doing it is the signed-in user,
+  // never a name from the request. Static "dismiss" before the :id paths.
+  const conflictActor = async (req: Request): Promise<ConflictActor | null> => {
+    const userId = getActor(req).auditUserUuid ?? null;
+    if (!userId) return null;
+    const names = await lookupUserNames(deps.getDb(), [userId]);
+    return { userId, name: names.get(userId) ?? null };
+  };
+  router.post("/conflicts/dismiss", perm("/conflicts/dismiss", "POST"), handle(async (req, res) => {
+    const actor = await conflictActor(req);
+    if (!actor) return void res.status(401).json({ error: "unauthorized" });
+    return dismissConflicts(deps.getDb(), parseIds(req.body?.ids), actor, req.body?.note);
+  }));
+  router.get("/conflicts/:id", perm("/conflicts/:id", "GET"), handle(async (req) =>
+    getConflictDetail(deps.getDb(), parseConflictId(req.params.id))));
+  router.post("/conflicts/:id/resolve", perm("/conflicts/:id/resolve", "POST"), handle(async (req, res) => {
+    const actor = await conflictActor(req);
+    if (!actor) return void res.status(401).json({ error: "unauthorized" });
+    return resolveConflict(deps.getDb(), parseConflictId(req.params.id), req.body ?? {}, actor);
+  }));
+  router.post("/conflicts/:id/reopen", perm("/conflicts/:id/reopen", "POST"), handle(async (req) =>
+    reopenConflict(deps.getDb(), parseConflictId(req.params.id))));
   router.get("/pending-logs", perm("/pending-logs", "GET"), handle(async (req) =>
     listPendingLogs(deps.getDb(), parsePaging(req.query), { instanceId: await getEffectiveInstanceId(deps.getDb()), table: req.query.table })));
   router.get("/failed-rows", perm("/failed-rows", "GET"), handle(async (req) =>
     listFailedRowsPaged(deps.getDb(), parsePaging(req.query), { table: req.query.table })));
 
-  router.get("/ships", perm("/ships", "GET"), handle(async () => ({ ships: await listShips(deps.getDb()) })));
-  router.get("/fleet-overview", perm("/fleet-overview", "GET"), handle(async () => {
-    await office();
-    return getFleetOverview(deps.getDb());
-  }));
-  router.post("/ships", perm("/ships", "POST"), handle(async (req) => registerShip(deps.getDb(), req.body ?? {})));
-  router.post("/ships/:instanceId/rotate-key", perm("/ships/:instanceId/rotate-key", "POST"), handle(async (req) => rotateShipKey(deps.getDb(), req.params.instanceId)));
-  router.post("/ships/:instanceId/deactivate", perm("/ships/:instanceId/deactivate", "POST"), handle(async (req) => setShipActiveState(deps.getDb(), req.params.instanceId, false)));
-  router.post("/ships/:instanceId/activate", perm("/ships/:instanceId/activate", "POST"), handle(async (req) => setShipActiveState(deps.getDb(), req.params.instanceId, true)));
-  // Provisioning. Static paths first; the bundle route carries the ship's key in the body
-  // (it is checked against the stored hash) and answers with the file itself.
+  // The ship registry is the office's: a ship has no ships to manage. Same check as provisioning.
   const office = async () => {
     if (isShipInstance(await getEffectiveInstanceId(deps.getDb()))) {
       throw new SyncRequestError(409, "Provisioning is done on the office, not on a ship.");
     }
   };
+  router.get("/ships", perm("/ships", "GET"), handle(async () => { await office(); return { ships: await listShips(deps.getDb()) }; }));
+  router.get("/fleet-overview", perm("/fleet-overview", "GET"), handle(async () => {
+    await office();
+    return getFleetOverview(deps.getDb());
+  }));
+  router.post("/ships", perm("/ships", "POST"), handle(async (req) => { await office(); return registerShip(deps.getDb(), req.body ?? {}); }));
+  router.post("/ships/:instanceId/rotate-key", perm("/ships/:instanceId/rotate-key", "POST"), handle(async (req) => { await office(); return rotateShipKey(deps.getDb(), req.params.instanceId); }));
+  router.post("/ships/:instanceId/deactivate", perm("/ships/:instanceId/deactivate", "POST"), handle(async (req) => { await office(); return setShipActiveState(deps.getDb(), req.params.instanceId, false); }));
+  router.post("/ships/:instanceId/activate", perm("/ships/:instanceId/activate", "POST"), handle(async (req) => { await office(); return setShipActiveState(deps.getDb(), req.params.instanceId, true); }));
+  // Provisioning. Static paths first; the bundle route carries the ship's key in the body
+  // (it is checked against the stored hash) and answers with the file itself.
   router.get("/shore-url", perm("/shore-url", "GET"), handle(async () => ({ shoreUrl: await getPublicShoreUrl(deps.getDb()) })));
   router.put("/shore-url", perm("/shore-url", "PUT"), handle(async (req) => {
     await office();

@@ -5,9 +5,9 @@
 // the row before and after the write here, on the same executor (transaction)
 // as the write. A write that skips this is never sent to the other side.
 //
-// Nothing listens yet: the engine port sets the sink, which writes the field
-// log the way Technical's logFieldChanges() does. Until then a capture is a
-// no-op.
+// The sink is set at start-up (initSyncCapture.ts) and writes the field log the way
+// Technical's logFieldChanges() does. With no sink set (instance id missing, or a
+// capture error at start-up) a capture is a no-op and a loud error is logged.
 //
 // Contract, the same as Technical's field logger:
 // - `oldRow` null is an insert; both rows is an update. A soft delete is an

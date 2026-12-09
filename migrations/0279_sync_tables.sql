@@ -64,7 +64,8 @@ CREATE TABLE IF NOT EXISTS sync_settings (
 -- Directions follow the owner's answers of 26 Nov 2026:
 --   ONE_WAY_SHORE_TO_SHIP: only the office writes it.
 --   SHIP_ONLY: only the ship writes it; it goes ship to office.
---   BOTH_EDITABLE: both sides write it; on the same field the office wins.
+--   BOTH_EDITABLE: both sides write it; on the same field the owner of that field wins
+--   (fieldOwnership.ts: ship owns totals and vessel review, office owns office review).
 -- Rest Hours rows are scoped by their own vessel_id (it holds the vessel uuid).
 INSERT INTO sync_table_config (table_name, category, identity_column, scope_mode, vessel_column, notes) VALUES
   ('rh_vessel_records_v2',            'BOTH_EDITABLE',         'rh_vessel_uuid',      'own', 'vessel_id', 'Ship owns totals and vessel review; office owns office review status, date and lock.'),

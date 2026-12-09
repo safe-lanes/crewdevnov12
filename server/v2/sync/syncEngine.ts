@@ -32,6 +32,8 @@
 //   (TZ-2): a wrong clock turns stored times into wrong instants.
 // - One cycle at a time per vessel.
 
+import { currentTenantKey } from "./tenantKey";
+import { inApplyOrder } from "./applyOrder";
 import { randomUUID } from "node:crypto";
 import { applyFieldLogs, applyWholeRows, enableTriggerBypass, saveRowAliases } from "./syncApplier";
 import { countRowsAfter, gatherRows, readRowsByUuid } from "./syncGather";
@@ -44,6 +46,7 @@ import {
 } from "./syncRepository";
 import { getEffectiveInstanceId, isShipInstance } from "./syncRole";
 import { toWireLog, type Db } from "./syncService";
+import { syncDiag } from "./syncDiag";
 import type { ApplyContext, WireRows } from "./syncTypes";
 
 export type CycleStatus =
@@ -78,12 +81,22 @@ export interface EngineDeps {
 export const MAX_DRAIN_CYCLES = 20;
 const DEFAULT_MAX_PUSH_BYTES = 8 * 1024 * 1024;
 
-// One cycle at a time per vessel, in this process.
+// One cycle at a time per vessel, in this process. Kept per company (tenantKey.ts), like the other caches.
 const running = new Set<string>();
-let lastResult: (CycleResult & { finishedAt: string }) | null = null;
+const lastResults = new Map<string, CycleResult & { finishedAt: string }>();
+const runKey = (vesselUuid: string) => `${currentTenantKey()}|${vesselUuid}`;
+// What is known about each cycle that is running, so a stop in the middle can leave a record of it (syncStop.ts).
+const inFlight = new Map<string, { vesselUuid: string; batchId: string | null; startedAt: number }>();
+export const getInFlightCycles = () => {
+  const prefix = `${currentTenantKey()}|`;
+  return [...inFlight.entries()].filter(([k]) => k.startsWith(prefix)).map(([, v]) => ({ ...v }));
+};
 
-export const getEngineState = () => ({ running: [...running], last: lastResult });
-export const resetEngineState = () => { running.clear(); lastResult = null; };
+export const getEngineState = () => {
+  const prefix = `${currentTenantKey()}|`;
+  return { running: [...running].filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)), last: lastResults.get(currentTenantKey()) ?? null };
+};
+export const resetEngineState = () => { running.clear(); inFlight.clear(); lastResults.clear(); };
 
 const blank = (status: CycleStatus, errors: string[] = []): CycleResult => ({
   status, batchId: null, pushed: { rows: 0, logs: 0 }, pulled: { rows: 0, logs: 0 }, skipped: 0,
@@ -220,7 +233,7 @@ async function retryFailedRows(
   const ctx: ApplyContext = { receiverInstanceId: s.id, senderInstanceId: s.shoreId, batchId: s.batchId, vesselScope: s.vesselUuid };
   await db.transaction(async (tx) => {
     await enableTriggerBypass(tx);
-    for (const [table, list] of Object.entries<any[]>(resp.rows ?? {})) {
+    for (const [table, list] of await inApplyOrder(tx, Object.entries<any[]>(resp.rows ?? {}))) {
       const cfg = await getTableSyncConfig(tx, table);
       if (!cfg || cfg.category === "SHIP_ONLY") continue;
       const r = await applyWholeRows(tx, table, list, ctx, { insertOnly: cfg.category === "BOTH_EDITABLE" });
@@ -251,7 +264,7 @@ async function pullPhase(
   const tableOk: Record<string, boolean> = {};
   const applied = await db.transaction(async (tx) => {
     await enableTriggerBypass(tx); // keep the office's updated_at
-    for (const [table, list] of Object.entries<any[]>(resp.rows ?? {})) {
+    for (const [table, list] of await inApplyOrder(tx, Object.entries<any[]>(resp.rows ?? {}))) {
       const cfg = await getTableSyncConfig(tx, table);
       // The office may send ONE_WAY rows, and whole rows of shared tables. It must
       // never overwrite what only this ship writes.
@@ -315,12 +328,23 @@ async function pullPhase(
 
 // ------------------------------------------------------------------ cycle
 
+// One line in the sync log for a finished cycle (not for "busy", which did nothing).
+export function cycleLine(r: CycleResult): string {
+  const first = r.errors[0] ? `: ${r.errors[0].slice(0, 200)}` : "";
+  return `SYNC CYCLE ${r.status}: pushed ${r.pushed.rows} rows + ${r.pushed.logs} logs, pulled ${r.pulled.rows} rows + ${r.pulled.logs} logs, `
+    + `${r.errors.length} error(s) in ${r.durationMs} ms${r.batchId ? `, batch ${r.batchId}` : ""}${first}`;
+}
+
 export async function runCycle(deps: EngineDeps): Promise<CycleResult> {
   const t0 = Date.now();
   const { db } = deps;
   const finish = (r: CycleResult): CycleResult => {
     r.durationMs = Date.now() - t0;
-    lastResult = { ...r, finishedAt: new Date().toISOString() };
+    // "Busy" means another cycle is running: it must not replace the result of the last real one.
+    if (r.status !== "busy") {
+      lastResults.set(currentTenantKey(), { ...r, finishedAt: new Date().toISOString() });
+      syncDiag(cycleLine(r));
+    }
     return r;
   };
 
@@ -343,8 +367,9 @@ export async function runCycle(deps: EngineDeps): Promise<CycleResult> {
   }
   if (!clock.ok) return finish(blank("clock_not_ok", clock.problems));
 
-  if (running.has(settings.vesselUuid)) return finish(blank("busy", ["A sync is already running for this vessel."]));
-  running.add(settings.vesselUuid);
+  if (running.has(runKey(settings.vesselUuid))) return finish(blank("busy", ["A sync is already running for this vessel."]));
+  running.add(runKey(settings.vesselUuid));
+  inFlight.set(runKey(settings.vesselUuid), { vesselUuid: settings.vesselUuid, batchId: null, startedAt: t0 });
 
   const out = blank("ok");
   const client = (deps.makeClient ?? ((c) => createShoreClient(c)))({
@@ -354,6 +379,8 @@ export async function runCycle(deps: EngineDeps): Promise<CycleResult> {
   try {
     const init = await client.post("/api/sync/initiate", {});
     batchId = String(init.batchId);
+    const flight = inFlight.get(runKey(settings.vesselUuid));
+    if (flight) flight.batchId = batchId;
     out.batchId = batchId;
     const base = { id, vesselUuid: settings.vesselUuid, batchId, chunk: settings.chunkSize };
 
@@ -383,7 +410,8 @@ export async function runCycle(deps: EngineDeps): Promise<CycleResult> {
       try { await client.post("/api/sync/complete", { batchId, error: msg(e).slice(0, 500) }); } catch { /* the original error stands */ }
     }
   } finally {
-    running.delete(settings.vesselUuid);
+    running.delete(runKey(settings.vesselUuid));
+    inFlight.delete(runKey(settings.vesselUuid));
   }
 
   // The ship's own record of this cycle (the office keeps its own). It is written

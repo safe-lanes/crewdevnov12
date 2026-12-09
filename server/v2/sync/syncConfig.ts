@@ -6,6 +6,7 @@
 // few tables. The sink must not log those again, so they are read here too.
 
 import { sql } from "drizzle-orm";
+import { currentTenantKey } from "./tenantKey";
 
 export interface TableSyncConfig {
   tableName: string;
@@ -19,6 +20,9 @@ export interface TableSyncConfig {
   rowFilter: string | null;
   // For scopeMode 'parent': the join to the table that carries the vessel.
   parent: { table: string; fkColumn: string; identityColumn: string } | null;
+  // Rows of a pull or a push are applied in this order, lowest first (parent tables before the
+  // tables that point at them). Equal numbers keep the order they arrived in. Default 100.
+  applyOrder: number;
 }
 
 type Queryable = { execute: (q: any) => Promise<any> };
@@ -28,7 +32,8 @@ interface Loaded {
   triggerTables: Set<string>;
 }
 
-let cache: Loaded | null = null;
+// One entry per company database (see tenantKey.ts).
+const cache = new Map<string, Loaded>();
 
 const rowsOf = (res: any): any[] => res?.rows ?? res ?? [];
 
@@ -36,7 +41,7 @@ export async function refreshSyncConfig(db: Queryable): Promise<Map<string, Tabl
   const cfgRows = rowsOf(
     await db.execute(
       sql`SELECT table_name, category, identity_column, scope_mode, vessel_column, skip_columns,
-             row_filter, parent_table, parent_fk_column, parent_identity_column
+             row_filter, parent_table, parent_fk_column, parent_identity_column, apply_order
       FROM sync_table_config`,
     ),
   );
@@ -54,6 +59,7 @@ export async function refreshSyncConfig(db: Queryable): Promise<Map<string, Tabl
         r.parent_table && r.parent_fk_column && r.parent_identity_column
           ? { table: r.parent_table, fkColumn: r.parent_fk_column, identityColumn: r.parent_identity_column }
           : null,
+      applyOrder: Number.isFinite(Number(r.apply_order)) ? Number(r.apply_order) : 100,
     });
   }
   const trigRows = rowsOf(
@@ -65,13 +71,20 @@ export async function refreshSyncConfig(db: Queryable): Promise<Map<string, Tabl
       WHERE NOT tg.tgisinternal AND p.proname = 'sync_log_changes'
     `),
   );
-  cache = { tables, triggerTables: new Set(trigRows.map((r) => r.table_name)) };
+  const triggerTables = new Set<string>(trigRows.map((r) => r.table_name));
+  // No migration creates sync_log_changes(): it exists only where someone made it by hand. A table it
+  // covers is skipped by code capture (it would be logged twice), so say which ones, once per load.
+  if (triggerTables.size > 0) {
+    console.warn(`[Sync] Hand-made trigger sync_log_changes() found on: ${[...triggerTables].join(", ")}. Code capture skips these tables; a database built from the migrations has no such trigger.`);
+  }
+  cache.set(currentTenantKey(), { tables, triggerTables });
   return tables;
 }
 
 async function loaded(db: Queryable): Promise<Loaded> {
-  if (!cache) await refreshSyncConfig(db);
-  return cache!;
+  const key = currentTenantKey();
+  if (!cache.has(key)) await refreshSyncConfig(db);
+  return cache.get(key)!;
 }
 
 export async function getTableSyncConfig(db: Queryable, table: string): Promise<TableSyncConfig | undefined> {
@@ -96,10 +109,12 @@ export async function configuredTableNames(db: Queryable): Promise<string[]> {
 //   push: SHIP_ONLY (ship sends, shore receives)
 // BOTH_EDITABLE tables travel as field logs instead.
 export async function tablesByCategory(db: Queryable, category: string): Promise<TableSyncConfig[]> {
-  return [...(await loaded(db)).tables.values()].filter((c) => c.category === category);
+  return [...(await loaded(db)).tables.values()]
+    .filter((c) => c.category === category)
+    .sort((a, b) => a.applyOrder - b.applyOrder || a.tableName.localeCompare(b.tableName));
 }
 
 // For tests.
 export function resetSyncConfigCache(): void {
-  cache = null;
+  cache.clear();
 }

@@ -18,15 +18,21 @@
 // - The whole import is one transaction. Row counts are checked before it
 //   commits; any shortfall rolls everything back.
 // - The API key lives in the file in clear, so the file is a secret. It is never
-//   logged and never stored by the office (the office keeps only a hash).
+//   logged. The office stores it ENCRYPTED (syncKeyCrypto.ts) so it can hand the same
+//   key out again, plus a hash that the protocol checks.
+// - The file does not name a company. On a multi-company office the office finds the ship's
+//   company from the ship id in its master table (tenantInstances.ts), so the ship sends only
+//   its instance id and key (G5).
 
 import { timingSafeEqual } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { sql, type SQL } from "drizzle-orm";
 import { SyncRequestError, type Db } from "./syncService";
 import { generateApiKey, hashApiKey } from "./syncAuth";
+import { assertInstanceAvailable, publishShipToMaster } from "./tenantInstances";
 import { getEffectiveInstanceId, isShipInstance } from "./syncRole";
 import { countRealUsers } from "./shipBootstrap";
+import { syncDiag } from "./syncDiag";
 import {
   findShipByVessel, findShipWithHash, getSetting, getSyncSettings, insertShip, setSetting, setShipKey,
   type Queryable, type ShipWithKey,
@@ -74,6 +80,9 @@ export const PROVISION_TABLES: readonly ProvisionTable[] = [
   { table: "adm_menumaster_ac", scope: "all" },
   { table: "adm_rolemaster_ac", scope: "all" },
   { table: "adm_roleaccess_ac", scope: "all" },
+  // Rank list: planning, the crew-list import and Rest Hours join it on the ship. Without it the ship
+  // keeps whatever its migrations seeded (23 ranks on the lab ship against 40 on the office).
+  { table: "adm_company_ranks_v2", scope: "all" },
   { table: "crew_members_v2", scope: "crew" },
   { table: "crew_assignments", scope: "assigned" },
 ];
@@ -320,6 +329,27 @@ async function importTable(tx: Queryable, table: string, rows: Record<string, un
   }
 }
 
+// Rows are matched by id, but some reference tables have a second unique key (adm_menumaster_ac.name).
+// A ship built from different migrations can hold the same names under other ids (the office's menus
+// 92..95 are KPIs, Internal Comments, Internal Actions and Sync in a different order), and adding the
+// rows one by one then fails on the name, mid-swap. For the shared lists, which the office replaces
+// anyway, that case is retried inside a savepoint as a whole-table replace. A foreign key that still
+// points at a removed row fails loudly and nothing is saved.
+export async function importTableReplacing(tx: Queryable, t: ProvisionTable, rows: Record<string, unknown>[]): Promise<void> {
+  const nested = (tx as any).transaction as undefined | (<T>(fn: (x: Queryable) => Promise<T>) => Promise<T>);
+  try {
+    await (nested ? nested.call(tx, (x) => importTable(x, t.table, rows)) : importTable(tx, t.table, rows));
+  } catch (err: any) {
+    const code = err?.cause?.code ?? err?.code;
+    if (code !== "23505" || !replacesShipRows(t)) throw err;
+    const again = async (x: Queryable) => {
+      await x.execute(sql`DELETE FROM ${q(t.table)}`);
+      await importTable(x, t.table, rows);
+    };
+    await (nested ? nested.call(tx, again) : again(tx));
+  }
+}
+
 async function countPresent(tx: Queryable, table: string, ids: string[]): Promise<number> {
   const rows = rowsOf(
     await tx.execute(sql`
@@ -365,7 +395,7 @@ export async function importBundle(db: Db, bundleIn: ProvisioningBundle, options
     }
     for (const t of PROVISION_TABLES) {
       const rows = bundle.data.find((d) => d.table === t.table)!.rows;
-      await importTable(tx, t.table, rows);
+      await importTableReplacing(tx, t, rows);
     }
 
     // 4. Check before commit: every row of the file is now in the table.
@@ -588,6 +618,8 @@ export async function provisionShipForVessel(
   let newKey = false;
   if (!ship) {
     const instanceId = await freeShipId(db, v.name, v.vesselUuid);
+    // Multi-company: another company may already hold this ship id.
+    await assertInstanceAvailable(instanceId);
     const apiKey = generateApiKey();
     try {
       await insertShip(db, { instanceId, vesselUuid: v.vesselUuid, apiKeyHash: hashApiKey(apiKey), apiKey });
@@ -601,14 +633,23 @@ export async function provisionShipForVessel(
     newKey = created;
   }
   if (!ship.isActive) throw new SyncRequestError(409, "This ship is not active. Activate it first.");
+  // The stored key cannot be read (secret missing or changed): refuse. A new key here would
+  // silently cut off a ship that already runs with the old one.
+  if (ship.apiKeyUnreadable) {
+    throw new SyncRequestError(500, "The stored ship key cannot be decrypted. Check SYNC_KEY_ENCRYPTION_SECRET (it must be the one used when the ship was registered), or rotate the key on the Ships tab.");
+  }
   let key = ship.apiKey;
   if (!key) {
     key = generateApiKey();
     if (!(await setShipKey(db, ship.instanceId, key, hashApiKey(key)))) throw new SyncRequestError(404, "Unknown ship.");
     newKey = true;
   }
+  // Multi-company: the front door finds this ship's company and key in the master table. Written at
+  // every download, so a ship registered before that table existed is added the first time.
+  await publishShipToMaster({ instanceId: ship.instanceId, vesselUuid: ship.vesselUuid, apiKey: key });
   const bundle = await buildBundle(db, { instanceId: ship.instanceId, vesselUuid: ship.vesselUuid, shoreUrl, apiKey: key });
   await resetShipDelivery(db, ship.instanceId);
+  syncDiag(`PROVISIONING FILE MADE: ship ${ship.instanceId} (${created ? "new ship, new key" : newKey ? "new key" : "same key"}), ${bundle.manifest.totalRows} rows`);
   return {
     fileName: `${ship.instanceId}-provisioning.json.gz`,
     file: encodeBundle(bundle),
@@ -642,9 +683,16 @@ export async function checkImportTarget(db: Queryable, bundleInstanceId: string)
 // Decode, check the target, import. The file arrives as raw bytes.
 export async function importBundleFile(db: Db, file: Buffer, options: ImportOptions = {}): Promise<ImportResult> {
   if (!file || file.length === 0) throw new SyncRequestError(400, "No file was sent.");
-  const bundle = decodeBundle(file);
-  await checkImportTarget(db, bundle.manifest.instanceId);
-  return importBundle(db, bundle, options);
+  try {
+    const bundle = decodeBundle(file);
+    await checkImportTarget(db, bundle.manifest.instanceId);
+    const result = await importBundle(db, bundle, options);
+    syncDiag(`PROVISIONING FILE IMPORTED: ship ${result.instanceId}, ${result.totalRows} rows in ${result.tables.length} tables`);
+    return result;
+  } catch (err: any) {
+    syncDiag(`PROVISIONING IMPORT REFUSED: ${err?.message ?? err}`);
+    throw err;
+  }
 }
 
 // A ship is "blank" until its first provisioning file is imported: it holds no API

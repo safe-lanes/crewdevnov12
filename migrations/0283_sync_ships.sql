@@ -6,8 +6,9 @@
 -- key. Every protocol call is scoped to that vessel; the request cannot choose
 -- another one.
 --
--- The key is stored as a SHA-256 hash; the clear key is shown once, when the ship
--- is registered or its key is rotated. api_key_hash is never returned by the API.
+-- The protocol checks a SHA-256 hash (api_key_hash), which is never returned by the API.
+-- (Migration 0290 later added api_key, the key itself, kept encrypted by the office since
+-- 7 Dec 2026 so the same key can be handed out again at every provisioning download.)
 --
 -- Safe to re-run.
 

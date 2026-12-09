@@ -4,7 +4,7 @@
 //   pending logs   this instance's changes not yet accepted by the other side (sync_field_log)
 //   failed rows    rows this ship could not apply yet (sync_failed_rows, migration 0287)
 //
-// Nothing here writes. Every list is paged (default 20, at most 100) and can be
+// Nothing here writes (settling a conflict is in syncConflictResolve.ts). Every list is paged (default 20, at most 100) and can be
 // exported whole (up to 5 000 rows) for a CSV. Filters are whitelisted and passed as
 // SQL parameters; a value that is not on the list is refused with a 400, never
 // passed through. Long text is cut on the server so one huge value cannot bloat the
@@ -25,6 +25,8 @@ export const ERROR_MAX_CHARS = 300;
 
 export const BATCH_STATUSES = ["started", "completed", "partial", "failed"] as const;
 export const CONFLICT_RESOLUTIONS = ["local_kept", "incoming_applied", "unique_key", "merged"] as const;
+// Where a conflict stands in the review (migration 0293): new ones are open.
+export const CONFLICT_STATUSES = ["open", "resolved", "dismissed"] as const;
 
 export interface Paging { page: number; pageSize: number }
 export interface Page<T> { items: T[]; total: number; page: number; pageSize: number }
@@ -137,10 +139,86 @@ export interface ConflictItem {
   incomingValue: string | null;
   localChangedAt: string | null;
   incomingChangedAt: string | null;
+  // Who made each change: the person's name when it can be found, otherwise the id it was logged with.
+  localChangedBy: string | null;
+  incomingChangedBy: string | null;
   resolution: string;
   sender: string | null;
   receiver: string;
   batchId: string | null;
+  // The review state (migration 0293).
+  status: string;
+  resolvedChoice: "local" | "incoming" | null;
+  resolvedBy: string | null;
+  resolvedAt: string | null;
+  note: string | null;
+  // A cheap check only: open and about one field. The detail call says whether it can be settled now.
+  canChoose: boolean;
+}
+
+// The columns every conflict read needs, in one place.
+export const CONFLICT_COLUMNS = sql`
+  id, created_at, table_name, row_uuid, field_name, local_value, incoming_value,
+  local_changed_at, incoming_changed_at, resolution, sender_instance_id, receiver_instance_id, batch_id,
+  status, resolved_choice, resolved_by_user_id, resolved_by_name, resolved_at, resolution_note,
+  local_changed_by, incoming_changed_by`;
+
+// A user id as a person would read it: their name, else "System", else "User #12", else the text as logged.
+export function userLabel(id: string | null | undefined, names: Map<string, string>): string | null {
+  if (!id) return null;
+  const name = names.get(id);
+  if (name) return name;
+  if (id === "system") return "System";
+  return /^\d+$/.test(id) ? `User #${id}` : id;
+}
+
+function nameOfUser(r: Record<string, unknown>): string | null {
+  const text = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
+  return text(r.display_name) ?? text(r.fullname) ?? text(`${text(r.firstname) ?? ""} ${text(r.lastname) ?? ""}`);
+}
+
+// Names for the user ids a conflict was logged with. An id is the number of the signed-in user or
+// their user_uuid (the Rest Hours screens send their own). Best effort: an id that is not found has no name.
+export async function lookupUserNames(db: Queryable, ids: Array<string | null | undefined>): Promise<Map<string, string>> {
+  const wanted = [...new Set(ids.filter((i): i is string => typeof i === "string" && i !== "" && i !== "system"))];
+  const names = new Map<string, string>();
+  if (wanted.length === 0) return names;
+  try {
+    const list = sql.join(wanted.map((w) => sql`${w}`), sql`, `);
+    const found = rowsOf(await db.execute(sql`
+      SELECT id::text AS id, user_uuid, display_name, fullname, firstname, lastname
+      FROM master_users
+      WHERE id::text IN (${list}) OR user_uuid IN (${list})
+    `));
+    for (const r of found) {
+      const name = nameOfUser(r);
+      if (!name) continue;
+      names.set(String(r.id), name);
+      if (r.user_uuid) names.set(String(r.user_uuid), name);
+    }
+  } catch {
+    /* no names: the ids are shown */
+  }
+  return names;
+}
+
+// One conflict row as the API describes it. valueMax cuts the two values (the list shortens them, the detail does not).
+export function mapConflict(r: Record<string, any>, names: Map<string, string>, valueMax: number | null): ConflictItem {
+  const cut = (v: unknown) => (valueMax === null ? (v === null || v === undefined ? null : String(v)) : truncate(v, valueMax));
+  const status = String(r.status ?? "open");
+  return {
+    id: String(r.id), createdAt: iso(r.created_at), table: String(r.table_name), rowUuid: String(r.row_uuid),
+    recordLabel: null,
+    field: r.field_name ?? null, localValue: cut(r.local_value), incomingValue: cut(r.incoming_value),
+    localChangedAt: iso(r.local_changed_at), incomingChangedAt: iso(r.incoming_changed_at),
+    localChangedBy: userLabel(r.local_changed_by, names), incomingChangedBy: userLabel(r.incoming_changed_by, names),
+    resolution: String(r.resolution), sender: r.sender_instance_id ?? null, receiver: String(r.receiver_instance_id),
+    batchId: r.batch_id ?? null,
+    status, resolvedChoice: r.resolved_choice === "local" || r.resolved_choice === "incoming" ? r.resolved_choice : null,
+    resolvedBy: r.resolved_by_name ?? userLabel(r.resolved_by_user_id, names), resolvedAt: iso(r.resolved_at),
+    note: r.resolution_note ?? null,
+    canChoose: status === "open" && !!r.field_name,
+  };
 }
 
 // A day as YYYY-MM-DD (a real date), or nothing.
@@ -156,15 +234,17 @@ function dayFilter(name: string, value: unknown): string | undefined {
 
 export async function listConflicts(
   db: Queryable, paging: Paging,
-  filters: { resolution?: unknown; table?: unknown; from?: unknown; to?: unknown } = {},
+  filters: { resolution?: unknown; status?: unknown; table?: unknown; from?: unknown; to?: unknown } = {},
 ): Promise<Page<ConflictItem>> {
   const resolution = oneOf("resolution", filters.resolution, CONFLICT_RESOLUTIONS);
+  const status = oneOf("status", filters.status, CONFLICT_STATUSES);
   const table = await tableFilter(db, filters.table);
   const from = dayFilter("from", filters.from);
   const to = dayFilter("to", filters.to);
   if (from && to && from > to) throw new SyncRequestError(400, "from must not be after to.");
   const parts: SQL[] = [];
   if (resolution) parts.push(sql`resolution = ${resolution}`);
+  if (status) parts.push(sql`status = ${status}`);
   if (table) parts.push(sql`table_name = ${table}`);
   // Whole days in UTC: from the start of "from" up to the end of "to".
   if (from) parts.push(sql`created_at >= (${from}::date)::timestamptz`);
@@ -172,19 +252,12 @@ export async function listConflicts(
   const w = where(parts);
   const total = Number(rowsOf(await db.execute(sql`SELECT count(*)::int AS n FROM sync_conflict_log ${w}`))[0]?.n ?? 0);
   const rows = rowsOf(await db.execute(sql`
-    SELECT id, created_at, table_name, row_uuid, field_name, local_value, incoming_value,
-           local_changed_at, incoming_changed_at, resolution, sender_instance_id, receiver_instance_id, batch_id
+    SELECT ${CONFLICT_COLUMNS}
     FROM sync_conflict_log ${w}
     ORDER BY created_at DESC, id DESC ${limitOffset(paging)}
   `));
-  const items: ConflictItem[] = rows.map((r) => ({
-    id: String(r.id), createdAt: iso(r.created_at), table: String(r.table_name), rowUuid: String(r.row_uuid),
-    recordLabel: null,
-    field: r.field_name ?? null, localValue: truncate(r.local_value, CONFLICT_VALUE_MAX_CHARS),
-    incomingValue: truncate(r.incoming_value, CONFLICT_VALUE_MAX_CHARS), localChangedAt: iso(r.local_changed_at),
-    incomingChangedAt: iso(r.incoming_changed_at), resolution: String(r.resolution),
-    sender: r.sender_instance_id ?? null, receiver: String(r.receiver_instance_id), batchId: r.batch_id ?? null,
-  }));
+  const names = await lookupUserNames(db, rows.flatMap((r) => [r.local_changed_by, r.incoming_changed_by, r.resolved_by_user_id]));
+  const items: ConflictItem[] = rows.map((r) => mapConflict(r, names, CONFLICT_VALUE_MAX_CHARS));
   await addRecordLabels(db, items);
   return { total, ...paging, items };
 }
@@ -237,6 +310,9 @@ export async function addRecordLabels(db: Queryable, items: ConflictItem[]): Pro
 export interface ConflictSummary {
   total: number;
   last7Days: number;
+  // Still waiting for a person (status open), and every status with its count.
+  open: number;
+  byStatus: Record<string, number>;
   byResolution: Record<string, number>;
   // Tables that have conflicts, most first. Feeds the table filter of the review page.
   tables: Array<{ table: string; count: number }>;
@@ -244,9 +320,11 @@ export interface ConflictSummary {
 
 export async function conflictSummary(db: Queryable): Promise<ConflictSummary> {
   const head = rowsOf(await db.execute(sql`
-    SELECT count(*)::int AS total, count(*) FILTER (WHERE created_at >= now() - interval '7 days')::int AS recent
+    SELECT count(*)::int AS total, count(*) FILTER (WHERE created_at >= now() - interval '7 days')::int AS recent,
+           count(*) FILTER (WHERE status = 'open')::int AS open_n
     FROM sync_conflict_log
   `))[0] ?? {};
+  const byStatus = rowsOf(await db.execute(sql`SELECT status, count(*)::int AS n FROM sync_conflict_log GROUP BY status`));
   const byRes = rowsOf(await db.execute(sql`SELECT resolution, count(*)::int AS n FROM sync_conflict_log GROUP BY resolution`));
   const byTable = rowsOf(await db.execute(sql`
     SELECT table_name, count(*)::int AS n FROM sync_conflict_log GROUP BY table_name ORDER BY n DESC, table_name
@@ -254,6 +332,8 @@ export async function conflictSummary(db: Queryable): Promise<ConflictSummary> {
   return {
     total: Number(head.total ?? 0),
     last7Days: Number(head.recent ?? 0),
+    open: Number(head.open_n ?? 0),
+    byStatus: Object.fromEntries(byStatus.map((r) => [String(r.status), Number(r.n)])),
     byResolution: Object.fromEntries(byRes.map((r) => [String(r.resolution), Number(r.n)])),
     tables: byTable.map((r) => ({ table: String(r.table_name), count: Number(r.n) })),
   };

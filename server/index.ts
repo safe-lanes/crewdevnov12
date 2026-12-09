@@ -12,8 +12,12 @@ import assistantServiceRoutes from "./v2/assistant/serviceRoutes";
 import { crewingAlertEngine } from "./v2/alerts/crewingAlertEngine";
 import { autoSyncScheduler } from "./v2/sync/autoSyncScheduler";
 import { syncPruneScheduler } from "./v2/sync/syncPrune";
+import { syncDriftScheduler } from "./v2/sync/syncDrift";
+import { syncHealthScheduler } from "./v2/sync/syncHealthScheduler";
+import { stopRunningSync } from "./v2/sync/syncStop";
+import { shutdownWaitMs } from "./v2/sync/syncShutdown";
 import { initSyncCapture } from "./v2/sync/initSyncCapture";
-import { runBootstrapAtStartup } from "./v2/sync/shipBootstrap";
+import { runSyncStartupTasks } from "./v2/sync/syncStartup";
 import { getBaseDb } from "./v2/db";
 
 const app = express();
@@ -92,7 +96,8 @@ app.use((req, res, next) => {
   // Ship-office sync: start recording field changes (SYN-01)
   await initSyncCapture(getBaseDb);
   // Blank ship: make the first admin named in SHIP_BOOTSTRAP_ADMIN_ID so they can open Sync and import.
-  await runBootstrapAtStartup(getBaseDb() as any, log);
+  // Office: encrypt ship keys still stored in clear text. Per company on a multi-company office.
+  await runSyncStartupTasks(log);
 
   // Assistant live data (service-to-service, stage 2): authenticated by service secret + signed identity in
   // its own service; mounted before the browser-token middlewares (see server/v2/assistant/serviceRoutes.ts)
@@ -148,6 +153,10 @@ app.use((req, res, next) => {
     void autoSyncScheduler.start().catch((err) => log(`Automatic sync not started: ${err?.message || err}`));
     // Once a day, on ships and the office: remove old sync bookkeeping that is no longer needed.
     syncPruneScheduler.start();
+    // Once a day: does each row still agree with the newest change this machine logged for it?
+    syncDriftScheduler.start();
+    // Every few hours: one line in the sync log with the health of sync.
+    syncHealthScheduler.start();
   });
 
   // Handle port conflicts explicitly
@@ -171,21 +180,28 @@ app.use((req, res, next) => {
     crewingAlertEngine.stop();
     autoSyncScheduler.stop();
     syncPruneScheduler.stop();
-    httpServer.close(async () => {
-      log('HTTP server closed.');
-      await tenantConnectionManager.closeAll();
-      process.exit(0);
+    syncDriftScheduler.stop();
+    syncHealthScheduler.stop();
+    // A sync cycle that is running gets a few seconds to finish (SYNC_SHUTDOWN_WAIT_MS); if it does not, its
+    // batch is marked interrupted. After an uncaught error there is no waiting, only the marking.
+    const crashed = signal === 'UNCAUGHT_EXCEPTION' || signal === 'UNHANDLED_REJECTION';
+    void stopRunningSync(log, crashed ? 0 : undefined).finally(() => {
+      httpServer.close(async () => {
+        log('HTTP server closed.');
+        await tenantConnectionManager.closeAll();
+        process.exit(0);
+      });
+      // Immediately destroy all open keep-alive connections so the port is
+      // released without waiting for clients to close their end.
+      httpServer.closeAllConnections();
     });
-    // Immediately destroy all open keep-alive connections so the port is
-    // released without waiting for clients to close their end.
-    httpServer.closeAllConnections();
 
-    // Force close after 10 seconds if connections still haven't drained.
+    // Force close if connections still haven't drained: 10 seconds after the sync wait.
     // Exit 0 so PM2 treats this as a clean stop, not a crash.
     setTimeout(() => {
       log('Forcing server close after 10 seconds...');
       process.exit(0);
-    }, 10000);
+    }, shutdownWaitMs() + 10000);
   };
 
   // Listen for termination signals

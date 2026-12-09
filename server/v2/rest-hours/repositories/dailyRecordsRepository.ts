@@ -6,8 +6,10 @@ import type {
   InsertRhDailyRecordV2,
 } from "../../../../shared/v2/rest-hours/types";
 import { liveRhDailyRecordColumns, rankMatches } from "../../shared/ranks/liveRestHoursRankColumns";
-import { v4 as uuidv4 } from "uuid";
-import { capturedInsert, capturedUpdate } from "../../sync/capturedWrite";
+import { rhDailyMonthRankUuid } from "../utils/rhUuid";
+import { insertOnNaturalKey } from "../utils/naturalKeyInsert";
+import { captureChange } from "../../sync/changeCapture";
+import { actorOf, capturedUpdate, inTx, lockByUuid, readWithColumns } from "../../sync/capturedWrite";
 
 export class DailyRecordsRepository {
   async findAll(filters?: {
@@ -102,9 +104,27 @@ export class DailyRecordsRepository {
 
   async create(
     data: Omit<InsertRhDailyRecordV2, "rhDailyUuid">, tx?: any): Promise<RhDailyRecordV2> {
-    return capturedInsert<RhDailyRecordV2>(tx, rhDailyRecordsV2, "rhDailyUuid", {
-      ...data,
-      rhDailyUuid: uuidv4(),
+    // The id comes from the key (G18), so the office and a ship that each make
+    // this crew-month give the same row the same uuid, and the unique index (live
+    // rows only, 0291) decides: a second create updates the live row.
+    const uuid = rhDailyMonthRankUuid(data.vesselId, data.crewMemberId, data.monthYear, data.rank);
+    return inTx(tx, async (db) => {
+      // The row as it was (it may exist and be updated or revived): needed for the capture.
+      const old = await lockByUuid(db, rhDailyRecordsV2, "rhDailyUuid", uuid);
+      const row = await insertOnNaturalKey(db, rhDailyRecordsV2, {
+        uuidColumn: "rhDailyUuid",
+        uuid,
+        keyColumns: ["crewMemberId", "vesselId", "monthYear", "rank"],
+        values: data,
+      });
+      await captureChange(db, {
+        table: rhDailyRecordsV2, rowUuid: row.rhDailyUuid, oldRow: old ?? null, newRow: row,
+        actorUuid: actorOf(data),
+      });
+      // Capture saw the saved row; the caller gets the rank as shown now (Rank Master).
+      return (await readWithColumns<RhDailyRecordV2>(
+        db, rhDailyRecordsV2, "rhDailyUuid", row.rhDailyUuid, liveRhDailyRecordColumns, row,
+      )) as RhDailyRecordV2;
     });
   }
 
@@ -112,7 +132,8 @@ export class DailyRecordsRepository {
     rhDailyUuid: string,
     data: Partial<InsertRhDailyRecordV2>, tx?: any): Promise<RhDailyRecordV2 | undefined> {
     return capturedUpdate<RhDailyRecordV2>(
-      tx, rhDailyRecordsV2, "rhDailyUuid", rhDailyUuid, { ...data, updatedAt: new Date() });
+      tx, rhDailyRecordsV2, "rhDailyUuid", rhDailyUuid, { ...data, updatedAt: new Date() },
+      undefined, undefined, liveRhDailyRecordColumns);
   }
 
   async softDelete(rhDailyUuid: string, tx?: any): Promise<boolean> {

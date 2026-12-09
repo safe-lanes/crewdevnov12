@@ -116,7 +116,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 interface TableStatsView {
   fieldLog: { total: number; waiting: number };
   batches: { total: number; running: number };
-  conflicts: { total: number };
+  conflicts: { total: number; open: number };
   failedRows: { total: number };
 }
 
@@ -191,7 +191,7 @@ export function SyncSettingsCard() {
             </Field>
             {test && <div className={`rounded-md border p-2 text-sm ${toneBox[connectionTone(test)]}`} data-testid="settings-test-result">{test.message}</div>}
             <div className="flex flex-wrap gap-4">
-              <Field label="Rows per request" hint="10 to 2000">{input("chunkSize")}</Field>
+              <Field label="Rows per request" hint="10 to 1000">{input("chunkSize")}</Field>
               <Field label="Wait for an answer (seconds)" hint="60 to 600 (satellite links need time)">{input("timeoutSeconds")}</Field>
             </div>
           </div>
@@ -220,7 +220,7 @@ export function SyncSettingsCard() {
           </div>
           {stats.data && (
             <p className="text-xs text-gray-400" data-testid="table-stats">
-              Stored: {stats.data.fieldLog.total.toLocaleString("en-US")} changes ({stats.data.fieldLog.waiting.toLocaleString("en-US")} waiting), {stats.data.batches.total.toLocaleString("en-US")} sync records, {stats.data.conflicts.total.toLocaleString("en-US")} conflicts, {stats.data.failedRows.total.toLocaleString("en-US")} stuck rows.
+              Stored: {stats.data.fieldLog.total.toLocaleString("en-US")} changes ({stats.data.fieldLog.waiting.toLocaleString("en-US")} waiting), {stats.data.batches.total.toLocaleString("en-US")} sync records, {stats.data.conflicts.total.toLocaleString("en-US")} conflicts ({stats.data.conflicts.open.toLocaleString("en-US")} open), {stats.data.failedRows.total.toLocaleString("en-US")} stuck rows.
             </p>
           )}
         </div>
