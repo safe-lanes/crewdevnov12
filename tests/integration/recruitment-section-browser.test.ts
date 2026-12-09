@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import { Pool } from "pg";
 import { cleanupRecruitmentTestHistory } from "../helpers/recruitment-history-cleanup";
+import { isExpectedRecruitmentReadAbort } from "../helpers/recruitment-transport-abort";
 import { screeningParents, screeningChildren } from "../../shared/recruitment-screening-access.mjs";
 import { fileStorageService } from "../../server/v2/shared/fileStorageService";
 import { screeningQuestionnaires } from "../../shared/recruitment-screening-questions";
@@ -18,13 +19,19 @@ const roleName = `TEST ONLY section browser ${role.slice(0, 8)}`;
 const secondActorName = `TEST ONLY Second Interviewer ${secondActor.slice(0, 8)}`;
 const out = "generated-artifacts/recruitment-section-browser";
 const inFlight = new Set<Promise<unknown>>();
-const navigating = new Set<BrowserContext>(), transportErrors: string[] = [];
+const navigating = new Set<BrowserContext>(), closing = new Set<BrowserContext>(), transportErrors: string[] = [];
 async function drain() { while (inFlight.size) await Promise.allSettled([...inFlight]); }
 async function closeContext(context: BrowserContext) {
   await drain();
   navigating.add(context);
-  await context.close();
-  await drain();
+  closing.add(context);
+  try {
+    await context.close();
+    await drain();
+  } finally {
+    closing.delete(context);
+    navigating.delete(context);
+  }
 }
 async function cleanupC1(candidate: string) {
   const cleanup=await pool.connect();
@@ -160,8 +167,12 @@ async function open(candidate: string,expectedSections=8,prepareOnly=false,sessi
         const response = await route.fetch({ url: `${process.env.TEST_API_URL}${url.pathname}${url.search}` });
         await route.fulfill({ response });
       } catch (error) {
-        const expectedReadAbort = navigating.has(context) && ["GET", "HEAD"].includes(route.request().method())
-          && /ECONNRESET|closed|aborted|cancel/i.test(String(error));
+        const expectedReadAbort = isExpectedRecruitmentReadAbort({
+          method: route.request().method(),
+          error,
+          isNavigating: navigating.has(context),
+          isClosingContext: closing.has(context),
+        });
         if (!expectedReadAbort) transportErrors.push(`${route.request().method()} ${url.pathname}: ${String(error).split("\n")[0]}`);
         await route.abort().catch(() => {});
       }
