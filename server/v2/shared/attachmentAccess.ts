@@ -165,7 +165,8 @@ export const crewAttachmentAccess = attachmentGuard(async req => {
   if (list && !["enriched", "details", "by-emp-no", "reactivated"].includes(list[1].toLowerCase()))
     await authorizeAttachmentSubject(req, "Crew Database", decodeURIComponent(list[1]));
   const employee = req.path.match(/^\/crew\/by-emp-no\/([^/]+)(?:\/|$)/i);
-  if (employee) {
+  const isPromotionDashboard = /^\/crew\/by-emp-no\/[^/]+\/dashboard\/?$/i.test(req.path);
+  if (employee && !isPromotionDashboard) {
     const rows = (await getDb().execute(sql`SELECT crew_uuid FROM crew_members_v2
       WHERE emp_no=${decodeURIComponent(employee[1])} AND NOT coalesce(is_deleted,false)`)).rows;
     if (rows.length !== 1) throw new AttachmentAccessError(404);

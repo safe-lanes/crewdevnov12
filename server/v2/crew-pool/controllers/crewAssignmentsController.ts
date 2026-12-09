@@ -1,4 +1,6 @@
 import { Request, Response } from "express";
+import { briefingVisible } from "../briefingReadScope";
+import { seaServiceVisible } from "../seaServiceReadScope";
 import { crewAssignmentsService } from "../services";
 import { insertCrewAssignmentSchema } from "@shared/v2/crew-pool/types";
 import { z } from "zod";
@@ -18,6 +20,9 @@ const signOffSchema = z.object({
 
 export const crewAssignmentsController = {
   async getAll(req: Request, res: Response) {
+    if (!briefingVisible() && !seaServiceVisible()) {
+      return res.status(403).json({ error: "Restricted" });
+    }
     try {
       const { crewUuid } = req.params;
       const assignments = await crewAssignmentsService.getAll(crewUuid);
