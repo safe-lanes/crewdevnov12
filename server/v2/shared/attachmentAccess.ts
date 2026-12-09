@@ -6,6 +6,7 @@ import { resolveRequestRole } from "../auth/roleResolutionService";
 import { resolveTrustedVesselScope } from "../company-forms/trustedPrincipalService";
 import {briefingVisible} from "../crew-pool/briefingReadScope";
 import { travelIdVisible } from "../crew-pool/travelIdReadScope";
+import { trainingCertVisible } from "../crew-pool/trainingCertReadScope";
 import { seaServiceVisible } from "../crew-pool/seaServiceReadScope";
 
 /** Identifiers below are code-owned, never interpolated from request data. */
@@ -99,6 +100,9 @@ export async function authorizeAttachment(req: Request, owner: AttachmentOwner, 
     const error=new AttachmentAccessError(403);error.message="Restricted";throw error;
   }
   if(["crew_documents_attachments","crew_visas_attachments"].includes(owner.table)&&!travelIdVisible()){
+    const error=new AttachmentAccessError(403);error.message="Restricted";throw error;
+  }
+  if(["crew_education_attachments","crew_licenses_attachments","crew_training_attachments"].includes(owner.table)&&!trainingCertVisible()){
     const error=new AttachmentAccessError(403);error.message="Restricted";throw error;
   }
   if(owner.table==="crew_sea_service_attachments"&&!seaServiceVisible()){

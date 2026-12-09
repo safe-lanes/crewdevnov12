@@ -1898,17 +1898,26 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             : detailedCrewData.visas
               ? JSON.parse(detailedCrewData.visas)
               : [];
-        const serverEdu = Array.isArray(detailedCrewData.education) 
-          ? detailedCrewData.education 
-          : detailedCrewData.education 
-            ? JSON.parse(detailedCrewData.education) 
-            : [];
-        const serverLicenses = (Array.isArray(detailedCrewData.licenses) 
-          ? detailedCrewData.licenses 
-          : detailedCrewData.licenses 
-            ? JSON.parse(detailedCrewData.licenses) 
-            : []).map((l: any) => ({ ...l, fromDatabase: !!(l.licenseId && l.licenseId.trim()) }));
+        const trainingCertRestricted = detailedCrewData.trainingCertAccess === "Restricted" ||
+          detailedCrewData.education === "Restricted" ||
+          detailedCrewData.licenses === "Restricted" ||
+          detailedCrewData.trainingCourses === "Restricted";
+        const serverEdu = trainingCertRestricted
+          ? []
+          : Array.isArray(detailedCrewData.education) 
+            ? detailedCrewData.education 
+            : detailedCrewData.education 
+              ? JSON.parse(detailedCrewData.education) 
+              : [];
+        const serverLicenses = trainingCertRestricted
+          ? []
+          : (Array.isArray(detailedCrewData.licenses) 
+            ? detailedCrewData.licenses 
+            : detailedCrewData.licenses 
+              ? JSON.parse(detailedCrewData.licenses) 
+              : []).map((l: any) => ({ ...l, fromDatabase: !!(l.licenseId && l.licenseId.trim()) }));
         const serverTraining = (() => {
+          if (trainingCertRestricted) return [];
           const raw = (Array.isArray(detailedCrewData.trainingCourses) 
             ? detailedCrewData.trainingCourses 
             : detailedCrewData.trainingCourses 
@@ -9140,6 +9149,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       if (!freshTravelIdAllowed) {
         pdfFormData.documents = [];
         pdfFormData.visas = [];
+      }
+      const freshTrainingCertAllowed = canViewSection('D') && freshProfile.trainingCertAccess !== "Restricted";
+      pdfFormData.trainingCertAccess = freshTrainingCertAllowed ? "Allowed" : "Restricted";
+      if (!freshTrainingCertAllowed) {
+        pdfFormData.education = [];
+        pdfFormData.licenses = [];
+        pdfFormData.trainingCourses = [];
       }
       const freshSeaServiceAllowed = canViewSection('E') && freshProfile.seaServiceAccess !== "Restricted";
       pdfFormData.seaServiceAccess = freshSeaServiceAllowed ? "Allowed" : "Restricted";

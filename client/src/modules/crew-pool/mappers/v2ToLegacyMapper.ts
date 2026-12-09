@@ -967,9 +967,10 @@ export function mapV2FullProfileToLegacy(v2Profile: any): any {
     travelIdAccess: v2Profile.travelIdAccess,
     documents: Array.isArray(v2Profile.documents) ? v2Profile.documents.map(mapV2DocumentToLegacy) : [],
     visas: Array.isArray(v2Profile.visas) ? v2Profile.visas.map(mapV2VisaToLegacy) : [],
-    education: (v2Profile.education || []).map(mapV2EducationToLegacy),
-    licenses: (v2Profile.licenses || []).map(mapV2LicenseToLegacy),
-    trainingCourses: (v2Profile.trainingCourses || []).map(mapV2TrainingCourseToLegacy),
+    trainingCertAccess: v2Profile.trainingCertAccess,
+    education: Array.isArray(v2Profile.education) ? v2Profile.education.map(mapV2EducationToLegacy) : [],
+    licenses: Array.isArray(v2Profile.licenses) ? v2Profile.licenses.map(mapV2LicenseToLegacy) : [],
+    trainingCourses: Array.isArray(v2Profile.trainingCourses) ? v2Profile.trainingCourses.map(mapV2TrainingCourseToLegacy) : [],
     seaServiceAccess: v2Profile.seaServiceAccess,
     currentCompanySeaService: Array.isArray(v2Profile.seaService)
       ? v2Profile.seaService

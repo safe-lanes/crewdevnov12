@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { trainingCertVisible } from "../trainingCertReadScope";
 import { crewEducationService } from "../services";
 import { insertCrewEducationSchema } from "@shared/v2/crew-pool/types";
 import { z } from "zod";
@@ -48,6 +49,7 @@ async function persistIncoming(
 
 export const crewEducationController = {
   async getAll(req: Request, res: Response) {
+    if (!trainingCertVisible()) return res.status(403).json({ error: "Restricted" });
     try {
       const { crewUuid } = req.params;
       const education = await crewEducationService.getAll(crewUuid);

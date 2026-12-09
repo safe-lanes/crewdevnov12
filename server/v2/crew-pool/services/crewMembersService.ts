@@ -81,9 +81,10 @@ interface CrewFullProfile {
   documents: any[] | "Restricted";
   visas: any[] | "Restricted";
   travelIdAccess?: "Allowed" | "Restricted";
-  education: any[];
-  licenses: any[];
-  trainingCourses: any[];
+  education: any[] | "Restricted";
+  licenses: any[] | "Restricted";
+  trainingCourses: any[] | "Restricted";
+  trainingCertAccess?: "Allowed" | "Restricted";
   seaService: any[] | "Restricted";
   seaServiceAccess?: "Allowed" | "Restricted";
   medicals: any[];
@@ -116,6 +117,7 @@ function applyAuditUser<T extends object>(data: T, isCreate = false): T & { crea
 import {briefingReadCondition,briefingVisible,briefingReadState} from "../briefingReadScope";
 import {personalColumns,personalDetailColumns,personalReadCondition,personalVisible,personalReadState} from "../personalReadScope";
 import {travelIdReadCondition,travelIdVisible,travelIdReadState} from "../travelIdReadScope";
+import {trainingCertReadCondition,trainingCertVisible,trainingCertReadState} from "../trainingCertReadScope";
 import {seaServiceReadCondition,seaServiceVisible,seaServiceReadState} from "../seaServiceReadScope";
 
 export const crewMembersService = {
@@ -1290,7 +1292,8 @@ export const crewMembersService = {
         .where(
           and(
             eq(crewEducation.crewUuid, crewUuid),
-            eq(crewEducation.isDeleted, false)
+            eq(crewEducation.isDeleted, false),
+            trainingCertReadCondition()
           )
         )
         .orderBy(asc(crewEducation.sortOrder), asc(crewEducation.createdAt)),
@@ -1300,7 +1303,8 @@ export const crewMembersService = {
         .where(
           and(
             eq(crewLicenses.crewUuid, crewUuid),
-            eq(crewLicenses.isDeleted, false)
+            eq(crewLicenses.isDeleted, false),
+            trainingCertReadCondition()
           )
         )
         .orderBy(asc(crewLicenses.sortOrder), asc(crewLicenses.createdAt)),
@@ -1310,7 +1314,8 @@ export const crewMembersService = {
         .where(
           and(
             eq(crewTrainingCourses.crewUuid, crewUuid),
-            eq(crewTrainingCourses.isDeleted, false)
+            eq(crewTrainingCourses.isDeleted, false),
+            trainingCertReadCondition()
           )
         )
         .orderBy(asc(crewTrainingCourses.sortOrder), asc(crewTrainingCourses.createdAt)),
@@ -1625,9 +1630,10 @@ export const crewMembersService = {
       documents: travelIdVisible() ? documentsWithAttachments : "Restricted" as any,
       visas: travelIdVisible() ? visasWithAttachments : "Restricted" as any,
       travelIdAccess: travelIdReadState(),
-      education: educationWithAttachments,
-      licenses: licensesWithAttachments,
-      trainingCourses: trainingWithAttachments,
+      education: trainingCertVisible() ? educationWithAttachments : "Restricted" as any,
+      licenses: trainingCertVisible() ? licensesWithAttachments : "Restricted" as any,
+      trainingCourses: trainingCertVisible() ? trainingWithAttachments : "Restricted" as any,
+      trainingCertAccess: trainingCertReadState(),
       seaService: seaServiceVisible() ? seaServiceWithAttachments : "Restricted" as any,
       seaServiceAccess: seaServiceReadState(),
       medicals: medicalsWithAttachments,

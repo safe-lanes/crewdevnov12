@@ -164,6 +164,7 @@ export interface CrewInfoFormData {
   };
   personalAccess?: "Allowed" | "Restricted";
   travelIdAccess?: "Allowed" | "Restricted";
+  trainingCertAccess?: "Allowed" | "Restricted";
   seaServiceAccess?: "Allowed" | "Restricted";
   dashboardAccess?: "Allowed" | "Restricted";
 }
@@ -921,6 +922,16 @@ function drawPartC(builder: PDFBuilder, formData: CrewInfoFormData): void {
 
 function drawPartD(builder: PDFBuilder, formData: CrewInfoFormData): void {
   builder.drawSectionHeader('PART D - TRAINING & CERTIFICATES');
+
+  if (formData.trainingCertAccess === "Restricted") {
+    builder.drawSubsectionHeader('D1 Education');
+    builder.drawFieldRow([{ label: 'Education', value: 'Restricted' }]);
+    builder.drawSubsectionHeader('D2 License & DCE');
+    builder.drawFieldRow([{ label: 'Licenses & DCE', value: 'Restricted' }]);
+    builder.drawSubsectionHeader('D3 Training Course');
+    builder.drawFieldRow([{ label: 'Training courses', value: 'Restricted' }]);
+    return;
+  }
 
   builder.drawSubsectionHeader('D1 Education');
   const eduColWidths = [CONTENT_WIDTH * 0.25, CONTENT_WIDTH * 0.27, CONTENT_WIDTH * 0.30, CONTENT_WIDTH * 0.18];

@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { trainingCertVisible } from "../trainingCertReadScope";
 import { CertificateOwnershipError, certificateUpdateFields } from "../utils/certificateOwnership";
 import { crewCertificatesService } from "../services";
 import { insertCrewLicenseSchema } from "@shared/v2/crew-pool/types";
@@ -49,6 +50,7 @@ async function persistIncoming(
 
 export const crewLicensesController = {
   async getAll(req: Request, res: Response) {
+    if (!trainingCertVisible()) return res.status(403).json({ error: "Restricted" });
     try {
       const { crewUuid } = req.params;
       const licenses = await crewCertificatesService.getLicenses(crewUuid);
@@ -62,6 +64,7 @@ export const crewLicensesController = {
   },
 
   async getExpiring(req: Request, res: Response) {
+    if (!trainingCertVisible()) return res.status(403).json({ error: "Restricted" });
     try {
       const { crewUuid } = req.params;
       const { withinDays } = req.query;

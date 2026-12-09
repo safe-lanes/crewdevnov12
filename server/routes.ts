@@ -6,6 +6,7 @@ import crewPoolV2Routes from "./v2/crew-pool/routes";
 import { medicalReadScope } from "./v2/crew-pool/medicalReadScope";
 import {personalReadScope,personalReadState} from "./v2/crew-pool/personalReadScope";
 import { travelIdReadScope } from "./v2/crew-pool/travelIdReadScope";
+import { trainingCertReadScope } from "./v2/crew-pool/trainingCertReadScope";
 import { seaServiceReadScope } from "./v2/crew-pool/seaServiceReadScope";
 import {briefingReadScope} from "./v2/crew-pool/briefingReadScope";
 import { vesselV2Routes } from "./v2/vessel";
@@ -41,6 +42,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use(medicalReadScope);
   app.use(personalReadScope);
   app.use(travelIdReadScope);
+  app.use(trainingCertReadScope);
   app.use(seaServiceReadScope);
   app.use(briefingReadScope);
   app.get("/api/dev/personas", developmentPersonas);
