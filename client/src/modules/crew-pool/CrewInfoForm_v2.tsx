@@ -835,7 +835,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   const {
     permissions: dashboardPermissions,
     canView: canViewDashboardMenu,
-    permissionsLoading: dashboardPermissionsLoading,
+    isLoading: dashboardPermissionsLoading,
   } = usePermissions();
   const canFetchDashboard =
     !dashboardPermissionsLoading &&
