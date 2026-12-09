@@ -970,12 +970,17 @@ export function mapV2FullProfileToLegacy(v2Profile: any): any {
     education: (v2Profile.education || []).map(mapV2EducationToLegacy),
     licenses: (v2Profile.licenses || []).map(mapV2LicenseToLegacy),
     trainingCourses: (v2Profile.trainingCourses || []).map(mapV2TrainingCourseToLegacy),
-    currentCompanySeaService: (v2Profile.seaService || [])
-      .filter((s: any) => s.serviceType === 'company')
-      .map(mapV2SeaServiceToLegacy),
-    externalSeaService: (v2Profile.seaService || [])
-      .filter((s: any) => s.serviceType === 'external')
-      .map(mapV2SeaServiceToLegacy),
+    seaServiceAccess: v2Profile.seaServiceAccess,
+    currentCompanySeaService: Array.isArray(v2Profile.seaService)
+      ? v2Profile.seaService
+          .filter((s: any) => s.serviceType === 'company')
+          .map(mapV2SeaServiceToLegacy)
+      : [],
+    externalSeaService: Array.isArray(v2Profile.seaService)
+      ? v2Profile.seaService
+          .filter((s: any) => s.serviceType === 'external')
+          .map(mapV2SeaServiceToLegacy)
+      : [],
     preJoiningMedicals: (v2Profile.medicals || []).map(mapV2PreJoiningMedicalToLegacy),
     doctorVisits: (v2Profile.doctorVisits || []).map(mapV2DoctorVisitToLegacy),
     briefings: (v2Profile.briefings || []).map(mapV2BriefingToLegacy),

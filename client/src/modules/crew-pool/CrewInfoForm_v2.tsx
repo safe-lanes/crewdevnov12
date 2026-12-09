@@ -1936,7 +1936,10 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           });
           return raw;
         })();
+        const seaServiceRestricted = detailedCrewData.seaServiceAccess === "Restricted" ||
+          detailedCrewData.seaService === "Restricted";
         const serverCurrentSS = (() => {
+          if (seaServiceRestricted) return [];
           const services = Array.isArray(detailedCrewData.currentCompanySeaService) 
             ? detailedCrewData.currentCompanySeaService 
             : detailedCrewData.currentCompanySeaService 
@@ -1948,6 +1951,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           }));
         })();
         const serverExternalSS = (() => {
+          if (seaServiceRestricted) return [];
           const services = Array.isArray(detailedCrewData.externalSeaService) 
             ? detailedCrewData.externalSeaService 
             : detailedCrewData.externalSeaService 
@@ -9136,6 +9140,12 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       if (!freshTravelIdAllowed) {
         pdfFormData.documents = [];
         pdfFormData.visas = [];
+      }
+      const freshSeaServiceAllowed = canViewSection('E') && freshProfile.seaServiceAccess !== "Restricted";
+      pdfFormData.seaServiceAccess = freshSeaServiceAllowed ? "Allowed" : "Restricted";
+      if (!freshSeaServiceAllowed) {
+        pdfFormData.currentCompanySeaService = [];
+        pdfFormData.externalSeaService = [];
       }
       const freshFitnessAllowed = freshMedicalPermissions.fitness.view &&
         freshProfile.medicalAccess.fitness === "Allowed";

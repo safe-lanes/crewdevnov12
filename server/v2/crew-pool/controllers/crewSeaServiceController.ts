@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { seaServiceVisible } from "../seaServiceReadScope";
 import { crewSeaServiceService } from "../services";
 import { insertCrewSeaServiceSchema } from "@shared/v2/crew-pool/types";
 import { z } from "zod";
@@ -48,6 +49,7 @@ async function persistIncoming(
 
 export const crewSeaServiceController = {
   async getAll(req: Request, res: Response) {
+    if (!seaServiceVisible()) return res.status(403).json({ error: "Restricted" });
     try {
       const { crewUuid } = req.params;
       const seaService = await crewSeaServiceService.getAll(crewUuid);
@@ -61,6 +63,7 @@ export const crewSeaServiceController = {
   },
 
   async getByType(req: Request, res: Response) {
+    if (!seaServiceVisible()) return res.status(403).json({ error: "Restricted" });
     try {
       const { crewUuid, serviceType } = req.params;
       const seaService = await crewSeaServiceService.getByType(
@@ -77,6 +80,7 @@ export const crewSeaServiceController = {
   },
 
   async getTotalExperience(req: Request, res: Response) {
+    if (!seaServiceVisible()) return res.status(403).json({ error: "Restricted" });
     try {
       const { crewUuid } = req.params;
       const experience = await crewSeaServiceService.getTotalExperience(

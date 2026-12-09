@@ -84,7 +84,8 @@ interface CrewFullProfile {
   education: any[];
   licenses: any[];
   trainingCourses: any[];
-  seaService: any[];
+  seaService: any[] | "Restricted";
+  seaServiceAccess?: "Allowed" | "Restricted";
   medicals: any[];
   doctorVisits: any[];
   briefings: any[] | null;
@@ -115,6 +116,7 @@ function applyAuditUser<T extends object>(data: T, isCreate = false): T & { crea
 import {briefingReadCondition,briefingVisible,briefingReadState} from "../briefingReadScope";
 import {personalColumns,personalDetailColumns,personalReadCondition,personalVisible,personalReadState} from "../personalReadScope";
 import {travelIdReadCondition,travelIdVisible,travelIdReadState} from "../travelIdReadScope";
+import {seaServiceReadCondition,seaServiceVisible,seaServiceReadState} from "../seaServiceReadScope";
 
 export const crewMembersService = {
   async getAll(filters?: {
@@ -1215,7 +1217,8 @@ export const crewMembersService = {
       .where(
         and(
           eq(crewSeaService.crewUuid, crewUuid),
-          eq(crewSeaService.isDeleted, false)
+          eq(crewSeaService.isDeleted, false),
+          seaServiceReadCondition()
         )
       )
       .orderBy(asc(crewSeaService.sortOrder), asc(crewSeaService.createdAt));
@@ -1625,7 +1628,8 @@ export const crewMembersService = {
       education: educationWithAttachments,
       licenses: licensesWithAttachments,
       trainingCourses: trainingWithAttachments,
-      seaService: seaServiceWithAttachments,
+      seaService: seaServiceVisible() ? seaServiceWithAttachments : "Restricted" as any,
+      seaServiceAccess: seaServiceReadState(),
       medicals: medicalsWithAttachments,
       doctorVisits: medicalDoctorVisitsVisible() ? doctorVisitsWithAttachments : null,
       medicalAccess: medicalReadState(),

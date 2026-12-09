@@ -164,6 +164,7 @@ export interface CrewInfoFormData {
   };
   personalAccess?: "Allowed" | "Restricted";
   travelIdAccess?: "Allowed" | "Restricted";
+  seaServiceAccess?: "Allowed" | "Restricted";
   dashboardAccess?: "Allowed" | "Restricted";
 }
 
@@ -981,6 +982,14 @@ function drawPartD(builder: PDFBuilder, formData: CrewInfoFormData): void {
 
 function drawPartE(builder: PDFBuilder, formData: CrewInfoFormData): void {
   builder.drawSectionHeader('PART E - SEA SERVICE');
+
+  if (formData.seaServiceAccess === "Restricted") {
+    builder.drawSubsectionHeader('E1. Details of Sea Service (Company)');
+    builder.drawFieldRow([{ label: 'Sea service (company)', value: 'Restricted' }]);
+    builder.drawSubsectionHeader('E2. Details of Sea Service (External)');
+    builder.drawFieldRow([{ label: 'Sea service (external)', value: 'Restricted' }]);
+    return;
+  }
 
   builder.drawSubsectionHeader('E1. Details of Sea Service (Company)');
   const seaColWidths = [CONTENT_WIDTH * 0.12, CONTENT_WIDTH * 0.09, CONTENT_WIDTH * 0.07, CONTENT_WIDTH * 0.10, CONTENT_WIDTH * 0.11, CONTENT_WIDTH * 0.08, CONTENT_WIDTH * 0.11, CONTENT_WIDTH * 0.11, CONTENT_WIDTH * 0.06, CONTENT_WIDTH * 0.15];
