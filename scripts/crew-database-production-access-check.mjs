@@ -6,6 +6,7 @@ import { onboardMedicalAccessReport } from "./onboard-medical-access-report.mjs"
 import { crewMedicalAccessReport } from "./crew-medical-access-report.mjs";
 import {crewPersonalAccessReport} from "./crew-personal-access-report.mjs";
 import { perScreenGuardsAccessReport } from "./per-screen-guards-access-report.mjs";
+import { crewDashboardAccessReport } from "./crew-dashboard-access-report.mjs";
 
 const quote = name => {
   if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new Error("Invalid internal identifier");
@@ -132,12 +133,13 @@ export async function crewDatabaseAccessReport(client) {
     const medicalParts = await crewMedicalAccessReport(client);
     const personalPart=crewPersonalAccessReport(roles,grants,users);
     const perScreenGuardAlignment = await perScreenGuardsAccessReport(client);
+    const dashboardPart = await crewDashboardAccessReport(client);
     return { readOnly: true, roles, grants, actorResolution, ...impact, writerImpact, auditGaps,
       missingMenus, missingTables, ambiguousGrants, onboardMedical, medicalParts,personalPart,
-      perScreenGuardAlignment,
+      perScreenGuardAlignment, dashboardPart,
       tenantDatabase:(await rows("SELECT current_database() AS name"))[0].name,
       officeBriefingReadBypasses,unresolvedOfficeBriefingReaders,
-      reviewRequired: perScreenGuardAlignment.reviewRequired||personalPart.reviewRequired||medicalParts.rows.some(row => row.medicalDirectReadGapClosed ||
+      reviewRequired: dashboardPart.reviewRequired||perScreenGuardAlignment.reviewRequired||personalPart.reviewRequired||medicalParts.rows.some(row => row.medicalDirectReadGapClosed ||
           row.officeDoctorVisitsSourceReview || row.ambiguousSources.length) ||
          officeBriefingReadBypasses.length>0||unresolvedOfficeBriefingReaders.length>0||
          impact.intendedNarrowing.length > 0 || impact.gains.length > 0 ||
