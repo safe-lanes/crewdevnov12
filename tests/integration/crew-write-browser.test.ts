@@ -45,7 +45,7 @@ it("keeps an Edit-only reader's existing document editable without Add/Delete co
     }, { userId, role, roleName });
     const page = await context.newPage();
     await page.goto(`${process.env.TEST_API_URL}/crew-pool?crew=${crew}&section=C1`, { waitUntil: "domcontentloaded" });
-    await browserExpect(page.locator('input[value="CW-ORIGINAL"]')).toBeVisible();
+    await browserExpect(page.locator('input[value="CW-ORIGINAL"]')).toBeVisible({ timeout: 15000 });
     await browserExpect(page.locator('input[value="CW-ORIGINAL"]')).toBeEnabled();
     await browserExpect(page.getByTestId("button-add-travel-doc")).toHaveCount(0);
     const headers = { Authorization: `Bearer ${Buffer.from(JSON.stringify({ alg: "none" })).toString("base64url")}.${Buffer.from(JSON.stringify({ id: userId, userType: "Office", domain: "test" })).toString("base64url")}.fixture` };

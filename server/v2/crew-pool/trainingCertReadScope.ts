@@ -1,8 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Request, RequestHandler } from "express";
 import { sql, type SQL } from "drizzle-orm";
-import { getDb } from "../db";
 import { resolveRequestRole } from "../auth/roleResolutionService";
+import { loadCrewSectionMenuRows } from "./crewSectionMenuCache";
 
 export type TrainingCertReadState = {
   allowed: boolean;
@@ -37,16 +37,7 @@ export async function requestTrainingCertReadAccess(req: Request, db?: any): Pro
   const office = ["office", "sail admin"].includes(category) && ["office", "sail admin"].includes(actorType);
   if (!ship && !office) return DENIED_STATE;
 
-  const conn = db ?? getDb();
-  const rows = (
-    await conn.execute(sql`SELECT lower(btrim(m.name)) AS menu_name, a.canview
-      FROM adm_roleaccess_ac a
-      JOIN adm_menumaster_ac m ON m.muid = a.menu_id AND m.is_active = true AND NOT coalesce(m.is_deleted, false)
-      JOIN adm_rolemaster_ac r ON r.ruid = a.role_id AND r.is_active = true AND NOT coalesce(r.is_deleted, false)
-      WHERE a.role_id = ${role.roleId}
-        AND NOT coalesce(a.is_deleted, false)
-        AND lower(btrim(m.name)) IN ('crew database', 'cp training certificates', 'appraisals')`)
-  ).rows as Array<{ menu_name: string; canview: boolean | null }>;
+  const rows = await loadCrewSectionMenuRows(req, role.roleId, db);
 
   const hasSingleView = (menuName: string) => {
     const matches = rows.filter((row) => row.menu_name === menuName);
