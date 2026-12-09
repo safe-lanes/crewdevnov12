@@ -22,11 +22,17 @@ export class ApprovalsService {
     // Auto-extract auditUserUuid from data if not provided
     const auditUser = createdByUuid || (data as any).auditUserUuid || null;
     delete (data as any).auditUserUuid;
+    const normalizedData = { ...data };
+    if ('comments' in normalizedData) {
+      normalizedData.comments = typeof normalizedData.comments === 'string'
+        ? (normalizedData.comments.trim() || null)
+        : (normalizedData.comments ?? null);
+    }
 
     return approvalsRepository.create({
       approvalUuid: uuidv4(),
       recCanUuid,
-      ...data,
+      ...normalizedData,
       createdByUuid: auditUser,
       updatedByUuid: auditUser,
     } as InsertApproval);
@@ -36,8 +42,14 @@ export class ApprovalsService {
     // Auto-extract auditUserUuid from data if not provided
     const auditUser = updatedByUuid || (data as any).auditUserUuid || null;
     delete (data as any).auditUserUuid;
+    const normalizedData = { ...data };
+    if ('comments' in normalizedData) {
+      normalizedData.comments = typeof normalizedData.comments === 'string'
+        ? (normalizedData.comments.trim() || null)
+        : (normalizedData.comments ?? null);
+    }
 
-    return approvalsRepository.update(id, { ...data, updatedByUuid: auditUser });
+    return approvalsRepository.update(id, { ...normalizedData, updatedByUuid: auditUser });
   }
 
   async deleteApproval(id: number): Promise<boolean> {
