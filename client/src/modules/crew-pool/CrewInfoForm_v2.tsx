@@ -832,16 +832,35 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   const isDetailedDataLoading = isV2ProfileLoading;
   
   // V2: Dashboard data from V2 API endpoint
-  const { data: dashboardData, isLoading: isDashboardLoading, error: dashboardError, refetch: refetchDashboard } = useQuery<CrewDashboardSummary>({
+  const {
+    permissions: dashboardPermissions,
+    canView: canViewDashboardMenu,
+    permissionsLoading: dashboardPermissionsLoading,
+  } = usePermissions();
+  const canFetchDashboard =
+    !dashboardPermissionsLoading &&
+    (dashboardPermissions.length === 0 || canViewDashboardMenu('CP Dashboard'));
+  const [dashboardServerRestricted, setDashboardServerRestricted] = useState(false);
+
+  useEffect(() => {
+    setDashboardServerRestricted(false);
+  }, [crewUuid, isOpen]);
+
+  const { data: dashboardData, isLoading: isDashboardLoading, error: dashboardError, refetch: refetchDashboard } = useQuery<CrewDashboardSummary | null>({
     queryKey: ['/api/v2/crew-pool/crew', crewUuid, 'dashboard'],
     queryFn: async () => {
       const response = await fetch(`/api/v2/crew-pool/crew/${crewUuid}/dashboard`);
+      if (response.status === 403 || response.headers.get('X-Crew-Dashboard') === 'Restricted') {
+        setDashboardServerRestricted(true);
+        return null;
+      }
       if (!response.ok) {
         throw new Error('Failed to fetch dashboard summary');
       }
+      setDashboardServerRestricted(false);
       return response.json();
     },
-    enabled: !!crewUuid && isOpen,
+    enabled: !!crewUuid && isOpen && canFetchDashboard,
   });
 
   const invalidateCrewData = (id: string | null) => {
@@ -9162,7 +9181,10 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         ? `${formData.nokFirstName} ${formData.nokFamilyName || ''}, ${formData.nokRelationship || ''}, ${formData.nokTelephone || ''}`.trim()
         : null;
       
-      const dashboardInfo = dashboardData ? {
+      const freshDashboardAllowed = canViewSection('A') && !dashboardServerRestricted && !!dashboardData;
+      pdfFormData.dashboardAccess = freshDashboardAllowed ? "Allowed" : "Restricted";
+
+      const dashboardInfo = freshDashboardAllowed && dashboardData ? {
         status: statusData ? {
           status: statusData.status || '',
           vessel: statusData.vessel || null,
@@ -10645,18 +10667,22 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           <div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-2 sm:p-3 lg:p-4 bg-[#f9fafb]">
             <div className="space-y-6">
             {/* A - Dashboard */}
-            {canViewSection('A') && (
+            {canViewSection('A') && !dashboardServerRestricted ? (
             <Card className="bg-white border border-gray-200 shadow-sm" ref={sectionARef} data-section="A">
               <CardContent className="p-3 sm:p-4 lg:p-6">
                 {renderDashboard()}
               </CardContent>
             </Card>
-            )}
-
-            {!canViewSection('A') && isCrewTerminated && canReactivate && (
-              <Card className="bg-white border border-gray-200 shadow-sm" ref={sectionARef} data-section="A">
-                <CardContent className="p-3 sm:p-4 lg:p-6">{renderStatusCard()}</CardContent>
-              </Card>
+            ) : (
+            <Card className="bg-white border border-gray-200 shadow-sm" ref={sectionARef} data-section="A" data-testid="part-a-restricted">
+              <CardContent className="p-3 sm:p-4 lg:p-6 space-y-4">
+                <div className="pb-2">
+                  <h2 className="text-xl font-semibold mb-1" style={{ color: '#16569e' }}>Part A - Dashboard</h2>
+                  <p className="text-sm text-gray-500">Restricted</p>
+                </div>
+                {isCrewTerminated && canReactivate && renderStatusCard()}
+              </CardContent>
+            </Card>
             )}
             <fieldset disabled={isCrewTerminated} className={`space-y-6 ${isCrewTerminated ? 'terminated-lock' : ''}`}>
             {/* B - Seafarers' Particulars (always visible) */}

@@ -672,6 +672,7 @@ export default function AccessControlPage() {
     const isViewOnlyMenu = VIEW_ONLY_SECTION_MENUS.has(item.name.toLowerCase());
     const isTerminatedMenu = item.name.toLowerCase() === "terminated";
     const cpCrossScreenInfo: Record<string, string> = {
+      "cp dashboard": "Also shown in Promotions (review/checklist) and Management Dashboard (rank history). Those screens have their own rows.",
       "cp travel id documents": "Also shown in Vessel → Crew List and Vessel → Planning (expiry). Those screens have their own rows.",
       "cp training certificates": "Also shown in Vessel → Crew List (expiry), Training Matrix, Officer Matrix and Planning. Controlled by those screens' rows.",
       "cp sea service": "Also shown in Vessel → Officer Matrix and Planning. Controlled by those screens' rows.",

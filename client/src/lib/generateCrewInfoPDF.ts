@@ -164,6 +164,7 @@ export interface CrewInfoFormData {
   };
   personalAccess?: "Allowed" | "Restricted";
   travelIdAccess?: "Allowed" | "Restricted";
+  dashboardAccess?: "Allowed" | "Restricted";
 }
 
 export interface DashboardData {
@@ -716,6 +717,15 @@ async function drawPartA(
   dashboardData?: DashboardData
 ): Promise<void> {
   builder.drawSectionHeader('PART A - DASHBOARD');
+
+  if (formData.dashboardAccess === "Restricted") {
+    builder.drawFieldRow([
+      { label: 'Dashboard', value: 'Restricted' },
+      { label: '', value: '' },
+      { label: '', value: '' },
+    ]);
+    return;
+  }
 
   const statusData = dashboardData?.status;
   const experienceData = dashboardData?.experience;
