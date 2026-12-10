@@ -3,6 +3,7 @@ import { AppraisalResultsController } from "./controllers";
 import { getDb } from "../db";
 import { resolveAppraisalActorPermissions } from "./sectionPermissions";
 import { requireAnyPermission } from "../../middleware/requirePermission";
+import { rankGroupsService } from "../admin/services/rankGroupsService";
 import type { AppraisalSectionAction } from "../../../shared/appraisal-section-permissions";
 
 const router = Router();
@@ -61,12 +62,38 @@ router.get("/my-section-access", async (req, res) => {
       ok: actor.ok,
       isShipUser: actor.isShipUser,
       moduleView: actor.moduleView,
+      moduleGrants: actor.moduleGrants,
+      vesselGrants: actor.vesselGrants,
       allGrants: actor.allGrants,
       sections: actor.sections,
     });
   } catch (error) {
     console.error("[Appraisals V2] Failed to resolve section access:", error);
     res.status(500).json({ error: "Failed to resolve section access" });
+  }
+});
+
+router.get("/check-rank-assignment", async (req, res) => {
+  try {
+    const actor = await resolveAppraisalActorPermissions(getDb(), req);
+    const allowed =
+      actor.ok && (actor.allGrants.view || actor.allGrants.create || actor.allGrants.edit);
+    if (!allowed) {
+      return res.status(403).json({
+        error: "forbidden",
+        message: "You do not have permission to perform this action.",
+      });
+    }
+    const rankLabel = (req.query.rankLabel || req.query.rank) as string;
+    const formName = ((req.query.formName as string) || "Crew Appraisal Form").trim();
+    if (!rankLabel) {
+      return res.status(400).json({ error: "rank query parameter is required" });
+    }
+    const result = await rankGroupsService.checkAssignment(rankLabel, formName);
+    return res.json(result);
+  } catch (error) {
+    console.error("[Appraisals V2] Error checking rank assignment:", error);
+    return res.status(500).json({ error: "Failed to check rank assignment" });
   }
 });
 
