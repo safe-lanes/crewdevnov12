@@ -696,7 +696,11 @@ export default function AccessControlPage() {
       "cp training certificates": "Also shown in Vessel → Crew List (expiry), Training Matrix, Officer Matrix and Planning. Controlled by those screens' rows.",
       "cp sea service": "Also shown in Vessel → Officer Matrix and Planning. Controlled by those screens' rows.",
     };
-    const crossScreenHelp = cpCrossScreenInfo[item.name.trim().toLowerCase()];
+    const isVesselCrewListAppraisal = item.route?.trim().toLowerCase() === "/vessel/crew-list/appraisal";
+    const rowDisplayLabel = isVesselCrewListAppraisal ? "Crew List appraisals" : (item.displayName || item.name);
+    const crossScreenHelp = isVesselCrewListAppraisal
+      ? "Controls the Appraisal column on the Vessel Crew List. The Appraisals top menu has its own rows."
+      : cpCrossScreenInfo[item.name.trim().toLowerCase()];
     const perms = localPermissions[isDisplayPlaceholder ? crewDatabaseMenuId ?? "" : item.muid] || {
       canview: false,
       cancreate: false,
@@ -741,15 +745,15 @@ export default function AccessControlPage() {
               <span className="w-4 shrink-0 sm:w-[20px]" />
             )}
             <span className={`min-w-0 text-xs text-gray-800 font-medium sm:text-sm ${cascadeNode ? "inline-flex items-center whitespace-nowrap overflow-x-auto" : "break-words"} ${isDisplayPlaceholder || isOfficeOnlyMedical || crossScreenHelp ? "inline-flex items-center" : ""}`} data-testid={`text-menu-name-${item.muid}`}>
-              {item.displayName || item.name}
+              {rowDisplayLabel}
               {isDisplayPlaceholder && <>{" "}<DisplayOnlyInfo id={item.muid} /></>}
-              {isOfficeOnlyMedical && <>{" "}<GridRowInfo id={item.muid} label={item.displayName || item.name}>
+              {isOfficeOnlyMedical && <>{" "}<GridRowInfo id={item.muid} label={rowDisplayLabel}>
                 Office roles may view Doctor Visits and open or download attachments. Shows onboard clinical visit records. Create, Edit and Delete remain vessel-only.
               </GridRowInfo></>}
-              {crossScreenHelp && <>{" "}<GridRowInfo id={item.muid} label={item.displayName || item.name}>
+              {crossScreenHelp && <>{" "}<GridRowInfo id={item.muid} label={rowDisplayLabel}>
                 {crossScreenHelp}
               </GridRowInfo></>}
-              {cascadeNode && <CascadeParentTools id={item.muid} label={item.displayName || item.name}
+              {cascadeNode && <CascadeParentTools id={item.muid} label={rowDisplayLabel}
                 recruitment={item.name.trim().toLowerCase() === "recruitment"}
                 marker={cascadeMarker(cascadeNode, cascadeRoots, cascadeDraft, cascadeOptions, protectedCascadeCells)}
                 disabled={grantControlsDisabled} onReset={() => setResetCascadeId(item.muid)} />}

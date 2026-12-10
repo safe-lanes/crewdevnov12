@@ -41,6 +41,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Form, FormControl, FormField, FormItem, FormLabel } from "@/components/ui/form";
 import { z } from "zod";
 import { apiRequest, queryClient as globalQueryClient } from "@/lib/queryClient";
+import { tenantFetch } from "@/lib/tenantFetch";
 import { companyFormErrorMessage } from "@/lib/companyFormErrors";
 import { useToast } from "@/hooks/use-toast";
 import { Calendar } from "@/components/ui/calendar";
@@ -670,7 +671,7 @@ export function VesselModule_v2(): JSX.Element {
     const queryClient = useQueryClient();
     const [companyFormsTarget, setCompanyFormsTarget] = useState<{ assignmentUuid: string; crewName: string; readOnly: boolean } | null>(null);
     const [selectedVesselPage, setSelectedVesselPage] = useState("vessel-database");
-    const { canView, canCreate, canEdit, canDelete, permissions, userType, myVessels } = usePermissions();
+    const { canView, canCreate, canEdit, canDelete, permissions, isLoading: permissionsLoading, userType, myVessels } = usePermissions();
     const onboardMedicalPermission = permissions.find(p => p.menuName.trim().toLowerCase() === 'onboard medical');
     const showOnboardMedical = !!onboardMedicalPermission?.canview
         && canView('Onboard Medical');
@@ -682,9 +683,16 @@ export function VesselModule_v2(): JSX.Element {
     }, [permissions, canView]);
 
     const isShipUser = userType === 'Ship';
-    const showAppraisalColumn = canView('Appraisal');
-    const canAddAppraisal = canCreate('Appraisal') || canEdit('Appraisal');
-    const canEditAppraisal = canEdit('Appraisal');
+    const vesselChainView = !permissionsLoading && permissions.length > 0 &&
+        permissions.some(p => p.menuName.trim().toLowerCase() === 'vessel' && p.canview) &&
+        permissions.some(p => p.menuName.trim().toLowerCase() === 'vessel database' && p.canview) &&
+        permissions.some(p => p.menuName.trim().toLowerCase() === 'crew list' && p.canview);
+    const vesselAppraisalPerm = !permissionsLoading
+        ? permissions.find(p => p.route?.trim().toLowerCase() === '/vessel/crew-list/appraisal')
+        : undefined;
+    const showAppraisalColumn = vesselChainView && vesselAppraisalPerm?.canview === true;
+    const canAddAppraisal = showAppraisalColumn && (vesselAppraisalPerm?.cancreate === true || vesselAppraisalPerm?.canedit === true);
+    const canEditAppraisal = showAppraisalColumn && vesselAppraisalPerm?.canedit === true;
     const showHandoverColumn = permissions.length === 0 || canView('Handover') || isShipUser;
     const { allowedRanks, shouldRestrictForShipUser } = useRankScope();
     const canActOnRank = (rank: string | null | undefined) => {
@@ -1267,10 +1275,26 @@ export function VesselModule_v2(): JSX.Element {
         const displayRank = getBaseRank(crewRank) || crewRank;
 
         try {
-            const response = await fetch(`/api/v2/admin/rank-groups/check-assignment?rank=${encodeURIComponent(crewRank)}&formName=${encodeURIComponent('Crew Appraisal Form')}`);
+            const response = await tenantFetch(`/api/v2/appraisals/check-rank-assignment?rank=${encodeURIComponent(crewRank)}&formName=${encodeURIComponent('Crew Appraisal Form')}`);
+            if (response.status === 403) {
+                toast({
+                    title: "Permission Denied",
+                    description: "You do not have permission to start or open this appraisal.",
+                    variant: "destructive",
+                });
+                return;
+            }
+            if (!response.ok) {
+                toast({
+                    title: "Error",
+                    description: "Failed to validate rank group assignment. Please try again.",
+                    variant: "destructive",
+                });
+                return;
+            }
             const result = await response.json();
             
-            if (!result.hasAssignment) {
+            if (result.hasAssignment === false) {
                 toast({
                     title: "Cannot Open Appraisal Form",
                     description: `No Appraisal Rank Group assigned from Admin Module for rank "${displayRank}". Please configure rank groups in Admin > Forms Configuration.`,
