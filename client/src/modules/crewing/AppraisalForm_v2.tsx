@@ -566,10 +566,29 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
     data: existingAppraisal,
     isSuccess: existingAppraisalLoaded,
     isError: existingAppraisalFailed,
+    error: existingAppraisalError,
   } = useQuery<ExistingAppraisal | undefined>({
     queryKey: [`/api/v2/appraisals/${appraisalId}`],
     enabled: !!appraisalId,
   });
+
+  // If an existing appraisal fails to load, show the error and return to the list
+  // instead of leaving an editable form open.
+  const loadFailureNotifiedRef = useRef(false);
+  useEffect(() => {
+    if (!appraisalId || !existingAppraisalFailed || loadFailureNotifiedRef.current) return;
+    loadFailureNotifiedRef.current = true;
+    const errMsg = existingAppraisalError instanceof Error ? existingAppraisalError.message : '';
+    const isForbidden = errMsg.startsWith('403:');
+    toast({
+      title: isForbidden ? 'Permission Denied' : 'Error',
+      description: isForbidden
+        ? 'You do not have permission to open this appraisal.'
+        : 'Failed to load appraisal data. Please try again.',
+      variant: 'destructive',
+    });
+    onClose();
+  }, [appraisalId, existingAppraisalFailed, existingAppraisalError, toast, onClose]);
 
   // Form-config fetching strategy:
   // - New appraisal (no appraisalId): load the latest released version for the rank.
@@ -1495,8 +1514,8 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
           form.setValue('officeReviews', seededReviews, { shouldDirty: false });
         }
 
-        // Load comments from form data into useState hooks for persistence
-        loadCommentsFromFormData(parsedData);
+        // Load comments from sanitized form data so restricted sections ("Restricted" strings) never crash hydration
+        loadCommentsFromFormData(sanitizedParsed);
         
         // Update status from fetched data
         if (existingAppraisal.status && APPRAISAL_STATUS_VALUES.includes(existingAppraisal.status)) {
@@ -1529,9 +1548,10 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
           description: 'Failed to load appraisal data. Please try again.',
           variant: 'destructive',
         });
+        onClose();
       }
     }
-  }, [existingAppraisal, form, toast]);
+  }, [existingAppraisal, form, toast, onClose]);
 
   // Shared handler for stage submissions (auto-saves draft if needed)
   const handleStageSubmission = async (
@@ -2172,51 +2192,65 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
   const loadCommentsFromFormData = (formData: AppraisalFormData) => {
     // Load training comments
     const trainingsComments: {[key: string]: string} = {};
-    formData.trainings?.forEach(t => {
-      if (t.comment) trainingsComments[t.id] = t.comment;
-    });
+    if (Array.isArray(formData.trainings)) {
+      formData.trainings.forEach(t => {
+        if (t.comment) trainingsComments[t.id] = t.comment;
+      });
+    }
     setTrainingComments(trainingsComments);
 
     // Load target comments
     const targetsComments: {[key: string]: string} = {};
-    formData.targets?.forEach(t => {
-      if (t.comment) targetsComments[t.id] = t.comment;
-    });
+    if (Array.isArray(formData.targets)) {
+      formData.targets.forEach(t => {
+        if (t.comment) targetsComments[t.id] = t.comment;
+      });
+    }
     setTargetComments(targetsComments);
 
     // Load competence assessment comments
     const compComments: {[key: string]: string} = {};
-    formData.competenceAssessments?.forEach(c => {
-      if (c.comment) compComments[c.id] = c.comment;
-    });
+    if (Array.isArray(formData.competenceAssessments)) {
+      formData.competenceAssessments.forEach(c => {
+        if (c.comment) compComments[c.id] = c.comment;
+      });
+    }
     setCompetenceComments(compComments);
 
     // Load behavioural assessment comments
     const behComments: {[key: string]: string} = {};
-    formData.behaviouralAssessments?.forEach(b => {
-      if (b.comment) behComments[b.id] = b.comment;
-    });
+    if (Array.isArray(formData.behaviouralAssessments)) {
+      formData.behaviouralAssessments.forEach(b => {
+        if (b.comment) behComments[b.id] = b.comment;
+      });
+    }
     setBehaviouralComments(behComments);
 
     // Load training needs comments
     const tnComments: {[key: string]: string} = {};
-    formData.trainingNeeds?.forEach(t => {
-      if (t.comment) tnComments[t.id] = t.comment;
-    });
+    if (Array.isArray(formData.trainingNeeds)) {
+      formData.trainingNeeds.forEach(t => {
+        if (t.comment) tnComments[t.id] = t.comment;
+      });
+    }
     setTrainingNeedsComments(tnComments);
 
     // Load recommendation comments
     const recComments: {[key: string]: string} = {};
-    formData.recommendations?.forEach(r => {
-      if (r.comment) recComments[r.id] = r.comment;
-    });
+    if (Array.isArray(formData.recommendations)) {
+      formData.recommendations.forEach(r => {
+        if (r.comment) recComments[r.id] = r.comment;
+      });
+    }
     setRecommendationComments(recComments);
 
     // Load training followup comments
     const tfComments: {[key: string]: string} = {};
-    formData.trainingFollowups?.forEach(f => {
-      if (f.comment) tfComments[f.id] = f.comment;
-    });
+    if (Array.isArray(formData.trainingFollowups)) {
+      formData.trainingFollowups.forEach(f => {
+        if (f.comment) tfComments[f.id] = f.comment;
+      });
+    }
     setTrainingFollowupComments(tfComments);
   };
 
@@ -2891,6 +2925,10 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
       </div>
     );
   };
+
+  if (isEditing && existingAppraisalFailed) {
+    return null;
+  }
 
   const noReleasedVersion = !!formConfig?.noReleasedVersion;
   const noFormConfigured = !usePinned && latestFormError?.message.startsWith('404:');

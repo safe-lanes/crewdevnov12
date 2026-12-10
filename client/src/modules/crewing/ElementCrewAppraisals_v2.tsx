@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { queryClient } from "@/lib/queryClient";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { appraisalsApiV2 } from "./api/appraisalsApiV2";
 import { AppraisalView } from "./AppraisalView_v2";
@@ -153,13 +153,14 @@ const RatingCellRenderer = (params: ICellRendererParams) => {
   return <RatingBadge value={params.value} color={params.data.competenceRating.color} />;
 };
 
-const ActionsCellRenderer = (params: ICellRendererParams & { context: { handleEditClick: (data: CrewAppraisalData) => void; handleViewClick: (data: CrewAppraisalData) => void; handleDeleteClick: (data: CrewAppraisalData) => void; canEditPerm: boolean; canDeletePerm: boolean; canActOnRank: (rank: string | null | undefined) => boolean } }) => {
+const ActionsCellRenderer = (params: ICellRendererParams & { context: { handleEditClick: (data: CrewAppraisalData) => void; handleViewClick: (data: CrewAppraisalData) => void; handleDeleteClick: (data: CrewAppraisalData) => void; canViewPerm: boolean; canEditPerm: boolean; canDeletePerm: boolean; canActOnRank: (rank: string | null | undefined) => boolean } }) => {
   if (!params.colDef || !params.data) return null;
   const appraisalId = params.data.appraisalId;
   const canAct = params.context.canActOnRank(params.data.rank);
 
   return (
     <div className="flex gap-2 justify-center">
+      {params.context.canViewPerm && (
       <Button
         variant="ghost"
         size="icon"
@@ -170,6 +171,7 @@ const ActionsCellRenderer = (params: ICellRendererParams & { context: { handleEd
       >
         <EyeIcon className="h-[18px] w-[18px] text-gray-500" />
       </Button>
+      )}
       {params.context.canEditPerm && (
       <Button
         variant="ghost"
@@ -199,8 +201,37 @@ const ActionsCellRenderer = (params: ICellRendererParams & { context: { handleEd
 };
 
 export const ElementCrewAppraisals_v2 = (): JSX.Element => {
-  const { canEdit, canDelete, permissions, userType, myVessels } = usePermissions();
+  const { permissions, isLoading: permissionsLoading, userType, myVessels } = usePermissions();
   const isShipUser = userType === 'Ship';
+
+  const { data: mySectionAccess } = useQuery<{
+    ok: boolean;
+    isShipUser: boolean;
+    moduleGrants?: { view: boolean; create: boolean; edit: boolean; delete: boolean };
+    sections?: Record<'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G', { view: boolean; create: boolean; edit: boolean; delete: boolean }>;
+  }>({
+    queryKey: ["appraisal-section-access"],
+    queryFn: async () => {
+      const res = await apiRequest("GET", "/api/v2/appraisals/my-section-access");
+      return res.json();
+    },
+    staleTime: 0,
+  });
+
+  // Appraisals top-menu list buttons follow Appraisals module rights (Crewing View + Appraisals All)
+  // plus section-level edit rights — never canEdit("Crewing") or canDelete("Crewing").
+  const crewingView = !permissionsLoading && permissions.some(
+    p => p.menuName.trim().toLowerCase() === 'crewing' && p.canview === true,
+  );
+  const appraisalsAllPerm = !permissionsLoading
+    ? permissions.find(p => p.menuName.trim().toLowerCase() === 'appraisals all')
+    : undefined;
+  const hasAnyEditableSection = mySectionAccess?.sections
+    ? Object.values(mySectionAccess.sections).some(s => s.edit === true)
+    : false;
+  const canViewPerm = crewingView && appraisalsAllPerm?.canview === true;
+  const canEditPerm = crewingView && appraisalsAllPerm?.canedit === true && hasAnyEditableSection;
+  const canDeletePerm = crewingView && appraisalsAllPerm?.candelete === true;
 
   const { allowedRanks, shouldRestrictForShipUser } = useRankScope();
   const canActOnRank = useCallback((rank: string | null | undefined) => {
@@ -1176,7 +1207,7 @@ export const ElementCrewAppraisals_v2 = (): JSX.Element => {
               rowData={crewData}
               columnDefs={columnDefs}
               onGridReady={onGridReady}
-              context={{ handleEditClick, handleViewClick, handleDeleteClick, canEditPerm: permissions.length === 0 || canEdit("Crewing"), canDeletePerm: permissions.length === 0 || canDelete("Crewing"), canActOnRank }}
+              context={{ handleEditClick, handleViewClick, handleDeleteClick, canViewPerm, canEditPerm, canDeletePerm, canActOnRank }}
               fillAvailableHeight={true}
               bottomPadding={80}
               width="100%"
