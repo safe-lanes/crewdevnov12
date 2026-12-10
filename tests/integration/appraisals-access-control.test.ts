@@ -28,8 +28,12 @@ const pool = new pg.Pool({
 let server: ReturnType<express.Express["listen"]>;
 let origin: string;
 let seededAppraisalId: number;
+let signedOffAppraisalId: number;
 const seededAppraisalUuid = "appr-ac-test-uuid-1";
 const seededCrewUuid = "appr-ac-crew-uuid-1";
+const signedOffCrewUuid = "appr-ac-crew-signedoff-2";
+const signedOffAppraisalUuid = "appr-ac-signedoff-uuid-3";
+const testVesselUuid = "11111111-1111-4111-8111-111111111111";
 
 const call = (method: string, path: string, body?: unknown, user = 89002) =>
   new Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: any }>(
@@ -102,7 +106,10 @@ beforeAll(async () => {
       ('ap-ship', 'TEST ONLY Appraisal Ship', 'Ship', false),
       ('ap-promo', 'TEST ONLY Appraisal Promo Only', 'Office', false),
       ('ap-none', 'TEST ONLY Appraisal None', 'Office', false),
-      ('ap-legacy-denied', 'TEST ONLY Appraisal Legacy AP View Denied', 'Office', false);
+      ('ap-legacy-denied', 'TEST ONLY Appraisal Legacy AP View Denied', 'Office', false),
+      ('ap-vessel-only', 'TEST ONLY Vessel Path Full', 'Ship', false),
+      ('ap-vessel-edit-only', 'TEST ONLY Vessel Path Edit Only', 'Ship', false),
+      ('ap-dashboard-only', 'TEST ONLY Dashboard Only', 'Office', false);
 
     INSERT INTO master_users(id, user_uuid, user_type, role, fullname, designation) VALUES
       (89001, 'ap-admin-u', 'Office', 'Admin', 'TEST ONLY Admin', 'Admin'),
@@ -110,14 +117,22 @@ beforeAll(async () => {
       (89003, 'ap-ship-u', 'Ship', 'TEST ONLY Appraisal Ship', 'TEST ONLY Master', 'Master'),
       (89004, 'ap-promo-u', 'Office', 'TEST ONLY Appraisal Promo Only', 'TEST ONLY Promo', 'Officer'),
       (89005, 'ap-none-u', 'Office', 'TEST ONLY Appraisal None', 'TEST ONLY None', 'Guest'),
-      (89006, 'ap-legacy-u', 'Office', 'TEST ONLY Appraisal Legacy AP View Denied', 'TEST ONLY Legacy', 'Officer');
+      (89006, 'ap-legacy-u', 'Office', 'TEST ONLY Appraisal Legacy AP View Denied', 'TEST ONLY Legacy', 'Officer'),
+      (89007, 'ap-vessel-only-u', 'Ship', 'TEST ONLY Vessel Path Full', 'TEST ONLY Vessel Master', 'Master'),
+      (89008, 'ap-vessel-edit-u', 'Ship', 'TEST ONLY Vessel Path Edit Only', 'TEST ONLY Vessel Edit Master', 'Master'),
+      (89009, 'ap-dashboard-u', 'Office', 'TEST ONLY Dashboard Only', 'TEST ONLY Dashboard Viewer', 'Director');
 
-    INSERT INTO adm_menumaster_ac(muid, name, route) VALUES
-      ('m-crewing', 'Crewing', '/'),
-      ('m-appr-all', 'Appraisals All', '/appraisals/all'),
-      ('m-ap-c', 'AP Competence', '/appraisals/competence'),
-      ('m-promo', 'Promotions', '/promotions'),
-      ('m-promo-all', 'Promotions All', '/promotions/all');
+    INSERT INTO adm_menumaster_ac(muid, name, route, parent_menu) VALUES
+      ('m-crewing', 'Crewing', '/', NULL),
+      ('m-appr-all', 'Appraisals All', '/appraisals/all', 'm-crewing'),
+      ('m-ap-c', 'AP Competence', '/appraisals/competence', 'm-crewing'),
+      ('m-promo', 'Promotions', '/promotions', NULL),
+      ('m-promo-all', 'Promotions All', '/promotions/all', 'm-promo'),
+      ('m-dashboard', 'Dashboard', '/dashboard', NULL),
+      ('m-vessel', 'Vessel', '/vessel', NULL),
+      ('m-vdb', 'Vessel Database', '/vessel/vessel-database', 'm-vessel'),
+      ('m-clist', 'Crew List', '/vessel/crew-list', 'm-vessel'),
+      ('m-vappr', 'Appraisal', '/vessel/crew-list/appraisal', 'm-vessel');
 
     INSERT INTO adm_roleaccess_ac(rauid, role_id, menu_id, canview, cancreate, canedit, candelete) VALUES
       ('g-off-cr', 'ap-office', 'm-crewing', true, true, true, true),
@@ -127,7 +142,19 @@ beforeAll(async () => {
       ('g-promo-p', 'ap-promo', 'm-promo', true, false, false, false),
       ('g-leg-cr', 'ap-legacy-denied', 'm-crewing', true, false, false, false),
       ('g-leg-all', 'ap-legacy-denied', 'm-appr-all', true, false, false, false),
-      ('g-leg-apc', 'ap-legacy-denied', 'm-ap-c', false, false, false, false);
+      ('g-leg-apc', 'ap-legacy-denied', 'm-ap-c', false, false, false, false),
+      -- Vessel path ONLY (no Crewing, no Appraisals All)
+      ('g-vo-v', 'ap-vessel-only', 'm-vessel', true, false, false, false),
+      ('g-vo-vdb', 'ap-vessel-only', 'm-vdb', true, false, false, false),
+      ('g-vo-cl', 'ap-vessel-only', 'm-clist', true, false, false, false),
+      ('g-vo-ap', 'ap-vessel-only', 'm-vappr', true, true, true, false),
+      -- Vessel path Edit ONLY (View=true, Create=false, Edit=true, Delete=false; no Appraisals module)
+      ('g-ve-v', 'ap-vessel-edit-only', 'm-vessel', true, false, false, false),
+      ('g-ve-vdb', 'ap-vessel-edit-only', 'm-vdb', true, false, false, false),
+      ('g-ve-cl', 'ap-vessel-edit-only', 'm-clist', true, false, false, false),
+      ('g-ve-ap', 'ap-vessel-edit-only', 'm-vappr', true, false, true, false),
+      -- Dashboard ONLY (View=true on /dashboard; no Appraisals module, no Vessel Appraisal)
+      ('g-dash-v', 'ap-dashboard-only', 'm-dashboard', true, false, false, false);
   `);
 
   // Run migration 0294 AFTER seeding the legacy AP Competence View=false row
@@ -175,11 +202,58 @@ beforeAll(async () => {
     VALUES ('rec-1', 'appr-ac-promo-uuid-2', 'Recommended for Promotion?', 'Yes', 'Ready')
   `);
 
+  // Seed released Crew Appraisal Form version for Chief Officer so POST /api/v2/appraisals succeeds
+  const formIns = await pool.query(`
+    INSERT INTO adm_forms_v2(form_uuid, name, category, rank_group, version_no, version_date, is_lock_form)
+    VALUES ('form-appr-test-1', 'Crew Appraisal Form', 'appraisal', 'Senior Officers', '1.0', '2026-01-01', false)
+    RETURNING id
+  `);
+  const formId = formIns.rows[0].id;
+  const rgIns = await pool.query(`
+    INSERT INTO adm_rank_groups_v2(rg_uuid, form_id, name, ranks)
+    VALUES ('rg-appr-test-1', $1, 'Senior Officers', '["Chief Officer"]')
+    RETURNING id
+  `, [formId]);
+  await pool.query(`
+    INSERT INTO adm_form_versions_v2(fv_uuid, form_id, rank_group_id, version_no, version_date, status, configuration)
+    VALUES ('fv-appr-test-released', $1, $2, '1.0', '2026-01-01', 'released', '{}')
+  `, [formId, rgIns.rows[0].id]);
+
+  // Seed two crew members: one currently OnBoard on testVesselUuid, one signed off from testVesselUuid
+  await pool.query(`
+    INSERT INTO crew_members_v2(crew_uuid, emp_no, first_name, family_name) VALUES
+      ($1, 'EMP-OB-1', 'TEST', 'Onboard Seafarer'),
+      ($2, 'EMP-SO-2', 'TEST', 'SignedOff Seafarer')
+  `, [seededCrewUuid, signedOffCrewUuid]);
+
+  await pool.query(`
+    INSERT INTO crew_assignments(assign_uuid, crew_uuid, vessel_uuid, assignment_type, is_current, sign_on_date, sign_off_date) VALUES
+      ('asgn-ob-1', $1, $3, 'OnBoard', true, '2026-10-01', NULL),
+      ('asgn-so-2', $2, $3, 'OnBoard', false, '2026-01-01', '2026-11-01')
+  `, [seededCrewUuid, signedOffCrewUuid, testVesselUuid]);
+
+  // Seed a signed-off crew member's appraisal (free-text vessel still says 'MV Test Vessel')
+  const soIns = await pool.query(`
+    INSERT INTO appraisal_results_v2(
+      appraisal_uuid, crew_member_id, appraisal_type, appraisal_date,
+      seafarers_name, seafarers_rank, vessel, status, submitted_by
+    ) VALUES (
+      $1, $2, 'End of Contract', '2026-11-01',
+      'TEST SignedOff Seafarer', 'Chief Officer', 'MV Test Vessel', 'draft', 'TEST ONLY Admin'
+    ) RETURNING id
+  `, [signedOffAppraisalUuid, signedOffCrewUuid]);
+  signedOffAppraisalId = soIns.rows[0].id;
+
   const app = express();
   app.use(express.json());
   app.use((req: any, _res, next) => {
     const id = Number(req.headers["x-fixture-user"]);
-    req.user = { id, userType: id === 89003 ? "Ship" : "Office" };
+    const isShip = id === 89003 || id === 89007 || id === 89008;
+    req.user = {
+      id,
+      userType: isShip ? "Ship" : "Office",
+      ...(isShip ? { vessels: [testVesselUuid] } : {}),
+    };
     next();
   });
   app.get(
@@ -446,5 +520,196 @@ describe("Appraisals Access Control (Layer a) via Access Control Save", () => {
     const delOk = await call("DELETE", `/api/v2/appraisals/${seededAppraisalId}`, undefined, 89002);
     expect(delOk.status).toBe(200);
     expect(delOk.body.success).toBe(true);
+  });
+
+  it("allows a vessel role on the Vessel Crew List path (no Appraisals module) to add, open, save, and submit Stages 1–2 for currently onboard crew", async () => {
+    // Section access inherits from Vessel Crew List Appraisal (Parts A-F allowed, Part G Ship-blocked)
+    const secRes = await call("GET", "/api/v2/appraisals/my-section-access", undefined, 89007);
+    expect(secRes.status).toBe(200);
+    expect(secRes.body.allGrants).toEqual({ view: true, create: true, edit: true, delete: false });
+    expect(secRes.body.sections.A.edit).toBe(true);
+    expect(secRes.body.sections.G.edit).toBe(false);
+
+    // Add (start) a new appraisal for the currently onboard crew member
+    const createRes = await call(
+      "POST",
+      "/api/v2/appraisals",
+      {
+        crewMemberId: seededCrewUuid,
+        appraisalType: "Mid Term",
+        appraisalDate: "2026-12-05",
+        appraisalData: {
+          seafarersName: "TEST Onboard Seafarer",
+          seafarersRank: "Chief Officer",
+          vessel: "MV Test Vessel",
+          appraisalType: "Mid Term",
+          trainings: [],
+          targets: [],
+        },
+        submittedBy: "TEST ONLY Vessel Master",
+      },
+      89007,
+    );
+    expect(createRes.status).toBe(201);
+    const createdId = createRes.body.id;
+
+    // Open
+    const openRes = await call("GET", `/api/v2/appraisals/${createdId}`, undefined, 89007);
+    expect(openRes.status).toBe(200);
+    expect(openRes.body.crewMemberId).toBe(seededCrewUuid);
+
+    // List returns ONLY onboard crew appraisals (omits signed-off crew)
+    const listRes = await call("GET", "/api/v2/appraisals", undefined, 89007);
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.some((a: any) => a.id === createdId)).toBe(true);
+    expect(listRes.body.some((a: any) => a.id === signedOffAppraisalId)).toBe(false);
+
+    // Save draft
+    const saveRes = await call(
+      "PUT",
+      `/api/v2/appraisals/${createdId}`,
+      {
+        appraisalData: {
+          seafarersName: "TEST Onboard Seafarer",
+          seafarersRank: "Chief Officer",
+          vessel: "MV Test Vessel",
+          appraisalType: "Mid Term",
+          trainings: [{ training: "Bridge Resource Management", evaluation: "", comment: "Planned" }],
+        },
+      },
+      89007,
+    );
+    expect(saveRes.status).toBe(200);
+
+    // Submit Stage 1
+    const s1Res = await call(
+      "POST",
+      `/api/v2/appraisals/${createdId}/submit-stage1`,
+      {
+        data: {
+          seafarersName: "TEST Onboard Seafarer",
+          seafarersRank: "Chief Officer",
+          vessel: "MV Test Vessel",
+          appraisalType: "Mid Term",
+          trainings: [{ training: "Bridge Resource Management", evaluation: "", comment: "Planned" }],
+          targets: [],
+        },
+        submittedBy: "TEST ONLY Vessel Master",
+      },
+      89007,
+    );
+    expect(s1Res.status).toBe(200);
+
+    // Submit Stage 2
+    const s2Res = await call(
+      "POST",
+      `/api/v2/appraisals/${createdId}/submit-stage2`,
+      {
+        data: {
+          competenceAssessments: [],
+          behaviouralAssessments: [],
+          trainingNeeds: [],
+          recommendations: [],
+          appraiserComments: [],
+          seafarerComments: [],
+        },
+        submittedBy: "TEST ONLY Vessel Master",
+      },
+      89007,
+    );
+    expect(s2Res.status).toBe(200);
+
+    // Stage 3 remains blocked for Ship users
+    const s3Res = await call(
+      "POST",
+      `/api/v2/appraisals/${createdId}/submit-stage3`,
+      { data: { officeReviews: [], trainingFollowups: [] } },
+      89007,
+    );
+    expect(s3Res.status).toBe(403);
+  });
+
+  it("refuses a vessel role for a signed-off crew member while an office role on the Appraisals module path can still reach it", async () => {
+    // Vessel role refused on open, add, save, and submit for signed-off crew (despite matching free-text vessel name)
+    expect((await call("GET", `/api/v2/appraisals/${signedOffAppraisalId}`, undefined, 89007)).status).toBe(403);
+    expect((await call("GET", `/api/v2/appraisals/crew/${signedOffCrewUuid}`, undefined, 89007)).status).toBe(403);
+    expect(
+      (await call("POST", "/api/v2/appraisals", {
+        crewMemberId: signedOffCrewUuid,
+        appraisalType: "End of Contract",
+        appraisalData: { seafarersName: "TEST SignedOff Seafarer", seafarersRank: "Chief Officer", vessel: "MV Test Vessel" },
+      }, 89007)).status,
+    ).toBe(403);
+    expect(
+      (await call("PUT", `/api/v2/appraisals/${signedOffAppraisalId}`, {
+        appraisalData: { seafarersName: "SHOULD_NOT_UPDATE" },
+      }, 89007)).status,
+    ).toBe(403);
+    expect(
+      (await call("POST", `/api/v2/appraisals/${signedOffAppraisalId}/submit-stage1`, {
+        data: {
+          seafarersName: "TEST SignedOff Seafarer",
+          seafarersRank: "Chief Officer",
+          vessel: "MV Test Vessel",
+          appraisalType: "End of Contract",
+        },
+      }, 89007)).status,
+    ).toBe(403);
+
+    // Office role on Appraisals module path CAN reach and update the signed-off crew member's appraisal
+    const officeGet = await call("GET", `/api/v2/appraisals/${signedOffAppraisalId}`, undefined, 89002);
+    expect(officeGet.status).toBe(200);
+    expect(officeGet.body.crewMemberId).toBe(signedOffCrewUuid);
+
+    const officePut = await call(
+      "PUT",
+      `/api/v2/appraisals/${signedOffAppraisalId}`,
+      {
+        appraisalData: {
+          officeReviews: [{ name: "Office Reviewer", position: "Manager", feedback: "Reviewed post sign-off", isAssigned: true }],
+        },
+      },
+      89002,
+    );
+    expect(officePut.status).toBe(200);
+  });
+
+  it("allows Add on the vessel path when the role holds Edit only (Create=false) and allows Dashboard View on GET /api/v2/appraisals", async () => {
+    // Vessel role with View=true, Create=false, Edit=true on /vessel/crew-list/appraisal can Add (POST) and Save (PUT)
+    const addWithEditOnly = await call(
+      "POST",
+      "/api/v2/appraisals",
+      {
+        crewMemberId: seededCrewUuid,
+        appraisalType: "Mid Term",
+        appraisalDate: "2026-12-06",
+        appraisalData: {
+          seafarersName: "TEST Onboard Seafarer",
+          seafarersRank: "Chief Officer",
+          vessel: "MV Test Vessel",
+          appraisalType: "Mid Term",
+        },
+        submittedBy: "TEST ONLY Vessel Edit Master",
+      },
+      89008,
+    );
+    expect(addWithEditOnly.status).toBe(201);
+
+    const saveWithEditOnly = await call(
+      "PUT",
+      `/api/v2/appraisals/${addWithEditOnly.body.id}`,
+      { appraisalData: { primaryAppraiser: "Master Edit Only" } },
+      89008,
+    );
+    expect(saveWithEditOnly.status).toBe(200);
+
+    // Dashboard-only role can read GET /api/v2/appraisals for charts/drilldown, but cannot open GET /:id
+    const dashList = await call("GET", "/api/v2/appraisals", undefined, 89009);
+    expect(dashList.status).toBe(200);
+    expect(Array.isArray(dashList.body)).toBe(true);
+    expect(dashList.body.length).toBeGreaterThan(0);
+
+    const dashDetail = await call("GET", `/api/v2/appraisals/${signedOffAppraisalId}`, undefined, 89009);
+    expect(dashDetail.status).toBe(403);
   });
 });
