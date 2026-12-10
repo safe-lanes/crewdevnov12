@@ -1,27 +1,28 @@
 import { describe, it, expect } from "vitest";
 import {
-  resolveVesselTypeContext,
+  buildVesselScopeContext,
+  parseAdditionalGroupVessels,
   resolveScaleOutcome,
   resolveScaleForStart,
 } from "../../../../server/v2/accounts/services/engagementsService";
 import type { AccWageScaleV2 } from "../../../../shared/v2/accounts/types";
 
 /**
- * Regression tests for payroll-sync wage-scale resolution.
- *
- * Root cause fixed: master_vessels.vessel_type stores the type NAME
- * ('LPG Tanker') while acc_wage_scales_v2.vessel_type_uuid stores the
- * canonical master_vessel_types.vt_uuid — a strict equality between the two
- * made typed scales unreachable. Resolution now canonicalizes the vessel's
- * type name to vt_uuid before comparing.
+ * Payroll-sync wage-scale resolution. Priority is
+ * Individual Vessel → SAIL Additional Group → Fleet-wide.
+ * Legacy Vessel Type scales (vesselTypeUuid set) are never matched.
  */
 
-const LPG_UUID = "A58B8ABD-DD34-4E44-8737-BA7E9AFD10A3";
-const BULK_UUID = "B0000000-0000-0000-0000-000000000001";
+const VESSEL_03 = "V-0003";
+const VESSEL_04 = "V-0004";
+const GROUP_1 = "AG-1";
+const GROUP_4 = "AG-4";
 
-const masterTypes = [
-  { vtUuid: LPG_UUID, vesselType: "LPG Tanker" },
-  { vtUuid: BULK_UUID, vesselType: "Bulk Carrier" },
+// master_additional_groups.vessels holds comma-separated names (duplicates occur).
+const groups = [
+  { agUuid: GROUP_1, vessels: "vessel 03, vessel 03, vessel 04" },
+  { agUuid: GROUP_4, vessels: "Vessel 03" },
+  { agUuid: "AG-other", vessels: "vessel 09" },
 ];
 
 function scale(partial: Partial<AccWageScaleV2>): AccWageScaleV2 {
@@ -29,6 +30,7 @@ function scale(partial: Partial<AccWageScaleV2>): AccWageScaleV2 {
     scaleUuid: "s-default",
     scaleName: "scale",
     vesselTypeUuid: null,
+    vesselUuid: null,
     vesselGroupUuid: null,
     currency: "USD",
     effectiveFrom: "2025-01-01",
@@ -38,96 +40,116 @@ function scale(partial: Partial<AccWageScaleV2>): AccWageScaleV2 {
   } as AccWageScaleV2;
 }
 
-const lpgScale = scale({ scaleUuid: "s-lpg", vesselTypeUuid: LPG_UUID });
+const vesselScale = scale({ scaleUuid: "s-vessel", vesselUuid: VESSEL_03 });
+const groupScale = scale({ scaleUuid: "s-group", vesselGroupUuid: GROUP_1 });
 const fleetScale = scale({ scaleUuid: "s-fleet" });
+const legacyTypeScale = scale({ scaleUuid: "s-legacy", vesselTypeUuid: "VT-LPG" });
 
-describe("resolveVesselTypeContext", () => {
-  it("maps a stored type name to the canonical vt_uuid (case-insensitive)", () => {
-    expect(resolveVesselTypeContext("LPG Tanker", masterTypes)).toEqual({
-      typeName: "LPG Tanker",
-      vesselTypeUuid: LPG_UUID,
-      unmatched: false,
-    });
-    expect(
-      resolveVesselTypeContext("lpg tanker", masterTypes).vesselTypeUuid,
-    ).toBe(LPG_UUID);
-    expect(
-      resolveVesselTypeContext("  LPG Tanker  ", masterTypes).vesselTypeUuid,
-    ).toBe(LPG_UUID);
+const ctx03 = buildVesselScopeContext(VESSEL_03, "vessel 03", groups);
+const ctx04 = buildVesselScopeContext(VESSEL_04, "vessel 04", groups);
+const ctxLone = buildVesselScopeContext("V-0099", "vessel 99", groups);
+
+describe("parseAdditionalGroupVessels", () => {
+  it("splits comma-separated names, trimming and lower-casing", () => {
+    expect(parseAdditionalGroupVessels(" Vessel 03 ,vessel 04,, ")).toEqual([
+      "vessel 03",
+      "vessel 04",
+    ]);
   });
 
-  it("accepts a value that is already the vt_uuid", () => {
-    const ctx = resolveVesselTypeContext(LPG_UUID.toLowerCase(), masterTypes);
-    expect(ctx.vesselTypeUuid).toBe(LPG_UUID);
-    expect(ctx.typeName).toBe("LPG Tanker");
-    expect(ctx.unmatched).toBe(false);
+  it("accepts a JSON array of names or objects", () => {
+    expect(parseAdditionalGroupVessels('["Vessel 03", {"vesselUuid": "V-1"}]')).toEqual([
+      "vessel 03",
+      "v-1",
+    ]);
   });
 
-  it("flags an unknown type name as unmatched without crashing", () => {
-    expect(resolveVesselTypeContext("Unknown Type", masterTypes)).toEqual({
-      typeName: "Unknown Type",
-      vesselTypeUuid: null,
-      unmatched: true,
-    });
+  it("returns nothing for null or empty", () => {
+    expect(parseAdditionalGroupVessels(null)).toEqual([]);
+    expect(parseAdditionalGroupVessels("  ")).toEqual([]);
+  });
+});
+
+describe("buildVesselScopeContext", () => {
+  it("finds every group listing the vessel by name, case-insensitively, without duplicates", () => {
+    expect(ctx03.groupUuids).toEqual([GROUP_1, GROUP_4]);
+    expect(ctx04.groupUuids).toEqual([GROUP_1]);
+    expect(ctxLone.groupUuids).toEqual([]);
   });
 
-  it("treats null/empty type as no-type (not unmatched)", () => {
-    expect(resolveVesselTypeContext(null, masterTypes).unmatched).toBe(false);
-    expect(resolveVesselTypeContext("  ", masterTypes).unmatched).toBe(false);
+  it("also matches a group that lists the vessel UUID", () => {
+    const ctx = buildVesselScopeContext("V-0005", "vessel 05", [
+      { agUuid: "AG-uuid", vessels: "v-0005" },
+    ]);
+    expect(ctx.groupUuids).toEqual(["AG-uuid"]);
   });
 });
 
 describe("resolveScaleOutcome", () => {
-  it("(a) vessel with a matching typed scale resolves that scale (not fleet-wide)", () => {
-    const ctx = resolveVesselTypeContext("LPG Tanker", masterTypes);
-    const out = resolveScaleOutcome([lpgScale, fleetScale], ctx, "2026-06-01");
-    expect(out.scale?.scaleUuid).toBe("s-lpg");
+  it("prefers the individual vessel scale over group and fleet-wide", () => {
+    const out = resolveScaleOutcome(
+      [fleetScale, groupScale, vesselScale],
+      ctx03,
+      "2026-06-01",
+    );
+    expect(out.scale?.scaleUuid).toBe("s-vessel");
     expect(out.errorReason).toBeUndefined();
-    expect(out.usedFleetWideForUnmatchedType).toBe(false);
   });
 
-  it("(b) vessel of a different type falls through to fleet-wide when one is active", () => {
-    const ctx = resolveVesselTypeContext("Bulk Carrier", masterTypes);
-    const out = resolveScaleOutcome([lpgScale, fleetScale], ctx, "2026-06-01");
+  it("uses the vessel group scale when no vessel scale applies", () => {
+    const out = resolveScaleOutcome(
+      [fleetScale, groupScale, vesselScale],
+      ctx04,
+      "2026-06-01",
+    );
+    expect(out.scale?.scaleUuid).toBe("s-group");
+  });
+
+  it("falls back to fleet-wide when neither vessel nor group scale applies", () => {
+    const out = resolveScaleOutcome(
+      [fleetScale, groupScale, vesselScale],
+      ctxLone,
+      "2026-06-01",
+    );
     expect(out.scale?.scaleUuid).toBe("s-fleet");
-    expect(out.errorReason).toBeUndefined();
   });
 
-  it("(c) errors when neither a typed nor a fleet-wide scale exists", () => {
-    const ctx = resolveVesselTypeContext("Bulk Carrier", masterTypes);
-    const out = resolveScaleOutcome([lpgScale], ctx, "2026-06-01");
-    expect(out.scale).toBeUndefined();
-    expect(out.errorReason).toBe(
-      "no active wage scale for vessel type 'Bulk Carrier' or fleet-wide at 2026-06-01",
+  it("picks the newest group scale when the vessel is in several groups", () => {
+    const g4 = scale({
+      scaleUuid: "s-group4",
+      vesselGroupUuid: GROUP_4,
+      effectiveFrom: "2025-06-01",
+    });
+    const out = resolveScaleOutcome([groupScale, g4], ctx03, "2026-06-01");
+    expect(out.scale?.scaleUuid).toBe("s-group4");
+  });
+
+  it("never matches legacy Vessel Type scales", () => {
+    const out = resolveScaleOutcome([legacyTypeScale, fleetScale], ctxLone, "2026-06-01");
+    expect(out.scale?.scaleUuid).toBe("s-fleet");
+    const none = resolveScaleOutcome([legacyTypeScale], ctxLone, "2026-06-01");
+    expect(none.scale).toBeUndefined();
+    expect(none.errorReason).toBe(
+      "no active wage scale for vessel 'vessel 99', its vessel groups, or fleet-wide at 2026-06-01",
     );
   });
 
-  it("(d) unmatched type name uses fleet-wide with a warning flag", () => {
-    const ctx = resolveVesselTypeContext("Unknown Type", masterTypes);
-    const out = resolveScaleOutcome([lpgScale, fleetScale], ctx, "2026-06-01");
+  it("ignores scales outside their effective window", () => {
+    const expired = scale({
+      scaleUuid: "s-old",
+      vesselUuid: VESSEL_03,
+      effectiveTo: "2025-12-31",
+    });
+    const out = resolveScaleOutcome([expired, fleetScale], ctx03, "2026-06-01");
     expect(out.scale?.scaleUuid).toBe("s-fleet");
-    expect(out.usedFleetWideForUnmatchedType).toBe(true);
-    expect(out.errorReason).toBeUndefined();
   });
 
-  it("(d) unmatched type name with no fleet-wide scale errors with the explanatory message", () => {
-    const ctx = resolveVesselTypeContext("Unknown Type", masterTypes);
-    const out = resolveScaleOutcome([lpgScale], ctx, "2026-06-01");
-    expect(out.scale).toBeUndefined();
-    expect(out.errorReason).toBe(
-      'vessel type "Unknown Type" not found in vessel-type master and no active fleet-wide wage scale at 2026-06-01',
-    );
-  });
-
-  // Task #207: a sign-on predating every scale must NOT error out of sync —
-  // the earliest applicable active scale is attached (the engine computes
-  // per period and splits on scale-version boundaries, so pre-scale history
-  // simply produces no scale wages).
-  describe("pre-scale sign-on fallback (task #207)", () => {
-    it("attaches the earliest future typed scale when sign-on predates every scale", () => {
-      const ctx = resolveVesselTypeContext("LPG Tanker", masterTypes);
-      const out = resolveScaleOutcome([lpgScale, fleetScale], ctx, "2024-06-10");
-      expect(out.scale?.scaleUuid).toBe("s-lpg");
+  // A sign-on predating every scale must NOT error out of sync — the
+  // earliest applicable active scale is attached.
+  describe("pre-scale sign-on fallback", () => {
+    it("attaches the earliest future vessel scale with a note", () => {
+      const out = resolveScaleOutcome([vesselScale, fleetScale], ctx03, "2024-06-10");
+      expect(out.scale?.scaleUuid).toBe("s-vessel");
       expect(out.errorReason).toBeUndefined();
       expect(out.preScaleSignOnNote).toContain("sign-on 2024-06-10 predates");
       expect(out.preScaleSignOnNote).toContain("effective 2025-01-01");
@@ -135,63 +157,36 @@ describe("resolveScaleOutcome", () => {
 
     it("prefers the EARLIEST future scale, not the newest", () => {
       const later = scale({
-        scaleUuid: "s-lpg-later",
-        vesselTypeUuid: LPG_UUID,
+        scaleUuid: "s-vessel-later",
+        vesselUuid: VESSEL_03,
         effectiveFrom: "2026-01-01",
       });
-      const ctx = resolveVesselTypeContext("LPG Tanker", masterTypes);
-      const out = resolveScaleOutcome([later, lpgScale], ctx, "2024-06-10");
-      expect(out.scale?.scaleUuid).toBe("s-lpg");
+      const out = resolveScaleOutcome([later, vesselScale], ctx03, "2024-06-10");
+      expect(out.scale?.scaleUuid).toBe("s-vessel");
     });
 
-    it("falls back to a future fleet-wide scale when no typed scale exists", () => {
-      const ctx = resolveVesselTypeContext("Bulk Carrier", masterTypes);
-      const out = resolveScaleOutcome([fleetScale], ctx, "2024-06-10");
+    it("falls back to a future fleet-wide scale", () => {
+      const out = resolveScaleOutcome([fleetScale], ctxLone, "2024-06-10");
       expect(out.scale?.scaleUuid).toBe("s-fleet");
       expect(out.preScaleSignOnNote).toBeDefined();
     });
 
     it("no note when a scale is already effective at sign-on", () => {
-      const ctx = resolveVesselTypeContext("LPG Tanker", masterTypes);
-      const out = resolveScaleOutcome([lpgScale, fleetScale], ctx, "2026-06-01");
+      const out = resolveScaleOutcome([vesselScale, fleetScale], ctx03, "2026-06-01");
       expect(out.preScaleSignOnNote).toBeUndefined();
     });
   });
-
-  it("ignores scales outside their effective window", () => {
-    const expired = scale({
-      scaleUuid: "s-old",
-      vesselTypeUuid: LPG_UUID,
-      effectiveTo: "2025-12-31",
-    });
-    const ctx = resolveVesselTypeContext("LPG Tanker", masterTypes);
-    const out = resolveScaleOutcome([expired, fleetScale], ctx, "2026-06-01");
-    expect(out.scale?.scaleUuid).toBe("s-fleet");
-  });
 });
 
-describe("resolveScaleForStart (canonical uuid comparison)", () => {
-  it("matches typed scales strictly by vt_uuid", () => {
-    expect(
-      resolveScaleForStart([lpgScale, fleetScale], LPG_UUID, "2026-06-01")
-        ?.scaleUuid,
-    ).toBe("s-lpg");
-    // A raw name never matches a uuid-keyed scale — falls to fleet-wide.
-    expect(
-      resolveScaleForStart([lpgScale, fleetScale], "LPG Tanker", "2026-06-01")
-        ?.scaleUuid,
-    ).toBe("s-fleet");
-  });
-
-  it("prefers the newest effective typed scale", () => {
+describe("resolveScaleForStart", () => {
+  it("prefers the newest effective vessel scale", () => {
     const older = scale({
-      scaleUuid: "s-lpg-old",
-      vesselTypeUuid: LPG_UUID,
+      scaleUuid: "s-vessel-old",
+      vesselUuid: VESSEL_03,
       effectiveFrom: "2024-01-01",
     });
     expect(
-      resolveScaleForStart([older, lpgScale], LPG_UUID, "2026-06-01")
-        ?.scaleUuid,
-    ).toBe("s-lpg");
+      resolveScaleForStart([older, vesselScale], ctx03, "2026-06-01")?.scaleUuid,
+    ).toBe("s-vessel");
   });
 });

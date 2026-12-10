@@ -609,6 +609,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
   const [newB5Comment, setNewB5Comment] = useState<{[key: string]: string}>({});
   const [editingB6Comment, setEditingB6Comment] = useState<string | null>(null);
   const [editingB6InterviewComment, setEditingB6InterviewComment] = useState<string | null>(null);
+  const [editingC1ApproverComment, setEditingC1ApproverComment] = useState<string | null>(null);
   const [newB6Comment, setNewB6Comment] = useState<{[key: string]: string}>({});
   const [editingB7Comment, setEditingB7Comment] = useState<string | null>(null);
   const [newB7Comment, setNewB7Comment] = useState<{[key: string]: string}>({});
@@ -1798,7 +1799,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
           interviewer: interview.interviewerName || interview.interviewerUuid || '',
           status: interview.status || '',
           result: interview.result || '',
-          comments: interview.comments || '',
+          comments: interview.comments?.trim() || '',
         })),
       }));
     }
@@ -1840,7 +1841,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
           approver: approval.approverUuid || '',
           status: approval.status || '',
           approval: approval.approvalResult || '',
-          comments: approval.comments || '',
+          comments: approval.comments?.trim() || '',
         })),
       }));
     }
@@ -2218,6 +2219,9 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
 
   const removeC1Approver = (id: string) => {
     setFormData(prev => ({ ...prev, c1Approvers: prev.c1Approvers.filter(a => a.id !== id) }));
+    if (editingC1ApproverComment === id) {
+      setEditingC1ApproverComment(null);
+    }
   };
 
   const updateC1Approver = (id: string, field: string, value: string) => {
@@ -3700,7 +3704,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
               interviewerUuid: interview.interviewer || null,
               status: interview.status || null,
               result: interview.result || null,
-              comments: interview.comments || null,
+              comments: interview.comments?.trim() || null,
               sortOrder: index,
             } as any,
           }));
@@ -3713,7 +3717,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
               interviewerUuid: interview.interviewer || null,
               status: interview.status || null,
               result: interview.result || null,
-              comments: interview.comments || null,
+              comments: interview.comments?.trim() || null,
               sortOrder: index,
             } as any,
           }).then((created: any) => {
@@ -4067,7 +4071,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
               approverUuid: approver.approver || null,
               status: approver.status || null,
               approvalResult: approver.approval || null,
-              comments: approver.comments || null,
+              comments: approver.comments?.trim() || null,
               sortOrder: index,
             } as any,
           });
@@ -4079,7 +4083,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
               approverUuid: approver.approver || null,
               status: approver.status || null,
               approvalResult: approver.approval || null,
-              comments: approver.comments || null,
+              comments: approver.comments?.trim() || null,
               sortOrder: index,
             } as any,
           });
@@ -8247,6 +8251,19 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                                     <ClipboardPenLine className="h-4 w-4" />
                                   </Button></span>;
                                 })()}
+                                {interview.interviewer && (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-10 w-8 p-0 text-gray-400 hover:text-blue-600"
+                                    onClick={() => setEditingB6InterviewComment(interview.id)}
+                                    title="Add or edit comment"
+                                    data-testid={`button-b6-interview-comment-${index}`}
+                                  >
+                                    <MessageSquare className="h-4 w-4" />
+                                  </Button>
+                                )}
                                 {index === formData.b6Interviews.length - 1 && (
                                   <Button
                                     type="button"
@@ -8300,8 +8317,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                               </div>
                             </div>
                             
-                            {/* Individual interview comment - only show when interviewer is selected */}
-                            {interview.interviewer && (
+                            {/* Individual interview comment - only show when a comment exists or is being added/edited */}
+                            {interview.interviewer && (Boolean(interview.comments?.trim()) || editingB6InterviewComment === interview.id) && (
                               <div className="ml-4">
                                 <div className="text-blue-600 italic text-[13px] mb-2">
                                   {interview.interviewer}:
@@ -8319,7 +8336,17 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                                         )
                                       }));
                                     }}
-                                    onBlur={() => setEditingB6InterviewComment(null)}
+                                    onBlur={() => {
+                                      if (!(interview.comments || '').trim()) {
+                                        setFormData(prev => ({
+                                          ...prev,
+                                          b6Interviews: prev.b6Interviews.map(int =>
+                                            int.id === interview.id ? { ...int, comments: '' } : int
+                                          )
+                                        }));
+                                      }
+                                      setEditingB6InterviewComment(null);
+                                    }}
                                     placeholder="Comment: Add your observations here..."
                                     className="text-blue-600 italic border-blue-200 text-[13px] mb-2"
                                     rows={2}
@@ -8332,7 +8359,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                                     onClick={() => setEditingB6InterviewComment(interview.id)}
                                     data-testid={`text-b6-interview-comment-${index}`}
                                   >
-                                    {interview.comments || "Click to add comment..."}
+                                    {interview.comments}
                                   </div>
                                 )}
                               </div>
@@ -9133,6 +9160,19 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                                   <span className="text-[13px]">No</span>
                                 </label>
                               </div>
+                              {approver.approver && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-6 w-6 text-gray-400 hover:text-blue-600"
+                                  onClick={() => setEditingC1ApproverComment(approver.id)}
+                                  title="Add or edit comment"
+                                  data-testid={`button-c1-approver-comment-${approver.id}`}
+                                >
+                                  <MessageSquare className="h-3.5 w-3.5" />
+                                </Button>
+                              )}
                               <Button
                                 type="button"
                                 variant="ghost"
@@ -9146,20 +9186,37 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                             </div>
                           </div>
 
-                          {approver.approver && (
+                          {approver.approver && (Boolean(approver.comments?.trim()) || editingC1ApproverComment === approver.id) && (
                             <div className="ml-4">
                               <div className="text-blue-600 italic text-[13px] mb-2">
                                 {approver.approver}:
                               </div>
-                              <Textarea
-                                value={approver.comments || ''}
-                                onChange={(e) => updateC1Approver(approver.id, 'comments', e.target.value)}
-                                placeholder="Click to add comment..."
-                                className="text-blue-600 italic border-blue-200 text-[13px] mb-2"
-                                rows={2}
-                                data-testid={`textarea-c1-approver-comment-${approver.id}`}
-                                maxLength={500}
-                              />
+                              {editingC1ApproverComment === approver.id ? (
+                                <Textarea
+                                  value={approver.comments || ''}
+                                  onChange={(e) => updateC1Approver(approver.id, 'comments', e.target.value)}
+                                  onBlur={() => {
+                                    if (!(approver.comments || '').trim()) {
+                                      updateC1Approver(approver.id, 'comments', '');
+                                    }
+                                    setEditingC1ApproverComment(null);
+                                  }}
+                                  placeholder="Click to add comment..."
+                                  className="text-blue-600 italic border-blue-200 text-[13px] mb-2"
+                                  rows={2}
+                                  autoFocus
+                                  data-testid={`textarea-c1-approver-comment-${approver.id}`}
+                                  maxLength={500}
+                                />
+                              ) : (
+                                <div
+                                  className="text-blue-600 italic cursor-pointer rounded hover:bg-gray-50 text-[13px] mb-2 p-1"
+                                  onClick={() => setEditingC1ApproverComment(approver.id)}
+                                  data-testid={`text-c1-approver-comment-${approver.id}`}
+                                >
+                                  {approver.comments}
+                                </div>
+                              )}
                             </div>
                           )}
                         </div>

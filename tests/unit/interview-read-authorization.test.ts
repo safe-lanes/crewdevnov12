@@ -30,12 +30,14 @@ describe("Interview office authorization and local helpers", () => {
   it("derives and returns Part C reviewer audit fields from the authenticated office user", async () => {
     const officeQuery: any = { from: vi.fn(), where: vi.fn(), limit: vi.fn().mockResolvedValue([{ id: 42, userType: "office", userUuid: "reviewer-uuid", fullname: "Office Reviewer" }]) };
     officeQuery.from.mockReturnValue(officeQuery); officeQuery.where.mockReturnValue(officeQuery);
-    const submissionQuery: any = { from: vi.fn(), where: vi.fn(), limit: vi.fn().mockResolvedValue([{ status: "in_progress", isDeleted: false }]) };
+    const submissionQuery: any = { from: vi.fn(), where: vi.fn(), limit: vi.fn().mockResolvedValue([{ status: "in_progress", isDeleted: false, officeReviewedAt: null }]) };
     submissionQuery.from.mockReturnValue(submissionQuery); submissionQuery.where.mockReturnValue(submissionQuery);
+    const statesQuery: any = { from: vi.fn(), where: vi.fn().mockResolvedValue([{ status: "not_started" }]) };
+    statesQuery.from.mockReturnValue(statesQuery);
     const persisted: any[] = [];
     const tx: any = {
       execute: vi.fn().mockResolvedValue(undefined),
-      select: vi.fn().mockReturnValue(submissionQuery),
+      select: vi.fn().mockReturnValueOnce(submissionQuery).mockReturnValueOnce(statesQuery),
       update: vi.fn().mockReturnValue({ set: vi.fn((values) => {
         persisted.push(values);
         return { where: vi.fn().mockResolvedValue(undefined) };

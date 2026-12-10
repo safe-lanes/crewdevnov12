@@ -78,6 +78,27 @@ function inWindow(
 }
 
 /** True when two inclusive, possibly-open date windows overlap. */
+/**
+ * A wage scale applies to exactly one scope: an individual vessel, a SAIL
+ * Additional Group, or fleet-wide (neither). Vessel Type is legacy only and
+ * can no longer be set.
+ */
+function validateAndNormalizeScope(
+  vesselTypeUuid: string | null | undefined,
+  vesselUuid: string | null | undefined,
+  vesselGroupUuid: string | null | undefined,
+): { vesselTypeUuid: null; vesselUuid: string | null; vesselGroupUuid: string | null } {
+  if (vesselTypeUuid) {
+    throw validationError("Vessel Type can no longer be used as a wage scale scope.");
+  }
+  const vessel = vesselUuid || null;
+  const group = vesselGroupUuid || null;
+  if (vessel && group) {
+    throw validationError("Choose either a vessel or a vessel group, not both.");
+  }
+  return { vesselTypeUuid: null, vesselUuid: vessel, vesselGroupUuid: group };
+}
+
 function windowsOverlap(
   aFrom: string | null,
   aTo: string | null,
@@ -168,7 +189,12 @@ export const wageScalesService = {
     if (!data.scaleName) throw validationError("Scale name is required");
     if (!data.currency) throw validationError("Currency is required");
     validateEffectiveDates(data.effectiveFrom, data.effectiveTo);
-    const dataWithAudit = applyAuditUser({ ...data, status: "draft" }, true);
+    const scope = validateAndNormalizeScope(
+      data.vesselTypeUuid,
+      data.vesselUuid,
+      data.vesselGroupUuid,
+    );
+    const dataWithAudit = applyAuditUser({ ...data, ...scope, status: "draft" }, true);
     return wageScalesRepository.create(dataWithAudit);
   },
 
@@ -205,7 +231,18 @@ export const wageScalesService = {
         );
       }
     }
-    const dataWithAudit = applyAuditUser(data, false);
+    const scopePassed =
+      data.vesselTypeUuid !== undefined ||
+      data.vesselUuid !== undefined ||
+      data.vesselGroupUuid !== undefined;
+    const scope = scopePassed
+      ? validateAndNormalizeScope(
+          data.vesselTypeUuid,
+          data.vesselUuid === undefined ? scale.vesselUuid : data.vesselUuid,
+          data.vesselGroupUuid === undefined ? scale.vesselGroupUuid : data.vesselGroupUuid,
+        )
+      : {};
+    const dataWithAudit = applyAuditUser({ ...data, ...scope }, false);
     const updated = await wageScalesRepository.update(scaleUuid, dataWithAudit);
     if (!updated) throw new Error(`Failed to update wage scale: ${scaleUuid}`);
     return updated;
@@ -418,7 +455,7 @@ export const wageScalesService = {
     // columns NULL) scales can race past this check. Acceptable for a low-
     // concurrency admin screen; the overlap check below is the primary guard.
     const activeSameScope = await wageScalesRepository.findActiveByScope(
-      scale.vesselTypeUuid,
+      scale.vesselUuid,
       scale.vesselGroupUuid,
     );
     const overlapping = activeSameScope.filter(
@@ -434,7 +471,7 @@ export const wageScalesService = {
     );
     if (overlapping.length > 0) {
       throw conflictError(
-        "An active scale already exists for this vessel type/group with an overlapping effectivity period",
+        "An active scale already exists for this vessel/group/fleet-wide scope with an overlapping effectivity period",
       );
     }
 

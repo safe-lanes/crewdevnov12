@@ -9,6 +9,7 @@ import {
   useVesselTypesV2,
   useAdditionalGroupsV2,
 } from "@/hooks/v2/useMasterDataV2";
+import { useVesselLookup } from "@/hooks/useVesselLookup";
 import AgGridTable from "./AccountsGridTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,13 +42,15 @@ import {
 } from "@shared/v2/accounts/wageScaleRevisionDates";
 
 const LIST_KEY = [`${ACCOUNTS_BASE}/wage-scales`];
-const NONE = "__none__";
+
+type ScopeKind = "fleet" | "group" | "vessel";
 
 interface ScaleForm {
   scaleName: string;
   description: string;
   currency: string;
-  vesselTypeUuid: string;
+  scopeKind: ScopeKind;
+  vesselUuid: string;
   vesselGroupUuid: string;
   effectiveFrom: string;
   effectiveTo: string;
@@ -57,8 +60,9 @@ const emptyForm: ScaleForm = {
   scaleName: "",
   description: "",
   currency: "USD",
-  vesselTypeUuid: NONE,
-  vesselGroupUuid: NONE,
+  scopeKind: "fleet",
+  vesselUuid: "",
+  vesselGroupUuid: "",
   effectiveFrom: "",
   effectiveTo: "",
 };
@@ -91,6 +95,7 @@ export default function WageScalesPage() {
   const { data: rows = [], isLoading } = useQuery<any[]>({ queryKey: LIST_KEY });
   const { data: vesselTypes = [] } = useVesselTypesV2();
   const { data: vesselGroups = [] } = useAdditionalGroupsV2();
+  const { vessels, getVesselName } = useVesselLookup();
 
   const vtName = useMemo(() => {
     const m = new Map<string, string>();
@@ -141,15 +146,31 @@ export default function WageScalesPage() {
       });
       return;
     }
+    if (form.scopeKind === "group" && !form.vesselGroupUuid) {
+      toast({
+        title: "Missing field",
+        description: "Select a vessel group.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (form.scopeKind === "vessel" && !form.vesselUuid) {
+      toast({
+        title: "Missing field",
+        description: "Select a vessel.",
+        variant: "destructive",
+      });
+      return;
+    }
     setSaving(true);
     try {
       const created = await accountsApiV2.wageScales.create({
         scaleName: form.scaleName.trim(),
         description: form.description.trim() || null,
         currency: form.currency,
-        vesselTypeUuid: form.vesselTypeUuid === NONE ? null : form.vesselTypeUuid,
+        vesselUuid: form.scopeKind === "vessel" ? form.vesselUuid : null,
         vesselGroupUuid:
-          form.vesselGroupUuid === NONE ? null : form.vesselGroupUuid,
+          form.scopeKind === "group" ? form.vesselGroupUuid : null,
         effectiveFrom: form.effectiveFrom || null,
         effectiveTo: form.effectiveTo || null,
       });
@@ -267,12 +288,15 @@ export default function WageScalesPage() {
   };
 
   const scopeLabel = (row: any) => {
-    if (!row.vesselTypeUuid && !row.vesselGroupUuid) return "Fleet-wide";
+    if (!row.vesselTypeUuid && !row.vesselUuid && !row.vesselGroupUuid)
+      return "Fleet-wide";
     const parts: string[] = [];
     if (row.vesselTypeUuid)
-      parts.push(vtName.get(row.vesselTypeUuid) ?? "Type");
+      parts.push(`Legacy type: ${vtName.get(row.vesselTypeUuid) ?? row.vesselTypeUuid}`);
+    if (row.vesselUuid)
+      parts.push(`Vessel: ${getVesselName(row.vesselUuid) ?? row.vesselUuid}`);
     if (row.vesselGroupUuid)
-      parts.push(vgName.get(row.vesselGroupUuid) ?? "Group");
+      parts.push(`Group: ${vgName.get(row.vesselGroupUuid) ?? row.vesselGroupUuid}`);
     return parts.join(" · ");
   };
 
@@ -435,49 +459,78 @@ export default function WageScalesPage() {
               </Select>
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label>Vessel type (optional)</Label>
+              <Label>Applies to</Label>
               <Select
-                value={form.vesselTypeUuid}
-                onValueChange={(v) => set("vesselTypeUuid", v)}
+                value={form.scopeKind}
+                onValueChange={(v) =>
+                  setForm((f) => ({
+                    ...f,
+                    scopeKind: v as ScopeKind,
+                    vesselUuid: "",
+                    vesselGroupUuid: "",
+                  }))
+                }
               >
-                <SelectTrigger className="h-9" data-testid="select-scale-vessel-type">
+                <SelectTrigger className="h-9" data-testid="select-scale-scope">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NONE}>Any (fleet-wide)</SelectItem>
-                  {vesselTypes.map((v: any) => {
-                    const id = v.vtUuid ?? v.uuid;
-                    return (
-                      <SelectItem key={id} value={id}>
-                        {v.vesselType ?? v.name}
-                      </SelectItem>
-                    );
-                  })}
+                  <SelectItem value="fleet">Any (fleet-wide)</SelectItem>
+                  <SelectItem value="group">Vessel group</SelectItem>
+                  <SelectItem value="vessel">Vessel</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Vessel group (optional)</Label>
-              <Select
-                value={form.vesselGroupUuid}
-                onValueChange={(v) => set("vesselGroupUuid", v)}
-              >
-                <SelectTrigger className="h-9" data-testid="select-scale-vessel-group">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Any (fleet-wide)</SelectItem>
-                  {vesselGroups.map((v: any) => {
-                    const id = v.agUuid ?? v.uuid;
-                    return (
-                      <SelectItem key={id} value={id}>
+            {form.scopeKind === "group" && (
+              <div className="flex flex-col gap-1.5 sm:col-span-2">
+                <Label>Vessel group</Label>
+                <Select
+                  value={form.vesselGroupUuid}
+                  onValueChange={(v) => set("vesselGroupUuid", v)}
+                >
+                  <SelectTrigger className="h-9" data-testid="select-scale-vessel-group">
+                    <SelectValue placeholder="Select a vessel group" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {vesselGroups.map((v: any) => {
+                      const id = v.agUuid ?? v.uuid;
+                      return (
+                        <SelectItem key={id} value={id}>
+                          {v.name}
+                        </SelectItem>
+                      );
+                    })}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {form.scopeKind === "vessel" && (
+              <div className="flex flex-col gap-1.5 sm:col-span-2">
+                <Label>Vessel</Label>
+                <Select
+                  value={form.vesselUuid}
+                  onValueChange={(v) => set("vesselUuid", v)}
+                >
+                  <SelectTrigger className="h-9" data-testid="select-scale-vessel">
+                    <SelectValue placeholder="Select a vessel" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {vessels.map((v) => (
+                      <SelectItem key={v.entryId} value={v.entryId}>
                         {v.name}
                       </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
-            </div>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <p
+              className="text-xs text-muted-foreground sm:col-span-2"
+              data-testid="text-scale-scope-help"
+            >
+              A vessel-specific scale is used first, then a vessel group scale,
+              then a fleet-wide scale.
+            </p>
             <div className="flex flex-col gap-1.5">
               <Label>Effective from</Label>
               <WageScaleDateInput
