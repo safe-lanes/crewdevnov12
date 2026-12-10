@@ -697,7 +697,7 @@ export default function AccessControlPage() {
       "cp sea service": "Also shown in Vessel → Officer Matrix and Planning. Controlled by those screens' rows.",
     };
     const isVesselCrewListAppraisal =
-      menusData.find((m) => m.muid === item.muid)?.route?.trim().toLowerCase() === "/vessel/crew-list/appraisal";
+      (menusData as MenuItemApi[]).find((m) => m.muid === item.muid)?.route?.trim().toLowerCase() === "/vessel/crew-list/appraisal";
     const rowDisplayLabel = isVesselCrewListAppraisal ? "Crew List appraisals" : (item.displayName || item.name);
     const crossScreenHelp = isVesselCrewListAppraisal
       ? "Controls the Appraisal column on the Vessel Crew List. The Appraisals top menu has its own rows."
