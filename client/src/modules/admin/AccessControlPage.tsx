@@ -111,7 +111,8 @@ const VIEW_ONLY_SECTION_MENUS = new Set([
   "ap training needs", "ap summary", "ap office review",
   // Phase 1 RBAC additions (view-only until Phase 2 wires Create/Edit/Delete)
   "dashboard",
-  "training & ret.", "training", "retention", "kpis"
+  "training & ret.", "training", "retention", "kpis",
+  "crew list archived"
 ]);
 const VIEW_ONLY_DISABLED_KEYS = new Set<keyof Permission>(["cancreate", "canedit", "candelete"]);
 
@@ -696,12 +697,15 @@ export default function AccessControlPage() {
       "cp training certificates": "Also shown in Vessel → Crew List (expiry), Training Matrix, Officer Matrix and Planning. Controlled by those screens' rows.",
       "cp sea service": "Also shown in Vessel → Officer Matrix and Planning. Controlled by those screens' rows.",
     };
-    const isVesselCrewListAppraisal =
-      (menusData as MenuItemApi[]).find((m) => m.muid === item.muid)?.route?.trim().toLowerCase() === "/vessel/crew-list/appraisal";
+    const menuRoute = (menusData as MenuItemApi[]).find((m) => m.muid === item.muid)?.route?.trim().toLowerCase();
+    const isVesselCrewListAppraisal = menuRoute === "/vessel/crew-list/appraisal";
+    const isVesselCrewListArchived = menuRoute === "/vessel/crew-list/archived";
     const rowDisplayLabel = isVesselCrewListAppraisal ? "Crew List appraisals" : (item.displayName || item.name);
     const crossScreenHelp = isVesselCrewListAppraisal
       ? "Controls the Appraisal column on the Vessel Crew List. The Appraisals top menu has its own rows."
-      : cpCrossScreenInfo[item.name.trim().toLowerCase()];
+      : isVesselCrewListArchived
+        ? "Controls the Show Archived toggle and archived crew rows on the Vessel Crew List."
+        : cpCrossScreenInfo[item.name.trim().toLowerCase()];
     const perms = localPermissions[isDisplayPlaceholder ? crewDatabaseMenuId ?? "" : item.muid] || {
       canview: false,
       cancreate: false,

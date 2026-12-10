@@ -353,11 +353,19 @@ const V2_QUERY_KEY = '/api/v2/vessel';
 
 // Inline click-to-edit date cell for the archived crew list's Travel End Date column.
 // Adapted from the Drugs & Alcohol PlannedDateCellEditor pattern (native date input + showPicker).
-const TravelEndDateArchivedCell: React.FC<{ planning: any }> = ({ planning }) => {
+const TravelEndDateArchivedCell: React.FC<{ planning: any; canEdit: boolean }> = ({ planning, canEdit }) => {
     const { toast } = useToast();
     const [editing, setEditing] = useState(false);
     const [saving, setSaving] = useState(false);
     const inputRef = useRef<HTMLDivElement>(null);
+
+    if (!canEdit) {
+        return (
+            <div className="w-32 text-xs text-gray-700" data-testid="text-travel-end-date-archived">
+                {planning.travelEndDate ? formatDateOnly(planning.travelEndDate) : <span className="text-gray-400">-</span>}
+            </div>
+        );
+    }
 
     useEffect(() => {
         if (editing) {
@@ -689,6 +697,15 @@ export function VesselModule_v2(): JSX.Element {
     const vesselAppraisalPerm = !permissionsLoading
         ? permissions.find(p => p.route?.trim().toLowerCase() === '/vessel/crew-list/appraisal')
         : undefined;
+    const vesselArchivedPerm = !permissionsLoading
+        ? permissions.find(p => p.route?.trim().toLowerCase() === '/vessel/crew-list/archived')
+        : undefined;
+    const canViewArchivedCrewList = vesselChainView && vesselArchivedPerm?.canview === true;
+    const canEditTravelEndDate = !permissionsLoading && permissions.length > 0 &&
+        permissions.some(p => {
+            const name = p.menuName.trim().toLowerCase();
+            return (name === 'crew list' || name === 'planning') && p.canedit === true;
+        });
     const showAppraisalColumn = vesselChainView && vesselAppraisalPerm?.canview === true;
     const canAddAppraisal = showAppraisalColumn && (vesselAppraisalPerm?.cancreate === true || vesselAppraisalPerm?.canedit === true);
     const canEditAppraisal = showAppraisalColumn && vesselAppraisalPerm?.canedit === true;
@@ -733,6 +750,13 @@ export function VesselModule_v2(): JSX.Element {
     const [reliefDialogData, setReliefDialogData] = useState<{ rank: string; rankId: string; planningData: any } | null>(null);
 
     const showAppraisalColumnArchived = showAppraisalColumn && !isShipUser;
+    const effectiveShowArchived = canViewArchivedCrewList && showArchived;
+
+    useEffect(() => {
+        if (!canViewArchivedCrewList && showArchived) {
+            setShowArchived(false);
+        }
+    }, [canViewArchivedCrewList, showArchived]);
 
     const { toast } = useToast();
     const [, setLocation] = useLocation();
@@ -1433,7 +1457,7 @@ export function VesselModule_v2(): JSX.Element {
                 if (!planning.crewMemberId) return false;
                 const isArchived = planning.isArchived === true;
                 const hasActiveReliever = isArchived && planning.relieverCrewUuid && !planning.isRelieverArchived;
-                return showArchived ? isArchived : (!isArchived || hasActiveReliever);
+                return effectiveShowArchived ? isArchived : (!isArchived || hasActiveReliever);
             })
             .sort((a: any, b: any) => {
                 const aOrder = getSortOrder(a.rank);
@@ -1548,20 +1572,22 @@ export function VesselModule_v2(): JSX.Element {
                                 {/* Controls: Show Archived and Download buttons */}
                                 <div className="flex items-center justify-between">
                                     {/* Show Archived Checkbox */}
-                                    <div className="flex items-center gap-2 border border-gray-300 rounded-md px-3 py-2 bg-white">
-                                        <Checkbox
-                                            id="show-archived-crew"
-                                            checked={showArchived}
-                                            onCheckedChange={(checked) => setShowArchived(checked === true)}
-                                            data-testid="checkbox-show-archived-crew"
-                                        />
-                                        <label 
-                                            htmlFor="show-archived-crew" 
-                                            className="text-sm text-gray-700 cursor-pointer select-none"
-                                        >
-                                            Show Archived
-                                        </label>
-                                    </div>
+                                    {canViewArchivedCrewList ? (
+                                        <div className="flex items-center gap-2 border border-gray-300 rounded-md px-3 py-2 bg-white">
+                                            <Checkbox
+                                                id="show-archived-crew"
+                                                checked={effectiveShowArchived}
+                                                onCheckedChange={(checked) => setShowArchived(checked === true)}
+                                                data-testid="checkbox-show-archived-crew"
+                                            />
+                                            <label 
+                                                htmlFor="show-archived-crew" 
+                                                className="text-sm text-gray-700 cursor-pointer select-none"
+                                            >
+                                                Show Archived
+                                            </label>
+                                        </div>
+                                    ) : <div />}
                                     
                                     {/* Download buttons */}
                                     <div className="flex gap-2">
@@ -1599,7 +1625,7 @@ export function VesselModule_v2(): JSX.Element {
                                                     <TableHead className="text-white text-xs font-normal sticky top-0 z-30 bg-[#52baf3]">Surname, Given Name</TableHead>
                                                     <TableHead className="text-white text-xs font-normal w-24 sticky top-0 z-30 bg-[#52baf3]">Nationality</TableHead>
                                                     <TableHead className="text-white text-xs font-normal w-32 sticky top-0 z-30 bg-[#52baf3]">Signed On</TableHead>
-                                                    {showArchived ? (
+                                                    {effectiveShowArchived ? (
                                                         <>
                                                             <TableHead className="text-white text-xs font-normal w-32 sticky top-0 z-30 bg-[#52baf3]">Actual Sign Off Date</TableHead>
                                                             <TableHead className="text-white text-xs font-normal w-36 sticky top-0 z-30 bg-[#52baf3]">Travel End Date</TableHead>
@@ -1642,8 +1668,8 @@ export function VesselModule_v2(): JSX.Element {
                                                     </TableRow>
                                                 ) : vesselCrew.length === 0 ? (
                                                     <TableRow>
-                                                        <TableCell colSpan={showArchived ? 9 : 14} className="text-center text-xs text-gray-500 py-8">
-                                                            {showArchived 
+                                                        <TableCell colSpan={effectiveShowArchived ? 9 : 14} className="text-center text-xs text-gray-500 py-8">
+                                                            {effectiveShowArchived 
                                                                 ? "No archived crew members for this vessel."
                                                                 : "No crew members assigned to this vessel."
                                                             }
@@ -1653,7 +1679,7 @@ export function VesselModule_v2(): JSX.Element {
                                                     const rankBase = planning.rank?.split('_')[0] || planning.rank;
                                                     const rankEntry = rankCrewMap.get(planning.rank);
                                                     const hasBothCrewTypes = !!(rankEntry?.primary && rankEntry?.secondary);
-                                                    const statusBadge = (!showArchived && hasBothCrewTypes) ? (planning.crewStatus === 'secondary' ? ' (S)' : ' (P)') : '';
+                                                    const statusBadge = (!effectiveShowArchived && hasBothCrewTypes) ? (planning.crewStatus === 'secondary' ? ' (S)' : ' (P)') : '';
                                                     const displayRank = rankBase + statusBadge;
                                                     const formsCell = (
                                                         <TableCell className="text-xs" data-testid={`cell-forms-${planning.crewAssignUuid || index}`}>
@@ -1661,7 +1687,7 @@ export function VesselModule_v2(): JSX.Element {
                                                             : companyFormCounts.error ? <span role="alert" title={companyFormErrorMessage(companyFormCounts.error, "loadHistory")}>Unavailable</span>
                                                             : companyFormCounts.data?.[planning.crewAssignUuid] === undefined ? <span>Loading…</span>
                                                             : <Button variant="link" className="p-0 h-auto text-blue-600" data-testid={`button-crew-forms-${planning.crewAssignUuid}`}
-                                                              onClick={() => setCompanyFormsTarget({ assignmentUuid: planning.crewAssignUuid, crewName: planning.crewName || planning.crewMemberName || "Crew member", readOnly: showArchived || !!planning.isArchived })}>
+                                                              onClick={() => setCompanyFormsTarget({ assignmentUuid: planning.crewAssignUuid, crewName: planning.crewName || planning.crewMemberName || "Crew member", readOnly: effectiveShowArchived || !!planning.isArchived })}>
                                                               {companyFormCounts.data[planning.crewAssignUuid]}
                                                             </Button>}
                                                         </TableCell>
@@ -1684,13 +1710,13 @@ export function VesselModule_v2(): JSX.Element {
                                                             <TableCell className="text-xs text-gray-700" data-testid={`cell-joined-${index + 1}`}>
                                                                 {formatDateOnly(planning.signOnDate)}
                                                             </TableCell>
-                                                            {showArchived ? (
+                                                            {effectiveShowArchived ? (
                                                                 <>
                                                                     <TableCell className="text-xs text-gray-700" data-testid={`cell-signoff-date-${index + 1}`}>
                                                                         {formatDateOnly(planning.signOffDate || planning.archivedDate)}
                                                                     </TableCell>
                                                                     <TableCell className="text-xs text-gray-700" data-testid={`cell-travel-end-date-${index + 1}`}>
-                                                                        <TravelEndDateArchivedCell planning={planning} />
+                                                                        <TravelEndDateArchivedCell planning={planning} canEdit={canEditTravelEndDate} />
                                                                     </TableCell>
                                                                     {showAppraisalColumnArchived && (
                                                                         <TableCell className="text-xs text-gray-700" data-testid={`cell-appraisal-${index + 1}`}>
