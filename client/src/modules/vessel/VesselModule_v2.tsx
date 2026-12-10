@@ -282,9 +282,10 @@ const useVesselRanks = (vesselId: string | null) => {
     });
 };
 
-const useAppraisals = () => {
+const useAppraisals = (enabled: boolean) => {
     return useQuery({
         queryKey: ['/api/v2/appraisals'],
+        enabled,
         select: (data: any[]) => data
     });
 };
@@ -681,7 +682,9 @@ export function VesselModule_v2(): JSX.Element {
     }, [permissions, canView]);
 
     const isShipUser = userType === 'Ship';
-    const showAppraisalColumn = permissions.length === 0 || canView('Appraisal') || isShipUser;
+    const showAppraisalColumn = canView('Appraisal');
+    const canAddAppraisal = canCreate('Appraisal') || canEdit('Appraisal');
+    const canEditAppraisal = canEdit('Appraisal');
     const showHandoverColumn = permissions.length === 0 || canView('Handover') || isShipUser;
     const { allowedRanks, shouldRestrictForShipUser } = useRankScope();
     const canActOnRank = (rank: string | null | undefined) => {
@@ -882,7 +885,7 @@ export function VesselModule_v2(): JSX.Element {
         return filterCrewWithVariants(vesselPlanning, (p: any) => p.rank || '');
     }, [vesselPlanning, filterCrewWithVariants]);
     
-    const { data: allAppraisals = [] } = useAppraisals();
+    const { data: allAppraisals = [] } = useAppraisals(showAppraisalColumn);
     
     const updatePlanningMutation = useUpdatePlanningV2();
     const archivePlanningMutation = useArchivePlanningV2();
@@ -1700,27 +1703,74 @@ export function VesselModule_v2(): JSX.Element {
                                                                                 }
                                                                                 const status = latestAppraisal?.status?.toLowerCase();
                                                                                 const isDraft = status === 'draft' || status === 'preliminary';
-                                                                                const buttonText = hasAppraisal ? (isDraft ? 'Edit' : 'Add') : 'Add';
-                                                                                const buttonConfig = isDraft ? {
-                                                                                    text: buttonText,
-                                                                                    appraisalId: latestAppraisal?.id,
-                                                                                    status: latestAppraisal?.status
-                                                                                } : {
-                                                                                    text: 'Add',
-                                                                                    appraisalId: undefined,
-                                                                                    status: undefined
-                                                                                };
+                                                                                if (hasAppraisal && isDraft) {
+                                                                                    if (canEditAppraisal) {
+                                                                                        const buttonConfig = {
+                                                                                            text: 'Edit',
+                                                                                            appraisalId: latestAppraisal?.id,
+                                                                                            status: latestAppraisal?.status
+                                                                                        };
+                                                                                        return (
+                                                                                            <Button
+                                                                                                variant="ghost"
+                                                                                                size="sm"
+                                                                                                disabled={!canAct}
+                                                                                                className="h-7 text-xs px-3 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                                                                                onClick={canAct ? () => handleAppraisalClick(planning, buttonConfig) : undefined}
+                                                                                                data-testid={`button-appraisal-edit-${index + 1}`}
+                                                                                            >
+                                                                                                Edit
+                                                                                            </Button>
+                                                                                        );
+                                                                                    }
+                                                                                    return (
+                                                                                        <Button
+                                                                                            variant="ghost"
+                                                                                            size="sm"
+                                                                                            disabled={!canAct}
+                                                                                            className="h-7 text-xs px-3 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                                                                            onClick={canAct ? () => handleAppraisalView(planning, latestAppraisal) : undefined}
+                                                                                            data-testid={`button-appraisal-view-${index + 1}`}
+                                                                                        >
+                                                                                            View
+                                                                                        </Button>
+                                                                                    );
+                                                                                }
+                                                                                if (canAddAppraisal) {
+                                                                                    const buttonConfig = {
+                                                                                        text: 'Add',
+                                                                                        appraisalId: undefined,
+                                                                                        status: undefined
+                                                                                    };
+                                                                                    return (
+                                                                                        <Button
+                                                                                            variant="ghost"
+                                                                                            size="sm"
+                                                                                            disabled={!canAct}
+                                                                                            className="h-7 text-xs px-3 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                                                                            onClick={canAct ? () => handleAppraisalClick(planning, buttonConfig) : undefined}
+                                                                                            data-testid={`button-appraisal-add-${index + 1}`}
+                                                                                        >
+                                                                                            Add
+                                                                                        </Button>
+                                                                                    );
+                                                                                }
+                                                                                if (latestAppraisal) {
+                                                                                    return (
+                                                                                        <Button
+                                                                                            variant="ghost"
+                                                                                            size="sm"
+                                                                                            disabled={!canAct}
+                                                                                            className="h-7 text-xs px-3 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                                                                            onClick={canAct ? () => handleAppraisalView(planning, latestAppraisal) : undefined}
+                                                                                            data-testid={`button-appraisal-view-${index + 1}`}
+                                                                                        >
+                                                                                            View
+                                                                                        </Button>
+                                                                                    );
+                                                                                }
                                                                                 return (
-                                                                                    <Button
-                                                                                        variant="ghost"
-                                                                                        size="sm"
-                                                                                        disabled={!canAct}
-                                                                                        className="h-7 text-xs px-3 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
-                                                                                        onClick={canAct ? () => handleAppraisalClick(planning, buttonConfig) : undefined}
-                                                                                        data-testid={`button-appraisal-${buttonText.toLowerCase()}-${index + 1}`}
-                                                                                    >
-                                                                                        {buttonText}
-                                                                                    </Button>
+                                                                                    <span className="text-gray-400 text-xs" data-testid={`text-appraisal-none-${index + 1}`}>-</span>
                                                                                 );
                                                                             })()}
                                                                         </TableCell>
@@ -1917,27 +1967,74 @@ export function VesselModule_v2(): JSX.Element {
                                                                                 }
                                                                                 const status = latestAppraisal?.status?.toLowerCase();
                                                                                 const isDraft = status === 'draft' || status === 'preliminary';
-                                                                                const buttonText = hasAppraisal ? (isDraft ? 'Edit' : 'Add') : 'Add';
-                                                                                const buttonConfig = isDraft ? {
-                                                                                    text: buttonText,
-                                                                                    appraisalId: latestAppraisal?.id,
-                                                                                    status: latestAppraisal?.status
-                                                                                } : {
-                                                                                    text: 'Add',
-                                                                                    appraisalId: undefined,
-                                                                                    status: undefined
-                                                                                };
+                                                                                if (hasAppraisal && isDraft) {
+                                                                                    if (canEditAppraisal) {
+                                                                                        const buttonConfig = {
+                                                                                            text: 'Edit',
+                                                                                            appraisalId: latestAppraisal?.id,
+                                                                                            status: latestAppraisal?.status
+                                                                                        };
+                                                                                        return (
+                                                                                            <Button
+                                                                                                variant="ghost"
+                                                                                                size="sm"
+                                                                                                disabled={!canAct}
+                                                                                                className="h-7 text-xs px-3 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                                                                                onClick={canAct ? () => handleAppraisalClick(planning, buttonConfig) : undefined}
+                                                                                                data-testid={`button-appraisal-edit-${index + 1}`}
+                                                                                            >
+                                                                                                Edit
+                                                                                            </Button>
+                                                                                        );
+                                                                                    }
+                                                                                    return (
+                                                                                        <Button
+                                                                                            variant="ghost"
+                                                                                            size="sm"
+                                                                                            disabled={!canAct}
+                                                                                            className="h-7 text-xs px-3 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                                                                            onClick={canAct ? () => handleAppraisalView(planning, latestAppraisal) : undefined}
+                                                                                            data-testid={`button-appraisal-view-${index + 1}`}
+                                                                                        >
+                                                                                            View
+                                                                                        </Button>
+                                                                                    );
+                                                                                }
+                                                                                if (canAddAppraisal) {
+                                                                                    const buttonConfig = {
+                                                                                        text: 'Add',
+                                                                                        appraisalId: undefined,
+                                                                                        status: undefined
+                                                                                    };
+                                                                                    return (
+                                                                                        <Button
+                                                                                            variant="ghost"
+                                                                                            size="sm"
+                                                                                            disabled={!canAct}
+                                                                                            className="h-7 text-xs px-3 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                                                                            onClick={canAct ? () => handleAppraisalClick(planning, buttonConfig) : undefined}
+                                                                                            data-testid={`button-appraisal-add-${index + 1}`}
+                                                                                        >
+                                                                                            Add
+                                                                                        </Button>
+                                                                                    );
+                                                                                }
+                                                                                if (latestAppraisal) {
+                                                                                    return (
+                                                                                        <Button
+                                                                                            variant="ghost"
+                                                                                            size="sm"
+                                                                                            disabled={!canAct}
+                                                                                            className="h-7 text-xs px-3 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                                                                            onClick={canAct ? () => handleAppraisalView(planning, latestAppraisal) : undefined}
+                                                                                            data-testid={`button-appraisal-view-${index + 1}`}
+                                                                                        >
+                                                                                            View
+                                                                                        </Button>
+                                                                                    );
+                                                                                }
                                                                                 return (
-                                                                                    <Button
-                                                                                        variant="ghost"
-                                                                                        size="sm"
-                                                                                        disabled={!canAct}
-                                                                                        className="h-7 text-xs px-3 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
-                                                                                        onClick={canAct ? () => handleAppraisalClick(planning, buttonConfig) : undefined}
-                                                                                        data-testid={`button-appraisal-${buttonText.toLowerCase()}-${index + 1}`}
-                                                                                    >
-                                                                                        {buttonText}
-                                                                                    </Button>
+                                                                                    <span className="text-gray-400 text-xs" data-testid={`text-appraisal-none-${index + 1}`}>-</span>
                                                                                 );
                                                                             })()}
                                                                         </TableCell>
