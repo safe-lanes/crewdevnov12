@@ -1,4 +1,7 @@
-import { attachmentGuard, authorizeAttachment, type AttachmentOwner } from "./attachmentAccess";
+import { sql } from "drizzle-orm";
+import { getDb } from "../db";
+import { attachmentGuard, authorizeAttachment, AttachmentAccessError, type AttachmentOwner } from "./attachmentAccess";
+import { hasCrewListArchivedView, isFullyArchivedPlanningRow } from "../vessel/utils/archivedAccess";
 
 export const planningAttachmentOwner: AttachmentOwner = {
   table: "vessel_planning_attachments_v2", key: "plan_uuid",
@@ -8,9 +11,35 @@ export const planningAttachmentOwner: AttachmentOwner = {
 export const planningAttachmentAccess = attachmentGuard(async req => {
   if (!["GET", "HEAD"].includes(req.method)) return;
   const raw = req.path.match(/^\/planning\/attachments\/([^/]+)\/raw\/?$/i);
-  if (raw) { await authorizeAttachment(req, planningAttachmentOwner, decodeURIComponent(raw[1])); return; }
+  if (raw) {
+    const attUuid = decodeURIComponent(raw[1]);
+    await authorizeAttachment(req, planningAttachmentOwner, attUuid);
+    const rows = (await getDb().execute(sql`
+      SELECT p.is_archived AS "isArchived", p.reliever_crew_uuid AS "relieverCrewUuid", p.is_reliever_archived AS "isRelieverArchived"
+      FROM vessel_planning_attachments_v2 a
+      JOIN vessel_planning_v2 p ON p.plan_uuid = a.plan_uuid
+      WHERE a.att_uuid = ${attUuid} AND NOT coalesce(a.is_deleted, false) AND NOT coalesce(p.is_deleted, false)
+      LIMIT 1
+    `)).rows as Array<{ isArchived: boolean | null; relieverCrewUuid: string | null; isRelieverArchived: boolean | null }>;
+    if (rows[0] && isFullyArchivedPlanningRow(rows[0]) && !(await hasCrewListArchivedView(req))) {
+      throw new AttachmentAccessError(403);
+    }
+    return;
+  }
   const list = req.path.match(/^\/planning\/([^/]+)\/attachments\/?$/i);
-  if (list) await authorizeAttachment(req, planningAttachmentOwner, decodeURIComponent(list[1]), true);
+  if (list) {
+    const planUuid = decodeURIComponent(list[1]);
+    await authorizeAttachment(req, planningAttachmentOwner, planUuid, true);
+    const rows = (await getDb().execute(sql`
+      SELECT is_archived AS "isArchived", reliever_crew_uuid AS "relieverCrewUuid", is_reliever_archived AS "isRelieverArchived"
+      FROM vessel_planning_v2
+      WHERE plan_uuid = ${planUuid} AND NOT coalesce(is_deleted, false)
+      LIMIT 1
+    `)).rows as Array<{ isArchived: boolean | null; relieverCrewUuid: string | null; isRelieverArchived: boolean | null }>;
+    if (rows[0] && isFullyArchivedPlanningRow(rows[0]) && !(await hasCrewListArchivedView(req))) {
+      throw new AttachmentAccessError(403);
+    }
+  }
 });
 
 export const drugAlcoholAttachmentOwner: AttachmentOwner = {

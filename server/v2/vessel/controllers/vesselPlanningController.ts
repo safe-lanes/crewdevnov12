@@ -1,6 +1,12 @@
 import { Request, Response } from "express";
 import { sendChecklistGateError } from "../../company-forms/checklistGate";
 import { vesselPlanningService, getAllForConflictDetection } from "../services";
+import { vesselPlanningRepository } from "../repositories";
+import {
+  hasCrewListArchivedView,
+  hasVesselScopeForPlanning,
+  isFullyArchivedPlanningRow,
+} from "../utils/archivedAccess";
 import { insertVesselPlanningV2Schema } from "../../../../shared/v2/vessel/schema";
 import { z } from "zod";
 import {
@@ -166,8 +172,25 @@ export const vesselPlanningController = {
   async getByVesselUuid(req: Request, res: Response) {
     try {
       const { vesselUuid } = req.params;
+      if (!(await hasVesselScopeForPlanning(req, vesselUuid))) {
+        return res.status(403).json({
+          error: "forbidden",
+          message: "You do not have permission to access this vessel.",
+        });
+      }
+      const canViewArchived = await hasCrewListArchivedView(req);
+      const rawIncludeArchived = String(req.query.includeArchived ?? "").trim().toLowerCase();
+      if ((rawIncludeArchived === "true" || rawIncludeArchived === "1") && !canViewArchived) {
+        return res.status(403).json({
+          error: "forbidden",
+          message: "You do not have permission to view archived crew.",
+        });
+      }
       const planning = await vesselPlanningService.getByVesselUuid(vesselUuid);
-      res.json(planning);
+      const visible = canViewArchived
+        ? planning
+        : planning.filter((row: any) => !isFullyArchivedPlanningRow(row));
+      res.json(visible);
     } catch (error) {
       console.error("Error fetching vessel planning:", error);
       res.status(500).json({ error: "Failed to fetch vessel planning" });
@@ -192,6 +215,18 @@ export const vesselPlanningController = {
     try {
       const { planUuid } = req.params;
       const planning = await vesselPlanningService.getByPlanUuid(planUuid);
+      if (!(await hasVesselScopeForPlanning(req, planning.vesselUuid))) {
+        return res.status(403).json({
+          error: "forbidden",
+          message: "You do not have permission to access this vessel.",
+        });
+      }
+      if (isFullyArchivedPlanningRow(planning) && !(await hasCrewListArchivedView(req))) {
+        return res.status(403).json({
+          error: "forbidden",
+          message: "You do not have permission to view archived crew.",
+        });
+      }
       res.json(planning);
     } catch (error: any) {
       if (error.message?.includes("not found")) {
@@ -270,6 +305,22 @@ export const vesselPlanningController = {
   async update(req: Request, res: Response) {
     try {
       const { planUuid } = req.params;
+      const existing = await vesselPlanningRepository.findByPlanUuid(planUuid);
+      if (!existing) {
+        return res.status(404).json({ error: `Planning record not found: ${planUuid}` });
+      }
+      if (!(await hasVesselScopeForPlanning(req, existing.vesselUuid))) {
+        return res.status(403).json({
+          error: "forbidden",
+          message: "You do not have permission to access this vessel.",
+        });
+      }
+      if (isFullyArchivedPlanningRow(existing) && !(await hasCrewListArchivedView(req))) {
+        return res.status(403).json({
+          error: "forbidden",
+          message: "You do not have permission to access archived crew.",
+        });
+      }
       const { relieverAssignUuid: _ignored, crewAssignUuid: _ignoredCrew, ...updateBody } = req.body || {};
       const planning = await vesselPlanningService.update(planUuid, {
         ...updateBody,

@@ -59,7 +59,7 @@ router.get("/:vesselUuid/crew-list-export", requirePermission("Crew List", "view
 // Sign-on conflict check endpoint
 router.get("/planning/check-sign-on-conflict/:crewUuid", vesselPlanningController.checkSignOnConflict);
 
-router.get("/planning/:planUuid", vesselPlanningController.getByPlanUuid);
+router.get("/planning/:planUuid", requireAnyPermission(["Crew List", "Planning"], "view"), vesselPlanningController.getByPlanUuid);
 router.get("/planning/:planUuid/unlinked-reliever-clear-audit",
   requirePermission("Vessel", "delete"), vesselPlanningController.getUnlinkedRelieverClearAudit);
 router.post("/planning/:planUuid/clear-unlinked-reliever",
@@ -71,7 +71,7 @@ router.post("/planning/:planUuid/reliever-assignment/:assignUuid/training-sugges
 router.get("/planning/:planUuid/incumbent-reconciliation", vesselPlanningController.getIncumbentReconciliation);
 router.post("/planning/:planUuid/incumbent-reconciliation", vesselPlanningController.reconcileIncumbentAssignment);
 router.post("/:vesselUuid/planning", vesselPlanningController.create);
-router.patch("/planning/:planUuid", vesselPlanningController.update);
+router.patch("/planning/:planUuid", requireAnyPermission(["Crew List", "Planning"], "edit"), vesselPlanningController.update);
 router.post("/planning/:planUuid/defer-relief", requirePermission("Vessel", "edit"), vesselPlanningController.deferRelief);
 router.post("/planning/:planUuid/archive", vesselPlanningController.archive);
 router.get("/planning/attachments/:attUuid/raw", vesselPlanningController.serveAttachment);
