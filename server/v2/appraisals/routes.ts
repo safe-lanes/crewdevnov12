@@ -8,11 +8,14 @@ import type { AppraisalSectionAction } from "../../../shared/appraisal-section-p
 const router = Router();
 const controller = new AppraisalResultsController();
 
-function requireAppraisalAccess(action: AppraisalSectionAction) {
+function requireAppraisalAccess(action: AppraisalSectionAction, options?: { allowDashboardView?: boolean }) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const actor = await resolveAppraisalActorPermissions(getDb(), req);
-      if (!actor.ok || !actor.allGrants[action]) {
+      const allowed =
+        actor.ok &&
+        (actor.allGrants[action] || (options?.allowDashboardView === true && actor.dashboardView));
+      if (!allowed) {
         res.status(403).json({
           error: "forbidden",
           message: "You do not have permission to perform this action.",
@@ -40,7 +43,7 @@ async function requirePromotionRecommendationsAccess(
 ): Promise<void> {
   try {
     const actor = await resolveAppraisalActorPermissions(getDb(), req);
-    if (actor.ok && actor.allGrants.view) {
+    if (actor.ok && actor.moduleGrants.view) {
       req.appraisalPermissions = actor;
       next();
       return;
@@ -67,7 +70,7 @@ router.get("/my-section-access", async (req, res) => {
   }
 });
 
-router.get("/", requireAppraisalAccess("view"), (req, res) => controller.getAll(req, res));
+router.get("/", requireAppraisalAccess("view", { allowDashboardView: true }), (req, res) => controller.getAll(req, res));
 router.get("/crew/:crewMemberId/promotion-recommendations", requirePromotionRecommendationsAccess, (req, res) => controller.getPromotionRecommendations(req, res));
 router.get("/crew/:crewMemberId", requireAppraisalAccess("view"), (req, res) => controller.getByCrewMember(req, res));
 router.get("/:id", requireAppraisalAccess("view"), (req, res) => controller.getById(req, res));

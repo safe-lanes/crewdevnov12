@@ -89,6 +89,9 @@ export class AppraisalResultsController {
       }
       res.json(appraisal);
     } catch (error) {
+      if (error instanceof AppraisalSectionPermissionError) {
+        return res.status(403).json({ error: "forbidden", message: error.message });
+      }
       console.error("[Appraisals V2] Failed to fetch appraisal:", error);
       res.status(500).json({ error: "Failed to fetch appraisal" });
     }
@@ -100,6 +103,9 @@ export class AppraisalResultsController {
       const appraisals = await service.getByCrewMember(crewMemberId, req.appraisalPermissions);
       res.json(appraisals);
     } catch (error) {
+      if (error instanceof AppraisalSectionPermissionError) {
+        return res.status(403).json({ error: "forbidden", message: error.message });
+      }
       console.error("[Appraisals V2] Failed to fetch appraisals for crew member:", error);
       res.status(500).json({ error: "Failed to fetch appraisals for crew member" });
     }
@@ -172,12 +178,15 @@ export class AppraisalResultsController {
   async deleteAppraisal(req: Request, res: Response) {
     try {
       const id = parseInt(req.params.id);
-      const deleted = await service.delete(id);
+      const deleted = await service.delete(id, req.appraisalPermissions);
       if (!deleted) {
         return res.status(404).json({ error: "Appraisal not found" });
       }
       res.json({ success: true });
     } catch (error) {
+      if (error instanceof AppraisalSectionPermissionError) {
+        return res.status(403).json({ error: "forbidden", message: error.message });
+      }
       console.error("[Appraisals V2] Failed to delete appraisal:", error);
       res.status(500).json({ error: "Failed to delete appraisal" });
     }

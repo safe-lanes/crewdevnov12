@@ -23,7 +23,12 @@ import { eq, and, isNull, isNotNull } from "drizzle-orm";
 import { sendEmail, logEmailEvent } from "../../shared/emailService";
 import { buildAppraisalReviewEmail } from "../templates/appraisalReviewNotificationTemplate";
 import { apprOfficeReviewsV2 } from "../../../../shared/v2/appraisals/schema";
-import type { AppraisalActorPermissions } from "../sectionPermissions";
+import {
+  getCurrentlyOnboardCrewIdentifiers,
+  isCrewCurrentlyOnboardInVessels,
+  isVesselPathOnlyFor,
+  type AppraisalActorPermissions,
+} from "../sectionPermissions";
 import type { AppraisalPartId } from "../../../../shared/appraisal-section-permissions";
 import {
   AppraisalSectionPermissionError,
@@ -370,10 +375,17 @@ export class AppraisalResultsService {
   }
 
   async getAll(actor?: AppraisalActorPermissions) {
-    const appraisals = await appraisalResultsRepo.findAll();
+    let appraisals = await appraisalResultsRepo.findAll();
+    if (actor && !actor.moduleGrants.view && !actor.dashboardView && actor.vesselGrants.view) {
+      const onboardIds = await getCurrentlyOnboardCrewIdentifiers(getDb(), actor.vesselScope);
+      appraisals = appraisals.filter((a) => a.crewMemberId && onboardIds.has(a.crewMemberId));
+    }
     if (appraisals.length === 0) return [];
     const uuids = appraisals.map(a => a.appraisalUuid);
-    const sectionView = sectionViewFromActor(actor);
+    const dashboardOnly = !!(actor && !actor.moduleGrants.view && !actor.vesselGrants.view && actor.dashboardView);
+    const sectionView = dashboardOnly
+      ? { A: true, B: false, C: false, D: false, E: false, F: false, G: false }
+      : sectionViewFromActor(actor);
     const childData = await fetchChildDataForUuids(uuids, sectionView);
     return appraisals.map(a => assembleOne(a, childData, sectionView));
   }
@@ -381,12 +393,28 @@ export class AppraisalResultsService {
   async getById(id: number, actor?: AppraisalActorPermissions) {
     const appraisal = await appraisalResultsRepo.findById(id);
     if (!appraisal) return null;
+    if (isVesselPathOnlyFor(actor, "view")) {
+      const onboard = await isCrewCurrentlyOnboardInVessels(getDb(), appraisal.crewMemberId, actor!.vesselScope);
+      if (!onboard) {
+        throw new AppraisalSectionPermissionError(
+          "You can only access appraisals for crew members currently onboard your vessel.",
+        );
+      }
+    }
     const sectionView = sectionViewFromActor(actor);
     const childData = await fetchChildDataForUuids([appraisal.appraisalUuid], sectionView);
     return assembleOne(appraisal, childData, sectionView);
   }
 
   async getByCrewMember(crewMemberId: string, actor?: AppraisalActorPermissions) {
+    if (isVesselPathOnlyFor(actor, "view")) {
+      const onboard = await isCrewCurrentlyOnboardInVessels(getDb(), crewMemberId, actor!.vesselScope);
+      if (!onboard) {
+        throw new AppraisalSectionPermissionError(
+          "You can only access appraisals for crew members currently onboard your vessel.",
+        );
+      }
+    }
     const appraisals = await appraisalResultsRepo.findByCrewMemberId(crewMemberId);
     if (appraisals.length === 0) return [];
     const uuids = appraisals.map(a => a.appraisalUuid);
@@ -474,6 +502,15 @@ export class AppraisalResultsService {
     const appraisalData = typeof auditData.appraisalData === "object"
       ? auditData.appraisalData
       : JSON.parse(auditData.appraisalData || "{}");
+
+    if (isVesselPathOnlyFor(actor, "create")) {
+      const onboard = await isCrewCurrentlyOnboardInVessels(getDb(), auditData.crewMemberId, actor!.vesselScope);
+      if (!onboard) {
+        throw new AppraisalSectionPermissionError(
+          "You can only start appraisals for crew members currently onboard your vessel.",
+        );
+      }
+    }
 
     if (actor) {
       assertCreateSectionPermissions(actor, appraisalData);
@@ -717,7 +754,17 @@ export class AppraisalResultsService {
     return this.getById(id, actor);
   }
 
-  async delete(id: number) {
+  async delete(id: number, actor?: AppraisalActorPermissions) {
+    if (isVesselPathOnlyFor(actor, "delete")) {
+      const existing = await appraisalResultsRepo.findById(id);
+      if (!existing) return false;
+      const onboard = await isCrewCurrentlyOnboardInVessels(getDb(), existing.crewMemberId, actor!.vesselScope);
+      if (!onboard) {
+        throw new AppraisalSectionPermissionError(
+          "You can only delete appraisals for crew members currently onboard your vessel.",
+        );
+      }
+    }
     return appraisalResultsRepo.softDeleteById(id);
   }
 
@@ -733,6 +780,15 @@ export class AppraisalResultsService {
 
     const appraisal = await appraisalResultsRepo.findById(id);
     if (!appraisal) return null;
+
+    if (isVesselPathOnlyFor(actor, "edit")) {
+      const onboard = await isCrewCurrentlyOnboardInVessels(getDb(), appraisal.crewMemberId, actor!.vesselScope);
+      if (!onboard) {
+        throw new AppraisalSectionPermissionError(
+          "You can only submit appraisals for crew members currently onboard your vessel.",
+        );
+      }
+    }
 
     if (actor) {
       if (stage === "stage3") {
