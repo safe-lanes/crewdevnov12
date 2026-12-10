@@ -1,10 +1,19 @@
 import { Request, Response } from "express";
 import { z } from "zod";
-import { AppraisalResultsService, FormVersionPinError } from "../services";
+import { AppraisalResultsService, AppraisalSectionPermissionError, FormVersionPinError } from "../services";
+import type { AppraisalActorPermissions } from "../sectionPermissions";
 import {
   AppraisalRatingVersionError,
   EffectivenessConfigurationError,
 } from "../../../../shared/appraisal-effectiveness";
+
+declare global {
+  namespace Express {
+    interface Request {
+      appraisalPermissions?: AppraisalActorPermissions;
+    }
+  }
+}
 
 const service = new AppraisalResultsService();
 
@@ -61,9 +70,9 @@ const stage3SubmissionSchema = z.object({
 });
 
 export class AppraisalResultsController {
-  async getAll(_req: Request, res: Response) {
+  async getAll(req: Request, res: Response) {
     try {
-      const appraisals = await service.getAll();
+      const appraisals = await service.getAll(req.appraisalPermissions);
       res.json(appraisals);
     } catch (error) {
       console.error("[Appraisals V2] Failed to fetch appraisals:", error);
@@ -74,7 +83,7 @@ export class AppraisalResultsController {
   async getById(req: Request, res: Response) {
     try {
       const id = parseInt(req.params.id);
-      const appraisal = await service.getById(id);
+      const appraisal = await service.getById(id, req.appraisalPermissions);
       if (!appraisal) {
         return res.status(404).json({ error: "Appraisal not found" });
       }
@@ -88,7 +97,7 @@ export class AppraisalResultsController {
   async getByCrewMember(req: Request, res: Response) {
     try {
       const crewMemberId = req.params.crewMemberId;
-      const appraisals = await service.getByCrewMember(crewMemberId);
+      const appraisals = await service.getByCrewMember(crewMemberId, req.appraisalPermissions);
       res.json(appraisals);
     } catch (error) {
       console.error("[Appraisals V2] Failed to fetch appraisals for crew member:", error);
@@ -113,9 +122,12 @@ export class AppraisalResultsController {
   async create(req: Request, res: Response) {
     try {
       const auditUserUuid = req.body?.auditUserUuid ?? null;
-      const appraisal = await service.create({ ...req.body, auditUserUuid });
+      const appraisal = await service.create({ ...req.body, auditUserUuid }, req.appraisalPermissions);
       res.status(201).json(appraisal);
     } catch (error) {
+      if (error instanceof AppraisalSectionPermissionError) {
+        return res.status(403).json({ error: "forbidden", message: error.message });
+      }
       if (error instanceof AppraisalRatingVersionError) {
         return res.status(409).json({ error: error.message });
       }
@@ -134,12 +146,15 @@ export class AppraisalResultsController {
     try {
       const id = parseInt(req.params.id);
       const auditUserUuid = req.body?.auditUserUuid ?? null;
-      const appraisal = await service.update(id, { ...req.body, auditUserUuid });
+      const appraisal = await service.update(id, { ...req.body, auditUserUuid }, req.appraisalPermissions);
       if (!appraisal) {
         return res.status(404).json({ error: "Appraisal not found" });
       }
       res.json(appraisal);
     } catch (error) {
+      if (error instanceof AppraisalSectionPermissionError) {
+        return res.status(403).json({ error: "forbidden", message: error.message });
+      }
       console.error("[Appraisals V2] Failed to update appraisal:", error);
       if (error instanceof AppraisalRatingVersionError) {
         return res.status(409).json({ error: error.message });
@@ -177,12 +192,15 @@ export class AppraisalResultsController {
       }
       const { data, submittedBy, expectedFormVersionId } = validationResult.data;
       const auditUserUuid = req.body?.auditUserUuid ?? null;
-      const appraisal = await service.submitStage(id, "stage1", { ...data, auditUserUuid, expectedFormVersionId }, submittedBy || "Unknown");
+      const appraisal = await service.submitStage(id, "stage1", { ...data, auditUserUuid, expectedFormVersionId }, submittedBy || "Unknown", undefined, req.appraisalPermissions);
       if (!appraisal) {
         return res.status(404).json({ error: "Appraisal not found" });
       }
       res.json(appraisal);
     } catch (error: any) {
+      if (error instanceof AppraisalSectionPermissionError) {
+        return res.status(403).json({ error: "forbidden", message: error.message });
+      }
       console.error("[Appraisals V2] Stage 1 submission error:", error);
       if (error instanceof AppraisalRatingVersionError) {
         return res.status(409).json({ error: error.message });
@@ -212,12 +230,15 @@ export class AppraisalResultsController {
         competenceRating,
         behavioralRating,
         overallRating,
-      });
+      }, req.appraisalPermissions);
       if (!appraisal) {
         return res.status(404).json({ error: "Appraisal not found" });
       }
       res.json(appraisal);
     } catch (error: any) {
+      if (error instanceof AppraisalSectionPermissionError) {
+        return res.status(403).json({ error: "forbidden", message: error.message });
+      }
       console.error("[Appraisals V2] Stage 2 submission error:", error);
       if (error instanceof AppraisalRatingVersionError) {
         return res.status(409).json({ error: error.message });
@@ -241,12 +262,15 @@ export class AppraisalResultsController {
       }
       const { data, submittedBy, expectedFormVersionId } = validationResult.data;
       const auditUserUuid = req.body?.auditUserUuid ?? null;
-      const appraisal = await service.submitStage(id, "stage3", { ...data, auditUserUuid, expectedFormVersionId }, submittedBy || "Unknown");
+      const appraisal = await service.submitStage(id, "stage3", { ...data, auditUserUuid, expectedFormVersionId }, submittedBy || "Unknown", undefined, req.appraisalPermissions);
       if (!appraisal) {
         return res.status(404).json({ error: "Appraisal not found" });
       }
       res.json(appraisal);
     } catch (error: any) {
+      if (error instanceof AppraisalSectionPermissionError) {
+        return res.status(403).json({ error: "forbidden", message: error.message });
+      }
       console.error("[Appraisals V2] Stage 3 submission error:", error);
       if (error instanceof AppraisalRatingVersionError) {
         return res.status(409).json({ error: error.message });

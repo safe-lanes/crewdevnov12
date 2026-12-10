@@ -1,1 +1,1 @@
-export { AppraisalResultsService, FormVersionPinError } from "./appraisalResultsService";
+export { AppraisalResultsService, AppraisalSectionPermissionError, FormVersionPinError } from "./appraisalResultsService";

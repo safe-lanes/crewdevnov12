@@ -23,6 +23,15 @@ import { eq, and, isNull, isNotNull } from "drizzle-orm";
 import { sendEmail, logEmailEvent } from "../../shared/emailService";
 import { buildAppraisalReviewEmail } from "../templates/appraisalReviewNotificationTemplate";
 import { apprOfficeReviewsV2 } from "../../../../shared/v2/appraisals/schema";
+import type { AppraisalActorPermissions } from "../sectionPermissions";
+import type { AppraisalPartId } from "../../../../shared/appraisal-section-permissions";
+import {
+  AppraisalSectionPermissionError,
+  assertCreateSectionPermissions,
+  checkPartAUpdate,
+  checkSectionArrayUpdate,
+} from "../sectionWriteGuard";
+export { AppraisalSectionPermissionError };
 import {
   AppraisalRatingVersionError,
   readEffectivenessOptions,
@@ -72,7 +81,24 @@ function statusRequiresAppraisalVersionPin(status: string | null | undefined): b
   return APPRAISAL_PINNED_STATUSES.has((status ?? "").trim().toLowerCase());
 }
 
-async function fetchChildDataForUuids(appraisalUuids: string[]) {
+function sectionViewFromActor(actor?: AppraisalActorPermissions): Record<AppraisalPartId, boolean> | undefined {
+  if (!actor) return undefined;
+  return {
+    A: actor.sections.A.view,
+    B: actor.sections.B.view,
+    C: actor.sections.C.view,
+    D: actor.sections.D.view,
+    E: actor.sections.E.view,
+    F: actor.sections.F.view,
+    G: actor.sections.G.view,
+  };
+}
+
+async function fetchChildDataForUuids(
+  appraisalUuids: string[],
+  sectionView?: Record<AppraisalPartId, boolean>,
+) {
+  const empty = () => Promise.resolve(new Map());
   if (appraisalUuids.length === 0) {
     return {
       trainings: new Map(), targets: new Map(),
@@ -83,27 +109,37 @@ async function fetchChildDataForUuids(appraisalUuids: string[]) {
       reviewers: new Map(),
     };
   }
+  const canB = sectionView ? sectionView.B : true;
+  const canC = sectionView ? sectionView.C : true;
+  const canD = sectionView ? sectionView.D : true;
+  const canE = sectionView ? sectionView.E : true;
+  const canF = sectionView ? sectionView.F : true;
+  const canG = sectionView ? sectionView.G : true;
   const [trainings, targets, competenceAssessments, behaviouralAssessments,
          trainingNeeds, recommendations, appraiserComments, seafarerComments,
          officeReviews, trainingFollowups, reviewers] = await Promise.all([
-    trainingsRepo.findByAppraisalUuids(appraisalUuids),
-    targetsRepo.findByAppraisalUuids(appraisalUuids),
-    competenceAssessmentsRepo.findByAppraisalUuids(appraisalUuids),
-    behaviouralAssessmentsRepo.findByAppraisalUuids(appraisalUuids),
-    trainingNeedsRepo.findByAppraisalUuids(appraisalUuids),
-    recommendationsRepo.findByAppraisalUuids(appraisalUuids),
-    appraiserCommentsRepo.findByAppraisalUuids(appraisalUuids),
-    seafarerCommentsRepo.findByAppraisalUuids(appraisalUuids),
-    officeReviewsRepo.findByAppraisalUuids(appraisalUuids),
-    trainingFollowupsRepo.findByAppraisalUuids(appraisalUuids),
-    reviewersRepo.findByAppraisalUuids(appraisalUuids),
+    canB ? trainingsRepo.findByAppraisalUuids(appraisalUuids) : empty(),
+    canB ? targetsRepo.findByAppraisalUuids(appraisalUuids) : empty(),
+    canC ? competenceAssessmentsRepo.findByAppraisalUuids(appraisalUuids) : empty(),
+    canD ? behaviouralAssessmentsRepo.findByAppraisalUuids(appraisalUuids) : empty(),
+    canE ? trainingNeedsRepo.findByAppraisalUuids(appraisalUuids) : empty(),
+    canF ? recommendationsRepo.findByAppraisalUuids(appraisalUuids) : empty(),
+    canF ? appraiserCommentsRepo.findByAppraisalUuids(appraisalUuids) : empty(),
+    canF ? seafarerCommentsRepo.findByAppraisalUuids(appraisalUuids) : empty(),
+    canG ? officeReviewsRepo.findByAppraisalUuids(appraisalUuids) : empty(),
+    canG ? trainingFollowupsRepo.findByAppraisalUuids(appraisalUuids) : empty(),
+    canF ? reviewersRepo.findByAppraisalUuids(appraisalUuids) : empty(),
   ]);
   return { trainings, targets, competenceAssessments, behaviouralAssessments,
            trainingNeeds, recommendations, appraiserComments, seafarerComments,
            officeReviews, trainingFollowups, reviewers };
 }
 
-function assembleOne(appraisal: any, childData: any) {
+function assembleOne(
+  appraisal: any,
+  childData: any,
+  sectionView?: Record<AppraisalPartId, boolean>,
+) {
   const uuid = appraisal.appraisalUuid;
   return assembleV1Response(
     appraisal,
@@ -118,6 +154,7 @@ function assembleOne(appraisal: any, childData: any) {
     childData.officeReviews.get(uuid) || [],
     childData.trainingFollowups.get(uuid) || [],
     childData.reviewers.get(uuid) || [],
+    sectionView,
   );
 }
 
@@ -332,27 +369,30 @@ export class AppraisalResultsService {
     validateEffectivenessSelections({ trainings, targets, competenceAssessments, behaviouralAssessments }, options);
   }
 
-  async getAll() {
+  async getAll(actor?: AppraisalActorPermissions) {
     const appraisals = await appraisalResultsRepo.findAll();
     if (appraisals.length === 0) return [];
     const uuids = appraisals.map(a => a.appraisalUuid);
-    const childData = await fetchChildDataForUuids(uuids);
-    return appraisals.map(a => assembleOne(a, childData));
+    const sectionView = sectionViewFromActor(actor);
+    const childData = await fetchChildDataForUuids(uuids, sectionView);
+    return appraisals.map(a => assembleOne(a, childData, sectionView));
   }
 
-  async getById(id: number) {
+  async getById(id: number, actor?: AppraisalActorPermissions) {
     const appraisal = await appraisalResultsRepo.findById(id);
     if (!appraisal) return null;
-    const childData = await fetchChildDataForUuids([appraisal.appraisalUuid]);
-    return assembleOne(appraisal, childData);
+    const sectionView = sectionViewFromActor(actor);
+    const childData = await fetchChildDataForUuids([appraisal.appraisalUuid], sectionView);
+    return assembleOne(appraisal, childData, sectionView);
   }
 
-  async getByCrewMember(crewMemberId: string) {
+  async getByCrewMember(crewMemberId: string, actor?: AppraisalActorPermissions) {
     const appraisals = await appraisalResultsRepo.findByCrewMemberId(crewMemberId);
     if (appraisals.length === 0) return [];
     const uuids = appraisals.map(a => a.appraisalUuid);
-    const childData = await fetchChildDataForUuids(uuids);
-    return appraisals.map(a => assembleOne(a, childData));
+    const sectionView = sectionViewFromActor(actor);
+    const childData = await fetchChildDataForUuids(uuids, sectionView);
+    return appraisals.map(a => assembleOne(a, childData, sectionView));
   }
 
   async getPromotionRecommendations(crewMemberId: string, rank: string) {
@@ -429,11 +469,15 @@ export class AppraisalResultsService {
     return { count, rank, crewMemberId };
   }
 
-  async create(body: any) {
+  async create(body: any, actor?: AppraisalActorPermissions) {
     const auditData = applyAuditUser(body, true);
     const appraisalData = typeof auditData.appraisalData === "object"
       ? auditData.appraisalData
       : JSON.parse(auditData.appraisalData || "{}");
+
+    if (actor) {
+      assertCreateSectionPermissions(actor, appraisalData);
+    }
 
     const appraisalUuid = uuidv4();
 
@@ -525,10 +569,10 @@ export class AppraisalResultsService {
       appraisalData.seafarersRank || '',
     );
 
-    return this.getById(created.id);
+    return this.getById(created.id, actor);
   }
 
-  async update(id: number, body: any) {
+  async update(id: number, body: any, actor?: AppraisalActorPermissions) {
     const existing = await appraisalResultsRepo.findById(id);
     if (!existing) return null;
 
@@ -552,31 +596,86 @@ export class AppraisalResultsService {
       updateFields.formUuid = auditData.formId?.toString() || null;
       updateFields.formIdLegacy = typeof auditData.formId === "number" ? auditData.formId : (parseInt(auditData.formId) || null);
     }
-    if (auditData.appraisalType !== undefined) updateFields.appraisalType = auditData.appraisalType;
+    if (auditData.appraisalType !== undefined && auditData.appraisalType !== "Restricted") {
+      updateFields.appraisalType = auditData.appraisalType;
+    }
     if (auditData.appraisalDate !== undefined) updateFields.appraisalDate = auditData.appraisalDate;
-    if (auditData.competenceRating !== undefined) updateFields.competenceRating = auditData.competenceRating;
-    if (auditData.behavioralRating !== undefined) updateFields.behavioralRating = auditData.behavioralRating;
-    if (auditData.overallRating !== undefined) updateFields.overallRating = auditData.overallRating;
+    if (auditData.competenceRating !== undefined && (!actor || actor.sections.C.edit)) {
+      updateFields.competenceRating = auditData.competenceRating;
+    }
+    if (auditData.behavioralRating !== undefined && (!actor || actor.sections.D.edit)) {
+      updateFields.behavioralRating = auditData.behavioralRating;
+    }
+    if (auditData.overallRating !== undefined && (!actor || actor.sections.F.edit)) {
+      updateFields.overallRating = auditData.overallRating;
+    }
     if (auditData.submittedBy !== undefined) updateFields.submittedBy = auditData.submittedBy;
     if (auditData.status !== undefined) updateFields.status = auditData.status;
     if (auditData.updatedByUuid) updateFields.updatedByUuid = auditData.updatedByUuid;
 
+    const childSyncTasks: Array<() => Promise<unknown>> = [];
+    let partGChanged = false;
+
     if (appraisalData) {
-      updateFields.seafarersName = appraisalData.seafarersName || null;
-      updateFields.seafarersRank = appraisalData.seafarersRank || null;
-      updateFields.nationality = appraisalData.nationality || null;
-      updateFields.vessel = appraisalData.vessel || null;
-      updateFields.signOn = appraisalData.signOn || null;
-      updateFields.appraisalPeriodFrom = appraisalData.appraisalPeriodFrom || null;
-      updateFields.appraisalPeriodTo = appraisalData.appraisalPeriodTo || null;
-      updateFields.personalityIndexCategory = appraisalData.personalityIndexCategory || null;
-      updateFields.primaryAppraiser = appraisalData.primaryAppraiser || null;
+      if (actor) {
+        Object.assign(updateFields, checkPartAUpdate(actor, existing, appraisalData));
+        const existingChildren = await fetchChildDataForUuids([existing.appraisalUuid]);
+        const uuid = existing.appraisalUuid;
+
+        const checks = [
+          { part: "B" as const, key: "trainings" as const, repo: trainingsRepo, existing: existingChildren.trainings.get(uuid) || [], incoming: appraisalData.trainings },
+          { part: "B" as const, key: "targets" as const, repo: targetsRepo, existing: existingChildren.targets.get(uuid) || [], incoming: appraisalData.targets },
+          { part: "C" as const, key: "competenceAssessments" as const, repo: competenceAssessmentsRepo, existing: existingChildren.competenceAssessments.get(uuid) || [], incoming: appraisalData.competenceAssessments },
+          { part: "D" as const, key: "behaviouralAssessments" as const, repo: behaviouralAssessmentsRepo, existing: existingChildren.behaviouralAssessments.get(uuid) || [], incoming: appraisalData.behaviouralAssessments },
+          { part: "E" as const, key: "trainingNeeds" as const, repo: trainingNeedsRepo, existing: existingChildren.trainingNeeds.get(uuid) || [], incoming: appraisalData.trainingNeeds },
+          { part: "F" as const, key: "recommendations" as const, repo: recommendationsRepo, existing: existingChildren.recommendations.get(uuid) || [], incoming: appraisalData.recommendations },
+          { part: "F" as const, key: "appraiserComments" as const, repo: appraiserCommentsRepo, existing: existingChildren.appraiserComments.get(uuid) || [], incoming: appraisalData.appraiserComments },
+          { part: "F" as const, key: "seafarerComments" as const, repo: seafarerCommentsRepo, existing: existingChildren.seafarerComments.get(uuid) || [], incoming: appraisalData.seafarerComments },
+          { part: "G" as const, key: "officeReviews" as const, repo: officeReviewsRepo, existing: existingChildren.officeReviews.get(uuid) || [], incoming: appraisalData.officeReviews },
+          { part: "G" as const, key: "trainingFollowups" as const, repo: trainingFollowupsRepo, existing: existingChildren.trainingFollowups.get(uuid) || [], incoming: appraisalData.trainingFollowups },
+        ];
+
+        const auditUserUuid = auditData.updatedByUuid || null;
+        for (const item of checks) {
+          const decision = checkSectionArrayUpdate(actor, item.part, item.key, item.existing, item.incoming);
+          if (decision.shouldSync) {
+            if (item.part === "G") partGChanged = true;
+            childSyncTasks.push(() => item.repo.syncForAppraisal(uuid, decision.rows, auditUserUuid));
+          }
+        }
+      } else {
+        // Legacy internal callers without actor: preserve omitted/Restricted fields and arrays.
+        if (appraisalData.seafarersName !== undefined && appraisalData.seafarersName !== "Restricted") updateFields.seafarersName = appraisalData.seafarersName || null;
+        if (appraisalData.seafarersRank !== undefined && appraisalData.seafarersRank !== "Restricted") updateFields.seafarersRank = appraisalData.seafarersRank || null;
+        if (appraisalData.nationality !== undefined && appraisalData.nationality !== "Restricted") updateFields.nationality = appraisalData.nationality || null;
+        if (appraisalData.vessel !== undefined && appraisalData.vessel !== "Restricted") updateFields.vessel = appraisalData.vessel || null;
+        if (appraisalData.signOn !== undefined && appraisalData.signOn !== "Restricted") updateFields.signOn = appraisalData.signOn || null;
+        if (appraisalData.appraisalPeriodFrom !== undefined && appraisalData.appraisalPeriodFrom !== "Restricted") updateFields.appraisalPeriodFrom = appraisalData.appraisalPeriodFrom || null;
+        if (appraisalData.appraisalPeriodTo !== undefined && appraisalData.appraisalPeriodTo !== "Restricted") updateFields.appraisalPeriodTo = appraisalData.appraisalPeriodTo || null;
+        if (appraisalData.personalityIndexCategory !== undefined && appraisalData.personalityIndexCategory !== "Restricted") updateFields.personalityIndexCategory = appraisalData.personalityIndexCategory || null;
+        if (appraisalData.primaryAppraiser !== undefined && appraisalData.primaryAppraiser !== "Restricted") updateFields.primaryAppraiser = appraisalData.primaryAppraiser || null;
+
+        const auditUserUuid = auditData.updatedByUuid || null;
+        if (Array.isArray(appraisalData.trainings)) childSyncTasks.push(() => trainingsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.trainings, auditUserUuid));
+        if (Array.isArray(appraisalData.targets)) childSyncTasks.push(() => targetsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.targets, auditUserUuid));
+        if (Array.isArray(appraisalData.competenceAssessments)) childSyncTasks.push(() => competenceAssessmentsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.competenceAssessments, auditUserUuid));
+        if (Array.isArray(appraisalData.behaviouralAssessments)) childSyncTasks.push(() => behaviouralAssessmentsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.behaviouralAssessments, auditUserUuid));
+        if (Array.isArray(appraisalData.trainingNeeds)) childSyncTasks.push(() => trainingNeedsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.trainingNeeds, auditUserUuid));
+        if (Array.isArray(appraisalData.recommendations)) childSyncTasks.push(() => recommendationsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.recommendations, auditUserUuid));
+        if (Array.isArray(appraisalData.appraiserComments)) childSyncTasks.push(() => appraiserCommentsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.appraiserComments, auditUserUuid));
+        if (Array.isArray(appraisalData.seafarerComments)) childSyncTasks.push(() => seafarerCommentsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.seafarerComments, auditUserUuid));
+        if (Array.isArray(appraisalData.officeReviews)) {
+          partGChanged = true;
+          childSyncTasks.push(() => officeReviewsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.officeReviews, auditUserUuid));
+        }
+        if (Array.isArray(appraisalData.trainingFollowups)) childSyncTasks.push(() => trainingFollowupsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.trainingFollowups, auditUserUuid));
+      }
     }
 
     const effectiveStatus = auditData.status !== undefined
       ? auditData.status
       : existing.status;
-    const effectiveRank = appraisalData?.seafarersRank ?? existing.seafarersRank;
+    const effectiveRank = updateFields.seafarersRank ?? existing.seafarersRank;
     const ratingVersion = await this.resolveAppraisalRatingVersion({
       status: effectiveStatus,
       rank: effectiveRank,
@@ -586,7 +685,13 @@ export class AppraisalResultsService {
     });
     const resolvedPin = ratingVersion.newPin;
     if (appraisalData) {
-      validateEffectivenessSelections(appraisalData, ratingVersion.options);
+      const ratingPayload: EffectivenessSelections = {
+        ...(Array.isArray(appraisalData.trainings) ? { trainings: appraisalData.trainings } : {}),
+        ...(Array.isArray(appraisalData.targets) ? { targets: appraisalData.targets } : {}),
+        ...(Array.isArray(appraisalData.competenceAssessments) ? { competenceAssessments: appraisalData.competenceAssessments } : {}),
+        ...(Array.isArray(appraisalData.behaviouralAssessments) ? { behaviouralAssessments: appraisalData.behaviouralAssessments } : {}),
+      };
+      await this.validatePersistedAppraisalRatings(existing.appraisalUuid, ratingPayload, ratingVersion.options);
     } else {
       await this.validatePersistedAppraisalRatings(existing.appraisalUuid, {}, ratingVersion.options);
     }
@@ -597,30 +702,19 @@ export class AppraisalResultsService {
 
     await appraisalResultsRepo.updateById(id, updateFields);
 
-    if (appraisalData) {
-      const auditUserUuid = auditData.updatedByUuid || null;
-      await Promise.all([
-        trainingsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.trainings || [], auditUserUuid),
-        targetsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.targets || [], auditUserUuid),
-        competenceAssessmentsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.competenceAssessments || [], auditUserUuid),
-        behaviouralAssessmentsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.behaviouralAssessments || [], auditUserUuid),
-        trainingNeedsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.trainingNeeds || [], auditUserUuid),
-        recommendationsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.recommendations || [], auditUserUuid),
-        appraiserCommentsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.appraiserComments || [], auditUserUuid),
-        seafarerCommentsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.seafarerComments || [], auditUserUuid),
-        officeReviewsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.officeReviews || [], auditUserUuid),
-        trainingFollowupsRepo.syncForAppraisal(existing.appraisalUuid, appraisalData.trainingFollowups || [], auditUserUuid),
-      ]);
+    if (childSyncTasks.length > 0) {
+      await Promise.all(childSyncTasks.map((fn) => fn()));
+    }
 
-      // Fire-and-forget: email any newly-added manual G1 reviewers (not assigned, not yet notified).
+    if (partGChanged) {
       void notifyNewManualG1Reviewers(
         existing.appraisalUuid,
-        appraisalData.seafarersName || existing.seafarersName || '',
-        appraisalData.seafarersRank || existing.seafarersRank || '',
+        updateFields.seafarersName || existing.seafarersName || '',
+        updateFields.seafarersRank || existing.seafarersRank || '',
       );
     }
 
-    return this.getById(id);
+    return this.getById(id, actor);
   }
 
   async delete(id: number) {
@@ -633,11 +727,54 @@ export class AppraisalResultsService {
     data: any,
     submittedBy: string,
     extra?: { competenceRating?: string | null; behavioralRating?: string | null; overallRating?: string | null },
+    actor?: AppraisalActorPermissions,
   ) {
     const auditUserUuid = (data as any)?.auditUserUuid ?? null;
 
     const appraisal = await appraisalResultsRepo.findById(id);
     if (!appraisal) return null;
+
+    if (actor) {
+      if (stage === "stage3") {
+        if (actor.isShipUser) {
+          throw new AppraisalSectionPermissionError(
+            "Ship users cannot edit or submit Part G (Office Review & Follow-up).",
+          );
+        }
+        if (!actor.sections.G.edit) {
+          throw new AppraisalSectionPermissionError(
+            "You do not have edit permission for Appraisal Part G.",
+          );
+        }
+      }
+      const existingChildren = await fetchChildDataForUuids([appraisal.appraisalUuid]);
+      const uuid = appraisal.appraisalUuid;
+      if (stage === "stage1") {
+        checkPartAUpdate(actor, appraisal, data);
+        checkSectionArrayUpdate(actor, "B", "trainings", existingChildren.trainings.get(uuid) || [], data.trainings);
+        checkSectionArrayUpdate(actor, "B", "targets", existingChildren.targets.get(uuid) || [], data.targets);
+      } else if (stage === "stage2") {
+        checkSectionArrayUpdate(actor, "C", "competenceAssessments", existingChildren.competenceAssessments.get(uuid) || [], data.competenceAssessments);
+        checkSectionArrayUpdate(actor, "D", "behaviouralAssessments", existingChildren.behaviouralAssessments.get(uuid) || [], data.behaviouralAssessments);
+        checkSectionArrayUpdate(actor, "E", "trainingNeeds", existingChildren.trainingNeeds.get(uuid) || [], data.trainingNeeds);
+        checkSectionArrayUpdate(actor, "F", "recommendations", existingChildren.recommendations.get(uuid) || [], data.recommendations);
+        checkSectionArrayUpdate(actor, "F", "appraiserComments", existingChildren.appraiserComments.get(uuid) || [], data.appraiserComments);
+        checkSectionArrayUpdate(actor, "F", "seafarerComments", existingChildren.seafarerComments.get(uuid) || [], data.seafarerComments);
+        checkSectionArrayUpdate(actor, "F", "reviewers", existingChildren.reviewers.get(uuid) || [], data.reviewers);
+        if (Array.isArray(data.trainings)) {
+          checkSectionArrayUpdate(actor, "B", "trainings", existingChildren.trainings.get(uuid) || [], data.trainings);
+        }
+        if (Array.isArray(data.targets)) {
+          checkSectionArrayUpdate(actor, "B", "targets", existingChildren.targets.get(uuid) || [], data.targets);
+        }
+      } else if (stage === "stage3") {
+        checkSectionArrayUpdate(actor, "G", "officeReviews", existingChildren.officeReviews.get(uuid) || [], data.officeReviews);
+        checkSectionArrayUpdate(actor, "G", "trainingFollowups", existingChildren.trainingFollowups.get(uuid) || [], data.trainingFollowups);
+        if (Array.isArray(data.trainings)) {
+          checkSectionArrayUpdate(actor, "B", "trainings", existingChildren.trainings.get(uuid) || [], data.trainings);
+        }
+      }
+    }
 
     if (stage === "stage2" && !appraisal.stage1Status) {
       throw new Error("Stage 1 must be submitted before Stage 2");
@@ -769,34 +906,32 @@ export class AppraisalResultsService {
     await appraisalResultsRepo.updateByAppraisalUuid(appraisal.appraisalUuid, stageUpdate);
 
     if (stage === "stage1") {
-      await Promise.all([
-        trainingsRepo.syncForAppraisal(appraisal.appraisalUuid, data.trainings || [], auditUserUuid),
-        targetsRepo.syncForAppraisal(appraisal.appraisalUuid, data.targets || [], auditUserUuid),
-      ]);
+      const stage1Writes: Promise<unknown>[] = [];
+      if (Array.isArray(data.trainings)) stage1Writes.push(trainingsRepo.syncForAppraisal(appraisal.appraisalUuid, data.trainings, auditUserUuid));
+      if (Array.isArray(data.targets)) stage1Writes.push(targetsRepo.syncForAppraisal(appraisal.appraisalUuid, data.targets, auditUserUuid));
+      if (stage1Writes.length > 0) await Promise.all(stage1Writes);
     } else if (stage === "stage2") {
       // Task #500: persist the current B1 trainings (and targets) snapshot
-      // alongside the Stage-2 C-F writes. Only sync them when the payload
-      // includes them so legacy callers that omit `trainings`/`targets`
-      // leave existing persisted rows untouched.
+      // alongside the Stage-2 C-F writes. Only sync sections included in the
+      // payload so omitted/denied sections stay untouched.
       const reviewerList: { userUuid?: string; reviewerName?: string; designation?: string }[] =
         Array.isArray((data as any)?.reviewers) ? (data as any).reviewers : [];
 
-      const stage2Writes: Promise<unknown>[] = [
-        competenceAssessmentsRepo.syncForAppraisal(appraisal.appraisalUuid, data.competenceAssessments || [], auditUserUuid),
-        behaviouralAssessmentsRepo.syncForAppraisal(appraisal.appraisalUuid, data.behaviouralAssessments || [], auditUserUuid),
-        trainingNeedsRepo.syncForAppraisal(appraisal.appraisalUuid, data.trainingNeeds || [], auditUserUuid),
-        recommendationsRepo.syncForAppraisal(appraisal.appraisalUuid, data.recommendations || [], auditUserUuid),
-        appraiserCommentsRepo.syncForAppraisal(appraisal.appraisalUuid, data.appraiserComments || [], auditUserUuid),
-        seafarerCommentsRepo.syncForAppraisal(appraisal.appraisalUuid, data.seafarerComments || [], auditUserUuid),
-        reviewersRepo.syncForAppraisal(appraisal.appraisalUuid, reviewerList, auditUserUuid),
-      ];
+      const stage2Writes: Promise<unknown>[] = [];
+      if (Array.isArray(data.competenceAssessments)) stage2Writes.push(competenceAssessmentsRepo.syncForAppraisal(appraisal.appraisalUuid, data.competenceAssessments, auditUserUuid));
+      if (Array.isArray(data.behaviouralAssessments)) stage2Writes.push(behaviouralAssessmentsRepo.syncForAppraisal(appraisal.appraisalUuid, data.behaviouralAssessments, auditUserUuid));
+      if (Array.isArray(data.trainingNeeds)) stage2Writes.push(trainingNeedsRepo.syncForAppraisal(appraisal.appraisalUuid, data.trainingNeeds, auditUserUuid));
+      if (Array.isArray(data.recommendations)) stage2Writes.push(recommendationsRepo.syncForAppraisal(appraisal.appraisalUuid, data.recommendations, auditUserUuid));
+      if (Array.isArray(data.appraiserComments)) stage2Writes.push(appraiserCommentsRepo.syncForAppraisal(appraisal.appraisalUuid, data.appraiserComments, auditUserUuid));
+      if (Array.isArray(data.seafarerComments)) stage2Writes.push(seafarerCommentsRepo.syncForAppraisal(appraisal.appraisalUuid, data.seafarerComments, auditUserUuid));
+      if (Array.isArray((data as any)?.reviewers)) stage2Writes.push(reviewersRepo.syncForAppraisal(appraisal.appraisalUuid, reviewerList, auditUserUuid));
       if (Array.isArray((data as any)?.trainings)) {
         stage2Writes.push(trainingsRepo.syncForAppraisal(appraisal.appraisalUuid, (data as any).trainings, auditUserUuid));
       }
       if (Array.isArray((data as any)?.targets)) {
         stage2Writes.push(targetsRepo.syncForAppraisal(appraisal.appraisalUuid, (data as any).targets, auditUserUuid));
       }
-      await Promise.all(stage2Writes);
+      if (stage2Writes.length > 0) await Promise.all(stage2Writes);
 
       // Send review assignment notification emails to each assigned reviewer
       if (reviewerList.length > 0) {
@@ -809,18 +944,16 @@ export class AppraisalResultsService {
       }
     } else if (stage === "stage3") {
       // Task #500: persist any post-Stage-2 B1 Evaluation edits alongside
-      // Section G. If the client omits `trainings` we leave the existing
-      // persisted rows untouched.
-      const stage3Writes: Promise<unknown>[] = [
-        officeReviewsRepo.syncForAppraisal(appraisal.appraisalUuid, data.officeReviews || [], auditUserUuid),
-        trainingFollowupsRepo.syncForAppraisal(appraisal.appraisalUuid, data.trainingFollowups || [], auditUserUuid),
-      ];
+      // Section G. Only sync sections included in the payload.
+      const stage3Writes: Promise<unknown>[] = [];
+      if (Array.isArray(data.officeReviews)) stage3Writes.push(officeReviewsRepo.syncForAppraisal(appraisal.appraisalUuid, data.officeReviews, auditUserUuid));
+      if (Array.isArray(data.trainingFollowups)) stage3Writes.push(trainingFollowupsRepo.syncForAppraisal(appraisal.appraisalUuid, data.trainingFollowups, auditUserUuid));
       if (Array.isArray((data as any)?.trainings)) {
         stage3Writes.push(trainingsRepo.syncForAppraisal(appraisal.appraisalUuid, (data as any).trainings, auditUserUuid));
       }
-      await Promise.all(stage3Writes);
+      if (stage3Writes.length > 0) await Promise.all(stage3Writes);
     }
 
-    return this.getById(id);
+    return this.getById(id, actor);
   }
 }
