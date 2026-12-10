@@ -712,4 +712,55 @@ describe("Appraisals Access Control (Layer a) via Access Control Save", () => {
     const dashDetail = await call("GET", `/api/v2/appraisals/${signedOffAppraisalId}`, undefined, 89009);
     expect(dashDetail.status).toBe(403);
   });
+
+  it("allows a vessel role without Admin/Forms rights to check rank assignment and start an appraisal, while refusing unauthorised roles", async () => {
+    // Vessel role (ap-vessel-only, no Admin or Forms grants) succeeds on /check-rank-assignment
+    const assignedRes = await call(
+      "GET",
+      `/api/v2/appraisals/check-rank-assignment?rank=${encodeURIComponent("Chief Officer")}&formName=${encodeURIComponent("Crew Appraisal Form")}`,
+      undefined,
+      89007,
+    );
+    expect(assignedRes.status).toBe(200);
+    expect(assignedRes.body.hasAssignment).toBe(true);
+
+    // Unmapped rank returns 200 with hasAssignment: false
+    const unmappedRes = await call(
+      "GET",
+      `/api/v2/appraisals/check-rank-assignment?rank=${encodeURIComponent("Unconfigured Rank")}&formName=${encodeURIComponent("Crew Appraisal Form")}`,
+      undefined,
+      89007,
+    );
+    expect(unmappedRes.status).toBe(200);
+    expect(unmappedRes.body.hasAssignment).toBe(false);
+
+    // Unauthorised role (ap-none) is refused with 403
+    const deniedRes = await call(
+      "GET",
+      `/api/v2/appraisals/check-rank-assignment?rank=${encodeURIComponent("Chief Officer")}&formName=${encodeURIComponent("Crew Appraisal Form")}`,
+      undefined,
+      89005,
+    );
+    expect(deniedRes.status).toBe(403);
+
+    // Vessel role proceeds to start (POST) an appraisal successfully after the rank check
+    const startRes = await call(
+      "POST",
+      "/api/v2/appraisals",
+      {
+        crewMemberId: seededCrewUuid,
+        appraisalType: "Mid Term",
+        appraisalDate: "2026-12-07",
+        appraisalData: {
+          seafarersName: "TEST Onboard Seafarer",
+          seafarersRank: "Chief Officer",
+          vessel: "MV Test Vessel",
+          appraisalType: "Mid Term",
+        },
+        submittedBy: "TEST ONLY Vessel Master",
+      },
+      89007,
+    );
+    expect(startRes.status).toBe(201);
+  });
 });

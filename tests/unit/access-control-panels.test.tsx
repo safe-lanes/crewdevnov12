@@ -621,4 +621,22 @@ describe("Access Control configure-once panels", () => {
     expect(screen.queryByTestId("management-fallback-warning")).not.toBeInTheDocument();
     expect(screen.queryByText(/not supplied by the parent/i)).not.toBeInTheDocument();
   });
+  it("relabels Vessel Crew List Appraisal as 'Crew List appraisals' with the cross-screen info icon", async () => {
+    mocks.menus = [
+      { id: 1, muid: "vessel", name: "Vessel", displayName: null, route: "/vessel", parentMenu: null } as any,
+      { id: 2, muid: "vappr", name: "Appraisal", displayName: null, route: "/vessel/crew-list/appraisal", parentMenu: "vessel" } as any,
+    ];
+    await boot("reviewer");
+    if (!screen.queryByTestId("text-menu-name-vappr")) {
+      const expandBtn = screen.queryByTestId("toggle-menu-vessel");
+      if (expandBtn) fireEvent.click(expandBtn);
+    }
+    const labelCell = await screen.findByTestId("text-menu-name-vappr");
+    expect(labelCell).toHaveTextContent("Crew List appraisals");
+    const infoBtn = within(labelCell).getByRole("button", { name: /About Crew List appraisals permissions/i });
+    fireEvent.click(infoBtn);
+    expect(within(labelCell).getByRole("tooltip")).toHaveTextContent(
+      "Controls the Appraisal column on the Vessel Crew List. The Appraisals top menu has its own rows.",
+    );
+  });
 });
