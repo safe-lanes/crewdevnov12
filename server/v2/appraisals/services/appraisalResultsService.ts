@@ -613,6 +613,15 @@ export class AppraisalResultsService {
     const existing = await appraisalResultsRepo.findById(id);
     if (!existing) return null;
 
+    if (isVesselPathOnlyFor(actor, "edit")) {
+      const onboard = await isCrewCurrentlyOnboardInVessels(getDb(), existing.crewMemberId, actor!.vesselScope);
+      if (!onboard) {
+        throw new AppraisalSectionPermissionError(
+          "You can only edit appraisals for crew members currently onboard your vessel.",
+        );
+      }
+    }
+
     const auditData = applyAuditUser(body);
     const appraisalData = auditData.appraisalData
       ? (typeof auditData.appraisalData === "object"
