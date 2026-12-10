@@ -36,6 +36,7 @@ vi.mock("@/modules/admin/api/adminApiV2", () => ({
     getBriefingSection:async()=>({source:{view:false,create:false,edit:false,delete:false},
       effective:{view:false,create:false,edit:false,delete:false},denies:[]}),
     getRecruitmentSections:async()=>({denies:mocks.recruitmentDenials}),
+    getAppraisalSections:async()=>({denies:[]}),
     getMedicalSections:async()=>({
       source:{view:false,create:false,edit:false,delete:false},
       fitness:{view:false,create:false,edit:false,delete:false},
@@ -66,6 +67,7 @@ vi.mock("@/modules/admin/hooks/useAdminV2", () => ({
   }),
   useSaveCombinedAccessControlPermissionsV2: () => ({ mutateAsync: mocks.saveMenu, isPending: false }),
   useSaveAccessControlPermissionsV2: () => ({ mutate: mocks.saveMenu, isPending: false }),
+  useAppraisalSectionPermissionsV2: () => ({ data: { denies: [] }, isLoading: false, isFetching: false, isError: false, refetch: vi.fn() }),
 }));
 vi.mock("@/lib/queryClient", () => ({ apiRequest: (...args: unknown[]) => mocks.request(...args) }));
 import AccessControlPage from "@/modules/admin/AccessControlPage";
@@ -385,6 +387,7 @@ describe("Access Control configure-once panels", () => {
       medicalSectionDenials:[],
       briefingSectionDenials:[],
       personalSectionDenials:[],
+      appraisalSectionDenials:[],
     }));
     expect(mocks.refetchForms).toHaveBeenCalled();
     expect(mocks.refetchMenus).toHaveBeenCalled();
