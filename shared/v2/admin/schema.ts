@@ -340,3 +340,18 @@ export const admRecruitmentSectionOverrides = pgTable("adm_recruitment_section_o
   actionCheck:check("recruitment_section_known_action",sql`${t.action} IN ('view','create','edit','delete')`),
   resourceCheck:check("recruitment_section_known_resource",sql`${t.resourceKey} IN ('recruitment.part_a','recruitment.part_b.b1','recruitment.part_b.b2','recruitment.part_b.b3','recruitment.part_b.b4','recruitment.part_b.b5','recruitment.part_b.b6','recruitment.part_b.b7','recruitment.part_b.b8','recruitment.part_c.c1','recruitment.part_c.c2','recruitment.part_c.c3')`),
 }));
+
+export const admAppraisalSectionOverrides = pgTable("adm_appraisal_section_overrides", {
+  roleId: text("role_id").notNull(),
+  resourceKey: text("resource_key").notNull(),
+  action: text("action").notNull(),
+  decision: text("decision").notNull().default("deny"),
+  updatedByUuid: text("updated_by_uuid").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => ({
+  pk: primaryKey({ columns: [t.roleId, t.resourceKey, t.action] }),
+  decisionCheck: check("appraisal_section_deny_only", sql`${t.decision} = 'deny'`),
+  actionCheck: check("appraisal_section_known_action", sql`${t.action} IN ('view','create','edit','delete')`),
+  resourceCheck: check("appraisal_section_known_resource", sql`${t.resourceKey} IN ('appraisal.part_a','appraisal.part_b','appraisal.part_c','appraisal.part_d','appraisal.part_e','appraisal.part_f','appraisal.part_g')`),
+}));
