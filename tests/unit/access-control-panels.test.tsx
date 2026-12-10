@@ -639,4 +639,29 @@ describe("Access Control configure-once panels", () => {
       "Controls the Appraisal column on the Vessel Crew List. The Appraisals top menu has its own rows.",
     );
   });
+  it("renders 'Crew List archived' directly after 'Crew List' as View-only with its info icon", async () => {
+    mocks.menus = [
+      { id: 1, muid: "vessel", name: "Vessel", displayName: null, route: "/vessel", parentMenu: null, sortOrder: 1 } as any,
+      { id: 2, muid: "vcrew", name: "Crew List", displayName: "Crew List", route: "/vessel/crew-list", parentMenu: "vessel", sortOrder: 2 } as any,
+      { id: 3, muid: "varch", name: "Crew List archived", displayName: "Crew List archived", route: "/vessel/crew-list/archived", parentMenu: "vessel", sortOrder: 3 } as any,
+      { id: 4, muid: "vtrain", name: "Training Matrix", displayName: "Training Matrix", route: "/vessel/training-matrix", parentMenu: "vessel", sortOrder: 4 } as any,
+    ];
+    await boot("reviewer");
+    if (!screen.queryByTestId("text-menu-name-varch")) {
+      const expandBtn = screen.queryByTestId("toggle-menu-vessel");
+      if (expandBtn) fireEvent.click(expandBtn);
+    }
+    const labelCell = await screen.findByTestId("text-menu-name-varch");
+    expect(labelCell).toHaveTextContent("Crew List archived");
+    const infoBtn = within(labelCell).getByRole("button", { name: /About Crew List archived permissions/i });
+    fireEvent.click(infoBtn);
+    expect(within(labelCell).getByRole("tooltip")).toHaveTextContent(
+      "Controls the Show Archived toggle and archived crew rows on the Vessel Crew List.",
+    );
+    const row = screen.getByTestId("permission-row-varch");
+    expect(within(row).getByTestId("checkbox-varch-canview")).not.toBeDisabled();
+    expect(within(row).getByTestId("checkbox-varch-cancreate")).toBeDisabled();
+    expect(within(row).getByTestId("checkbox-varch-canedit")).toBeDisabled();
+    expect(within(row).getByTestId("checkbox-varch-candelete")).toBeDisabled();
+  });
 });

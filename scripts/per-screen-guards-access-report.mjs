@@ -2,6 +2,7 @@
 const TRACKED_MENUS = [
   "Training",
   "Crew List",
+  "Crew List archived",
   "Officer Matrix",
   "Planning",
   "Plan",
@@ -34,7 +35,7 @@ export async function perScreenGuardsAccessReport(client) {
   `, [TRACKED_MENUS])).rows;
 
   const grants = (await client.query(`
-    SELECT a.role_id, m.name, a.canview
+    SELECT a.role_id, m.name, a.canview, a.canedit
     FROM public.adm_roleaccess_ac a
     JOIN public.adm_menumaster_ac m ON m.muid = a.menu_id
     WHERE NOT coalesce(a.is_deleted, false)
@@ -57,6 +58,10 @@ export async function perScreenGuardsAccessReport(client) {
   const hasView = (roleId, menuName) => {
     const matches = grants.filter(g => g.role_id === roleId && g.name === menuName);
     return matches.length === 1 && matches[0].canview === true;
+  };
+  const hasEdit = (roleId, menuName) => {
+    const matches = grants.filter(g => g.role_id === roleId && g.name === menuName);
+    return matches.length === 1 && matches[0].canedit === true;
   };
   const isVessel = role => ["vessel", "ship"].includes(String(role.roletype ?? "").trim().toLowerCase());
 
@@ -83,6 +88,40 @@ export async function perScreenGuardsAccessReport(client) {
     note: "No role loses access on this path; removing the borrowed F2 check means Office access is governed solely by Onboard Medical View plus Vessel View.",
   };
 
+  rolesLosingAccess.vesselPlanningPatch = {
+    endpoint: "PATCH /api/v2/vessel/planning/:planUuid",
+    requiredMenu: "Crew List (Edit) OR Planning (Edit) [+ Crew List archived (View) on fully archived rows]",
+    previousGuard: "auth-only (unchecked write)",
+    roles: roles
+      .filter(role => !hasEdit(role.ruid, "Crew List") && !hasEdit(role.ruid, "Planning"))
+      .map(role => ({
+        roleId: role.ruid,
+        role: role.assigned_role,
+        roleType: role.roletype,
+      })),
+  };
+  rolesLosingAccess.vesselCrewListArchived = {
+    endpoint: "GET /api/v2/vessel/:vesselUuid/planning (archived rows) & archived row reads",
+    requiredMenu: "Crew List archived (View)",
+    previousGuard: "Crew List (View) or Planning (View)",
+    roles: roles
+      .filter(role => hasView(role.ruid, "Crew List") && !hasView(role.ruid, "Crew List archived"))
+      .map(role => ({
+        roleId: role.ruid,
+        role: role.assigned_role,
+        roleType: role.roletype,
+      })),
+    note: "Migration 0295 seeds Crew List archived View from each role's existing Crew List View so no role loses access on release; administrators can then untick it for vessel roles.",
+  };
+
+  const vesselRolesWithCrewListArchived = roles
+    .filter(role => isVessel(role) && hasView(role.ruid, "Crew List archived"))
+    .map(role => ({
+      roleId: role.ruid,
+      role: role.assigned_role,
+      roleType: role.roletype,
+    }));
+
   const officeDoctorVisitsWithoutCpMedical = roles
     .filter(role => !isVessel(role) && hasView(role.ruid, "Onboard Medical") && !hasView(role.ruid, "CP Medical"))
     .map(role => ({
@@ -97,6 +136,7 @@ export async function perScreenGuardsAccessReport(client) {
     missingMenus,
     ambiguousMenus,
     rolesLosingAccess,
+    vesselRolesWithCrewListArchived,
     officeDoctorVisitsWithoutCpMedical,
     reviewRequired: missingMenus.length > 0 || ambiguousMenus.length > 0 || officeDoctorVisitsWithoutCpMedical.length > 0,
   };
