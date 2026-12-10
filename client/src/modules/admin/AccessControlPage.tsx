@@ -696,7 +696,8 @@ export default function AccessControlPage() {
       "cp training certificates": "Also shown in Vessel → Crew List (expiry), Training Matrix, Officer Matrix and Planning. Controlled by those screens' rows.",
       "cp sea service": "Also shown in Vessel → Officer Matrix and Planning. Controlled by those screens' rows.",
     };
-    const isVesselCrewListAppraisal = item.route?.trim().toLowerCase() === "/vessel/crew-list/appraisal";
+    const isVesselCrewListAppraisal =
+      menusData.find((m) => m.muid === item.muid)?.route?.trim().toLowerCase() === "/vessel/crew-list/appraisal";
     const rowDisplayLabel = isVesselCrewListAppraisal ? "Crew List appraisals" : (item.displayName || item.name);
     const crossScreenHelp = isVesselCrewListAppraisal
       ? "Controls the Appraisal column on the Vessel Crew List. The Appraisals top menu has its own rows."
