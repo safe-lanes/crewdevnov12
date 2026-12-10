@@ -120,8 +120,9 @@ export const accWageScalesV2 = pgTable(
     scaleUuid: text("scale_uuid").notNull().unique(),
     scaleName: text("scale_name").notNull(),
     description: text("description"),
-    vesselTypeUuid: text("vessel_type_uuid"), // null + vesselGroupUuid null = fleet-wide
-    vesselGroupUuid: text("vessel_group_uuid"),
+    vesselTypeUuid: text("vessel_type_uuid"), // legacy only — no longer set on new scales
+    vesselUuid: text("vessel_uuid"), // individual vessel scope
+    vesselGroupUuid: text("vessel_group_uuid"), // SAIL Additional Group (ag_uuid); both null = fleet-wide
     currency: text("currency").notNull().default("USD"), // ISO 4217
     effectiveFrom: date("effective_from"),
     effectiveTo: date("effective_to"),
@@ -136,6 +137,10 @@ export const accWageScalesV2 = pgTable(
     statusIdx: index("idx_acc_wage_scales_v2_status").on(table.status),
     scopeIdx: index("idx_acc_wage_scales_v2_scope").on(
       table.vesselTypeUuid,
+      table.vesselGroupUuid,
+    ),
+    vesselScopeIdx: index("idx_acc_wage_scales_v2_vessel_scope").on(
+      table.vesselUuid,
       table.vesselGroupUuid,
     ),
   }),
