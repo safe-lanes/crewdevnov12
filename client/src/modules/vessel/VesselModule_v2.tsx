@@ -41,7 +41,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Form, FormControl, FormField, FormItem, FormLabel } from "@/components/ui/form";
 import { z } from "zod";
 import { apiRequest, queryClient as globalQueryClient } from "@/lib/queryClient";
-import { tenantFetch } from "@/lib/tenantFetch";
 import { companyFormErrorMessage } from "@/lib/companyFormErrors";
 import { useToast } from "@/hooks/use-toast";
 import { Calendar } from "@/components/ui/calendar";
@@ -1275,7 +1274,9 @@ export function VesselModule_v2(): JSX.Element {
         const displayRank = getBaseRank(crewRank) || crewRank;
 
         try {
-            const response = await tenantFetch(`/api/v2/appraisals/check-rank-assignment?rank=${encodeURIComponent(crewRank)}&formName=${encodeURIComponent('Crew Appraisal Form')}`);
+            const response = await fetch(`/api/v2/appraisals/check-rank-assignment?rank=${encodeURIComponent(crewRank)}&formName=${encodeURIComponent('Crew Appraisal Form')}`, {
+                credentials: 'include',
+            });
             if (response.status === 403) {
                 toast({
                     title: "Permission Denied",

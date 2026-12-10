@@ -572,24 +572,6 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
     enabled: !!appraisalId,
   });
 
-  // If an existing appraisal fails to load, show the error and return to the list
-  // instead of leaving an editable form open.
-  const loadFailureNotifiedRef = useRef(false);
-  useEffect(() => {
-    if (!appraisalId || !existingAppraisalFailed || loadFailureNotifiedRef.current) return;
-    loadFailureNotifiedRef.current = true;
-    const errMsg = existingAppraisalError instanceof Error ? existingAppraisalError.message : '';
-    const isForbidden = errMsg.startsWith('403:');
-    toast({
-      title: isForbidden ? 'Permission Denied' : 'Error',
-      description: isForbidden
-        ? 'You do not have permission to open this appraisal.'
-        : 'Failed to load appraisal data. Please try again.',
-      variant: 'destructive',
-    });
-    onClose();
-  }, [appraisalId, existingAppraisalFailed, existingAppraisalError, toast, onClose]);
-
   // Form-config fetching strategy:
   // - New appraisal (no appraisalId): load the latest released version for the rank.
   // - Existing appraisal with a pinned formVersionId: load that exact version's
@@ -770,6 +752,24 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
   });
 
   const { toast } = useToast();
+
+  // If an existing appraisal fails to load, show the error and return to the list
+  // instead of leaving an editable form open.
+  const loadFailureNotifiedRef = useRef(false);
+  useEffect(() => {
+    if (!appraisalId || !existingAppraisalFailed || loadFailureNotifiedRef.current) return;
+    loadFailureNotifiedRef.current = true;
+    const errMsg = existingAppraisalError instanceof Error ? existingAppraisalError.message : '';
+    const isForbidden = errMsg.startsWith('403:');
+    toast({
+      title: isForbidden ? 'Permission Denied' : 'Error',
+      description: isForbidden
+        ? 'You do not have permission to open this appraisal.'
+        : 'Failed to load appraisal data. Please try again.',
+      variant: 'destructive',
+    });
+    onClose();
+  }, [appraisalId, existingAppraisalFailed, existingAppraisalError, toast, onClose]);
 
   const form = useForm<AppraisalFormData>({
     resolver: zodResolver(appraisalSchema),

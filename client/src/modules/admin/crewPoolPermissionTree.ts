@@ -13,6 +13,7 @@ export interface MenuTreeItem {
   muid: string;
   name: string;
   displayName: string | null;
+  route?: string;
   children: MenuTreeItem[];
   displayOnly?: "placeholder" | "group" | "briefing" | "personal";
 }
@@ -26,6 +27,7 @@ export function buildMenuTree(menus: MenuItemApi[]): MenuTreeItem[] {
       muid: menu.muid,
       name: menu.name,
       displayName: menu.displayName,
+      route: menu.route,
       children: [],
     });
   }
