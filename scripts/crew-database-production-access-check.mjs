@@ -8,6 +8,7 @@ import {crewPersonalAccessReport} from "./crew-personal-access-report.mjs";
 import { perScreenGuardsAccessReport } from "./per-screen-guards-access-report.mjs";
 import { crewDashboardAccessReport } from "./crew-dashboard-access-report.mjs";
 import { crewScreenEnforcementAccessReport } from "./crew-screen-enforcement-access-report.mjs";
+import { appraisalsAccessReport } from "./appraisals-access-report.mjs";
 
 const quote = name => {
   if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new Error("Invalid internal identifier");
@@ -136,18 +137,19 @@ export async function crewDatabaseAccessReport(client) {
     const perScreenGuardAlignment = await perScreenGuardsAccessReport(client);
     const dashboardPart = await crewDashboardAccessReport(client);
     const screenEnforcementParts = await crewScreenEnforcementAccessReport(client);
+    const appraisalsAccess = await appraisalsAccessReport(client);
     return { readOnly: true, roles, grants, actorResolution, ...impact, writerImpact, auditGaps,
       missingMenus, missingTables, ambiguousGrants, onboardMedical, medicalParts,personalPart,
-      perScreenGuardAlignment, dashboardPart, screenEnforcementParts,
+      perScreenGuardAlignment, dashboardPart, screenEnforcementParts, appraisalsAccess,
       tenantDatabase:(await rows("SELECT current_database() AS name"))[0].name,
       officeBriefingReadBypasses,unresolvedOfficeBriefingReaders,
-      reviewRequired: screenEnforcementParts.reviewRequired||dashboardPart.reviewRequired||perScreenGuardAlignment.reviewRequired||personalPart.reviewRequired||medicalParts.rows.some(row => row.medicalDirectReadGapClosed ||
+      reviewRequired: appraisalsAccess.reviewRequired||screenEnforcementParts.reviewRequired||dashboardPart.reviewRequired||perScreenGuardAlignment.reviewRequired||personalPart.reviewRequired||medicalParts.rows.some(row => row.medicalDirectReadGapClosed ||
           row.officeDoctorVisitsSourceReview || row.ambiguousSources.length) ||
          officeBriefingReadBypasses.length>0||unresolvedOfficeBriefingReaders.length>0||
          impact.intendedNarrowing.length > 0 || impact.gains.length > 0 ||
         missingMenus.length > 0 || missingTables.length > 0 || ambiguousGrants.length > 0 ||
         auditGaps.length > 0 || actorResolution.some(a => a.matches !== 1) || !onboardMedical.readyForOnboardRecording,
-      stopRequired: medicalParts.rows.some(row => row.officeDoctorVisitsSourceReview || row.ambiguousSources.length) ||
+      stopRequired: appraisalsAccess.stopRequired || medicalParts.rows.some(row => row.officeDoctorVisitsSourceReview || row.ambiguousSources.length) ||
         impact.gains.length > 0 || missingMenus.length > 0 || ambiguousGrants.length > 0 ||
         onboardMedical.responsibilityFlags.length > 0 || onboardMedical.legacyResponsibilityFlags.length > 0 ||
         onboardMedical.recorderFactGaps.length > 0,
