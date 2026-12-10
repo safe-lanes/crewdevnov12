@@ -848,6 +848,7 @@ export function useSaveCombinedAccessControlPermissionsV2() {
       medicalSectionDenials,
       briefingSectionDenials,
       personalSectionDenials,
+      appraisalSectionDenials,
     }: {
       ruid: string;
       permissions: any[];
@@ -858,7 +859,8 @@ export function useSaveCombinedAccessControlPermissionsV2() {
       medicalSectionDenials?: MedicalDenial[];
       briefingSectionDenials?: import("@shared/crew-briefing-permissions").BriefingDenial[];
       personalSectionDenials?: import("@shared/crew-personal-permissions").PersonalDenial[];
-    }) => adminApiV2.saveCombinedAccessControlPermissions(ruid, { permissions, companyFormGrants, trainingComplianceAllowed, kpiTargetsAllowed,recruitmentSectionDenials, medicalSectionDenials,briefingSectionDenials,personalSectionDenials }),
+      appraisalSectionDenials?: import("@shared/appraisal-section-permissions").AppraisalSectionDenial[];
+    }) => adminApiV2.saveCombinedAccessControlPermissions(ruid, { permissions, companyFormGrants, trainingComplianceAllowed, kpiTargetsAllowed,recruitmentSectionDenials, medicalSectionDenials,briefingSectionDenials,personalSectionDenials,appraisalSectionDenials }),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: [V2_KEY, 'access-control', 'permissions', variables.ruid] });
       queryClient.invalidateQueries({
@@ -875,8 +877,10 @@ export function useSaveCombinedAccessControlPermissionsV2() {
       queryClient.invalidateQueries({ queryKey: ['/api/v2/admin/access-control/audit'] });
       queryClient.invalidateQueries({ queryKey: ['/api/v2/admin/access-control/my-permissions'] });
       queryClient.invalidateQueries({queryKey:["recruitment-section-access"]});
+      queryClient.invalidateQueries({ queryKey: ["appraisal-section-access"] });
       queryClient.invalidateQueries({ queryKey: [`/api/v2/admin/access-control/roles/${encodeURIComponent(variables.ruid)}/medical-sections`] });
       queryClient.invalidateQueries({ queryKey: [`/api/v2/admin/access-control/roles/${encodeURIComponent(variables.ruid)}/personal-section`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/v2/admin/access-control/roles/${encodeURIComponent(variables.ruid)}/appraisal-sections`] });
       queryClient.invalidateQueries({ queryKey: ['/api/v2/admin/training-compliance/my-permission'] });
     },
   });

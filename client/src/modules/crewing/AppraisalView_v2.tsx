@@ -65,6 +65,7 @@ interface ExistingAppraisal {
   competenceRating?: string;
   behavioralRating?: string;
   overallRating?: string;
+  sectionAccess?: Partial<Record<'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G', 'Allowed' | 'Restricted'>>;
 }
 
 interface RankGroupConfig {
@@ -334,10 +335,14 @@ export const AppraisalView: React.FC<AppraisalViewProps> = ({
     return () => { style.remove(); };
   }, []);
 
-  const fullName = data.seafarersName || seafarerNameFallback || "";
+  const isRestricted = (part: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G'): boolean =>
+    existingAppraisal?.sectionAccess?.[part] === "Restricted";
+  const arr = <T,>(val: T[] | string | undefined): T[] => (Array.isArray(val) ? val : []);
+
+  const fullName = isRestricted("A") ? (seafarerNameFallback || "Restricted") : (data.seafarersName || seafarerNameFallback || "");
   const appraisalDateLabel = formatDate(existingAppraisal?.appraisalDate);
   const appraisalNo = existingAppraisal ? `#${existingAppraisal.id}` : DASH;
-  const appraisalTypeLabel = existingAppraisal?.appraisalType || data.appraisalType || DASH;
+  const appraisalTypeLabel = isRestricted("A") ? "Restricted" : (existingAppraisal?.appraisalType || data.appraisalType || DASH);
   const headerFormName = (rankGroupName && rankGroupName.trim()) || "Crew Appraisal";
 
   const apiError = error as ApiError | null;
@@ -351,7 +356,16 @@ export const AppraisalView: React.FC<AppraisalViewProps> = ({
             ? `${fullName || DASH} · ${appraisalDateLabel}`
             : (fullName || DASH),
         appraisalNo,
-        basicFields: [
+        restrictedSections: {
+          A: isRestricted("A"),
+          B: isRestricted("B"),
+          C: isRestricted("C"),
+          D: isRestricted("D"),
+          E: isRestricted("E"),
+          F: isRestricted("F"),
+          G: isRestricted("G"),
+        },
+        basicFields: isRestricted("A") ? [] : [
           isFieldVisible("seafarersName") && { label: "Seafarer's Name", value: valueOr(data.seafarersName) },
           isFieldVisible("seafarersRank") && { label: "Rank", value: valueOr(data.seafarersRank) },
           isFieldVisible("nationality") && { label: "Nationality", value: valueOr(data.nationality) },
@@ -378,55 +392,55 @@ export const AppraisalView: React.FC<AppraisalViewProps> = ({
         trainings: {
           headers: ["Training", "Evaluation", "Comment"],
           widths: [0.40, 0.25, 0.35],
-          rows: (data.trainings ?? []).map((r) => [r.training ?? "", r.evaluation ?? "", r.comment ?? ""]),
+          rows: arr(data.trainings).map((r) => [r.training ?? "", r.evaluation ?? "", r.comment ?? ""]),
         },
         targets: {
           headers: ["Target Setting", "Evaluation", "Comment"],
           widths: [0.40, 0.25, 0.35],
-          rows: (data.targets ?? []).map((r) => [r.targetSetting ?? "", r.evaluation ?? "", r.comment ?? ""]),
+          rows: arr(data.targets).map((r) => [r.targetSetting ?? "", r.evaluation ?? "", r.comment ?? ""]),
         },
-        competenceScore: existingAppraisal?.competenceRating,
+        competenceScore: isRestricted("C") ? undefined : existingAppraisal?.competenceRating,
         competence: {
           headers: ["Assessment Criteria", "Weight", "Effectiveness", "Comment"],
           widths: [0.45, 0.10, 0.20, 0.25],
-          rows: (data.competenceAssessments ?? []).map((r) => [r.assessmentCriteria ?? "", r.weight !== undefined ? String(r.weight) : "", r.effectiveness ?? "", r.comment ?? ""]),
+          rows: arr(data.competenceAssessments).map((r) => [r.assessmentCriteria ?? "", r.weight !== undefined ? String(r.weight) : "", r.effectiveness ?? "", r.comment ?? ""]),
         },
-        behaviouralScore: existingAppraisal?.behavioralRating,
+        behaviouralScore: isRestricted("D") ? undefined : existingAppraisal?.behavioralRating,
         behavioural: {
           headers: ["Assessment Criteria", "Weight", "Effectiveness", "Comment"],
           widths: [0.45, 0.10, 0.20, 0.25],
-          rows: (data.behaviouralAssessments ?? []).map((r) => [r.assessmentCriteria ?? "", r.weight !== undefined ? String(r.weight) : "", r.effectiveness ?? "", r.comment ?? ""]),
+          rows: arr(data.behaviouralAssessments).map((r) => [r.assessmentCriteria ?? "", r.weight !== undefined ? String(r.weight) : "", r.effectiveness ?? "", r.comment ?? ""]),
         },
         trainingNeeds: {
           headers: ["Training", "Comment"],
           widths: [0.45, 0.55],
-          rows: (data.trainingNeeds ?? []).map((r) => [r.training ?? "", r.comment ?? ""]),
+          rows: arr(data.trainingNeeds).map((r) => [r.training ?? "", r.comment ?? ""]),
         },
-        overallScore: existingAppraisal?.overallRating,
+        overallScore: isRestricted("F") ? undefined : existingAppraisal?.overallRating,
         recommendations: {
           headers: ["Question", "Answer", "Comment"],
           widths: [0.55, 0.15, 0.30],
-          rows: (data.recommendations ?? []).map((r) => [r.question ?? "", r.answer ?? "", r.comment ?? ""]),
+          rows: arr(data.recommendations).map((r) => [r.question ?? "", r.answer ?? "", r.comment ?? ""]),
         },
         appraiserComments: {
           headers: ["Name", "Rank", "Comment"],
           widths: [0.25, 0.20, 0.55],
-          rows: (data.appraiserComments ?? []).map((r) => [r.name ?? "", r.rank ?? "", r.comment ?? ""]),
+          rows: arr(data.appraiserComments).map((r) => [r.name ?? "", r.rank ?? "", r.comment ?? ""]),
         },
         seafarerComments: {
           headers: ["Name", "Rank", "Comment"],
           widths: [0.25, 0.20, 0.55],
-          rows: (data.seafarerComments ?? []).map((r) => [r.name ?? "", r.rank ?? "", r.comment ?? ""]),
+          rows: arr(data.seafarerComments).map((r) => [r.name ?? "", r.rank ?? "", r.comment ?? ""]),
         },
         officeReviews: {
           headers: ["Name", "Position", "Feedback"],
           widths: [0.25, 0.20, 0.55],
-          rows: (data.officeReviews ?? []).map((r) => [r.name ?? "", r.position ?? "", r.feedback ?? ""]),
+          rows: arr(data.officeReviews).map((r) => [r.name ?? "", r.position ?? "", r.feedback ?? ""]),
         },
         trainingFollowups: {
           headers: ["Training", "DB Mapping", "Category", "Status", "Target Date", "Comment"],
           widths: [0.25, 0.20, 0.15, 0.12, 0.15, 0.13],
-          rows: (data.trainingFollowups ?? []).map((r) => [
+          rows: arr(data.trainingFollowups).map((r) => [
             r.training ?? "",
             r.correspondingInDB ? (getDbTrainingName(r.correspondingInDB) ?? r.correspondingInDB) : "",
             r.category ?? "",
@@ -517,6 +531,11 @@ export const AppraisalView: React.FC<AppraisalViewProps> = ({
             {/* Section A */}
             <SectionHeader id="A" title="A. Seafarer Information" />
             <SubHeader title="A1. Basic" />
+            {/* Section A */}
+            {isRestricted("A") ? (
+              <p className="text-sm text-gray-500 italic py-2" data-testid="restricted-section-A">Restricted</p>
+            ) : (
+            <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
               {isFieldVisible("seafarersName") && (
                 <Field label="Seafarer's Name" value={valueOr(data.seafarersName)} testId="text-seafarersName" />
@@ -559,37 +578,45 @@ export const AppraisalView: React.FC<AppraisalViewProps> = ({
               />
               <Field label="Last Appraisal Date" value={formatDate(existingAppraisal.appraisalDate)} testId="text-appraisalDate" />
             </div>
+            </>
+            )}
 
             {/* Section B */}
             {isSectionVisible("partB") && (
               <>
                 <SectionHeader id="B" title="B. Information at Start of Appraisal Period" />
-                {isSectionVisible("partB1") && (
+                {isRestricted("B") ? (
+                  <p className="text-sm text-gray-500 italic py-2" data-testid="restricted-section-B">Restricted</p>
+                ) : (
                   <>
-                    <SubHeader title="B1. Trainings" />
-                    <DataTable
-                      rows={data.trainings}
-                      sectionId="B1"
-                      columns={[
-                        { header: "Training", render: (r) => r.training, width: "40%" },
-                        { header: "Evaluation", render: (r) => r.evaluation, width: "25%" },
-                        { header: "Comment", render: (r) => r.comment },
-                      ]}
-                    />
-                  </>
-                )}
-                {isSectionVisible("partB2") && (
-                  <>
-                    <SubHeader title="B2. Targets" />
-                    <DataTable
-                      rows={data.targets}
-                      sectionId="B2"
-                      columns={[
-                        { header: "Target Setting", render: (r) => r.targetSetting, width: "40%" },
-                        { header: "Evaluation", render: (r) => r.evaluation, width: "25%" },
-                        { header: "Comment", render: (r) => r.comment },
-                      ]}
-                    />
+                    {isSectionVisible("partB1") && (
+                      <>
+                        <SubHeader title="B1. Trainings" />
+                        <DataTable
+                          rows={arr(data.trainings)}
+                          sectionId="B1"
+                          columns={[
+                            { header: "Training", render: (r) => r.training, width: "40%" },
+                            { header: "Evaluation", render: (r) => r.evaluation, width: "25%" },
+                            { header: "Comment", render: (r) => r.comment },
+                          ]}
+                        />
+                      </>
+                    )}
+                    {isSectionVisible("partB2") && (
+                      <>
+                        <SubHeader title="B2. Targets" />
+                        <DataTable
+                          rows={arr(data.targets)}
+                          sectionId="B2"
+                          columns={[
+                            { header: "Target Setting", render: (r) => r.targetSetting, width: "40%" },
+                            { header: "Evaluation", render: (r) => r.evaluation, width: "25%" },
+                            { header: "Comment", render: (r) => r.comment },
+                          ]}
+                        />
+                      </>
+                    )}
                   </>
                 )}
               </>
@@ -599,21 +626,27 @@ export const AppraisalView: React.FC<AppraisalViewProps> = ({
             {isSectionVisible("partC") && (
               <>
                 <SectionHeader id="C" title="C. Competence Assessment" />
-                <SectionScore
-                  label="Competence Section Score"
-                  value={existingAppraisal.competenceRating}
-                  testId="text-competenceRating"
-                />
-                <DataTable
-                  rows={data.competenceAssessments}
-                  sectionId="C"
-                  columns={[
-                    { header: "Assessment Criteria", render: (r) => r.assessmentCriteria, width: "45%" },
-                    { header: "Weight", render: (r) => (r.weight !== undefined ? String(r.weight) : ""), width: "10%" },
-                    { header: "Effectiveness", render: (r) => r.effectiveness, width: "20%" },
-                    { header: "Comment", render: (r) => r.comment },
-                  ]}
-                />
+                {isRestricted("C") ? (
+                  <p className="text-sm text-gray-500 italic py-2" data-testid="restricted-section-C">Restricted</p>
+                ) : (
+                  <>
+                    <SectionScore
+                      label="Competence Section Score"
+                      value={existingAppraisal.competenceRating}
+                      testId="text-competenceRating"
+                    />
+                    <DataTable
+                      rows={arr(data.competenceAssessments)}
+                      sectionId="C"
+                      columns={[
+                        { header: "Assessment Criteria", render: (r) => r.assessmentCriteria, width: "45%" },
+                        { header: "Weight", render: (r) => (r.weight !== undefined ? String(r.weight) : ""), width: "10%" },
+                        { header: "Effectiveness", render: (r) => r.effectiveness, width: "20%" },
+                        { header: "Comment", render: (r) => r.comment },
+                      ]}
+                    />
+                  </>
+                )}
               </>
             )}
 
@@ -621,21 +654,27 @@ export const AppraisalView: React.FC<AppraisalViewProps> = ({
             {isSectionVisible("partD") && (
               <>
                 <SectionHeader id="D" title="D. Behavioural Assessment" />
-                <SectionScore
-                  label="Behavioural Section Score"
-                  value={existingAppraisal.behavioralRating}
-                  testId="text-behavioralRating"
-                />
-                <DataTable
-                  rows={data.behaviouralAssessments}
-                  sectionId="D"
-                  columns={[
-                    { header: "Assessment Criteria", render: (r) => r.assessmentCriteria, width: "45%" },
-                    { header: "Weight", render: (r) => (r.weight !== undefined ? String(r.weight) : ""), width: "10%" },
-                    { header: "Effectiveness", render: (r) => r.effectiveness, width: "20%" },
-                    { header: "Comment", render: (r) => r.comment },
-                  ]}
-                />
+                {isRestricted("D") ? (
+                  <p className="text-sm text-gray-500 italic py-2" data-testid="restricted-section-D">Restricted</p>
+                ) : (
+                  <>
+                    <SectionScore
+                      label="Behavioural Section Score"
+                      value={existingAppraisal.behavioralRating}
+                      testId="text-behavioralRating"
+                    />
+                    <DataTable
+                      rows={arr(data.behaviouralAssessments)}
+                      sectionId="D"
+                      columns={[
+                        { header: "Assessment Criteria", render: (r) => r.assessmentCriteria, width: "45%" },
+                        { header: "Weight", render: (r) => (r.weight !== undefined ? String(r.weight) : ""), width: "10%" },
+                        { header: "Effectiveness", render: (r) => r.effectiveness, width: "20%" },
+                        { header: "Comment", render: (r) => r.comment },
+                      ]}
+                    />
+                  </>
+                )}
               </>
             )}
 
@@ -643,14 +682,18 @@ export const AppraisalView: React.FC<AppraisalViewProps> = ({
             {isSectionVisible("partE") && (
               <>
                 <SectionHeader id="E" title="E. Training Needs & Development" />
-                <DataTable
-                  rows={data.trainingNeeds}
-                  sectionId="E"
-                  columns={[
-                    { header: "Training", render: (r) => r.training, width: "45%" },
-                    { header: "Comment", render: (r) => r.comment },
-                  ]}
-                />
+                {isRestricted("E") ? (
+                  <p className="text-sm text-gray-500 italic py-2" data-testid="restricted-section-E">Restricted</p>
+                ) : (
+                  <DataTable
+                    rows={arr(data.trainingNeeds)}
+                    sectionId="E"
+                    columns={[
+                      { header: "Training", render: (r) => r.training, width: "45%" },
+                      { header: "Comment", render: (r) => r.comment },
+                    ]}
+                  />
+                )}
               </>
             )}
 
@@ -658,42 +701,48 @@ export const AppraisalView: React.FC<AppraisalViewProps> = ({
             {isSectionVisible("partF") && (
               <>
                 <SectionHeader id="F" title="F. Comments & Recommendations" />
-                <SubHeader title="F1. Overall Score" />
-                <SectionScore
-                  label="Final Overall Score"
-                  value={existingAppraisal.overallRating}
-                  testId="text-overallRating"
-                />
-                <SubHeader title="F2. Appraiser's Recommendations" />
-                <DataTable
-                  rows={data.recommendations}
-                  sectionId="F2"
-                  columns={[
-                    { header: "Question", render: (r) => r.question, width: "55%" },
-                    { header: "Answer", render: (r) => r.answer, width: "15%" },
-                    { header: "Comment", render: (r) => r.comment },
-                  ]}
-                />
-                <SubHeader title="F3. Appraiser Comments" />
-                <DataTable
-                  rows={data.appraiserComments}
-                  sectionId="F3"
-                  columns={[
-                    { header: "Name", render: (r) => r.name, width: "25%" },
-                    { header: "Rank", render: (r) => r.rank, width: "20%" },
-                    { header: "Comment", render: (r) => r.comment },
-                  ]}
-                />
-                <SubHeader title="F4. Seafarer Comments" />
-                <DataTable
-                  rows={data.seafarerComments}
-                  sectionId="F4"
-                  columns={[
-                    { header: "Name", render: (r) => r.name, width: "25%" },
-                    { header: "Rank", render: (r) => r.rank, width: "20%" },
-                    { header: "Comment", render: (r) => r.comment },
-                  ]}
-                />
+                {isRestricted("F") ? (
+                  <p className="text-sm text-gray-500 italic py-2" data-testid="restricted-section-F">Restricted</p>
+                ) : (
+                  <>
+                    <SubHeader title="F1. Overall Score" />
+                    <SectionScore
+                      label="Final Overall Score"
+                      value={existingAppraisal.overallRating}
+                      testId="text-overallRating"
+                    />
+                    <SubHeader title="F2. Appraiser's Recommendations" />
+                    <DataTable
+                      rows={arr(data.recommendations)}
+                      sectionId="F2"
+                      columns={[
+                        { header: "Question", render: (r) => r.question, width: "55%" },
+                        { header: "Answer", render: (r) => r.answer, width: "15%" },
+                        { header: "Comment", render: (r) => r.comment },
+                      ]}
+                    />
+                    <SubHeader title="F3. Appraiser Comments" />
+                    <DataTable
+                      rows={arr(data.appraiserComments)}
+                      sectionId="F3"
+                      columns={[
+                        { header: "Name", render: (r) => r.name, width: "25%" },
+                        { header: "Rank", render: (r) => r.rank, width: "20%" },
+                        { header: "Comment", render: (r) => r.comment },
+                      ]}
+                    />
+                    <SubHeader title="F4. Seafarer Comments" />
+                    <DataTable
+                      rows={arr(data.seafarerComments)}
+                      sectionId="F4"
+                      columns={[
+                        { header: "Name", render: (r) => r.name, width: "25%" },
+                        { header: "Rank", render: (r) => r.rank, width: "20%" },
+                        { header: "Comment", render: (r) => r.comment },
+                      ]}
+                    />
+                  </>
+                )}
               </>
             )}
 
@@ -701,29 +750,35 @@ export const AppraisalView: React.FC<AppraisalViewProps> = ({
             {isSectionVisible("partG") && (
               <>
                 <SectionHeader id="G" title="G. Office Review & Followup" />
-                <SubHeader title="G1. Office Reviews" />
-                <DataTable
-                  rows={data.officeReviews}
-                  sectionId="G1"
-                  columns={[
-                    { header: "Name", render: (r) => r.name, width: "25%" },
-                    { header: "Position", render: (r) => r.position, width: "20%" },
-                    { header: "Feedback", render: (r) => r.feedback },
-                  ]}
-                />
-                <SubHeader title="G2. Training Followups" />
-                <DataTable
-                  rows={data.trainingFollowups}
-                  sectionId="G2"
-                  columns={[
-                    { header: "Training", render: (r) => r.training, width: "25%" },
-                    { header: "DB Mapping", render: (r) => (r.correspondingInDB ? (getDbTrainingName(r.correspondingInDB) ?? r.correspondingInDB) : ""), width: "20%" },
-                    { header: "Category", render: (r) => r.category, width: "15%" },
-                    { header: "Status", render: (r) => r.status, width: "12%" },
-                    { header: "Target Date", render: (r) => formatDate(r.targetDate), width: "15%" },
-                    { header: "Comment", render: (r) => r.comment },
-                  ]}
-                />
+                {isRestricted("G") ? (
+                  <p className="text-sm text-gray-500 italic py-2" data-testid="restricted-section-G">Restricted</p>
+                ) : (
+                  <>
+                    <SubHeader title="G1. Office Reviews" />
+                    <DataTable
+                      rows={arr(data.officeReviews)}
+                      sectionId="G1"
+                      columns={[
+                        { header: "Name", render: (r) => r.name, width: "25%" },
+                        { header: "Position", render: (r) => r.position, width: "20%" },
+                        { header: "Feedback", render: (r) => r.feedback },
+                      ]}
+                    />
+                    <SubHeader title="G2. Training Followups" />
+                    <DataTable
+                      rows={arr(data.trainingFollowups)}
+                      sectionId="G2"
+                      columns={[
+                        { header: "Training", render: (r) => r.training, width: "25%" },
+                        { header: "DB Mapping", render: (r) => (r.correspondingInDB ? (getDbTrainingName(r.correspondingInDB) ?? r.correspondingInDB) : ""), width: "20%" },
+                        { header: "Category", render: (r) => r.category, width: "15%" },
+                        { header: "Status", render: (r) => r.status, width: "12%" },
+                        { header: "Target Date", render: (r) => formatDate(r.targetDate), width: "15%" },
+                        { header: "Comment", render: (r) => r.comment },
+                      ]}
+                    />
+                  </>
+                )}
               </>
             )}
 

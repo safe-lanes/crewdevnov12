@@ -542,7 +542,7 @@ export const adminApiV2 = {
 
   async saveCombinedAccessControlPermissions(
     ruid: string,
-    payload: { permissions: any[]; companyFormGrants: CompanyFormGrants; trainingComplianceAllowed: boolean; kpiTargetsAllowed?: boolean; recruitmentSectionDenials?: import("@shared/recruitment-section-permissions").SectionDenial[]; medicalSectionDenials?: MedicalDenial[]; briefingSectionDenials?: import("@shared/crew-briefing-permissions").BriefingDenial[]; personalSectionDenials?: PersonalDenial[] },
+    payload: { permissions: any[]; companyFormGrants: CompanyFormGrants; trainingComplianceAllowed: boolean; kpiTargetsAllowed?: boolean; recruitmentSectionDenials?: import("@shared/recruitment-section-permissions").SectionDenial[]; medicalSectionDenials?: MedicalDenial[]; briefingSectionDenials?: import("@shared/crew-briefing-permissions").BriefingDenial[]; personalSectionDenials?: PersonalDenial[]; appraisalSectionDenials?: import("@shared/appraisal-section-permissions").AppraisalSectionDenial[] },
   ): Promise<{ permissions: unknown[]; companyFormGrants: CompanyFormGrants; trainingComplianceAllowed: boolean; kpiTargetsAllowed?: boolean }> {
     const res = await apiRequest(
       'PUT',
@@ -588,6 +588,17 @@ export const adminApiV2 = {
   async getRecruitmentSections(ruid:string):Promise<{denies:import("@shared/recruitment-section-permissions").SectionDenial[]}>{
     const response=await apiRequest("GET",`${V2_BASE}/access-control/roles/${encodeURIComponent(ruid)}/recruitment-sections`);
     const data=await response.json();if(!Array.isArray(data.denies))throw Error("Section permissions could not be loaded.");
+    return data;
+  },
+  async getAppraisalSections(ruid: string): Promise<{
+    source: import("@shared/appraisal-section-permissions").AppraisalSectionRights;
+    denies: import("@shared/appraisal-section-permissions").AppraisalSectionDenial[];
+  }> {
+    const response = await apiRequest("GET", `${V2_BASE}/access-control/roles/${encodeURIComponent(ruid)}/appraisal-sections`);
+    const data = await response.json();
+    if (!data?.source || !Array.isArray(data.denies)) {
+      throw new Error("Appraisal section permissions could not be loaded.");
+    }
     return data;
   },
 

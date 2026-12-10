@@ -339,6 +339,7 @@ interface ExistingAppraisal {
   formVersionUuid?: string | null;
   isLockForm?: boolean;
   reviewers?: { userUuid: string | null; reviewerName: string; designation: string }[];
+  sectionAccess?: Partial<Record<'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G', 'Allowed' | 'Restricted'>>;
 }
 
 interface AppraisalFormProps {
@@ -359,6 +360,19 @@ interface AppraisalFormProps {
 export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, appraisalId: propAppraisalId, initialStatus = 'draft', onClose }) => {
   const { permissions, canView } = usePermissions();
 
+  const { data: mySectionAccess } = useQuery<{
+    ok: boolean;
+    isShipUser: boolean;
+    sections: Record<'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G', { view: boolean; create: boolean; edit: boolean; delete: boolean }>;
+  }>({
+    queryKey: ["appraisal-section-access"],
+    queryFn: async () => {
+      const res = await apiRequest("GET", "/api/v2/appraisals/my-section-access");
+      return res.json();
+    },
+    staleTime: 0,
+  });
+
   const apSectionMenuMap: Record<string, string> = {
     A: 'AP Seafarer Info',
     B: 'AP Start Info',
@@ -370,11 +384,23 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
   };
 
   const canViewSection = useCallback((sectionId: string): boolean => {
+    const part = sectionId as 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
+    if (mySectionAccess?.sections?.[part] && mySectionAccess.sections[part].view === false) {
+      return false;
+    }
     const menuName = apSectionMenuMap[sectionId];
     if (!menuName) return true;
     if (permissions.length === 0) return true;
     return canView(menuName);
-  }, [permissions, canView]);
+  }, [permissions, canView, mySectionAccess]);
+
+  const canEditSection = useCallback((sectionId: string): boolean => {
+    const part = sectionId as 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
+    if (mySectionAccess?.sections?.[part]) {
+      return mySectionAccess.sections[part].edit;
+    }
+    return true;
+  }, [mySectionAccess]);
 
   const [activeSection, setActiveSection] = useState("A");
   const [activeContinuousSection1, setActiveContinuousSection1] = useState('A'); // For A&B continuous scroll
@@ -1156,23 +1182,40 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
         ? (scores.reduce((sum, s) => sum + s, 0) / scores.length).toFixed(1)
         : null;
 
+      // For PUT updates, omit sections the actor cannot view or edit so the server
+      // preserves persisted data in those sections without wiping them.
+      const idToUse = payload.existingId || appraisalId;
+      const outgoingData: Record<string, any> = { ...payload.data };
+      if (idToUse) {
+        if (!canViewSection('A') || !canEditSection('A')) {
+          for (const k of ['seafarersName', 'seafarersRank', 'nationality', 'vessel', 'signOn', 'appraisalType', 'appraisalPeriodFrom', 'appraisalPeriodTo', 'personalityIndexCategory', 'primaryAppraiser']) {
+            delete outgoingData[k];
+          }
+        }
+        if (!canViewSection('B') || !canEditSection('B')) { delete outgoingData.trainings; delete outgoingData.targets; }
+        if (!canViewSection('C') || !canEditSection('C')) { delete outgoingData.competenceAssessments; }
+        if (!canViewSection('D') || !canEditSection('D')) { delete outgoingData.behaviouralAssessments; }
+        if (!canViewSection('E') || !canEditSection('E')) { delete outgoingData.trainingNeeds; }
+        if (!canViewSection('F') || !canEditSection('F')) { delete outgoingData.recommendations; delete outgoingData.appraiserComments; delete outgoingData.seafarerComments; }
+        if (!canViewSection('G') || !canEditSection('G')) { delete outgoingData.officeReviews; delete outgoingData.trainingFollowups; }
+      }
+
       // Transform form data to backend schema
       const appraisalPayload = {
         crewMemberId: crewMember.id,
         formId: 1, // Default form ID
-        appraisalType: payload.data.appraisalType,
+        appraisalType: canViewSection('A') ? payload.data.appraisalType : undefined,
         appraisalDate: new Date().toISOString().split('T')[0],
-        appraisalData: payload.data, // Send as object - backend handles JSON.stringify
-        competenceRating: competenceScore,
-        behavioralRating: behavioralScore,
-        overallRating: overallScore,
+        appraisalData: outgoingData, // Send as object - backend handles JSON.stringify
+        competenceRating: canEditSection('C') ? competenceScore : undefined,
+        behavioralRating: canEditSection('D') ? behavioralScore : undefined,
+        overallRating: canEditSection('F') ? overallScore : undefined,
         submittedBy: "Current User", // TODO: Replace with actual user
         status: payload.status,
         auditUserUuid: getCrewUserId(),
       };
 
       // Use PUT for existing appraisals, POST for new ones
-      const idToUse = payload.existingId || appraisalId;
       if (!idToUse && !ratingConfig.expectedVersionId) {
         throw new Error("The form version must be resolved before creating an appraisal.");
       }
@@ -1373,38 +1416,53 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
           ? JSON.parse(existingAppraisal.appraisalData) 
           : existingAppraisal.appraisalData;
         
+        // Sanitize "Restricted" placeholders before resetting form state
+        const sanitizedParsed = {
+          ...parsedData,
+          trainings: Array.isArray(parsedData.trainings) ? parsedData.trainings : [],
+          targets: Array.isArray(parsedData.targets) ? parsedData.targets : [],
+          competenceAssessments: Array.isArray(parsedData.competenceAssessments) ? parsedData.competenceAssessments : [],
+          behaviouralAssessments: Array.isArray(parsedData.behaviouralAssessments) ? parsedData.behaviouralAssessments : [],
+          trainingNeeds: Array.isArray(parsedData.trainingNeeds) ? parsedData.trainingNeeds : [],
+          recommendations: Array.isArray(parsedData.recommendations) ? parsedData.recommendations : [],
+          appraiserComments: Array.isArray(parsedData.appraiserComments) ? parsedData.appraiserComments : [],
+          seafarerComments: Array.isArray(parsedData.seafarerComments) ? parsedData.seafarerComments : [],
+          officeReviews: Array.isArray(parsedData.officeReviews) ? parsedData.officeReviews : [],
+          trainingFollowups: Array.isArray(parsedData.trainingFollowups) ? parsedData.trainingFollowups : [],
+        };
+
         // Reset form with existing data
-        form.reset(parsedData);
+        form.reset(sanitizedParsed);
         
         // Explicitly set nested array fields after reset to ensure Select components bind correctly
-        if (parsedData.competenceAssessments) {
+        if (Array.isArray(parsedData.competenceAssessments)) {
           form.setValue('competenceAssessments', parsedData.competenceAssessments, { shouldDirty: false });
         }
-        if (parsedData.behaviouralAssessments) {
+        if (Array.isArray(parsedData.behaviouralAssessments)) {
           form.setValue('behaviouralAssessments', parsedData.behaviouralAssessments, { shouldDirty: false });
         }
-        if (parsedData.recommendations) {
+        if (Array.isArray(parsedData.recommendations)) {
           form.setValue('recommendations', parsedData.recommendations, { shouldDirty: false });
         }
-        if (parsedData.trainings) {
+        if (Array.isArray(parsedData.trainings)) {
           form.setValue('trainings', parsedData.trainings, { shouldDirty: false });
         }
-        if (parsedData.targets) {
+        if (Array.isArray(parsedData.targets)) {
           form.setValue('targets', parsedData.targets, { shouldDirty: false });
         }
-        if (parsedData.trainingNeeds) {
+        if (Array.isArray(parsedData.trainingNeeds)) {
           form.setValue('trainingNeeds', parsedData.trainingNeeds, { shouldDirty: false });
         }
-        if (parsedData.trainingFollowups) {
+        if (Array.isArray(parsedData.trainingFollowups)) {
           form.setValue('trainingFollowups', parsedData.trainingFollowups, { shouldDirty: false });
         }
-        if (parsedData.appraiserComments) {
+        if (Array.isArray(parsedData.appraiserComments)) {
           form.setValue('appraiserComments', parsedData.appraiserComments, { shouldDirty: false });
         }
-        if (parsedData.seafarerComments) {
+        if (Array.isArray(parsedData.seafarerComments)) {
           form.setValue('seafarerComments', parsedData.seafarerComments, { shouldDirty: false });
         }
-        if (parsedData.officeReviews) {
+        if (Array.isArray(parsedData.officeReviews)) {
           form.setValue('officeReviews', parsedData.officeReviews, { shouldDirty: false });
         }
 
@@ -1412,7 +1470,7 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
         // now stores and returns isAssigned from appr_office_reviews_v2, so most rows will
         // already have the correct value. Name-matching against appr_reviewers_v2 handles
         // legacy rows saved before migration 0180 that have isAssigned=false in the DB.
-        const existingOfficeReviews: any[] = parsedData.officeReviews || [];
+        const existingOfficeReviews: any[] = Array.isArray(parsedData.officeReviews) ? parsedData.officeReviews : [];
         const assignedRevs = (existingAppraisal.reviewers || []).filter((r: any) => r.userUuid);
         const assignedNames = new Set(assignedRevs.map((r: any) => r.reviewerName).filter(Boolean));
         const reMarked = existingOfficeReviews.map((or: any) => ({
@@ -2625,7 +2683,7 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
     return (
       <div className="flex flex-col gap-6 sm:gap-8">
         {/* Part A: Seafarer's Information - Extracted Component */}
-        {canViewSection('A') && (
+        {canViewSection('A') ? (
         <PartA
           form={form}
           partRef={partARef}
@@ -2641,10 +2699,12 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
           isPostStage2={isPostStage2}
           isPostStage3={isPostStage3}
         />
+        ) : (
+          <Card data-testid="form-restricted-section-A"><CardContent className="py-4 text-sm italic text-gray-500">Part A — Restricted</CardContent></Card>
         )}
 
         {/* Part B: Information at Start of Appraisal Period - Extracted Component */}
-        {canViewSection('B') && (
+        {canViewSection('B') ? (
         <PartB
           effectivenessOptions={effectivenessOptions}
           form={form}
@@ -2677,6 +2737,8 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
           isPostStage2={isPostStage2}
           isPostStage3={isPostStage3}
         />
+        ) : (
+          <Card data-testid="form-restricted-section-B"><CardContent className="py-4 text-sm italic text-gray-500">Part B — Restricted</CardContent></Card>
         )}
 
         {/* Stage 1 Action Buttons - kept in parent for form-level control.
@@ -2707,7 +2769,7 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
 
     return (
       <div className="flex flex-col gap-6 sm:gap-8">
-        {canViewSection('C') && (
+        {canViewSection('C') ? (
         <PartC
           effectivenessOptions={effectivenessOptions}
           form={form}
@@ -2728,9 +2790,11 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
           isPostStage2={isPostStage2}
           isPostStage3={isPostStage3}
         />
+        ) : (
+          <Card data-testid="form-restricted-section-C"><CardContent className="py-4 text-sm italic text-gray-500">Part C — Restricted</CardContent></Card>
         )}
 
-        {canViewSection('D') && (
+        {canViewSection('D') ? (
         <PartD
           effectivenessOptions={effectivenessOptions}
           form={form}
@@ -2751,9 +2815,11 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
           isPostStage2={isPostStage2}
           isPostStage3={isPostStage3}
         />
+        ) : (
+          <Card data-testid="form-restricted-section-D"><CardContent className="py-4 text-sm italic text-gray-500">Part D — Restricted</CardContent></Card>
         )}
 
-        {canViewSection('E') && (
+        {canViewSection('E') ? (
         <PartE
           form={form}
           partRef={partERef}
@@ -2776,9 +2842,11 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
           isPostStage2={isPostStage2}
           isPostStage3={isPostStage3}
         />
+        ) : (
+          <Card data-testid="form-restricted-section-E"><CardContent className="py-4 text-sm italic text-gray-500">Part E — Restricted</CardContent></Card>
         )}
 
-        {canViewSection('F') && (
+        {canViewSection('F') ? (
         <PartF
           form={form}
           partRef={partFRef}
@@ -2817,6 +2885,8 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
           setSelectedReviewers={setSelectedReviewers}
           officeUsers={officeUsers}
         />
+        ) : (
+          <Card data-testid="form-restricted-section-F"><CardContent className="py-4 text-sm italic text-gray-500">Part F — Restricted</CardContent></Card>
         )}
       </div>
     );
@@ -3053,7 +3123,7 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
                 })()}
                 
                 {/* Part G: Office Review & Followup - Traditional Stepper */}
-                {activeSection === "G" && canViewSection('G') && (
+                {activeSection === "G" && (canViewSection('G') ? (
                   <PartG
                     form={form}
                     partRef={partGRef}
@@ -3087,7 +3157,9 @@ export const AppraisalForm: React.FC<AppraisalFormProps> = ({ crewMember, apprai
                     isPostStage3={isPostStage3}
  
                   />
-                )}
+                ) : (
+                  <Card data-testid="form-restricted-section-G"><CardContent className="py-4 text-sm italic text-gray-500">Part G — Restricted</CardContent></Card>
+                ))}
                 
                 {/* Part A: Seafarer's Information - moved to continuous function */}
                 {false && activeSection === "reference" && (

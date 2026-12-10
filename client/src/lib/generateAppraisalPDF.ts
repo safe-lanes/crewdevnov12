@@ -55,6 +55,7 @@ export interface AppraisalPDFPayload {
   seafarerComments: PdfTable;
   officeReviews: PdfTable;
   trainingFollowups: PdfTable;
+  restrictedSections?: Partial<Record<'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G', boolean>>;
 }
 
 type FontType = 'normal' | 'bold' | 'italic';
@@ -286,73 +287,110 @@ class PDFBuilder {
   }
 }
 
-export async function generateAppraisalPDF(p: AppraisalPDFPayload, seafarerName: string): Promise<void> {
+export async function buildAppraisalPDFBytes(p: AppraisalPDFPayload): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const italic = await doc.embedFont(StandardFonts.HelveticaOblique);
   const b = new PDFBuilder(doc, font, bold, italic);
+  const r = p.restrictedSections ?? {};
+  const drawRestricted = () => {
+    b.checkBreak(LINE_HEIGHT * 2);
+    b.text('Restricted', MARGIN + 4, 9, 'italic', LABEL_COLOR);
+    b.moveDown(LINE_HEIGHT + 4);
+  };
 
   b.drawDocHeader(p.docContext, p.appraisalNo, p.headerFormName);
 
   b.drawSectionHeader('A. Seafarer Information');
-  b.drawSubHeader('A1. Basic');
-  b.drawFieldGrid(p.basicFields);
-  b.drawSubHeader('A2. Status');
-  b.drawFieldGrid(p.statusFields);
+  if (r.A) {
+    drawRestricted();
+  } else {
+    b.drawSubHeader('A1. Basic');
+    b.drawFieldGrid(p.basicFields);
+    b.drawSubHeader('A2. Status');
+    b.drawFieldGrid(p.statusFields);
+  }
 
   if (p.showB) {
     b.drawSectionHeader('B. Information at Start of Appraisal Period');
-    if (p.showB1) {
-      b.drawSubHeader('B1. Trainings');
-      b.drawTable(p.trainings);
-    }
-    if (p.showB2) {
-      b.drawSubHeader('B2. Targets');
-      b.drawTable(p.targets);
+    if (r.B) {
+      drawRestricted();
+    } else {
+      if (p.showB1) {
+        b.drawSubHeader('B1. Trainings');
+        b.drawTable(p.trainings);
+      }
+      if (p.showB2) {
+        b.drawSubHeader('B2. Targets');
+        b.drawTable(p.targets);
+      }
     }
   }
 
   if (p.showC) {
     b.drawSectionHeader('C. Competence Assessment');
-    b.drawScore('Competence Section Score', p.competenceScore);
-    b.drawTable(p.competence);
+    if (r.C) {
+      drawRestricted();
+    } else {
+      b.drawScore('Competence Section Score', p.competenceScore);
+      b.drawTable(p.competence);
+    }
   }
 
   if (p.showD) {
     b.drawSectionHeader('D. Behavioural Assessment');
-    b.drawScore('Behavioural Section Score', p.behaviouralScore);
-    b.drawTable(p.behavioural);
+    if (r.D) {
+      drawRestricted();
+    } else {
+      b.drawScore('Behavioural Section Score', p.behaviouralScore);
+      b.drawTable(p.behavioural);
+    }
   }
 
   if (p.showE) {
     b.drawSectionHeader('E. Training Needs & Development');
-    b.drawTable(p.trainingNeeds);
+    if (r.E) {
+      drawRestricted();
+    } else {
+      b.drawTable(p.trainingNeeds);
+    }
   }
 
   if (p.showF) {
     b.drawSectionHeader('F. Comments & Recommendations');
-    b.drawSubHeader('F1. Overall Score');
-    b.drawScore('Final Overall Score', p.overallScore);
-    b.drawSubHeader("F2. Appraiser's Recommendations");
-    b.drawTable(p.recommendations);
-    b.drawSubHeader('F3. Appraiser Comments');
-    b.drawTable(p.appraiserComments);
-    b.drawSubHeader('F4. Seafarer Comments');
-    b.drawTable(p.seafarerComments);
+    if (r.F) {
+      drawRestricted();
+    } else {
+      b.drawSubHeader('F1. Overall Score');
+      b.drawScore('Final Overall Score', p.overallScore);
+      b.drawSubHeader("F2. Appraiser's Recommendations");
+      b.drawTable(p.recommendations);
+      b.drawSubHeader('F3. Appraiser Comments');
+      b.drawTable(p.appraiserComments);
+      b.drawSubHeader('F4. Seafarer Comments');
+      b.drawTable(p.seafarerComments);
+    }
   }
 
   if (p.showG) {
     b.drawSectionHeader('G. Office Review & Followup');
-    b.drawSubHeader('G1. Office Reviews');
-    b.drawTable(p.officeReviews);
-    b.drawSubHeader('G2. Training Followups');
-    b.drawTable(p.trainingFollowups);
+    if (r.G) {
+      drawRestricted();
+    } else {
+      b.drawSubHeader('G1. Office Reviews');
+      b.drawTable(p.officeReviews);
+      b.drawSubHeader('G2. Training Followups');
+      b.drawTable(p.trainingFollowups);
+    }
   }
 
   b.finalize();
+  return doc.save();
+}
 
-  const bytes = await doc.save();
+export async function generateAppraisalPDF(p: AppraisalPDFPayload, seafarerName: string): Promise<void> {
+  const bytes = await buildAppraisalPDFBytes(p);
   const blob = new Blob([bytes], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
