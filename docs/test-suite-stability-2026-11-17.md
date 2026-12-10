@@ -61,6 +61,31 @@ Retained logs: `generated-artifacts/browser-evidence-unit.log`,
 same directory. No timeout, retry or serialization setting was changed to make
 these checks pass.
 
+### Approved single timeout exception — 10-Dec-2026 (`crew-write-browser.test.ts`)
+
+User-approved single exception to the standing rule against lengthening test
+timeouts:
+
+- **File and change:** `tests/integration/crew-write-browser.test.ts` line 48 —
+  initial visibility wait on `input[value="CW-ORIGINAL"]` after navigating to
+  `/crew-pool?crew=${crew}&section=C1` set to `{ timeout: 15000 }` (matching the
+  existing explicit initial wait in `tests/integration/crew-internal-browser.test.ts`
+  line 74).
+- **Reason:** Proven test-database growth (1,339 leftover crew rows in
+  `TEST_DATABASE_URL` rendered by the Crew Pool AG Grid alongside the profile
+  modal), not product latency.
+- **Evidence:** Retained failure bundle
+  `generated-artifacts/browser-failures/2026-12-09T15-13-14-656Z-0528ad58/`
+  (`context-0.json` and `context-0-snapshot-0.html`) showed `Rows: 1339` in the
+  Crew Pool grid, `GET /api/v2/crew-pool/crew/.../profile` returning HTTP 200 at
+  `15:13:20.209Z`, and `CW-ORIGINAL` already rendered in
+  `context-0-snapshot-0.html` captured immediately after Playwright's default
+  5,000 ms timeout fired. With `{ timeout: 15000 }`, the test passed in 7,376 ms
+  (commit `aa500cee3`).
+- **Scope:** Strictly limited to this single initial visibility wait in
+  `tests/integration/crew-write-browser.test.ts`. No other timeout, retry, or
+  serialization change is permitted.
+
 ## Five-run results (original diagnosis)
 
 All times are UTC on 17-Nov-2026. Every run executed the entire existing
