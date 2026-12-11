@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   trainingAllowed: false, trainingError: false,
   kpiAllowed: false, kpiError: false,
   recruitmentDenials: [] as { resource: string; action: "view" | "create" | "edit" | "delete" }[],
+  appraisalDenials: [] as { resource: string; action: "view" | "create" | "edit" | "delete" }[],
 }));
 vi.mock("@/contexts/PermissionsContext", () => ({ usePermissions: () => ({ accessControlManagement: true }) }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: mocks.toast, dismiss: mocks.dismiss }) }));
@@ -36,7 +37,7 @@ vi.mock("@/modules/admin/api/adminApiV2", () => ({
     getBriefingSection:async()=>({source:{view:false,create:false,edit:false,delete:false},
       effective:{view:false,create:false,edit:false,delete:false},denies:[]}),
     getRecruitmentSections:async()=>({denies:mocks.recruitmentDenials}),
-    getAppraisalSections:async()=>({denies:[]}),
+    getAppraisalSections:async()=>({denies:mocks.appraisalDenials}),
     getMedicalSections:async()=>({
       source:{view:false,create:false,edit:false,delete:false},
       fitness:{view:false,create:false,edit:false,delete:false},
@@ -184,6 +185,11 @@ describe("Access Control configure-once panels", () => {
       expect(screen.queryByTestId("recruitment-section-restriction-marker")).toBeNull();
       fireEvent.click(screen.getByTestId("checkbox-select-all-recruitment"));
       expect(screen.queryByText("No recruitment tabs are selected. This role can open Recruitment but cannot open a candidate tab.")).toBeNull();
+      expect(screen.getByTestId("recruitment-section-restriction-marker")).toHaveTextContent("2 sections restricted");
+      // Expand Application sections, Part B, and Part C (collapsed by default)
+      fireEvent.click(screen.getByRole("button", { name: "Application sections — shared across all statuses" }));
+      fireEvent.click(screen.getByRole("button", { name: /Part B — Company Processing/i }));
+      fireEvent.click(screen.getByRole("button", { name: /Part C — Approval/i }));
       const b7 = () => screen.getByRole("checkbox", { name: "B7 — Training Needs view" });
       expect(b7()).toHaveAttribute("aria-checked", "false");
       expect(screen.getByRole("checkbox", { name: "C1 — Approval edit" })).toHaveAttribute("aria-checked", "false");
@@ -709,5 +715,45 @@ describe("Access Control configure-once panels", () => {
     fireEvent.click(screen.getByTestId("checkbox-v-root-canview"));
     expect(screen.getByTestId("checkbox-v-root-canview")).toHaveAttribute("data-state", "unchecked");
     expect(screen.getByTestId("checkbox-v-crew-canview")).toHaveAttribute("data-state", "checked");
+  });
+
+  it("collapses Appraisal sections by default with restriction marker visible and preserves expand state across role switches", async () => {
+    mocks.menus = [
+      { id: 1, muid: "m-appr", name: "Crewing", displayName: "Appraisals", route: "/", parentMenu: null, sortOrder: 1 } as any,
+      { id: 2, muid: "m-appr-all", name: "Appraisals All", displayName: "All", route: "/appraisals/all", parentMenu: "m-appr", sortOrder: 1 } as any,
+      { id: 3, muid: "m-rh", name: "Rest Hours", displayName: "Rest Hours", route: "/rest-hours", parentMenu: null, sortOrder: 8 } as any,
+      { id: 4, muid: "m-rh-rec", name: "Record", displayName: "Record", route: "/rest-hours/record", parentMenu: "m-rh", sortOrder: 2 } as any,
+      { id: 5, muid: "m-rh-lock", name: "RH Lock", displayName: "RH Lock", route: "/rest-hours/record/lock", parentMenu: "m-rh-rec", sortOrder: 4 } as any,
+    ];
+    mocks.permissions = [
+      { id: 1, rauid: "r1", roleId: "reviewer", menuId: "m-appr", canview: true, cancreate: false, canedit: false, candelete: false },
+      { id: 2, rauid: "r2", roleId: "reviewer", menuId: "m-appr-all", canview: true, cancreate: true, canedit: true, candelete: false },
+      { id: 3, rauid: "r3", roleId: "reviewer", menuId: "m-rh", canview: true, cancreate: false, canedit: false, candelete: false },
+      { id: 4, rauid: "r4", roleId: "reviewer", menuId: "m-rh-rec", canview: true, cancreate: true, canedit: false, candelete: false },
+      { id: 5, rauid: "r5", roleId: "reviewer", menuId: "m-rh-lock", canview: true, cancreate: false, canedit: false, candelete: false },
+    ] as any;
+    mocks.appraisalDenials = [{ resource: "appraisal.part_c", action: "view" }];
+    try {
+      await boot("reviewer");
+
+      // Appraisal sections starts collapsed, showing restriction marker on heading row
+      expect(screen.queryByTestId("appraisal-section-row-appraisal.part_c")).toBeNull();
+      expect(await screen.findByTestId("appraisal-section-restriction-marker")).toHaveTextContent("1 section restricted");
+
+      // Rest Hours -> Record starts collapsed and shows change marker when child differs
+      expect(screen.queryByTestId("permission-row-m-rh-lock")).toBeNull();
+      expect(screen.getByTestId("group-change-marker-m-rh-rec")).toHaveTextContent("1 of 1 sections changed");
+
+      // Expand Appraisal sections, then switch role and confirm it stays expanded
+      fireEvent.click(screen.getByRole("button", { name: /Appraisal sections/i }));
+      expect(screen.getByTestId("appraisal-section-row-appraisal.part_c")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId("role-item-manager"));
+      await waitFor(() => expect(screen.getByTestId("selected-role-indicator")).toHaveTextContent("Manager"));
+      expect(await screen.findByTestId("appraisal-section-row-appraisal.part_c")).toBeInTheDocument();
+    } finally {
+      mocks.permissions = [];
+      mocks.appraisalDenials = [];
+    }
   });
 });

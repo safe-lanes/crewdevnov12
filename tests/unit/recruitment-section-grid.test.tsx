@@ -7,15 +7,27 @@ import {ScreeningSectionAccess} from "../../client/src/modules/recruitment/compo
 import {TAB_NAMES,type SectionDenial} from "../../shared/recruitment-section-permissions";
 import {Tooltip,TooltipProvider,TooltipTrigger,TooltipContent} from "../../client/src/components/ui/tooltip";
 afterEach(cleanup);
-function Grid({different=false,noEdit=false,noCreateDelete=false,missing=false,disabled=false,initial=[],capture=()=>{}}:{
+function Grid({different=false,noEdit=false,noCreateDelete=false,missing=false,disabled=false,initial=[],capture=()=>{},collapsed=false}:{
   different?:boolean;noEdit?:boolean;noCreateDelete?:boolean;missing?:boolean;disabled?:boolean;initial?:SectionDenial[];
-  capture?:(next:SectionDenial[])=>void;
+  capture?:(next:SectionDenial[])=>void;collapsed?:boolean;
 }){
   const[denies,onChange]=useState<SectionDenial[]>(initial);
+  const[expanded,setExpanded]=useState<Set<string>>(()=>collapsed?new Set():new Set(["recruitment:application","recruitment:partB","recruitment:partC"]));
+  const toggle=(k:string)=>setExpanded(prev=>{const n=new Set(prev);if(n.has(k))n.delete(k);else n.add(k);return n;});
   return <RecruitmentSectionPermissionEditor denies={denies} disabled={disabled} onChange={next=>{capture(next);onChange(next);}}
+    expandedGroups={collapsed?undefined:expanded} onToggleGroup={collapsed?undefined:toggle}
     tabs={Object.fromEntries(TAB_NAMES.map((t,i)=>[t,{view:!missing,create:!missing&&!noCreateDelete&&(!different||i!==3),
       edit:!missing&&!noEdit&&(!different||i!==3),delete:!missing&&!noCreateDelete&&(!different||i!==3)}]))}/>;
 }
+it("starts collapsed by default and shows restriction markers on Application, Part B and Part C headings",()=>{
+  render(<Grid collapsed initial={[{resource:"recruitment.part_b.b3",action:"view"},{resource:"recruitment.part_c.c2",action:"edit"}]}/>);
+  expect(screen.queryByTestId("section-permission-row-recruitment.part_a")).toBeNull();
+  expect(screen.getByTestId("recruitment-section-restriction-marker")).toHaveTextContent("2 sections restricted");
+  fireEvent.click(screen.getByRole("button",{name:/Application sections/i}));
+  expect(screen.getByTestId("recruitment-part-b-restriction-marker")).toHaveTextContent("1 section restricted");
+  expect(screen.getByTestId("recruitment-part-c-restriction-marker")).toHaveTextContent("1 section restricted");
+  expect(screen.queryByTestId("section-permission-row-recruitment.part_b.b3")).toBeNull();
+});
 it("enables Part A View and records the same deny-only override as other actions",async()=>{
   const capture=vi.fn();render(<Grid capture={capture}/>);
   const view=screen.getByRole("checkbox",{name:"Part A — Seafarer’s Particulars view"});
