@@ -9,6 +9,7 @@ import {
 import { MastersRepository } from "../repositories/mastersRepository";
 import { parentSyncActor } from "../../admin/services/accessControlParentSync";
 import { tenantConnectionManager } from "../../../utils/tenantConnectionManager";
+import { sailerpLoginHeaders } from "../../../utils/sailerpLogin";
 import {
   OutboundUrlValidationError,
   validateMasterDataUrl,
@@ -350,7 +351,8 @@ export const dataMasterController = {
       const results: Record<string, SyncResult> = {};
 
       console.log(`[Sync All] Fetching master data from configured upstream host: ${apiUrl.hostname}`);
-      const mainResponse = await fetch(apiUrl, { redirect: "manual" });
+      // AST-81738: pass the signed-in user's SAILERP login; SAILERP returns only their client.
+      const mainResponse = await fetch(apiUrl, { redirect: "manual", headers: sailerpLoginHeaders(req) });
       if (mainResponse.status >= 300 && mainResponse.status < 400) {
         throw new Error("External API redirects are not allowed.");
       }
