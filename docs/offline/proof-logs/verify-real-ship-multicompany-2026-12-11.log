@@ -1,0 +1,71 @@
+verify:real-ship-multicompany, run 11 Dec 2026 (after the crew_uuid matching fix in the provisioning import).
+Command: npm run verify:real-ship-multicompany   (MC_SOURCE_DATABASE_URL = the local development database, read only via pg_dump; scratch office databases and the Postgres container are created and removed by the script)
+Result: 36/36 checks passed, script exit code 0.
+Covers: one office in multi-company mode (two company databases, copies of the development database) and two REAL ship containers (Gas Mia in company alpha, Aqua Venture in company beta): provisioning file per company, import on each ship, first sync cycle, a Rest Hours row made on each ship arrives in its own company only, an office comment in each company arrives at its own ship only, repeat cycles quiet, no row of one ship in the other company's database.
+History: the first run the same day failed 28/36. Ship B's provisioning file would not import (duplicate key on crew_members_v2_crew_uuid_key): migration 0145 seeds DEMO-CREW-PB-001 on every database with a serial id of its own (171 on the office, a small id on a new ship) and the import matched crew rows on id. Fixed by matching crew_members_v2 on crew_uuid (server/v2/sync/provisioning.ts, test tests/unit/sync-provisioning-crew-match.test.ts). That failing log is not kept.
+Not covered: browser/UI use of the ships, and ship-side data beyond the Rest Hours and comment rows the script creates.
+
+
+
+> rest-express@1.0.0 verify:real-ship-multicompany
+> tsx scripts/verify-real-ship-multicompany.ts
+
+Run mcl_mxivruhw; work folder C:\Users\hp\AppData\Local\Temp\mclab-F0ooDX
+
+== 0. A throwaway Postgres container for the scratch office databases (the development server is only read)
+PASS  scratch Postgres container is up
+
+== 1. Scratch databases: master, main, and two company copies of the development database
+PASS  development database dumped (read only)
+PASS  company Alpha Lines: copy restored (90 vessels)
+PASS  company Beta Shipping: copy restored (90 vessels)
+
+== 2. The real office server in multi-company mode
+PASS  office server started in multi-company mode (Multi-tenant mode: ENABLED)
+PASS  the sync door without credentials answers 401
+
+== 3. Provisioning file per company (the first download registers the ship and writes the master row)
+PASS  Alpha Lines: office address set
+PASS  Alpha Lines: file for Gas Mia downloaded, ship SHIP-GASMIA
+PASS  Beta Shipping: office address set
+PASS  Beta Shipping: file for Aqua Venture downloaded, ship SHIP-AQUAVENTURE
+PASS  master table: each ship maps to its own company
+PASS  the two ships have different ids
+
+== 4. Two real ship containers: build the image, start, import the provisioning file
+PASS  ship image built from the current code
+PASS  ship containers started
+PASS  ship A: provisioning file imported
+PASS  ship A: settings are its own (id, vessel, office address)
+PASS  ship B: provisioning file imported
+PASS  ship B: settings are its own (id, vessel, office address)
+
+== 5. First cycle on each real ship
+PASS  ship A: Sync now answered 200 with no errors
+PASS  ship A: last batch completed, 0 rows pulled, 0 failed rows
+PASS  ship B: Sync now answered 200 with no errors
+PASS  ship B: last batch completed, 0 rows pulled, 0 failed rows
+PASS  each company database has its own ship's completed batch and none of the other ship's
+
+== 6. Ship to office: a Rest Hours row made on each real ship
+PASS  ship A: fixed task created through its own API
+PASS  ship B: fixed task created through its own API
+PASS  ship A's row is in company alpha under the same id, and not in beta
+PASS  ship B's row is in company beta under the same id, and not in alpha
+PASS  the row arrived with identical content
+
+== 7. Office to ship: an office comment made in each company
+PASS  company Alpha Lines: office comment created for Gas Mia
+PASS  company Beta Shipping: office comment created for Aqua Venture
+PASS  ship A received company alpha's comment and not beta's
+PASS  ship B received company beta's comment and not alpha's
+
+== 8. Repeat cycles are quiet and nothing crossed
+PASS  ship A: another cycle ok, 0 failed rows
+PASS  ship B: another cycle ok, 0 failed rows
+PASS  no row of one ship exists in the other company's database
+PASS  each company registry lists only its own ship
+
+Cleaning up ...
+
+36/36 checks passed
