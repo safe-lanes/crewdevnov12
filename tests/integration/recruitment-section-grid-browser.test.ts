@@ -66,6 +66,10 @@ beforeAll(async()=>{
   await browserExpect(page.getByTestId(`toggle-menu-${menu}`)).toBeEnabled();
   if(!await page.getByTestId("recruitment-section-permissions").isVisible())
     await page.getByTestId(`toggle-menu-${menu}`).click();
+  const appSectionsBtn=page.getByRole("button",{name:/Application sections/i});
+  if(await appSectionsBtn.getAttribute("aria-expanded")!=="true")await appSectionsBtn.click();
+  const partBBtn=page.getByRole("button",{name:/Part B — Company Processing/i});
+  if(await partBBtn.getAttribute("aria-expanded")!=="true")await partBBtn.click();
   await browserExpect(page.getByRole("checkbox",{name:"B3 — Security Checks view",exact:true})).toBeEnabled();
   await browserExpect(page.getByRole("checkbox",{name:"Part A — Seafarer’s Particulars view",exact:true})).toBeEnabled();
 });
