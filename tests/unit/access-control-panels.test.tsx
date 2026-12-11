@@ -746,7 +746,13 @@ describe("Access Control configure-once panels", () => {
 
       // Expand Appraisal sections, then switch role and confirm it stays expanded
       fireEvent.click(screen.getByRole("button", { name: /Appraisal sections/i }));
-      expect(screen.getByTestId("appraisal-section-row-appraisal.part_c")).toBeInTheDocument();
+      const partCRow = screen.getByTestId("appraisal-section-row-appraisal.part_c");
+      expect(partCRow).toBeInTheDocument();
+      // Partial Select All on Appraisal sections uses the same blue indeterminate style as the rest of the grid
+      const partCAll = within(partCRow).getByRole("checkbox", { name: /Part C.*all$/i });
+      expect(partCAll).toHaveAttribute("data-state", "indeterminate");
+      expect(partCAll.className).toContain("data-[state=indeterminate]:bg-[#52baf3]");
+      expect(partCAll.className).toContain("data-[state=indeterminate]:border-[#52baf3]");
 
       fireEvent.click(screen.getByTestId("role-item-manager"));
       await waitFor(() => expect(screen.getByTestId("selected-role-indicator")).toHaveTextContent("Manager"));
