@@ -207,6 +207,15 @@ export default function AccessControlPage() {
   const [kpiTargetsAllowed, setKpiTargetsAllowed] = useState(false);
   const [kpiTargetsRoleUuid, setKpiTargetsRoleUuid] = useState<string | null>(null);
   const [expandedMenus, setExpandedMenus] = useState<Set<string> | null>(null);
+  const [expandedSectionGroups, setExpandedSectionGroups] = useState<Set<string>>(() => new Set());
+  const toggleSectionGroup = useCallback((groupKey: string) => {
+    setExpandedSectionGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupKey)) next.delete(groupKey);
+      else next.add(groupKey);
+      return next;
+    });
+  }, []);
   const [isDirty, setIsDirty] = useState(false);
   const [roleChangeRequest, setRoleChangeRequest] = useState<string | null>(null);
   const [combinedSaveError, setCombinedSaveError] = useState("");
@@ -340,13 +349,22 @@ export default function AccessControlPage() {
 
   useEffect(() => {
     if (menusData.length > 0 && expandedMenus === null) {
-      const parentMuids = new Set(
+      // Keep top-level module rows and Vessel screen rows expanded by default,
+      // while form-breakdown groups (Crew Database parts, F, H, Rest Hours -> Record)
+      // start collapsed until the user expands them.
+      const expanded = new Set<string>(
         (menusData as MenuItemApi[])
           .filter(m => !m.parentMenu)
           .filter(m => (menusData as MenuItemApi[]).some(c => c.parentMenu === m.muid))
           .map(m => m.muid)
       );
-      setExpandedMenus(parentMuids);
+      for (const m of menusData as MenuItemApi[]) {
+        const route = m.route?.trim().toLowerCase() ?? "";
+        if (route === "/vessel/vessel-database" || route === "/vessel/crew-list") {
+          expanded.add(m.muid);
+        }
+      }
+      setExpandedMenus(expanded);
     }
   }, [menusData, expandedMenus]);
 
@@ -730,6 +748,24 @@ export default function AccessControlPage() {
             : perms.canview && perms.cancreate && perms.canedit && perms.candelete;
     const someSelected = isDisplayGroup || isOfficeOnlyMedical ? false : isTerminatedMenu ? !allSelected && (perms.canview || perms.canedit) : isVesselHandover ? !allSelected && (perms.canview || perms.cancreate || perms.candelete) : !allSelected && (perms.canview || (!isViewOnlyMenu && (perms.cancreate || (!isLockMenu && (perms.canedit || (!isCpFormMenu && perms.candelete))))));
 
+    // Compact change marker for collapsible section groups that do not have CascadeParentTools
+    // (e.g., Crew Database H — Internal comments, and Rest Hours -> Record).
+    let collapsedGroupChangeMarker: string | null = null;
+    if (!cascadeNode && hasChildren && item.children.length > 0) {
+      const parentGrant = isDisplayGroup
+        ? localPermissions[crewDatabaseMenuId ?? ""]
+        : localPermissions[item.muid];
+      const changedChildren = item.children.filter((child) => {
+        const childGrant = localPermissions[child.muid];
+        const childIsLock = LOCK_ACTION_MENUS.has(child.name.trim().toLowerCase());
+        const keys: (keyof Permission)[] = childIsLock ? ["canview", "cancreate"] : PERMISSION_KEYS;
+        return keys.some((k) => Boolean(childGrant?.[k]) !== Boolean(parentGrant?.[k]));
+      }).length;
+      if (changedChildren > 0) {
+        collapsedGroupChangeMarker = `${changedChildren} of ${item.children.length} sections changed`;
+      }
+    }
+
     return (
       <div key={item.muid}>
         <div
@@ -758,7 +794,7 @@ export default function AccessControlPage() {
             ) : (
               <span className="w-4 shrink-0 sm:w-[20px]" />
             )}
-            <span className={`min-w-0 text-xs text-gray-800 font-medium sm:text-sm ${cascadeNode ? "inline-flex items-center whitespace-nowrap overflow-x-auto" : "break-words"} ${isDisplayPlaceholder || isOfficeOnlyMedical || crossScreenHelp ? "inline-flex items-center" : ""}`} data-testid={`text-menu-name-${item.muid}`}>
+            <span className={`min-w-0 text-xs text-gray-800 font-medium sm:text-sm ${cascadeNode || collapsedGroupChangeMarker ? "inline-flex items-center whitespace-nowrap overflow-x-auto" : "break-words"} ${isDisplayPlaceholder || isOfficeOnlyMedical || crossScreenHelp ? "inline-flex items-center" : ""}`} data-testid={`text-menu-name-${item.muid}`}>
               {rowDisplayLabel}
               {isDisplayPlaceholder && <>{" "}<DisplayOnlyInfo id={item.muid} /></>}
               {isOfficeOnlyMedical && <>{" "}<GridRowInfo id={item.muid} label={rowDisplayLabel}>
@@ -771,6 +807,11 @@ export default function AccessControlPage() {
                 recruitment={item.name.trim().toLowerCase() === "recruitment"}
                 marker={cascadeMarker(cascadeNode, cascadeRoots, cascadeDraft, cascadeOptions, protectedCascadeCells)}
                 disabled={grantControlsDisabled} onReset={() => setResetCascadeId(item.muid)} />}
+              {collapsedGroupChangeMarker && (
+                <span className="ml-2 shrink-0 text-[10px] font-normal text-gray-600" data-testid={`group-change-marker-${item.muid}`}>
+                  {collapsedGroupChangeMarker}
+                </span>
+              )}
             </span>
           </div>
           {!isDisplayGroup && <div className="flex items-center justify-center py-2.5">
@@ -842,6 +883,8 @@ export default function AccessControlPage() {
                     denies={appraisalSectionDenials}
                     disabled={grantControlsDisabled}
                     isShipRole={selectedRoleType === "ship" || selectedRoleType === "vessel"}
+                    open={expandedSectionGroups.has("appraisal:sections")}
+                    onOpenChange={() => toggleSectionGroup("appraisal:sections")}
                     onChange={(next) => {
                       setAppraisalSectionDenials(next);
                       setIsDirty(true);
@@ -883,6 +926,8 @@ export default function AccessControlPage() {
               sectionQuery.isError?<p role="alert" className="p-3 text-sm">Section permissions could not be loaded. <button onClick={()=>sectionQuery.refetch()} className="underline">Retry</button></p>:
               sectionRole!==selectedRoleUuid||!sectionDenials?<p className="p-3 text-sm">Loading section permissions…</p>:
               <RecruitmentSectionPermissionEditor denies={sectionDenials} disabled={grantControlsDisabled}
+                expandedGroups={expandedSectionGroups}
+                onToggleGroup={toggleSectionGroup}
                 tabs={Object.fromEntries(TAB_NAMES.map(tab=>{
                   const menu=(menusData as MenuItemApi[]).find(m=>m.name===tab&&m.parentMenu===item.muid);
                   const grant=menu?localPermissions[menu.muid]:undefined;

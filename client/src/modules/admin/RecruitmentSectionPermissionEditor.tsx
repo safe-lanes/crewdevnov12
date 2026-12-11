@@ -7,7 +7,14 @@ import {
   type SectionDenial, type SectionAction, type SectionRights,
 } from "@shared/recruitment-section-permissions";
 
-type Props = { denies: SectionDenial[]; tabs: Record<string, SectionRights>; disabled: boolean; onChange: (next: SectionDenial[]) => void };
+type Props = {
+  denies: SectionDenial[];
+  tabs: Record<string, SectionRights>;
+  disabled: boolean;
+  expandedGroups?: ReadonlySet<string>;
+  onToggleGroup?: (groupKey: string) => void;
+  onChange: (next: SectionDenial[]) => void;
+};
 const grid = "grid grid-cols-[minmax(0,1fr)_repeat(5,minmax(32px,80px))] items-center border-b border-gray-200";
 const checkboxStyle = "h-[18px] w-[18px] border-gray-300 data-[state=checked]:bg-[#52baf3] data-[state=checked]:border-[#52baf3]";
 
@@ -66,19 +73,28 @@ function PermissionRow({ section, denies, tabs, disabled, onChange, partA = fals
   </div>;
 }
 
-export function RecruitmentSectionPermissionEditor({ denies, tabs, disabled, onChange }: Props) {
-  const [applicationOpen, setApplicationOpen] = useState(true);
-  const [partOpen, setPartOpen] = useState(true);
-  const [partCOpen, setPartCOpen] = useState(true);
+export function RecruitmentSectionPermissionEditor({ denies, tabs, disabled, expandedGroups, onToggleGroup, onChange }: Props) {
+  const [uncontrolledApplicationOpen, setUncontrolledApplicationOpen] = useState(false);
+  const [uncontrolledPartOpen, setUncontrolledPartOpen] = useState(false);
+  const [uncontrolledPartCOpen, setUncontrolledPartCOpen] = useState(false);
+  const applicationOpen = expandedGroups ? expandedGroups.has("recruitment:application") : uncontrolledApplicationOpen;
+  const partOpen = expandedGroups ? expandedGroups.has("recruitment:partB") : uncontrolledPartOpen;
+  const partCOpen = expandedGroups ? expandedGroups.has("recruitment:partC") : uncontrolledPartCOpen;
+  const toggleApplication = () => (onToggleGroup ? onToggleGroup("recruitment:application") : setUncontrolledApplicationOpen(v => !v));
+  const togglePartB = () => (onToggleGroup ? onToggleGroup("recruitment:partB") : setUncontrolledPartOpen(v => !v));
+  const togglePartC = () => (onToggleGroup ? onToggleGroup("recruitment:partC") : setUncontrolledPartCOpen(v => !v));
   const applicationId = useId(), partId = useId(), partCId = useId();
-  const restrictedCount = new Set(denies
-    .filter(denial => RECRUITMENT_PERMISSION_ROWS.some(section => section.key === denial.resource) &&
+  const countRestricted = (rows: readonly { key: string }[]) => new Set(denies
+    .filter(denial => rows.some(section => section.key === denial.resource) &&
       TAB_NAMES.some(tab => tabs[tab]?.[denial.action]))
     .map(denial => denial.resource)).size;
+  const restrictedCount = countRestricted(RECRUITMENT_PERMISSION_ROWS);
+  const partBRestrictedCount = countRestricted(RECRUITMENT_SECTIONS);
+  const partCRestrictedCount = countRestricted(PART_C_SECTIONS);
   return <TooltipProvider delayDuration={150}>
     <div className="bg-sky-50/30" data-testid="recruitment-section-permissions">
       <div className="flex min-h-10 max-w-full items-center gap-1 overflow-x-auto whitespace-nowrap py-2 pl-9 text-sm font-medium">
-        <button type="button" aria-expanded={applicationOpen} aria-controls={applicationId} onClick={() => setApplicationOpen(!applicationOpen)}
+        <button type="button" aria-expanded={applicationOpen} aria-controls={applicationId} onClick={toggleApplication}
           className="flex items-center gap-1 whitespace-nowrap">
           {applicationOpen ? <ChevronDown size={16} className="text-gray-500" /> : <ChevronRight size={16} className="text-gray-500" />}
           Application sections — shared across all statuses
@@ -95,13 +111,16 @@ export function RecruitmentSectionPermissionEditor({ denies, tabs, disabled, onC
         <PermissionRow section={{ key: PART_A_RESOURCE, label: "Part A — Seafarer’s Particulars" }} denies={denies} tabs={tabs} disabled={disabled} onChange={onChange} partA />
         <div>
           <div className="flex min-h-10 items-center gap-2 pl-14">
-            <button type="button" aria-expanded={partOpen} aria-controls={partId} onClick={() => setPartOpen(!partOpen)}
+            <button type="button" aria-expanded={partOpen} aria-controls={partId} onClick={togglePartB}
               className="flex items-center gap-1 py-2 text-sm font-medium">
               {partOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}Part B — Company Processing
             </button>
             <PermissionHint trigger={<button type="button" aria-label="About Part B section permissions"><Info size={14} /></button>}>
               These sections follow this role’s Recruitment rights above. Untick to remove a right for one section only.
             </PermissionHint>
+            {partBRestrictedCount > 0 && <span className="ml-1 text-[10px] font-normal text-gray-600" data-testid="recruitment-part-b-restriction-marker">
+              {partBRestrictedCount} {partBRestrictedCount === 1 ? "section" : "sections"} restricted
+            </span>}
           </div>
           {partOpen && <div id={partId}>
             {RECRUITMENT_SECTIONS.map(section => <PermissionRow key={section.key} section={section} denies={denies} tabs={tabs} disabled={disabled} onChange={onChange} />)}
@@ -109,7 +128,7 @@ export function RecruitmentSectionPermissionEditor({ denies, tabs, disabled, onC
         </div>
         <div className="mt-1 border-t border-gray-200">
           <div className="flex min-h-10 items-center gap-2 pl-14">
-            <button type="button" aria-expanded={partCOpen} aria-controls={partCId} onClick={() => setPartCOpen(!partCOpen)}
+            <button type="button" aria-expanded={partCOpen} aria-controls={partCId} onClick={togglePartC}
               className="flex items-center gap-1 py-2 text-sm font-medium">
               {partCOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}Part C — Approval
             </button>
@@ -117,6 +136,9 @@ export function RecruitmentSectionPermissionEditor({ denies, tabs, disabled, onC
               C1 Create, Edit and Delete manage the approver list only. The assigned person decides with C1 View; administrators do not get permission to make another person’s decision.
               {" "}C1 list management is separate from decision authority. C2 and C3 permissions apply only to their own sections.
             </PermissionHint>
+            {partCRestrictedCount > 0 && <span className="ml-1 text-[10px] font-normal text-gray-600" data-testid="recruitment-part-c-restriction-marker">
+              {partCRestrictedCount} {partCRestrictedCount === 1 ? "section" : "sections"} restricted
+            </span>}
           </div>
           {partCOpen && <div id={partCId}>
             {PART_C_SECTIONS.map(section => <PermissionRow key={section.key} section={section} denies={denies} tabs={tabs} disabled={disabled} onChange={onChange} />)}

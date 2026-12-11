@@ -15,6 +15,8 @@ type Props = {
   denies: AppraisalSectionDenial[];
   disabled: boolean;
   isShipRole?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   onChange: (next: AppraisalSectionDenial[]) => void;
 };
 
@@ -48,9 +50,16 @@ export function AppraisalSectionPermissionEditor({
   denies,
   disabled,
   isShipRole = false,
+  open: controlledOpen,
+  onOpenChange,
   onChange,
 }: Props) {
-  const [open, setOpen] = useState(true);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = (next: boolean) => {
+    if (onOpenChange) onOpenChange(next);
+    else setUncontrolledOpen(next);
+  };
   const sectionListId = useId();
 
   const restrictedCount = new Set(
