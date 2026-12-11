@@ -23,6 +23,7 @@ export type CascadeNode = {
   children: CascadeNode[];
   source?: string;
   menuName?: string;
+  route?: string;
 };
 export type CascadeOptions = { vessel: boolean; operationalFitness: boolean };
 export const cascadeCell = (id: string, action: CascadeAction) => `${id}:${action}`;
@@ -30,7 +31,7 @@ const emptyPermission = (): MenuPermission => ({ canview: false, cancreate: fals
 const viewOnlyMenus = new Set([
   "pm criteria review", "pm approval", "pm execution", "ap seafarer info", "ap start info",
   "ap competence", "ap behavioural", "ap training needs", "ap summary", "ap office review",
-  "dashboard", "training & ret.", "training", "retention", "kpis",
+  "dashboard", "training & ret.", "training", "retention", "kpis", "crew list archived",
 ]);
 
 /** The DISPLAY tree is authoritative for editor traversal, never catalogue parent links. */
@@ -43,7 +44,7 @@ export function cascadeForest(tree: MenuTreeItem[]): CascadeNode[] {
       id: item.muid, label: item.displayName || item.name,
       kind: item.displayOnly === "placeholder" ? "mirror" : item.displayOnly === "group" ? "heading" :
         item.displayOnly === "briefing" ? "briefing" : item.displayOnly === "personal" ? "personal" : "menu",
-      menuName: name, children: item.children.map(convert),
+      menuName: name, route: item.route?.trim().toLowerCase(), children: item.children.map(convert),
     };
     if (node.kind === "briefing") {
       node.id = BRIEFING_RESOURCE;
@@ -82,7 +83,10 @@ export function cascadeForest(tree: MenuTreeItem[]): CascadeNode[] {
     }
     return node;
   };
-  return tree.filter(node => ["crew pool", "recruitment"].includes(node.name.trim().toLowerCase())).map(convert);
+  return tree.filter(node =>
+    ["crew pool", "recruitment", "vessel"].includes(node.name.trim().toLowerCase()) ||
+    node.route?.trim().toLowerCase() === "/vessel",
+  ).map(convert);
 }
 
 export function flattenCascade(nodes: CascadeNode[]): CascadeNode[] {
@@ -94,7 +98,11 @@ export function cascadeAvailable(node: CascadeNode, action: CascadeAction, draft
   if (node.kind === "heading" || node.kind === "mirror") return false;
   if (node.kind === "menu") {
     const name = node.menuName ?? "";
-    if (viewOnlyMenus.has(name) || (name === "onboard medical" && !options.vessel)) return action === "view";
+    const route = node.route ?? "";
+    if (viewOnlyMenus.has(name) || route === "/vessel/crew-list/archived" || (name === "onboard medical" && !options.vessel)) {
+      return action === "view";
+    }
+    if (route === "/vessel/crew-list/handover" || name === "handover") return action !== "edit";
     if (name === "terminated") return action === "view" || action === "edit";
     if (["cp dashboard", "cp travel id documents", "cp training certificates", "cp sea service", "cp medical"].includes(name)) {
       return action !== "delete";

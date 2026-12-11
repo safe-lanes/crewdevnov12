@@ -709,7 +709,12 @@ export function VesselModule_v2(): JSX.Element {
     const showAppraisalColumn = vesselChainView && vesselAppraisalPerm?.canview === true;
     const canAddAppraisal = showAppraisalColumn && (vesselAppraisalPerm?.cancreate === true || vesselAppraisalPerm?.canedit === true);
     const canEditAppraisal = showAppraisalColumn && vesselAppraisalPerm?.canedit === true;
-    const showHandoverColumn = permissions.length === 0 || canView('Handover') || isShipUser;
+    const vesselHandoverPerm = !permissionsLoading
+        ? permissions.find(p => p.route?.trim().toLowerCase() === '/vessel/crew-list/handover')
+        : undefined;
+    const showHandoverColumn = vesselChainView && vesselHandoverPerm?.canview === true;
+    const canUploadHandover = showHandoverColumn && vesselHandoverPerm?.cancreate === true;
+    const canDeleteHandover = showHandoverColumn && vesselHandoverPerm?.candelete === true;
     const { allowedRanks, shouldRestrictForShipUser } = useRankScope();
     const canActOnRank = (rank: string | null | undefined) => {
         if (!shouldRestrictForShipUser) return true;
@@ -2652,6 +2657,8 @@ export function VesselModule_v2(): JSX.Element {
                 crewName={handoverDialogData.crewName}
                 rank={handoverDialogData.rank}
                 readOnly={handoverDialogData.readOnly}
+                canUpload={canUploadHandover}
+                canDelete={canDeleteHandover}
                 version="v2"
                 onAttachmentsChanged={() => {
                     queryClient.invalidateQueries({ queryKey: [V2_QUERY_KEY, handoverDialogData.vesselId, 'planning'] });

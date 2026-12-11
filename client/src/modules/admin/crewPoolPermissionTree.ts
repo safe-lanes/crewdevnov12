@@ -13,6 +13,7 @@ export interface MenuTreeItem {
   muid: string;
   name: string;
   displayName: string | null;
+  route?: string;
   children: MenuTreeItem[];
   displayOnly?: "placeholder" | "group" | "briefing" | "personal";
 }
@@ -26,6 +27,7 @@ export function buildMenuTree(menus: MenuItemApi[]): MenuTreeItem[] {
       muid: menu.muid,
       name: menu.name,
       displayName: menu.displayName,
+      route: menu.route,
       children: [],
     });
   }
@@ -158,4 +160,97 @@ export function transformCrewPoolDisplayTree(tree: MenuTreeItem[]): MenuTreeItem
     .map(child => rewriteBranch(child));
   const rewrittenPool = copyWithChildren(crewPool, rewrittenPoolChildren);
   return tree.map(node => node.muid === crewPool.muid ? rewrittenPool : node);
+}
+
+function matchesRouteOrName(node: MenuTreeItem, route: string, fallbackName?: string): boolean {
+  const nodeRoute = node.route?.trim().toLowerCase();
+  if (nodeRoute && nodeRoute === route) return true;
+  return fallbackName ? matches(node, fallbackName) : false;
+}
+
+/**
+ * Returns a display-only copy of the tree with the Vessel section restructured
+ * to mirror the Vessel screen:
+ * Vessel
+ *   Vessel Database
+ *     Crew List
+ *       Crew List Appraisal
+ *       Handover
+ *       Crew List Archived
+ *     Training Matrix
+ *     Officer Matrix
+ *     Planning
+ *     Doctor Visits
+ *     (...any extra active Vessel children)
+ *
+ * Original menu nodes retain their resource muids, names, and routes; this
+ * function never mutates the input tree or alters stored grants.
+ */
+export function transformVesselDisplayTree(tree: MenuTreeItem[]): MenuTreeItem[] {
+  const vessel = tree.find(node => matchesRouteOrName(node, "/vessel", "Vessel"));
+  if (!vessel) return tree;
+
+  const vesselDatabase = vessel.children.find(node =>
+    matchesRouteOrName(node, "/vessel/vessel-database", "Vessel Database"),
+  );
+  if (!vesselDatabase) return tree;
+
+  const allDescendants = findInBranch(vessel, node => node.muid !== vessel.muid);
+  const pick = (route: string, fallbackName?: string): MenuTreeItem | undefined =>
+    allDescendants.find(node => matchesRouteOrName(node, route, fallbackName));
+
+  const crewList = pick("/vessel/crew-list", "Crew List");
+  const crewListAppraisal = pick("/vessel/crew-list/appraisal");
+  const handover = pick("/vessel/crew-list/handover", "Handover");
+  const crewListArchived = pick("/vessel/crew-list/archived", "Crew List archived");
+  const trainingMatrix = pick("/vessel/training-matrix", "Training Matrix");
+  const officerMatrix = pick("/vessel/officer-matrix", "Officer Matrix");
+  const planning = pick("/vessel/planning", "Planning");
+  const doctorVisits = pick("/vessel/onboard-medical", "Onboard Medical");
+
+  const placedMuids = new Set<string>(
+    [
+      vesselDatabase,
+      crewList,
+      crewListAppraisal,
+      handover,
+      crewListArchived,
+      trainingMatrix,
+      officerMatrix,
+      planning,
+      doctorVisits,
+    ]
+      .filter((n): n is MenuTreeItem => Boolean(n))
+      .map(n => n.muid),
+  );
+
+  const extraChildren = vessel.children.filter(child => !placedMuids.has(child.muid));
+
+  const crewListChildren: MenuTreeItem[] = [];
+  if (crewListAppraisal) {
+    crewListChildren.push(copyWithChildren(displayLabel(crewListAppraisal, "Crew List Appraisal"), crewListAppraisal.children));
+  }
+  if (handover) {
+    crewListChildren.push(copyWithChildren(handover, handover.children));
+  }
+  if (crewListArchived) {
+    crewListChildren.push(copyWithChildren(displayLabel(crewListArchived, "Crew List Archived"), crewListArchived.children));
+  }
+
+  const databaseChildren: MenuTreeItem[] = [];
+  if (crewList) {
+    const crewListExtras = crewList.children.filter(child => !placedMuids.has(child.muid));
+    databaseChildren.push(copyWithChildren(crewList, [...crewListChildren, ...crewListExtras]));
+  } else {
+    databaseChildren.push(...crewListChildren);
+  }
+  if (trainingMatrix) databaseChildren.push(copyWithChildren(trainingMatrix, trainingMatrix.children));
+  if (officerMatrix) databaseChildren.push(copyWithChildren(officerMatrix, officerMatrix.children));
+  if (planning) databaseChildren.push(copyWithChildren(planning, planning.children));
+  if (doctorVisits) databaseChildren.push(copyWithChildren(doctorVisits, doctorVisits.children));
+  databaseChildren.push(...extraChildren);
+
+  const rewrittenDatabase = copyWithChildren(vesselDatabase, databaseChildren);
+  const rewrittenVessel = copyWithChildren(vessel, [rewrittenDatabase]);
+  return tree.map(node => node.muid === vessel.muid ? rewrittenVessel : node);
 }

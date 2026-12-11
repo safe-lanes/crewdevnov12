@@ -34,6 +34,8 @@ interface HandoverAttachmentsDialogProps {
   onAttachmentsChanged?: (hasAttachments: boolean) => void;
   version?: 'v1' | 'v2';
   readOnly?: boolean;
+  canUpload?: boolean;
+  canDelete?: boolean;
 }
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -49,6 +51,8 @@ export function HandoverAttachmentsDialog({
   onAttachmentsChanged,
   version = 'v1',
   readOnly = false,
+  canUpload = true,
+  canDelete = true,
 }: HandoverAttachmentsDialogProps) {
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -295,7 +299,7 @@ export function HandoverAttachmentsDialog({
               data-testid="input-handover-file"
             />
 
-            {!readOnly && (
+            {!readOnly && canUpload && (
             <Button
               type="button"
               variant="outline"
@@ -343,7 +347,7 @@ export function HandoverAttachmentsDialog({
                         >
                           <ExternalLink className="h-4 w-4" />
                         </Button>
-                        {!readOnly && (
+                        {!readOnly && canDelete && (
                         <Button
                           type="button"
                           variant="ghost"

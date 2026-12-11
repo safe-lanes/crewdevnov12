@@ -29,7 +29,7 @@ import { MedicalSectionPermissionEditor } from "./MedicalSectionPermissionEditor
 import { PersonalSectionPermissionEditor } from "./PersonalSectionPermissionEditor";
 import {BriefingSectionPermissionEditor} from "./BriefingSectionPermissionEditor";
 import {BRIEFING_ACTIONS,type BriefingDenial,type BriefingRights} from "@shared/crew-briefing-permissions";
-import { buildMenuTree, transformCrewPoolDisplayTree } from "./crewPoolPermissionTree";
+import { buildMenuTree, transformCrewPoolDisplayTree, transformVesselDisplayTree } from "./crewPoolPermissionTree";
 import { CascadeParentTools } from "./CascadeParentTools";
 import {
   CASCADE_ACTIONS, cascadeCell, cascadeForest, cascadeMarker, cascadeResetChanges,
@@ -391,7 +391,7 @@ export default function AccessControlPage() {
   }, [kpiTargetsQuery.data, isDirty, selectedRoleUuid]);
 
   const menuTree = useMemo(
-    () => transformCrewPoolDisplayTree(buildMenuTree(menusData as MenuItemApi[])),
+    () => transformVesselDisplayTree(transformCrewPoolDisplayTree(buildMenuTree(menusData as MenuItemApi[]))),
     [menusData],
   );
   const allMenuMuids = useMemo(() => (menusData as MenuItemApi[]).map(m => m.muid), [menusData]);
@@ -557,7 +557,7 @@ export default function AccessControlPage() {
   );
 
   const handleSelectAll = useCallback(
-    (menuMuid: string, checked: boolean, restricted = false, noDelete = false, viewOnly = false, viewAndEditOnly = false) => {
+    (menuMuid: string, checked: boolean, restricted = false, noDelete = false, viewOnly = false, viewAndEditOnly = false, noEdit = false) => {
       if (cascadeNodes.some(node => node.id === menuMuid)) {
         editScopedMenu(menuMuid, CASCADE_ACTIONS, checked);
         return;
@@ -567,7 +567,7 @@ export default function AccessControlPage() {
         [menuMuid]: {
           canview: checked,
           cancreate: (viewOnly || viewAndEditOnly) ? false : checked,
-          canedit: (restricted || viewOnly) ? false : checked,
+          canedit: (restricted || viewOnly || noEdit) ? false : checked,
           candelete: (restricted || noDelete || viewOnly || viewAndEditOnly) ? false : checked,
         },
       }));
@@ -700,12 +700,19 @@ export default function AccessControlPage() {
     const menuRoute = (menusData as MenuItemApi[]).find((m) => m.muid === item.muid)?.route?.trim().toLowerCase();
     const isVesselCrewListAppraisal = menuRoute === "/vessel/crew-list/appraisal";
     const isVesselCrewListArchived = menuRoute === "/vessel/crew-list/archived";
-    const rowDisplayLabel = isVesselCrewListAppraisal ? "Crew List appraisals" : (item.displayName || item.name);
+    const isVesselHandover = menuRoute === "/vessel/crew-list/handover";
+    const rowDisplayLabel = isVesselCrewListAppraisal
+      ? "Crew List Appraisal"
+      : isVesselCrewListArchived
+        ? "Crew List Archived"
+        : (item.displayName || item.name);
     const crossScreenHelp = isVesselCrewListAppraisal
       ? "Controls the Appraisal column on the Vessel Crew List. The Appraisals top menu has its own rows."
       : isVesselCrewListArchived
         ? "Controls the Show Archived toggle and archived crew rows on the Vessel Crew List."
-        : cpCrossScreenInfo[item.name.trim().toLowerCase()];
+        : isVesselHandover
+          ? "Controls the Handover column and handover attachments on the Vessel Crew List."
+          : cpCrossScreenInfo[item.name.trim().toLowerCase()];
     const perms = localPermissions[isDisplayPlaceholder ? crewDatabaseMenuId ?? "" : item.muid] || {
       canview: false,
       cancreate: false,
@@ -714,12 +721,14 @@ export default function AccessControlPage() {
     };
     const allSelected = isDisplayGroup ? false : isOfficeOnlyMedical ? perms.canview : isTerminatedMenu ? perms.canview && perms.canedit : isViewOnlyMenu
       ? perms.canview
-      : isLockMenu
-        ? perms.canview && perms.cancreate
-        : isCpFormMenu
-          ? perms.canview && perms.cancreate && perms.canedit
-          : perms.canview && perms.cancreate && perms.canedit && perms.candelete;
-    const someSelected = isDisplayGroup || isOfficeOnlyMedical ? false : isTerminatedMenu ? !allSelected && (perms.canview || perms.canedit) : !allSelected && (perms.canview || (!isViewOnlyMenu && (perms.cancreate || (!isLockMenu && (perms.canedit || (!isCpFormMenu && perms.candelete))))));
+      : isVesselHandover
+        ? perms.canview && perms.cancreate && perms.candelete
+        : isLockMenu
+          ? perms.canview && perms.cancreate
+          : isCpFormMenu
+            ? perms.canview && perms.cancreate && perms.canedit
+            : perms.canview && perms.cancreate && perms.canedit && perms.candelete;
+    const someSelected = isDisplayGroup || isOfficeOnlyMedical ? false : isTerminatedMenu ? !allSelected && (perms.canview || perms.canedit) : isVesselHandover ? !allSelected && (perms.canview || perms.cancreate || perms.candelete) : !allSelected && (perms.canview || (!isViewOnlyMenu && (perms.cancreate || (!isLockMenu && (perms.canedit || (!isCpFormMenu && perms.candelete))))));
 
     return (
       <div key={item.muid}>
@@ -772,7 +781,7 @@ export default function AccessControlPage() {
                   if (isOfficeOnlyMedical) {
                     handlePermissionChange(item.muid, "canview", !perms.canview);
                   } else {
-                    handleSelectAll(item.muid, !allSelected, isLockMenu, isCpFormMenu, isViewOnlyMenu, isTerminatedMenu);
+                    handleSelectAll(item.muid, !allSelected, isLockMenu, isCpFormMenu, isViewOnlyMenu, isTerminatedMenu, isVesselHandover);
                   }
                 }}
               className={`h-[18px] w-[18px] border-gray-300 data-[state=checked]:bg-[#52baf3] data-[state=checked]:border-[#52baf3] data-[state=indeterminate]:bg-[#52baf3] data-[state=indeterminate]:border-[#52baf3] ${isDisplayPlaceholder ? "disabled:opacity-100" : ""}`}
@@ -780,7 +789,7 @@ export default function AccessControlPage() {
             />
           </div>}
           {!isDisplayGroup && PERMISSION_KEYS.map((key) => {
-            const isDisabledKey = (isOfficeOnlyMedical && key !== "canview") || (isTerminatedMenu && (key === "cancreate" || key === "candelete")) || (isLockMenu && LOCK_ACTION_DISABLED_KEYS.has(key)) || (isCpFormMenu && CP_FORM_DISABLED_KEYS.has(key)) || (isViewOnlyMenu && VIEW_ONLY_DISABLED_KEYS.has(key));
+            const isDisabledKey = (isOfficeOnlyMedical && key !== "canview") || (isTerminatedMenu && (key === "cancreate" || key === "candelete")) || (isVesselHandover && key === "canedit") || (isLockMenu && LOCK_ACTION_DISABLED_KEYS.has(key)) || (isCpFormMenu && CP_FORM_DISABLED_KEYS.has(key)) || (isViewOnlyMenu && VIEW_ONLY_DISABLED_KEYS.has(key));
             return (
               <div
                 key={key}
