@@ -360,7 +360,13 @@ export default function AccessControlPage() {
       );
       for (const m of menusData as MenuItemApi[]) {
         const route = m.route?.trim().toLowerCase() ?? "";
-        if (route === "/vessel/vessel-database" || route === "/vessel/crew-list") {
+        const name = m.name.trim().toLowerCase();
+        if (
+          route === "/vessel/vessel-database" ||
+          route === "/vessel/crew-list" ||
+          name === "vessel database" ||
+          name === "crew list"
+        ) {
           expanded.add(m.muid);
         }
       }
@@ -748,10 +754,10 @@ export default function AccessControlPage() {
             : perms.canview && perms.cancreate && perms.canedit && perms.candelete;
     const someSelected = isDisplayGroup || isOfficeOnlyMedical ? false : isTerminatedMenu ? !allSelected && (perms.canview || perms.canedit) : isVesselHandover ? !allSelected && (perms.canview || perms.cancreate || perms.candelete) : !allSelected && (perms.canview || (!isViewOnlyMenu && (perms.cancreate || (!isLockMenu && (perms.canedit || (!isCpFormMenu && perms.candelete))))));
 
-    // Compact change marker for collapsible section groups that do not have CascadeParentTools
-    // (e.g., Crew Database H — Internal comments, and Rest Hours -> Record).
+    // Compact change marker for collapsible sub-groups (depth > 0) that do not have
+    // CascadeParentTools (e.g., Crew Database H — Internal comments, and Rest Hours -> Record).
     let collapsedGroupChangeMarker: string | null = null;
-    if (!cascadeNode && hasChildren && item.children.length > 0) {
+    if (!cascadeNode && depth > 0 && hasChildren && item.children.length > 0) {
       const parentGrant = isDisplayGroup
         ? localPermissions[crewDatabaseMenuId ?? ""]
         : localPermissions[item.muid];
