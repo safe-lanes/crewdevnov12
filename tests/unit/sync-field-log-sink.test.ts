@@ -16,11 +16,11 @@ const CONFIG_ROWS = [
   cfg("promo_training_needs_v2", "BOTH_EDITABLE"),
   cfg("promotion_reviews_v2", "BOTH_EDITABLE", "crew"),
   cfg("vessel_planning_v2", "BOTH_EDITABLE", "own", "vessel_uuid"),
-  cfg("crew_sea_service", "BOTH_EDITABLE", "crew"), // has the DB trigger (see below)
+  cfg("crew_sea_service", "BOTH_EDITABLE", "crew"),
   cfg("appr_office_reviews_v2", "ONE_WAY_SHORE_TO_SHIP"),
 ];
 
-// An executor that answers the config, trigger and instance-id reads and records inserts.
+// An executor that answers the config and instance-id reads and records inserts.
 function fakeExecutor(opts: { failInsert?: boolean } = {}) {
   const inserts: { text: string; params: unknown[] }[] = [];
   return {
@@ -28,7 +28,6 @@ function fakeExecutor(opts: { failInsert?: boolean } = {}) {
     async execute(q: any) {
       const { sql: text, params } = dialect.sqlToQuery(q);
       if (text.includes("FROM sync_table_config")) return { rows: CONFIG_ROWS };
-      if (text.includes("FROM pg_trigger")) return { rows: [{ table_name: "crew_sea_service" }] };
       if (text.includes("FROM sync_settings")) return { rows: [{ value: "SHIP-TEST" }] };
       if (text.includes("INSERT INTO sync_field_log")) {
         if (opts.failInsert) throw new Error("insert failed");
@@ -121,10 +120,11 @@ describe("fieldLogSink through captureChange", () => {
     expect(ex.inserts).toHaveLength(0);
   });
 
-  it("skips a table the database trigger already logs (no double rows)", async () => {
+  it("logs a both-editable table by code only: crew_sea_service is written once, no trigger is read", async () => {
     const ex = fakeExecutor();
     await captureChange(ex, { table: "crew_sea_service", rowUuid: "s1", oldRow: null, newRow: { seaUuid: "s1" } });
-    expect(ex.inserts).toHaveLength(0);
+    expect(ex.inserts).toHaveLength(1);
+    expect(ex.inserts[0].params[1]).toBe("crew_sea_service");
   });
 
   it("writes nothing when no field changed", async () => {

@@ -320,8 +320,9 @@ export async function applyWholeRows(
       result.counts.skipped++;
       continue;
     }
-    // Only columns this database has; never the serial id.
-    const keys = Object.keys(row).filter((k) => cols.has(k) && k !== "id");
+    // Only columns this database has; the serial id only for a table that keeps the sender's id
+    // (sync_table_config.keep_id), because other tables point at its rows by id.
+    const keys = Object.keys(row).filter((k) => cols.has(k) && (k !== "id" || cfg.keepId));
     try {
       let outcome: UpsertOutcome;
       try {

@@ -8,7 +8,7 @@ import { createHash } from "crypto";
  * Name-based UUIDv8 as in RFC 9562 appendix B.2: SHA-256 of the namespace
  * bytes followed by the trimmed, upper-cased code in UTF-8, first 16 bytes,
  * version 8, variant 10. SHA-256 rather than uuid v5 (SHA-1) because
- * Postgres has sha256() built in, so migration 0274 computes the same value
+ * Postgres has sha256() built in, so migration 0297 computes the same value
  * without the uuid-ossp extension.
  *
  * Namespace = v5('safelanes.crewing.company_trainings', URL). Never change

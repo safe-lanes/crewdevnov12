@@ -7,7 +7,7 @@
 -- (which holds the vessel uuid on every row).
 --
 -- Also installs 0150's updated_at trigger on it (function copied unchanged, as in
--- 0272 and 0281), because the sync gathers whole rows by updated_at.
+-- 0295 and 0304), because the sync gathers whole rows by updated_at.
 --
 -- Safe to re-run.
 

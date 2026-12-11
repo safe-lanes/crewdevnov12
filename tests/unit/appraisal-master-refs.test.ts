@@ -156,8 +156,8 @@ describe("vessel: master_vessels.vessel_uuid is stored (resolveAppraisalVesselRe
   });
 });
 
-describe("migration 0273", () => {
-  const sql = readFileSync(join(__dirname, "../../migrations/0273_appraisal_master_refs.sql"), "utf8");
+describe("migration 0296", () => {
+  const sql = readFileSync(join(__dirname, "../../migrations/0296_appraisal_master_refs.sql"), "utf8");
 
   it("gives the four built-in types fixed uuid v5 ids (never change them)", () => {
     const ns = uuidv5("safelanes.crewing.master_appraisal_types", uuidv5.URL);

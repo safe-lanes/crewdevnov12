@@ -6,7 +6,7 @@
 -- (soft-delete the old holder, insert the incoming row) failed again on the
 -- same index, on every cycle, and the ship's push stayed partial.
 --
--- Same shape as 0278 for the other four Rest Hours tables: a partial unique
+-- Same shape as 0301 for the other four Rest Hours tables: a partial unique
 -- index on live rows. New rows also get a uuid derived from the key (see
 -- rhUuid.ts rhDailyMonthRankUuid), so both sides make the same row. Existing
 -- rows keep their uuids. The old index allowed no duplicates at all (deleted

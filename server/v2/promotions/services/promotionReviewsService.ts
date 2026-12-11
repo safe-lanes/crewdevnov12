@@ -321,7 +321,7 @@ function assembleV1Response(
     });
   }
   // A3 comments are grouped by their training's uuid. A comment saved before
-  // migration 0275 holds the training's old counter instead; map it here too.
+  // migration 0298 holds the training's old counter instead; map it here too.
   const trainingUuidOf = (trainingRowId: string): string => {
     if (trainingNeeds.some(tn => tn.tnUuid === trainingRowId)) return trainingRowId;
     return trainingNeeds.find(tn => tn.trainingRowId === trainingRowId)?.tnUuid ?? trainingRowId;

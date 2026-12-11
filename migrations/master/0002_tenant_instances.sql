@@ -7,8 +7,8 @@
 -- (fail closed: an unknown ship or a wrong key never touches any company database). The ship
 -- never says which company it is; the office is the only authority. Same design as Technical.
 --
--- sync_api_key holds the key ENCRYPTED (AES-256-GCM, SYNC_KEY_ENCRYPTION_SECRET, "enc:v1:..."),
--- the same as sync_ships.api_key in the company database. instance_id is the primary key, so a
+-- sync_api_key holds the ship's key in clear text, as in the Technical project, the same as
+-- sync_ships.api_key in the company database. instance_id is the primary key, so a
 -- ship id can belong to one company only.
 CREATE TABLE IF NOT EXISTS tenant_instances (
   instance_id  TEXT PRIMARY KEY,

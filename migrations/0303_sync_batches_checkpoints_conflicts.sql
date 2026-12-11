@@ -1,4 +1,4 @@
--- SYN-03: sync bookkeeping that 0279 did not create, plus two config additions.
+-- SYN-03: sync bookkeeping that 0302 did not create, plus two config additions.
 --
 -- sync_batches:            one row per sync cycle (ship) / per initiate call (shore).
 -- sync_table_checkpoints:  how far this instance has got, per table. Forward only.

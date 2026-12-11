@@ -16,7 +16,7 @@
 //      its own log lines and scans only its own database).
 //   6. checks that the tables of a pull are applied in the order that the real foreign keys need: every foreign key
 //      between registered tables has its parent first, and a pull that carries a new person, a new assignment and a
-//      plan row pointing at that assignment applies with no failed row (and fails on the foreign key under the numbers of 0292).
+//      plan row pointing at that assignment applies with no failed row (and fails on the foreign key under the numbers of 0315).
 //
 // What it does NOT show: a real office and ship pair. The ship's own sync engine is not used; the ship
 // side is simulated over HTTP. A full data cycle with a real ship through a multi-company office is still
@@ -69,7 +69,6 @@ const dbUrl = (name: string) => {
   u.pathname = `/${name}`;
   return u.toString();
 };
-const SECRET = "sync-proof-secret-0123456789abcdef";
 // The server's sync log goes to a temporary folder (section 13), never to the real .private/sync-logs.
 const LOG_DIR = mkdtempSync(path.join(os.tmpdir(), "syncproof-log-"));
 // This process runs server code too (sections 10 to 13): its log lines must not go to the real folder either.
@@ -126,7 +125,6 @@ function startServer(port: number): ChildProcess {
       AUTH_BYPASS: "true",
       DATABASE_URL: dbUrl(NAME.main),
       MASTER_DATABASE_URL: dbUrl(NAME.master),
-      SYNC_KEY_ENCRYPTION_SECRET: SECRET,
       // Set on purpose: a multi-company office must NOT use it as any company's own id.
       SYNC_INSTANCE_ID: "OFFICE-FROM-ENV",
       // Section 13: the sync log folder, and the first health line and drift scan a few seconds after start.
@@ -207,7 +205,7 @@ async function prepare() {
   // each company database the first time that company is opened (the same code path the server uses).
   process.env.DATABASE_URL = dbUrl(NAME.main);
   process.env.MASTER_DATABASE_URL = dbUrl(NAME.master);
-  process.env.SYNC_KEY_ENCRYPTION_SECRET = SECRET;
+  delete process.env.SYNC_KEY_ENCRYPTION_SECRET;
   delete process.env.SYNC_INSTANCE_ID;
   if (process.env.DATABASE_URL !== dbUrl(NAME.main)) throw new Error("refusing to go on: DATABASE_URL is not the scratch main database");
   manager = (await import("../server/utils/tenantConnectionManager")).tenantConnectionManager;
@@ -257,8 +255,8 @@ async function runChecks() {
     m["SHIP-ALPHA"]?.domain === "alpha.test" && m["SHIP-ALPHA2"]?.domain === "alpha.test" && m["SHIP-BETA"]?.domain === "beta.test",
     Object.values(m).map((r: any) => [r.instance_id, r.domain]));
   check("master table keeps the vessel id of each ship", m["SHIP-ALPHA"]?.vessel_id === VA && m["SHIP-BETA"]?.vessel_id === VB);
-  check("master key is stored encrypted (enc:v1:), never the key itself",
-    String(m["SHIP-ALPHA"]?.sync_api_key).startsWith("enc:v1:") && m["SHIP-ALPHA"]?.sync_api_key !== KA && String(m["SHIP-BETA"]?.sync_api_key).startsWith("enc:v1:"));
+  check("master key is the ship's key in clear text, as in Technical (no encryption, no server setting)",
+    m["SHIP-ALPHA"]?.sync_api_key === KA && m["SHIP-BETA"]?.sync_api_key === KB);
 
   const keyBefore = m["SHIP-ALPHA"]?.sync_api_key;
   const dup = await admin(T.beta, "POST", "/api/v2/sync/ships", { instanceId: "SHIP-ALPHA", vesselUuid: VB });
@@ -431,7 +429,7 @@ async function runChecks() {
   const d1 = await download(T.alpha, VA3);
   check("first download in alpha: 200, the ship is created, its key is in the file", d1.status === 200 && d1.created === "1" && !!d1.manifest?.apiKey && d1.shipId === "SHIP-MVATLANTICSTAR", { s: d1.status, id: d1.shipId, c: d1.created, e: d1.err });
   const mrow = (await q(P.master, "select domain, vessel_id, sync_api_key from tenant_instances where instance_id = $1", [d1.shipId]))[0];
-  check("... and the master table now maps that ship to alpha, with its key encrypted", mrow?.domain === "alpha.test" && mrow?.vessel_id === VA3 && String(mrow?.sync_api_key).startsWith("enc:v1:"), mrow && { d: mrow.domain });
+  check("... and the master table now maps that ship to alpha, with the same key as in the file", mrow?.domain === "alpha.test" && mrow?.vessel_id === VA3 && mrow?.sync_api_key === d1.manifest?.apiKey, mrow && { d: mrow.domain });
   const pingFile = await ship(d1.shipId ?? "", d1.manifest?.apiKey ?? "", "GET", "/api/sync/ping");
   check("... and the ship can use the key from the file at once (200, answered by OFFICE-ALPHA)", pingFile.status === 200 && pingFile.json?.shoreInstanceId === "OFFICE-ALPHA", pingFile);
   const d2 = await download(T.alpha, VA3);
@@ -573,15 +571,15 @@ async function runRegistrationRace() {
   for (let i = 0; i < N; i++) {
     const id = `SHIP-RACE-${i}`;
     const res = await Promise.allSettled([
-      manager.upsertTenantInstance(id, null, "alpha.test", "enc:v1:aaa:bbb:ccc"),
-      manager.upsertTenantInstance(id, null, "beta.test", "enc:v1:ddd:eee:fff"),
+      manager.upsertTenantInstance(id, null, "alpha.test", "key-alpha-race"),
+      manager.upsertTenantInstance(id, null, "beta.test", "key-beta-race"),
     ]);
     const won = res.map((r) => r.status === "fulfilled");
     const taken = res.map((r) => r.status === "rejected" && r.reason instanceof TenantInstanceTakenError);
     const row = (await q(P.master, "select domain, sync_api_key from tenant_instances where instance_id = $1", [id]))[0];
     const winner = won[0] ? 0 : won[1] ? 1 : -1;
     const domains = ["alpha.test", "beta.test"];
-    const keys = ["enc:v1:aaa:bbb:ccc", "enc:v1:ddd:eee:fff"];
+    const keys = ["key-alpha-race", "key-beta-race"];
     if (won.filter(Boolean).length === 1 && taken[1 - winner] && row?.domain === domains[winner] && row?.sync_api_key === keys[winner]) clean++;
   }
   check(`${N} simultaneous registrations of one fresh ship id by two companies: exactly one wins every time, and its company and key are what is stored`, clean === N, { clean, of: N });
@@ -766,25 +764,25 @@ async function runOrderChecks() {
     await q(P.alpha, "DELETE FROM crew_members_v2 WHERE crew_uuid = $1", [CREW]);
   };
 
-  // The numbers 0292 set (plans first): the plan row must fail on its foreign key, so this check can fail.
+  // The numbers 0315 set (plans first): the plan row must fail on its foreign key, so this check can fail.
   await q(P.alpha, "UPDATE sync_table_config SET apply_order = 10 WHERE table_name = 'vessel_planning_v2'");
   await q(P.alpha, "UPDATE sync_table_config SET apply_order = 20 WHERE table_name = 'vessel_planning_attachments_v2'");
   resetSyncConfigCache();
   const before = await pull();
-  check("with the numbers of 0292 (plans before assignments) the plan row fails on its foreign key",
+  check("with the numbers of 0315 (plans before assignments) the plan row fails on its foreign key",
     before.failed.length === 1 && /fk_vessel_planning_crew_assignment/.test(before.failed[0]) && before.applied.vessel_planning_v2 === 0, before);
   await clear();
 
-  // Migration 0295, the file itself, run twice (safe to run again).
-  const fix = readFileSync(path.join(ROOT, "migrations", "0295_sync_apply_order_planning_after_assignments.sql"), "utf8");
+  // Migration 0318, the file itself, run twice (safe to run again).
+  const fix = readFileSync(path.join(ROOT, "migrations", "0318_sync_apply_order_planning_after_assignments.sql"), "utf8");
   await P.alpha.query(fix);
   await P.alpha.query(fix);
   resetSyncConfigCache();
   const nums = Object.fromEntries((await q(P.alpha, "SELECT table_name, apply_order FROM sync_table_config WHERE table_name IN ('crew_members_v2','crew_assignments','vessel_planning_v2','vessel_planning_attachments_v2')")).map((r) => [r.table_name, Number(r.apply_order)]));
-  check("0295 (run twice) puts the numbers at people 10, assignments 20, plans 30, plan attachments 40",
+  check("0318 (run twice) puts the numbers at people 10, assignments 20, plans 30, plan attachments 40",
     nums.crew_members_v2 === 10 && nums.crew_assignments === 20 && nums.vessel_planning_v2 === 30 && nums.vessel_planning_attachments_v2 === 40, nums);
   const after = await pull();
-  check("with 0295 the same pull applies people, assignments, then the plan, and nothing fails",
+  check("with 0318 the same pull applies people, assignments, then the plan, and nothing fails",
     after.listed.join(">") === "crew_members_v2>crew_assignments>vessel_planning_v2" && after.failed.length === 0 &&
     after.applied.crew_members_v2 === 1 && after.applied.crew_assignments === 1 && after.applied.vessel_planning_v2 === 1, after);
   const stored = Number((await q(P.alpha, "SELECT count(*)::int n FROM vessel_planning_v2 WHERE plan_uuid = $1 AND crew_assign_uuid = $2", [PLAN, ASSIGN]))[0].n);

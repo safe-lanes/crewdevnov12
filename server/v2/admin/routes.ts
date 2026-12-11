@@ -30,8 +30,24 @@ import { readDashboardKpis } from "./services/dashboardKpis";
 import { kpiYear } from "./services/kpiTargets";
 import { accessControlHandler } from "./controllers/accessControlController";
 import { promotionDestinationsController } from "./controllers/promotionDestinationsController";
+import { denyShipConfigWrites } from "./middleware/denyShipConfigWrites";
 
 const router = Router();
+
+// Office-owned lists that sync to the ship (migration 0320): a ship user may read them, not change them.
+router.use(
+  [
+    "/available-ranks",
+    "/training-master",
+    "/company-training-groups",
+    "/company-trainings",
+    "/company-training-requirements",
+    "/training-matrix-vessel-drafts",
+    "/training-matrix-vessel-revisions",
+    "/training-matrix-equivalents",
+  ],
+  denyShipConfigWrites,
+);
 
 router.get("/dashboard-kpis/:year", requirePermission("Dashboard", "view"),
   accessControlHandler(req => readDashboardKpis(kpiYear(req.params.year))));

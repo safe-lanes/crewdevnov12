@@ -7,8 +7,8 @@
 -- another one.
 --
 -- The protocol checks a SHA-256 hash (api_key_hash), which is never returned by the API.
--- (Migration 0290 later added api_key, the key itself, kept encrypted by the office since
--- 7 Dec 2026 so the same key can be handed out again at every provisioning download.)
+-- (Migration 0313 later added api_key, the key itself, kept in clear text as in the Technical project,
+-- so the same key can be handed out again at every provisioning download.)
 --
 -- Safe to re-run.
 

@@ -1,7 +1,6 @@
 // The change sink (SYN-01): turns a captured row change into sync_field_log rows.
-// Same output as Technical's logFieldChanges and the database's
-// sync_log_changes() trigger (op I/U, skip columns from sync_table_config), with
-// these differences from Technical:
+// Same output as Technical's logFieldChanges (op I/U, skip columns from
+// sync_table_config), with these differences from Technical:
 // - it writes on the executor it is given, so the log commits or rolls back
 //   with the business write;
 // - a failure always throws (Technical swallows it outside a transaction).

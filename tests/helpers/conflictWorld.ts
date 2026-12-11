@@ -58,8 +58,6 @@ export function conflict(over: Partial<ConflictRow> = {}): ConflictRow {
 export interface WorldOptions {
   instanceId?: string;
   category?: string;
-  // Tables the hand-made sync_log_changes() trigger covers.
-  triggerTables?: string[];
   columns?: string[];
 }
 
@@ -89,7 +87,6 @@ export function makeWorld(opts: WorldOptions = {}) {
         vessel_column: "vessel_id", skip_columns: [],
       }];
     }
-    if (/pg_trigger/.test(text)) return (opts.triggerTables ?? []).map((table_name) => ({ table_name }));
     if (/FROM sync_settings/.test(text)) return [{ value: world.instanceId }];
     if (/information_schema\.columns/.test(text)) return (opts.columns ?? COLUMNS).map((column_name) => ({ column_name }));
     if (/FROM master_users/.test(text)) {

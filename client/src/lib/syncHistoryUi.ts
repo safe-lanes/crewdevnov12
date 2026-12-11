@@ -9,7 +9,7 @@ export interface BatchItem {
   pushed: number; pulled: number; skipped: number; conflicts: number; error: string | null;
   startedAt: string | null; completedAt: string | null; durationMs: number | null;
 }
-// Where a conflict stands in the review (migration 0293): new ones are open.
+// Where a conflict stands in the review (migration 0316): new ones are open.
 export type ConflictStatus = "open" | "resolved" | "dismissed";
 export interface ConflictItem {
   id: string; createdAt: string | null; table: string; rowUuid: string; recordLabel: string | null; field: string | null;
@@ -122,6 +122,17 @@ const TABLE_LABELS: Record<string, string> = {
   vessel_planning_v2: "Vessel planning",
   vessel_planning_attachments_v2: "Vessel planning: attachments",
   adm_vessel_revisions_v2: "Vessel manning revisions",
+  adm_training_master_v2: "Training master list",
+  adm_company_training_groups_v2: "Training groups",
+  adm_available_ranks_v2: "Rank master",
+  adm_company_trainings_v2: "Company trainings",
+  adm_company_training_requirements_v2: "Training requirements",
+  adm_training_matrix_vessel_revisions_v2: "Training matrix (vessel)",
+  adm_training_matrix_equivalents_v2: "Training matrix: equivalents",
+  crew_assignment_rule_context: "Crew assignment rank",
+  crew_training_courses: "Crew training certificates",
+  crew_personal_details: "Crew personal details",
+  crew_sea_service: "Crew sea service",
 };
 export const tableLabel = (t: string) => TABLE_LABELS[t] ?? t;
 export const TABLE_OPTIONS = Object.entries(TABLE_LABELS).map(([value, label]) => ({ value, label }));

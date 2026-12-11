@@ -40,8 +40,8 @@ describe("companyTrainingUuid", () => {
   });
 });
 
-describe("migration 0274", () => {
-  const sql = readFileSync(join(__dirname, "../../migrations/0274_company_training_ct_uuid_from_code.sql"), "utf8");
+describe("migration 0297", () => {
+  const sql = readFileSync(join(__dirname, "../../migrations/0297_company_training_ct_uuid_from_code.sql"), "utf8");
 
   it("computes the id the same way as the app", () => {
     expect(sql).toContain(`decode('${COMPANY_TRAINING_UUID_NAMESPACE.replace(/-/g, "")}', 'hex')`);

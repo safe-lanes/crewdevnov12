@@ -5,7 +5,6 @@
 // Single-company install: every function does nothing.
 import { sql } from "drizzle-orm";
 import { tenantConnectionManager, TenantInstanceTakenError } from "../../utils/tenantConnectionManager";
-import { encryptApiKey } from "./syncKeyCrypto";
 import { findShipWithHash, type Queryable } from "./syncRepository";
 import { SyncRequestError } from "./syncService";
 
@@ -51,14 +50,14 @@ export async function publishShipToMaster(
   if (!gate.isMultiTenantEnabled) return;
   const domain = await currentDomain(gate);
   try {
-    await gate.upsertTenantInstance(ship.instanceId, ship.vesselUuid, domain, encryptApiKey(ship.apiKey));
+    await gate.upsertTenantInstance(ship.instanceId, ship.vesselUuid, domain, ship.apiKey);
   } catch (err) {
     asSyncError(err);
   }
 }
 
 // Start-up, per company: ships registered before the master table existed. A ship whose key
-// was never kept (registered before migration 0290) has nothing to publish and stays unknown to
+// was never kept (registered before migration 0313) has nothing to publish and stays unknown to
 // the front door until its next provisioning download makes a key.
 export async function publishAllShips(
   db: Queryable,
@@ -75,7 +74,7 @@ export async function publishAllShips(
     const ship = await findShipWithHash(db, r.instance_id);
     if (!ship || !ship.apiKey) { out.withoutKey++; continue; }
     try {
-      await gate.upsertTenantInstance(ship.instanceId, ship.vesselUuid, domain, encryptApiKey(ship.apiKey));
+      await gate.upsertTenantInstance(ship.instanceId, ship.vesselUuid, domain, ship.apiKey);
       out.published++;
     } catch (err) {
       if (err instanceof TenantInstanceTakenError) { out.refused++; log(`Sync: ship '${ship.instanceId}' not published: it belongs to another company.`); }

@@ -9,8 +9,8 @@
 -- 2. appraisal_results_v2.appraisal_type held the type NAME. Names that match
 --    a master type (case-insensitive, trimmed) become that type's id. Must
 --    run after step 1. Names with no match (e.g. "Annual") are left as-is.
--- 3. Re-runs the 0126 / 0253 vessel name -> master_vessels.vessel_uuid rule
---    for names saved since 0253.
+-- 3. Re-runs the 0126 / 0289 vessel name -> master_vessels.vessel_uuid rule
+--    for names saved since 0289.
 --
 -- Rows submitted before form-version pins existed (0196) fail that NOT VALID
 -- pin check on any UPDATE. The check is dropped for steps 2-3 and re-added
@@ -20,7 +20,7 @@
 --
 -- Idempotent: a re-run writes 0 rows. Each step is its own DO block, so a
 -- tenant DB missing a table logs a NOTICE instead of failing.
--- The 0272 trigger bumps updated_at on converted rows; the result is the same
+-- The 0295 trigger bumps updated_at on converted rows; the result is the same
 -- on every server, so sync sees the same value on both sides.
 
 -- 1. Fixed ids for the built-in appraisal types.
@@ -100,7 +100,7 @@ EXCEPTION
 END
 $$;
 
--- 3. Vessel names saved since 0253 -> master_vessels.vessel_uuid (same rule as 0126).
+-- 3. Vessel names saved since 0289 -> master_vessels.vessel_uuid (same rule as 0126).
 DO $$
 DECLARE
   changed INTEGER := 0;

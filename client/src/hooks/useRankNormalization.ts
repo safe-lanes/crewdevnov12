@@ -102,7 +102,7 @@ export function useRankNormalization() {
   // useCallback: callers list normalizeRank in effect and memo deps (e.g.
   // PromotionReviewForm's A2 config); a new function each render made those
   // effects set state on every render ("Maximum update depth exceeded").
-  const normalizeRank = useCallback(useCallback((rankOrRole: string): string => {
+  const normalizeRank = useCallback((rankOrRole: string): string => {
     if (!rankOrRole || typeof rankOrRole !== 'string') return rankOrRole || '';
 
     // First check if exact match exists in roleToParentMap (for role variants)

@@ -12,8 +12,7 @@
 //
 // Scope, and what it can and cannot see:
 //   - Only BOTH_EDITABLE tables carry field logs. The other tables are sent whole by updated_at, so a write
-//     that skipped capture still reaches the other side. A table that a hand-made database trigger logs
-//     (sync_log_changes(), on some databases) is skipped: its values are in the trigger's own format.
+//     that skipped capture still reaches the other side.
 //   - Only this machine's own changes (sync_field_log.instance_id = this instance). Changes that arrive from
 //     the other side are not logged here. So a field edited on BOTH sides is reported once the other side's
 //     change has arrived: that is the case the conflict screen is for, not a bug of capture.
@@ -34,7 +33,7 @@ import * as restHoursSchema from "../../../shared/v2/rest-hours/schema";
 import * as vesselSchema from "../../../shared/v2/vessel/schema";
 import * as adminSchema from "../../../shared/v2/admin/schema";
 import { serializeFieldValue } from "./fieldLogSink";
-import { requiresFieldLogging, tablesByCategory } from "./syncConfig";
+import { tablesByCategory } from "./syncConfig";
 import { getEffectiveInstanceId } from "./syncRole";
 import { forEachSyncDatabase } from "./tenantRunner";
 import { syncDiag } from "./syncDiag";
@@ -293,12 +292,6 @@ export async function runDriftScan(db: any, opts: DriftScanOptions = {}, deps: D
   const targets = (await tablesByCategory(db, "BOTH_EDITABLE")).filter((t) => !opts.tables || opts.tables.includes(t.tableName));
   for (const t of targets) {
     try {
-      // A table a hand-made database trigger logs (sync_log_changes()) has its values in the trigger's own
-      // format, which would not match: only the tables the application itself logs can be compared.
-      if (!(await requiresFieldLogging(db, t.tableName))) {
-        skippedTables.push(`${t.tableName}: logged by a database trigger, in another format`);
-        continue;
-      }
       const access = accessFor(t.tableName, t.identityColumn);
       if (!access) {
         skippedTables.push(`${t.tableName}: no table definition in the code`);

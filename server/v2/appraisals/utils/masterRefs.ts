@@ -9,7 +9,7 @@ import { masterAppraisalTypes, masterVessels } from "../../../../shared/schema";
 // A save may still send a name (an older client, or the form's fallback when
 // the master list is empty); it is turned into the key here. A new value that
 // matches nothing is refused. A value equal to what is already stored is kept,
-// so a legacy name the 0273 backfill could not match (e.g. "Annual") does not
+// so a legacy name the 0296 backfill could not match (e.g. "Annual") does not
 // block saving that appraisal.
 
 export class MasterReferenceError extends Error {
@@ -59,7 +59,7 @@ export function appraisalTypeName(value: string | null | undefined, names: Map<s
   return names.get(raw.trim().toLowerCase()) ?? raw;
 }
 
-// Same order as the 0273 backfill: live types first, then active, then list order.
+// Same order as the 0296 backfill: live types first, then active, then list order.
 function compareTypes(a: AppraisalTypeRow, b: AppraisalTypeRow): number {
   return (Number(!!a.isDeleted) - Number(!!b.isDeleted))
     || (Number(b.isActive !== false) - Number(a.isActive !== false))

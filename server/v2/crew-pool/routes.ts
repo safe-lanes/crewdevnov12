@@ -85,7 +85,7 @@ router.put("/crew/:crewUuid/vessel-types", crewVesselTypesController.sync);
 // PERSONAL DETAILS
 // ============================================
 router.get("/crew/:crewUuid/personal", crewPersonalController.getPersonalDetails);
-router.put("/crew/:crewUuid/personal", crewPersonalController.upsertPersonalDetails);
+router.put("/crew/:crewUuid/personal", denyShipCrewWrites, crewPersonalController.upsertPersonalDetails);
 router.get("/crew/:crewUuid/address", crewPersonalController.getAddress);
 router.put("/crew/:crewUuid/address", crewPersonalController.upsertAddress);
 
@@ -150,9 +150,9 @@ router.delete("/crew/:crewUuid/licenses/:licUuid/attachments/:attUuid", crewLice
 // ============================================
 router.get("/crew/:crewUuid/training", crewTrainingController.getAll);
 router.get("/crew/:crewUuid/training/expiring", crewTrainingController.getExpiring);
-router.post("/crew/:crewUuid/training", crewTrainingController.create);
-router.patch("/crew/:crewUuid/training/:trainUuid", crewTrainingController.update);
-router.delete("/crew/:crewUuid/training/:trainUuid", crewTrainingController.delete);
+router.post("/crew/:crewUuid/training", denyShipCrewWrites, crewTrainingController.create);
+router.patch("/crew/:crewUuid/training/:trainUuid", denyShipCrewWrites, crewTrainingController.update);
+router.delete("/crew/:crewUuid/training/:trainUuid", denyShipCrewWrites, crewTrainingController.delete);
 router.post("/crew/:crewUuid/training/:trainUuid/attachments", crewTrainingController.addAttachment);
 router.delete("/crew/:crewUuid/training/:trainUuid/attachments/:attUuid", crewTrainingController.removeAttachment);
 
@@ -162,9 +162,9 @@ router.delete("/crew/:crewUuid/training/:trainUuid/attachments/:attUuid", crewTr
 router.get("/crew/:crewUuid/sea-service", crewSeaServiceController.getAll);
 router.get("/crew/:crewUuid/sea-service/by-type", crewSeaServiceController.getByType);
 router.get("/crew/:crewUuid/sea-service/experience", crewSeaServiceController.getTotalExperience);
-router.post("/crew/:crewUuid/sea-service", crewSeaServiceController.create);
-router.patch("/crew/:crewUuid/sea-service/:seaUuid", crewSeaServiceController.update);
-router.delete("/crew/:crewUuid/sea-service/:seaUuid", crewSeaServiceController.delete);
+router.post("/crew/:crewUuid/sea-service", denyShipCrewWrites, crewSeaServiceController.create);
+router.patch("/crew/:crewUuid/sea-service/:seaUuid", denyShipCrewWrites, crewSeaServiceController.update);
+router.delete("/crew/:crewUuid/sea-service/:seaUuid", denyShipCrewWrites, crewSeaServiceController.delete);
 router.post("/crew/:crewUuid/sea-service/:seaUuid/attachments", crewSeaServiceController.addAttachment);
 router.delete("/crew/:crewUuid/sea-service/:seaUuid/attachments/:attUuid", crewSeaServiceController.removeAttachment);
 

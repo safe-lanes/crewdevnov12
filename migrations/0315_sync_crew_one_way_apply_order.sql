@@ -12,7 +12,7 @@
 --    had both as BOTH_EDITABLE) this replaces that on purpose: the office owns them.
 --    crew_sea_service stays office-only and is NOT registered: the ship has no copy and no screen for it.
 -- 3. The sync reads whole rows by updated_at, so updated_at must change on every update:
---    the 0281 trigger goes on both tables (replaces 0150's trigger of the same name).
+--    the 0304 trigger goes on both tables (replaces 0150's trigger of the same name).
 -- 4. A person who already existed gets an assignment to the vessel: the person row itself did
 --    not change, so it would never be sent. A trigger on crew_assignments touches the person
 --    row. It does nothing while a sync is replaying a received row (sync.bypass_trigger).
@@ -50,7 +50,7 @@ ON CONFLICT (table_name) DO UPDATE SET
   parent_identity_column = EXCLUDED.parent_identity_column,
   notes = EXCLUDED.notes, apply_order = EXCLUDED.apply_order, updated_at = now();
 
--- updated_at trigger (0281's function and name).
+-- updated_at trigger (0304's function and name).
 DO $$
 DECLARE
   t text;

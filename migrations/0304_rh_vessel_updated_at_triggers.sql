@@ -7,7 +7,7 @@
 -- that skip Drizzle (migrations, scripts, manual fixes and the sync replay) could
 -- change a row and leave its old updated_at.
 --
--- The function is 0150's, copied unchanged (same as 0272), including the
+-- The function is 0150's, copied unchanged (same as 0295), including the
 -- sync.bypass_trigger flag: the sync applier sets it with SET LOCAL so a received
 -- row keeps the sender's updated_at. The trigger stamps the DB clock, like the
 -- columns' DEFAULT now(). Trigger names follow 0150 (trg_<table>_updated_at), so

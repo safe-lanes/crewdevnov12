@@ -4,7 +4,7 @@
 --
 -- Background: 0089 filled ct_uuid with gen_random_uuid() and new rows got
 -- uuidv4(), so each server made up its own id for the same course. Since
--- APD-39 (0268), appraisals, promotions and Training & Retention store the
+-- APD-39 (0291), appraisals, promotions and Training & Retention store the
 -- ct_uuid in corresponding_in_db, so after sync a training picked on a vessel
 -- would point to nothing in the office.
 --
@@ -21,7 +21,7 @@
 --    it: the live row first, then the lowest id. The others keep their random
 --    id. A row that already has its new id is left alone.
 -- 2. Rewrite every stored copy of an old id: corresponding_in_db in the five
---    tables 0268 converted, and crew_training_courses.course_id (the training
+--    tables 0291 converted, and crew_training_courses.course_id (the training
 --    compliance reader accepts a ct_uuid there). updated_at is stamped so the
 --    sync picks the change up.
 -- 3. Give the trainings their new ids.

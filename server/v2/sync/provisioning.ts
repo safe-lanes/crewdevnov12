@@ -18,8 +18,8 @@
 // - The whole import is one transaction. Row counts are checked before it
 //   commits; any shortfall rolls everything back.
 // - The API key lives in the file in clear, so the file is a secret. It is never
-//   logged. The office stores it ENCRYPTED (syncKeyCrypto.ts) so it can hand the same
-//   key out again, plus a hash that the protocol checks.
+//   logged. The office keeps it in clear text, as the Technical project does, so it can hand
+//   the same key out again, plus a hash that the protocol checks.
 // - The file does not name a company. On a multi-company office the office finds the ship's
 //   company from the ship id in its master table (tenantInstances.ts), so the ship sends only
 //   its instance id and key (G5).
@@ -83,6 +83,16 @@ export const PROVISION_TABLES: readonly ProvisionTable[] = [
   // Rank list: planning, the crew-list import and Rest Hours join it on the ship. Without it the ship
   // keeps whatever its migrations seeded (23 ranks on the lab ship against 40 on the office).
   { table: "adm_company_ranks_v2", scope: "all" },
+  // Training Matrix and Check Compliance on the ship. These point at each other by integer id
+  // (training_master_id, company_training_id, rank_id, and the ids saved inside a matrix revision), so
+  // the ship takes the office's ids from this file. Parents first. After the first load, all of them
+  // except oil_major_rules (no uuid column) stay current through the sync (sync_table_config.keep_id).
+  { table: "adm_training_master_v2", scope: "all" },
+  { table: "adm_company_training_groups_v2", scope: "all" },
+  { table: "adm_available_ranks_v2", scope: "all" },
+  { table: "adm_company_trainings_v2", scope: "all" },
+  { table: "adm_company_training_requirements_v2", scope: "all" },
+  { table: "oil_major_rules", scope: "all" },
   { table: "crew_members_v2", scope: "crew" },
   { table: "crew_assignments", scope: "assigned" },
 ];
@@ -341,7 +351,10 @@ export async function importTableReplacing(tx: Queryable, t: ProvisionTable, row
     await (nested ? nested.call(tx, (x) => importTable(x, t.table, rows)) : importTable(tx, t.table, rows));
   } catch (err: any) {
     const code = err?.cause?.code ?? err?.code;
-    if (code !== "23505" || !replacesShipRows(t)) throw err;
+    // 23505: a second unique key clashes. 23514: a ship-side rule refuses to change a seeded row that has
+    // the same id as the office's (Rank Master refuses a changed rank code). Both mean the ship's own
+    // seeded rows differ from the office list, which replaces them.
+    if ((code !== "23505" && code !== "23514") || !replacesShipRows(t)) throw err;
     const again = async (x: Queryable) => {
       await x.execute(sql`DELETE FROM ${q(t.table)}`);
       await importTable(x, t.table, rows);
@@ -633,11 +646,6 @@ export async function provisionShipForVessel(
     newKey = created;
   }
   if (!ship.isActive) throw new SyncRequestError(409, "This ship is not active. Activate it first.");
-  // The stored key cannot be read (secret missing or changed): refuse. A new key here would
-  // silently cut off a ship that already runs with the old one.
-  if (ship.apiKeyUnreadable) {
-    throw new SyncRequestError(500, "The stored ship key cannot be decrypted. Check SYNC_KEY_ENCRYPTION_SECRET (it must be the one used when the ship was registered), or rotate the key on the Ships tab.");
-  }
   let key = ship.apiKey;
   if (!key) {
     key = generateApiKey();

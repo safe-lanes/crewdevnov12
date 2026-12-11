@@ -133,7 +133,7 @@ export async function runHealthCheck(db: Queryable, instanceId: string, deps: He
 export interface TableStats {
   fieldLog: { total: number; waiting: number };
   batches: { total: number; running: number };
-  // open: conflicts nobody has resolved or dismissed yet (migration 0293).
+  // open: conflicts nobody has resolved or dismissed yet (migration 0316).
   conflicts: { total: number; open: number };
   failedRows: { total: number };
 }

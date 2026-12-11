@@ -7,10 +7,8 @@
 //   the sync front door reads (tenantInstances.ts).
 
 import { runBootstrapAtStartup } from "./shipBootstrap";
-import { encryptLegacyShipKeys } from "./syncRepository";
 import { forEachSyncDatabase, type RunnerDeps } from "./tenantRunner";
 import { tenantConnectionManager } from "../../utils/tenantConnectionManager";
-import { SyncKeySecretError } from "./syncKeyCrypto";
 import { publishAllShips, type RegistryGate } from "./tenantInstances";
 import { getEffectiveInstanceId, SyncInstanceNotConfiguredError } from "./syncRole";
 import { currentTenantKey } from "./tenantKey";
@@ -52,14 +50,6 @@ export async function runSyncStartupTasks(
       } catch (err: any) {
         log(`Sync: ships not written to the master table: ${err?.message ?? err}`);
       }
-    }
-    try {
-      const n = await encryptLegacyShipKeys(db);
-      if (n > 0) log(`Sync: encrypted ${n} ship key(s) that were stored in clear text.`);
-    } catch (err: any) {
-      // A missing secret must not stop the server; key hand-out will say so when it is needed.
-      if (err instanceof SyncKeySecretError) log(`Sync: ship keys not encrypted: ${err.message}`);
-      else log(`Sync: ship keys not encrypted: ${err?.message ?? err}`);
     }
   }, { ...deps, log: deps.log ?? ((m) => log(`Sync: ${m}`)) }).catch((err) => log(`Sync start-up tasks failed: ${err?.message ?? err}`));
 }

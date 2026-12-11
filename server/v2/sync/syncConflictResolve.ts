@@ -17,14 +17,12 @@
 // The values come from the conflict row on the server, never from the request.
 //
 // Rules:
-//   - only an open conflict about one field of a BOTH_EDITABLE table the sync logs itself;
+//   - only an open conflict about one field of a BOTH_EDITABLE table;
 //   - the record must still exist and not be soft deleted;
 //   - the field must be one sync may write (applier rule, isSyncableField);
 //   - ownership (fieldOwnership.ts): a side cannot set a value on a field the OTHER side owns.
 //     It may accept the owner's value or dismiss. The owner (and any field with no owner) may
 //     choose either value.
-// A table that logs its own changes with a database trigger is refused (the trigger, not this
-// code, would have to write the log): edit the record, then dismiss the conflict.
 
 import { sql } from "drizzle-orm";
 import { isSyncableField, tableColumns } from "./syncApplier";
@@ -35,7 +33,7 @@ import {
 import type { Queryable } from "./syncRepository";
 import { getEffectiveInstanceId } from "./syncRole";
 import { SyncRequestError, type Db } from "./syncService";
-import { getTableSyncConfig, requiresFieldLogging, type TableSyncConfig } from "./syncConfig";
+import { getTableSyncConfig, type TableSyncConfig } from "./syncConfig";
 
 export const NOTE_MAX_CHARS = 500;
 // One dismiss call takes at most this many conflicts (the screen sends one page of them).
@@ -126,9 +124,6 @@ async function assess(tx: Queryable, r: Record<string, any>, forUpdate: boolean)
   const table = String(r.table_name);
   const cfg = await getTableSyncConfig(tx, table);
   if (!cfg || cfg.category !== "BOTH_EDITABLE") return no("This data is no longer edited on both sides, so a value cannot be chosen here.");
-  if (!(await requiresFieldLogging(tx, table))) {
-    return no("This data records its own changes in the database. Change the record itself, then dismiss this conflict.");
-  }
   let cols: Set<string>;
   try {
     cols = await tableColumns(tx, table);

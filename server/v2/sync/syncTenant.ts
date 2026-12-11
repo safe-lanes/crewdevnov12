@@ -23,7 +23,6 @@ import {
   TenantNotFoundError,
   tenantConnectionManager,
 } from "../../utils/tenantConnectionManager";
-import { decryptApiKey } from "./syncKeyCrypto";
 
 export const INSTANCE_HEADER = "x-sync-instance-id";
 export const KEY_HEADER = "x-sync-api-key";
@@ -37,12 +36,11 @@ export interface TenantGate {
 
 const sha = (v: string) => createHash("sha256").update(v, "utf8").digest();
 
-// The master row holds the key encrypted (a clear legacy value is read as it is). Both sides are
+// The master row holds the ship's key in clear text, as in the Technical project. Both sides are
 // hashed first so the compare is constant-time whatever the lengths.
 export function keyMatchesMaster(stored: string | null, presented: string): boolean {
   if (!stored || !presented) return false;
-  const clear = decryptApiKey(stored);
-  return timingSafeEqual(sha(clear), sha(presented));
+  return timingSafeEqual(sha(stored), sha(presented));
 }
 
 const deny = (res: Response) => res.status(401).json({ error: "unauthorized" });
@@ -61,13 +59,7 @@ export function syncTenantContext(manager: TenantGate = tenantConnectionManager)
         // Unknown ship: never route to a default company.
         if (!entry) return void deny(res);
         // Key at master level, before any company database is opened.
-        let ok = false;
-        try {
-          ok = keyMatchesMaster(entry.syncApiKey, apiKey);
-        } catch (err: any) {
-          console.error(`[Sync] master key of '${instanceId}' cannot be read: ${err?.message ?? err}`);
-        }
-        if (!ok) return void deny(res);
+        if (!keyMatchesMaster(entry.syncApiKey, apiKey)) return void deny(res);
 
         const tenant = await manager.resolveTenant(entry.domain);
         await manager.runInTenantContext(

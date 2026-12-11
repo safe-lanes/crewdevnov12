@@ -55,7 +55,7 @@ import {
 export const PROTOCOL_PATHS = ["/api/sync/initiate", "/api/sync/push", "/api/sync/pull", "/api/sync/complete", "/api/sync/ping"] as const;
 
 // Admin routes. `menu`/`action` are the Access Control permission: the dedicated
-// 'Sync' menu (migration 0288), not 'Admin', so ships can use sync without getting
+// 'Sync' menu (migration 0311), not 'Admin', so ships can use sync without getting
 // the Admin module. `ship: true`
 // lets a ship user reach the route; every other route is office-only.
 export const SYNC_ADMIN_ROUTES: ReadonlyArray<{

@@ -2,8 +2,8 @@
 // Only BOTH_EDITABLE tables are field-logged. Loaded once and cached;
 // call refreshSyncConfig() after editing the table.
 //
-// Some databases also carry a trigger-based capture (sync_log_changes()) on a
-// few tables. The sink must not log those again, so they are read here too.
+// Changes are captured in the application code only (changeCapture.ts), as in Technical: there is no
+// database trigger capture, so every BOTH_EDITABLE table is logged by the sink.
 
 import { sql } from "drizzle-orm";
 import { currentTenantKey } from "./tenantKey";
@@ -23,13 +23,16 @@ export interface TableSyncConfig {
   // Rows of a pull or a push are applied in this order, lowest first (parent tables before the
   // tables that point at them). Equal numbers keep the order they arrived in. Default 100.
   applyOrder: number;
+  // Whole rows normally arrive without the serial `id` (the receiver numbers its own). A table whose
+  // rows are pointed at by id from other tables or stored data (the Training Matrix lists) keeps the
+  // sender's id instead. Only for office-owned tables the ship loads from the provisioning file first.
+  keepId: boolean;
 }
 
 type Queryable = { execute: (q: any) => Promise<any> };
 
 interface Loaded {
   tables: Map<string, TableSyncConfig>;
-  triggerTables: Set<string>;
 }
 
 // One entry per company database (see tenantKey.ts).
@@ -41,7 +44,7 @@ export async function refreshSyncConfig(db: Queryable): Promise<Map<string, Tabl
   const cfgRows = rowsOf(
     await db.execute(
       sql`SELECT table_name, category, identity_column, scope_mode, vessel_column, skip_columns,
-             row_filter, parent_table, parent_fk_column, parent_identity_column, apply_order
+             row_filter, parent_table, parent_fk_column, parent_identity_column, apply_order, keep_id
       FROM sync_table_config`,
     ),
   );
@@ -60,24 +63,10 @@ export async function refreshSyncConfig(db: Queryable): Promise<Map<string, Tabl
           ? { table: r.parent_table, fkColumn: r.parent_fk_column, identityColumn: r.parent_identity_column }
           : null,
       applyOrder: Number.isFinite(Number(r.apply_order)) ? Number(r.apply_order) : 100,
+      keepId: r.keep_id === true,
     });
   }
-  const trigRows = rowsOf(
-    await db.execute(sql`
-      SELECT c.relname AS table_name
-      FROM pg_trigger tg
-      JOIN pg_proc p ON p.oid = tg.tgfoid
-      JOIN pg_class c ON c.oid = tg.tgrelid
-      WHERE NOT tg.tgisinternal AND p.proname = 'sync_log_changes'
-    `),
-  );
-  const triggerTables = new Set<string>(trigRows.map((r) => r.table_name));
-  // No migration creates sync_log_changes(): it exists only where someone made it by hand. A table it
-  // covers is skipped by code capture (it would be logged twice), so say which ones, once per load.
-  if (triggerTables.size > 0) {
-    console.warn(`[Sync] Hand-made trigger sync_log_changes() found on: ${[...triggerTables].join(", ")}. Code capture skips these tables; a database built from the migrations has no such trigger.`);
-  }
-  cache.set(currentTenantKey(), { tables, triggerTables });
+  cache.set(currentTenantKey(), { tables });
   return tables;
 }
 
@@ -91,12 +80,11 @@ export async function getTableSyncConfig(db: Queryable, table: string): Promise<
   return (await loaded(db)).tables.get(table);
 }
 
-// True when the sink must log this table: BOTH_EDITABLE and not already
-// captured by the database trigger.
+// True when the sink must log this table: it is BOTH_EDITABLE.
 export async function requiresFieldLogging(db: Queryable, table: string): Promise<boolean> {
-  const { tables, triggerTables } = await loaded(db);
+  const { tables } = await loaded(db);
   const cfg = tables.get(table);
-  return !!cfg && cfg.category === "BOTH_EDITABLE" && !triggerTables.has(table);
+  return !!cfg && cfg.category === "BOTH_EDITABLE";
 }
 
 // Every table name in the sync configuration (used to whitelist a table filter).

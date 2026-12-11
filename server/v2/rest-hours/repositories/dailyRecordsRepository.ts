@@ -106,7 +106,7 @@ export class DailyRecordsRepository {
     data: Omit<InsertRhDailyRecordV2, "rhDailyUuid">, tx?: any): Promise<RhDailyRecordV2> {
     // The id comes from the key (G18), so the office and a ship that each make
     // this crew-month give the same row the same uuid, and the unique index (live
-    // rows only, 0291) decides: a second create updates the live row.
+    // rows only, 0314) decides: a second create updates the live row.
     const uuid = rhDailyMonthRankUuid(data.vesselId, data.crewMemberId, data.monthYear, data.rank);
     return inTx(tx, async (db) => {
       // The row as it was (it may exist and be updated or revived): needed for the capture.

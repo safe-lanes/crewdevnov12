@@ -7,7 +7,6 @@
 // - Checkpoints only move forward.
 
 import { sql, type SQL } from "drizzle-orm";
-import { KEY_PREFIX, decryptApiKey, encryptApiKey } from "./syncKeyCrypto";
 
 export type Queryable = { execute: (q: any) => Promise<any> };
 
@@ -46,7 +45,7 @@ const toInt = (v: string | undefined, fallback: number, min = 0): number => {
   return Number.isFinite(n) && n >= min ? n : fallback;
 };
 
-// Defaults match migration 0280. An unreadable value falls back to the default
+// Defaults match migration 0303. An unreadable value falls back to the default
 // instead of failing a cycle. Interval 0 means manual only. The request
 // timeout floor is applied by the engine, not here.
 export async function getSyncSettings(db: Queryable): Promise<SyncSettings> {
@@ -403,7 +402,7 @@ export async function insertConflict(db: Queryable, c: ConflictEntry): Promise<v
 }
 
 // ------------------------------------------------------------ ship registry
-// The ships the office accepts (migration 0283). api_key_hash never leaves here.
+// The ships the office accepts (migration 0306). api_key_hash never leaves here.
 
 export interface ShipRow {
   instanceId: string;
@@ -422,25 +421,16 @@ const mapShip = (r: any): ShipRow => ({
 });
 
 // The stored hash is read only to check a key; callers get it from here and
-// nowhere else. `apiKey` is the clear key, decrypted here (the column holds it
-// encrypted, see syncKeyCrypto.ts). It is null for a ship registered before
-// migration 0290 (only its hash is known), and also null with `apiKeyUnreadable`
-// set when the stored key cannot be decrypted (secret missing or changed): a
-// caller that needs the key must refuse, never make a new one.
-export type ShipWithKey = ShipRow & { apiKeyHash: string; apiKey: string | null; apiKeyUnreadable: boolean };
+// nowhere else. `apiKey` is the key itself, kept in clear text as in the Technical project
+// (no encryption, no server setting). It is null for a ship registered before migration 0313
+// (only its hash is known): its next provisioning download makes a new key.
+export type ShipWithKey = ShipRow & { apiKeyHash: string; apiKey: string | null };
 
-const mapShipWithKey = (r: any): ShipWithKey => {
-  let apiKey: string | null = null;
-  let apiKeyUnreadable = false;
-  if (r.api_key) {
-    try {
-      apiKey = decryptApiKey(String(r.api_key));
-    } catch {
-      apiKeyUnreadable = true;
-    }
-  }
-  return { ...mapShip(r), apiKeyHash: String(r.api_key_hash), apiKey, apiKeyUnreadable };
-};
+const mapShipWithKey = (r: any): ShipWithKey => ({
+  ...mapShip(r),
+  apiKeyHash: String(r.api_key_hash),
+  apiKey: r.api_key ? String(r.api_key) : null,
+});
 
 export async function findShipWithHash(db: Queryable, instanceId: string): Promise<ShipWithKey | null> {
   const rows = rowsOf(await db.execute(sql`SELECT * FROM sync_ships WHERE instance_id = ${instanceId}`));
@@ -464,32 +454,17 @@ export async function insertShip(
 ): Promise<void> {
   await db.execute(sql`
     INSERT INTO sync_ships (instance_id, vessel_uuid, api_key_hash, api_key)
-    VALUES (${ship.instanceId}, ${ship.vesselUuid}, ${ship.apiKeyHash}, ${encryptApiKey(ship.apiKey)})
+    VALUES (${ship.instanceId}, ${ship.vesselUuid}, ${ship.apiKeyHash}, ${ship.apiKey})
   `);
 }
 
 // A new key replaces the old one: the hash (checked by the protocol) and the key itself (handed out again in a file).
 export async function setShipKey(db: Queryable, instanceId: string, apiKey: string, apiKeyHash: string): Promise<boolean> {
   const rows = rowsOf(await db.execute(sql`
-    UPDATE sync_ships SET api_key_hash = ${apiKeyHash}, api_key = ${encryptApiKey(apiKey)}, updated_at = now()
+    UPDATE sync_ships SET api_key_hash = ${apiKeyHash}, api_key = ${apiKey}, updated_at = now()
     WHERE instance_id = ${instanceId} RETURNING instance_id
   `));
   return rows.length > 0;
-}
-
-// Keys written before they were encrypted (clear text in api_key) are encrypted
-// now, once. Returns how many were changed. Needs SYNC_KEY_ENCRYPTION_SECRET.
-export async function encryptLegacyShipKeys(db: Queryable): Promise<number> {
-  const rows = rowsOf(await db.execute(sql`
-    SELECT instance_id, api_key FROM sync_ships WHERE api_key IS NOT NULL AND api_key NOT LIKE ${KEY_PREFIX + "%"}
-  `));
-  for (const r of rows) {
-    await db.execute(sql`
-      UPDATE sync_ships SET api_key = ${encryptApiKey(String(r.api_key))}
-      WHERE instance_id = ${String(r.instance_id)} AND api_key = ${String(r.api_key)}
-    `);
-  }
-  return rows.length;
 }
 
 export async function setShipActive(db: Queryable, instanceId: string, active: boolean): Promise<boolean> {
@@ -505,7 +480,7 @@ export async function touchShip(db: Queryable, instanceId: string): Promise<void
 }
 
 // ------------------------------------------------------------- failed rows
-// Rows this instance could not apply (migration 0287). They no longer hold their
+// Rows this instance could not apply (migration 0310). They no longer hold their
 // table's checkpoint; the engine retries them by uuid every cycle.
 
 export interface FailedRow {

@@ -419,7 +419,7 @@ export interface StatusResult {
   settings: { shoreUrl: string; autoSyncEnabled: boolean; intervalMinutes: number; chunkSize: number; requestTimeoutMs: number; apiKeyConfigured: boolean };
   clock: ClockReport | { ok: false; problems: string[] };
   pendingLogs: number;
-  // Rows this ship could not apply yet; retried every cycle (migration 0287).
+  // Rows this ship could not apply yet; retried every cycle (migration 0310).
   failedRows: { count: number; sample: FailedRow[] };
   ships: ShipRow[];
   recentBatches: unknown[];

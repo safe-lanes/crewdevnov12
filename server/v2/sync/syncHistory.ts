@@ -2,7 +2,7 @@
 //   batches        one row per sync cycle (sync_batches)
 //   conflicts      changes that were not applied as sent, or were merged (sync_conflict_log)
 //   pending logs   this instance's changes not yet accepted by the other side (sync_field_log)
-//   failed rows    rows this ship could not apply yet (sync_failed_rows, migration 0287)
+//   failed rows    rows this ship could not apply yet (sync_failed_rows, migration 0310)
 //
 // Nothing here writes (settling a conflict is in syncConflictResolve.ts). Every list is paged (default 20, at most 100) and can be
 // exported whole (up to 5 000 rows) for a CSV. Filters are whitelisted and passed as
@@ -25,7 +25,7 @@ export const ERROR_MAX_CHARS = 300;
 
 export const BATCH_STATUSES = ["started", "completed", "partial", "failed"] as const;
 export const CONFLICT_RESOLUTIONS = ["local_kept", "incoming_applied", "unique_key", "merged"] as const;
-// Where a conflict stands in the review (migration 0293): new ones are open.
+// Where a conflict stands in the review (migration 0316): new ones are open.
 export const CONFLICT_STATUSES = ["open", "resolved", "dismissed"] as const;
 
 export interface Paging { page: number; pageSize: number }
@@ -146,7 +146,7 @@ export interface ConflictItem {
   sender: string | null;
   receiver: string;
   batchId: string | null;
-  // The review state (migration 0293).
+  // The review state (migration 0316).
   status: string;
   resolvedChoice: "local" | "incoming" | null;
   resolvedBy: string | null;

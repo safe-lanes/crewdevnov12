@@ -8,7 +8,7 @@ import type { PromoSectionChanges } from "../../../../shared/v2/promotions/promo
 
 // Comments on an A3 training row: rows the user adds, each with a uuid made by
 // the browser (PRD-02). training_row_id holds the training's tn_uuid
-// (migration 0275); a comment never moves to another training.
+// (migration 0298); a comment never moves to another training.
 export const TRAINING_COMMENT_ROWS: ChildTableConfig = {
   table: promoTrainingCommentsV2,
   uuidKey: "tcUuid",
