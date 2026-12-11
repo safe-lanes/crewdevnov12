@@ -6,6 +6,59 @@ import { resolveRequestRole } from "../../auth/roleResolutionService";
 import { resolveTrustedVesselScope } from "../../company-forms/trustedPrincipalService";
 
 export const CREW_LIST_ARCHIVED_ROUTE = "/vessel/crew-list/archived";
+export const CREW_LIST_HANDOVER_ROUTE = "/vessel/crew-list/handover";
+
+export type HandoverAction = "view" | "create" | "delete";
+
+/**
+ * Checks whether the authenticated caller's resolved role holds the requested
+ * Handover permission on /vessel/crew-list/handover. Fails closed on any
+ * unresolved role, missing/ambiguous menu, missing grant, or error.
+ */
+export async function hasHandoverPermission(
+  req: Request,
+  action: HandoverAction,
+): Promise<boolean> {
+  const roleResolution = await resolveRequestRole(req);
+  if (!roleResolution.ok) return false;
+
+  try {
+    const db = getDb();
+    const menus = await db
+      .select({ menuId: admMenuMasterAc.muid })
+      .from(admMenuMasterAc)
+      .where(
+        and(
+          eq(admMenuMasterAc.isDeleted, false),
+          eq(admMenuMasterAc.isActive, true),
+          sql`lower(btrim(${admMenuMasterAc.route})) = ${CREW_LIST_HANDOVER_ROUTE}`,
+        ),
+      );
+    if (menus.length !== 1) return false;
+
+    const grants = await db
+      .select({
+        canview: admRoleAccessAc.canview,
+        cancreate: admRoleAccessAc.cancreate,
+        candelete: admRoleAccessAc.candelete,
+      })
+      .from(admRoleAccessAc)
+      .where(
+        and(
+          eq(admRoleAccessAc.roleId, roleResolution.role.roleId),
+          eq(admRoleAccessAc.menuId, menus[0].menuId),
+          eq(admRoleAccessAc.isDeleted, false),
+        ),
+      );
+    if (grants.length !== 1) return false;
+    if (action === "view") return grants[0].canview === true;
+    if (action === "create") return grants[0].cancreate === true;
+    return grants[0].candelete === true;
+  } catch (error) {
+    console.error("[HandoverAccess] permission_check_error", error);
+    return false;
+  }
+}
 
 /**
  * A half-archived row (incumbent signed off while a reliever is still Planned,

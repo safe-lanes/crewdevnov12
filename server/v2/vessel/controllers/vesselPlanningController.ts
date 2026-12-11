@@ -4,6 +4,7 @@ import { vesselPlanningService, getAllForConflictDetection } from "../services";
 import { vesselPlanningRepository } from "../repositories";
 import {
   hasCrewListArchivedView,
+  hasHandoverPermission,
   hasVesselScopeForPlanning,
   isFullyArchivedPlanningRow,
 } from "../utils/archivedAccess";
@@ -391,6 +392,28 @@ export const vesselPlanningController = {
   async addAttachment(req: Request, res: Response) {
     try {
       const { planUuid } = req.params;
+      if (!(await hasHandoverPermission(req, "create"))) {
+        return res.status(403).json({
+          error: "forbidden",
+          message: "You do not have permission to upload handover attachments.",
+        });
+      }
+      const existing = await vesselPlanningRepository.findByPlanUuid(planUuid);
+      if (!existing) {
+        return res.status(404).json({ error: `Planning record not found: ${planUuid}` });
+      }
+      if (!(await hasVesselScopeForPlanning(req, existing.vesselUuid))) {
+        return res.status(403).json({
+          error: "forbidden",
+          message: "You do not have permission to access this vessel.",
+        });
+      }
+      if (isFullyArchivedPlanningRow(existing)) {
+        return res.status(403).json({
+          error: "forbidden",
+          message: "Handover attachments are read-only for archived crew.",
+        });
+      }
       const {
         filename,
         fileName,
@@ -446,7 +469,39 @@ export const vesselPlanningController = {
 
   async deleteAttachment(req: Request, res: Response) {
     try {
-      const { attUuid } = req.params;
+      const { planUuid, attUuid } = req.params;
+      if (!(await hasHandoverPermission(req, "delete"))) {
+        return res.status(403).json({
+          error: "forbidden",
+          message: "You do not have permission to delete handover attachments.",
+        });
+      }
+      const rows = (await getDb().execute(sql`
+        SELECT p.vessel_uuid AS "vesselUuid", p.is_archived AS "isArchived",
+               p.reliever_crew_uuid AS "relieverCrewUuid", p.is_reliever_archived AS "isRelieverArchived"
+        FROM vessel_planning_attachments_v2 a
+        JOIN vessel_planning_v2 p ON p.plan_uuid = a.plan_uuid
+        WHERE a.att_uuid = ${attUuid}
+          AND a.plan_uuid = ${planUuid}
+          AND NOT coalesce(a.is_deleted, false)
+          AND NOT coalesce(p.is_deleted, false)
+        LIMIT 1
+      `)).rows as Array<{ vesselUuid: string; isArchived: boolean | null; relieverCrewUuid: string | null; isRelieverArchived: boolean | null }>;
+      if (!rows[0]) {
+        return res.status(404).json({ error: "Attachment not found" });
+      }
+      if (!(await hasVesselScopeForPlanning(req, rows[0].vesselUuid))) {
+        return res.status(403).json({
+          error: "forbidden",
+          message: "You do not have permission to access this vessel.",
+        });
+      }
+      if (isFullyArchivedPlanningRow(rows[0])) {
+        return res.status(403).json({
+          error: "forbidden",
+          message: "Handover attachments are read-only for archived crew.",
+        });
+      }
       await vesselPlanningService.deleteAttachment(attUuid);
       res.status(204).send();
     } catch (error) {
