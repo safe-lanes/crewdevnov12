@@ -1,0 +1,2222 @@
+verify:sync-multitenancy, run 10 Dec 2026 (after the migration renumbering 0289-0318 and the removal of ship-key encryption).
+Command: npm run verify:sync-multitenancy   (SYNC_PROOF_PG_URL = the local Postgres, scratch databases created and dropped by the script)
+Result: 94/94 checks passed, exit code 0. Lines 1-2068 are the real migration runner applying 342 migrations to each scratch database; the checks start at section 1.
+Not covered: a REAL ship (the ship side is simulated over HTTP).
+
+
+> rest-express@1.0.0 verify:sync-multitenancy
+> tsx scripts/verify-sync-multitenancy.ts
+
+Scratch databases: syncproof_mxh8vdww_main, syncproof_mxh8vdww_master, syncproof_mxh8vdww_alpha, syncproof_mxh8vdww_beta, syncproof_mxh8vdww_gamma
+🏢 Multi-tenant mode: ENABLED
+📡 Master database connected (pool/tenant: 5, global cap: 80)
+Migrating the three company databases (this takes a while)...
+🔧 [syncproo***] Applying migration: 0000_stiff_archangel.sql
+🔧 [syncproo***] Applying migration: 0000_stiff_archangel.sql
+🔧 [syncproo***] Applying migration: 0000_stiff_archangel.sql
+✅ [syncproo***] Applied: 0000_stiff_archangel.sql
+🔧 [syncproo***] Applying migration: 0001_add_is_delete_to_recruitment_candidates.sql
+✅ [syncproo***] Applied: 0000_stiff_archangel.sql
+🔧 [syncproo***] Applying migration: 0001_add_is_delete_to_recruitment_candidates.sql
+✅ [syncproo***] Applied: 0001_add_is_delete_to_recruitment_candidates.sql
+🔧 [syncproo***] Applying migration: 0002_add_handover_fields_to_vessel_planning.sql
+✅ [syncproo***] Applied: 0002_add_handover_fields_to_vessel_planning.sql
+🔧 [syncproo***] Applying migration: 0003_set_default_crew_status_primary.sql
+✅ [syncproo***] Applied: 0003_set_default_crew_status_primary.sql
+🔧 [syncproo***] Applying migration: 0004_add_performance_indexes.sql
+✅ [syncproo***] Applied: 0001_add_is_delete_to_recruitment_candidates.sql
+🔧 [syncproo***] Applying migration: 0002_add_handover_fields_to_vessel_planning.sql
+✅ [syncproo***] Applied: 0004_add_performance_indexes.sql
+🔧 [syncproo***] Applying migration: 0005_add_rotation_archive_table.sql
+✅ [syncproo***] Applied: 0002_add_handover_fields_to_vessel_planning.sql
+🔧 [syncproo***] Applying migration: 0003_set_default_crew_status_primary.sql
+✅ [syncproo***] Applied: 0003_set_default_crew_status_primary.sql
+🔧 [syncproo***] Applying migration: 0004_add_performance_indexes.sql
+✅ [syncproo***] Applied: 0004_add_performance_indexes.sql
+🔧 [syncproo***] Applying migration: 0005_add_rotation_archive_table.sql
+✅ [syncproo***] Applied: 0000_stiff_archangel.sql
+🔧 [syncproo***] Applying migration: 0001_add_is_delete_to_recruitment_candidates.sql
+✅ [syncproo***] Applied: 0001_add_is_delete_to_recruitment_candidates.sql
+🔧 [syncproo***] Applying migration: 0002_add_handover_fields_to_vessel_planning.sql
+✅ [syncproo***] Applied: 0002_add_handover_fields_to_vessel_planning.sql
+🔧 [syncproo***] Applying migration: 0003_set_default_crew_status_primary.sql
+✅ [syncproo***] Applied: 0003_set_default_crew_status_primary.sql
+🔧 [syncproo***] Applying migration: 0004_add_performance_indexes.sql
+✅ [syncproo***] Applied: 0004_add_performance_indexes.sql
+🔧 [syncproo***] Applying migration: 0005_add_rotation_archive_table.sql
+✅ [syncproo***] Applied: 0005_add_rotation_archive_table.sql
+🔧 [syncproo***] Applying migration: 0006_add_vessel_crew_archive_fields.sql
+✅ [syncproo***] Applied: 0005_add_rotation_archive_table.sql
+🔧 [syncproo***] Applying migration: 0006_add_vessel_crew_archive_fields.sql
+✅ [syncproo***] Applied: 0006_add_vessel_crew_archive_fields.sql
+🔧 [syncproo***] Applying migration: 0007_add_vessel_type_hierarchy.sql
+✅ [syncproo***] Applied: 0006_add_vessel_crew_archive_fields.sql
+🔧 [syncproo***] Applying migration: 0007_add_vessel_type_hierarchy.sql
+✅ [syncproo***] Applied: 0007_add_vessel_type_hierarchy.sql
+🔧 [syncproo***] Applying migration: 0008_add_crew_status_fields.sql
+✅ [syncproo***] Applied: 0007_add_vessel_type_hierarchy.sql
+🔧 [syncproo***] Applying migration: 0008_add_crew_status_fields.sql
+✅ [syncproo***] Applied: 0008_add_crew_status_fields.sql
+🔧 [syncproo***] Applying migration: 0009_add_sign_off_reason.sql
+✅ [syncproo***] Applied: 0008_add_crew_status_fields.sql
+🔧 [syncproo***] Applying migration: 0009_add_sign_off_reason.sql
+✅ [syncproo***] Applied: 0009_add_sign_off_reason.sql
+🔧 [syncproo***] Applying migration: 0010_add_oil_chemical_tanker.sql
+✅ [syncproo***] Applied: 0009_add_sign_off_reason.sql
+🔧 [syncproo***] Applying migration: 0010_add_oil_chemical_tanker.sql
+✅ [syncproo***] Applied: 0010_add_oil_chemical_tanker.sql
+🔧 [syncproo***] Applying migration: 0011_add_license_dce_master.sql
+✅ [syncproo***] Applied: 0010_add_oil_chemical_tanker.sql
+🔧 [syncproo***] Applying migration: 0011_add_license_dce_master.sql
+✅ [syncproo***] Applied: 0011_add_license_dce_master.sql
+🔧 [syncproo***] Applying migration: 0012_add_dce_support_licenses.sql
+✅ [syncproo***] Applied: 0011_add_license_dce_master.sql
+🔧 [syncproo***] Applying migration: 0012_add_dce_support_licenses.sql
+✅ [syncproo***] Applied: 0005_add_rotation_archive_table.sql
+🔧 [syncproo***] Applying migration: 0006_add_vessel_crew_archive_fields.sql
+✅ [syncproo***] Applied: 0012_add_dce_support_licenses.sql
+🔧 [syncproo***] Applying migration: 0013_add_uploaded_photo_column.sql
+✅ [syncproo***] Applied: 0012_add_dce_support_licenses.sql
+🔧 [syncproo***] Applying migration: 0013_add_uploaded_photo_column.sql
+✅ [syncproo***] Applied: 0013_add_uploaded_photo_column.sql
+🔧 [syncproo***] Applying migration: 0014_consolidate_sign_on_date.sql
+✅ [syncproo***] Applied: 0013_add_uploaded_photo_column.sql
+🔧 [syncproo***] Applying migration: 0014_consolidate_sign_on_date.sql
+✅ [syncproo***] Applied: 0006_add_vessel_crew_archive_fields.sql
+🔧 [syncproo***] Applying migration: 0007_add_vessel_type_hierarchy.sql
+✅ [syncproo***] Applied: 0014_consolidate_sign_on_date.sql
+🔧 [syncproo***] Applying migration: 0015_add_reliever_sign_on_date.sql
+✅ [syncproo***] Applied: 0007_add_vessel_type_hierarchy.sql
+🔧 [syncproo***] Applying migration: 0008_add_crew_status_fields.sql
+✅ [syncproo***] Applied: 0014_consolidate_sign_on_date.sql
+🔧 [syncproo***] Applying migration: 0015_add_reliever_sign_on_date.sql
+✅ [syncproo***] Applied: 0008_add_crew_status_fields.sql
+🔧 [syncproo***] Applying migration: 0009_add_sign_off_reason.sql
+✅ [syncproo***] Applied: 0009_add_sign_off_reason.sql
+🔧 [syncproo***] Applying migration: 0010_add_oil_chemical_tanker.sql
+✅ [syncproo***] Applied: 0015_add_reliever_sign_on_date.sql
+🔧 [syncproo***] Applying migration: 0016_backfill_crew_sign_on_date.sql
+✅ [syncproo***] Applied: 0015_add_reliever_sign_on_date.sql
+🔧 [syncproo***] Applying migration: 0016_backfill_crew_sign_on_date.sql
+✅ [syncproo***] Applied: 0016_backfill_crew_sign_on_date.sql
+🔧 [syncproo***] Applying migration: 0017_add_forms_shared_config.sql
+✅ [syncproo***] Applied: 0016_backfill_crew_sign_on_date.sql
+🔧 [syncproo***] Applying migration: 0017_add_forms_shared_config.sql
+✅ [syncproo***] Applied: 0010_add_oil_chemical_tanker.sql
+🔧 [syncproo***] Applying migration: 0011_add_license_dce_master.sql
+✅ [syncproo***] Applied: 0017_add_forms_shared_config.sql
+🔧 [syncproo***] Applying migration: 0017_allow_null_file_no.sql
+✅ [syncproo***] Applied: 0017_add_forms_shared_config.sql
+🔧 [syncproo***] Applying migration: 0017_allow_null_file_no.sql
+✅ [syncproo***] Applied: 0011_add_license_dce_master.sql
+🔧 [syncproo***] Applying migration: 0012_add_dce_support_licenses.sql
+✅ [syncproo***] Applied: 0017_allow_null_file_no.sql
+🔧 [syncproo***] Applying migration: 0018_add_is_system_rank_column.sql
+✅ [syncproo***] Applied: 0017_allow_null_file_no.sql
+🔧 [syncproo***] Applying migration: 0018_add_is_system_rank_column.sql
+✅ [syncproo***] Applied: 0012_add_dce_support_licenses.sql
+🔧 [syncproo***] Applying migration: 0013_add_uploaded_photo_column.sql
+✅ [syncproo***] Applied: 0013_add_uploaded_photo_column.sql
+🔧 [syncproo***] Applying migration: 0014_consolidate_sign_on_date.sql
+✅ [syncproo***] Applied: 0018_add_is_system_rank_column.sql
+🔧 [syncproo***] Applying migration: 0018_remove_redundant_vessel_name_columns.sql
+✅ [syncproo***] Applied: 0018_add_is_system_rank_column.sql
+🔧 [syncproo***] Applying migration: 0018_remove_redundant_vessel_name_columns.sql
+✅ [syncproo***] Applied: 0018_remove_redundant_vessel_name_columns.sql
+🔧 [syncproo***] Applying migration: 0019_starter_pack_ranks.sql
+✅ [syncproo***] Applied: 0018_remove_redundant_vessel_name_columns.sql
+🔧 [syncproo***] Applying migration: 0019_starter_pack_ranks.sql
+✅ [syncproo***] Applied: 0014_consolidate_sign_on_date.sql
+🔧 [syncproo***] Applying migration: 0015_add_reliever_sign_on_date.sql
+✅ [syncproo***] Applied: 0015_add_reliever_sign_on_date.sql
+🔧 [syncproo***] Applying migration: 0016_backfill_crew_sign_on_date.sql
+✅ [syncproo***] Applied: 0016_backfill_crew_sign_on_date.sql
+🔧 [syncproo***] Applying migration: 0017_add_forms_shared_config.sql
+✅ [syncproo***] Applied: 0017_add_forms_shared_config.sql
+🔧 [syncproo***] Applying migration: 0017_allow_null_file_no.sql
+✅ [syncproo***] Applied: 0017_allow_null_file_no.sql
+🔧 [syncproo***] Applying migration: 0018_add_is_system_rank_column.sql
+✅ [syncproo***] Applied: 0019_starter_pack_ranks.sql
+🔧 [syncproo***] Applying migration: 0020_sync_vessel_actual_manning.sql
+✅ [syncproo***] Applied: 0019_starter_pack_ranks.sql
+🔧 [syncproo***] Applying migration: 0020_sync_vessel_actual_manning.sql
+✅ [syncproo***] Applied: 0018_add_is_system_rank_column.sql
+🔧 [syncproo***] Applying migration: 0018_remove_redundant_vessel_name_columns.sql
+✅ [syncproo***] Applied: 0020_sync_vessel_actual_manning.sql
+🔧 [syncproo***] Applying migration: 0021_consolidate_vessel_planning_rank_ids.sql
+✅ [syncproo***] Applied: 0020_sync_vessel_actual_manning.sql
+🔧 [syncproo***] Applying migration: 0021_consolidate_vessel_planning_rank_ids.sql
+✅ [syncproo***] Applied: 0018_remove_redundant_vessel_name_columns.sql
+🔧 [syncproo***] Applying migration: 0019_starter_pack_ranks.sql
+✅ [syncproo***] Applied: 0021_consolidate_vessel_planning_rank_ids.sql
+🔧 [syncproo***] Applying migration: 0022_update_english_proficiency_values.sql
+✅ [syncproo***] Applied: 0021_consolidate_vessel_planning_rank_ids.sql
+🔧 [syncproo***] Applying migration: 0022_update_english_proficiency_values.sql
+✅ [syncproo***] Applied: 0022_update_english_proficiency_values.sql
+🔧 [syncproo***] Applying migration: 0023_add_oil_major_rules_table.sql
+✅ [syncproo***] Applied: 0022_update_english_proficiency_values.sql
+🔧 [syncproo***] Applying migration: 0023_add_oil_major_rules_table.sql
+✅ [syncproo***] Applied: 0019_starter_pack_ranks.sql
+🔧 [syncproo***] Applying migration: 0020_sync_vessel_actual_manning.sql
+✅ [syncproo***] Applied: 0020_sync_vessel_actual_manning.sql
+🔧 [syncproo***] Applying migration: 0021_consolidate_vessel_planning_rank_ids.sql
+✅ [syncproo***] Applied: 0021_consolidate_vessel_planning_rank_ids.sql
+🔧 [syncproo***] Applying migration: 0022_update_english_proficiency_values.sql
+✅ [syncproo***] Applied: 0022_update_english_proficiency_values.sql
+🔧 [syncproo***] Applying migration: 0023_add_oil_major_rules_table.sql
+✅ [syncproo***] Applied: 0023_add_oil_major_rules_table.sql
+🔧 [syncproo***] Applying migration: 0024_training_master_seed.sql
+✅ [syncproo***] Applied: 0023_add_oil_major_rules_table.sql
+🔧 [syncproo***] Applying migration: 0024_training_master_seed.sql
+✅ [syncproo***] Applied: 0023_add_oil_major_rules_table.sql
+🔧 [syncproo***] Applying migration: 0024_training_master_seed.sql
+✅ [syncproo***] Applied: 0024_training_master_seed.sql
+🔧 [syncproo***] Applying migration: 0025_add_company_trainings_table.sql
+✅ [syncproo***] Applied: 0024_training_master_seed.sql
+🔧 [syncproo***] Applying migration: 0025_add_company_trainings_table.sql
+✅ [syncproo***] Applied: 0024_training_master_seed.sql
+🔧 [syncproo***] Applying migration: 0025_add_company_trainings_table.sql
+✅ [syncproo***] Applied: 0025_add_company_trainings_table.sql
+🔧 [syncproo***] Applying migration: 0026_backfill_company_trainings.sql
+✅ [syncproo***] Applied: 0025_add_company_trainings_table.sql
+🔧 [syncproo***] Applying migration: 0026_backfill_company_trainings.sql
+✅ [syncproo***] Applied: 0025_add_company_trainings_table.sql
+🔧 [syncproo***] Applying migration: 0026_backfill_company_trainings.sql
+✅ [syncproo***] Applied: 0026_backfill_company_trainings.sql
+🔧 [syncproo***] Applying migration: 0027_update_company_trainings_data.sql
+✅ [syncproo***] Applied: 0026_backfill_company_trainings.sql
+🔧 [syncproo***] Applying migration: 0027_update_company_trainings_data.sql
+✅ [syncproo***] Applied: 0026_backfill_company_trainings.sql
+🔧 [syncproo***] Applying migration: 0027_update_company_trainings_data.sql
+✅ [syncproo***] Applied: 0027_update_company_trainings_data.sql
+🔧 [syncproo***] Applying migration: 0028_align_company_training_sort_order.sql
+✅ [syncproo***] Applied: 0027_update_company_trainings_data.sql
+🔧 [syncproo***] Applying migration: 0028_align_company_training_sort_order.sql
+✅ [syncproo***] Applied: 0027_update_company_trainings_data.sql
+🔧 [syncproo***] Applying migration: 0028_align_company_training_sort_order.sql
+✅ [syncproo***] Applied: 0028_align_company_training_sort_order.sql
+🔧 [syncproo***] Applying migration: 0029_fix_company_training_sort_order.sql
+✅ [syncproo***] Applied: 0028_align_company_training_sort_order.sql
+🔧 [syncproo***] Applying migration: 0029_fix_company_training_sort_order.sql
+✅ [syncproo***] Applied: 0028_align_company_training_sort_order.sql
+🔧 [syncproo***] Applying migration: 0029_fix_company_training_sort_order.sql
+✅ [syncproo***] Applied: 0029_fix_company_training_sort_order.sql
+🔧 [syncproo***] Applying migration: 0030_add_company_training_groups.sql
+✅ [syncproo***] Applied: 0029_fix_company_training_sort_order.sql
+🔧 [syncproo***] Applying migration: 0030_add_company_training_groups.sql
+✅ [syncproo***] Applied: 0029_fix_company_training_sort_order.sql
+🔧 [syncproo***] Applying migration: 0030_add_company_training_groups.sql
+✅ [syncproo***] Applied: 0030_add_company_training_groups.sql
+🔧 [syncproo***] Applying migration: 0031_add_company_training_requirements.sql
+✅ [syncproo***] Applied: 0030_add_company_training_groups.sql
+🔧 [syncproo***] Applying migration: 0031_add_company_training_requirements.sql
+✅ [syncproo***] Applied: 0030_add_company_training_groups.sql
+🔧 [syncproo***] Applying migration: 0031_add_company_training_requirements.sql
+✅ [syncproo***] Applied: 0031_add_company_training_requirements.sql
+🔧 [syncproo***] Applying migration: 0032_update_sc001_add_sc008.sql
+✅ [syncproo***] Applied: 0031_add_company_training_requirements.sql
+🔧 [syncproo***] Applying migration: 0032_update_sc001_add_sc008.sql
+✅ [syncproo***] Applied: 0031_add_company_training_requirements.sql
+🔧 [syncproo***] Applying migration: 0032_update_sc001_add_sc008.sql
+✅ [syncproo***] Applied: 0032_update_sc001_add_sc008.sql
+🔧 [syncproo***] Applying migration: 0033_sync_sc001_label_to_company.sql
+✅ [syncproo***] Applied: 0032_update_sc001_add_sc008.sql
+🔧 [syncproo***] Applying migration: 0033_sync_sc001_label_to_company.sql
+✅ [syncproo***] Applied: 0032_update_sc001_add_sc008.sql
+🔧 [syncproo***] Applying migration: 0033_sync_sc001_label_to_company.sql
+✅ [syncproo***] Applied: 0033_sync_sc001_label_to_company.sql
+🔧 [syncproo***] Applying migration: 0034_add_fleet_group_ports_language_masters.sql
+✅ [syncproo***] Applied: 0033_sync_sc001_label_to_company.sql
+🔧 [syncproo***] Applying migration: 0034_add_fleet_group_ports_language_masters.sql
+✅ [syncproo***] Applied: 0033_sync_sc001_label_to_company.sql
+🔧 [syncproo***] Applying migration: 0034_add_fleet_group_ports_language_masters.sql
+✅ [syncproo***] Applied: 0034_add_fleet_group_ports_language_masters.sql
+🔧 [syncproo***] Applying migration: 0035_add_country_master.sql
+✅ [syncproo***] Applied: 0034_add_fleet_group_ports_language_masters.sql
+🔧 [syncproo***] Applying migration: 0035_add_country_master.sql
+✅ [syncproo***] Applied: 0034_add_fleet_group_ports_language_masters.sql
+🔧 [syncproo***] Applying migration: 0035_add_country_master.sql
+✅ [syncproo***] Applied: 0035_add_country_master.sql
+🔧 [syncproo***] Applying migration: 0036_add_crew_pool_master.sql
+✅ [syncproo***] Applied: 0035_add_country_master.sql
+🔧 [syncproo***] Applying migration: 0036_add_crew_pool_master.sql
+✅ [syncproo***] Applied: 0035_add_country_master.sql
+🔧 [syncproo***] Applying migration: 0036_add_crew_pool_master.sql
+✅ [syncproo***] Applied: 0036_add_crew_pool_master.sql
+🔧 [syncproo***] Applying migration: 0037_add_crew_pool_column.sql
+✅ [syncproo***] Applied: 0036_add_crew_pool_master.sql
+🔧 [syncproo***] Applying migration: 0037_add_crew_pool_column.sql
+✅ [syncproo***] Applied: 0036_add_crew_pool_master.sql
+🔧 [syncproo***] Applying migration: 0037_add_crew_pool_column.sql
+✅ [syncproo***] Applied: 0037_add_crew_pool_column.sql
+🔧 [syncproo***] Applying migration: 0037_z_create_legacy_training_matrix_tables.sql
+✅ [syncproo***] Applied: 0037_add_crew_pool_column.sql
+🔧 [syncproo***] Applying migration: 0037_z_create_legacy_training_matrix_tables.sql
+✅ [syncproo***] Applied: 0037_add_crew_pool_column.sql
+🔧 [syncproo***] Applying migration: 0037_z_create_legacy_training_matrix_tables.sql
+✅ [syncproo***] Applied: 0037_z_create_legacy_training_matrix_tables.sql
+🔧 [syncproo***] Applying migration: 0038_migrate_vessel_ids_to_external_api.sql
+✅ [syncproo***] Applied: 0037_z_create_legacy_training_matrix_tables.sql
+🔧 [syncproo***] Applying migration: 0038_migrate_vessel_ids_to_external_api.sql
+✅ [syncproo***] Applied: 0037_z_create_legacy_training_matrix_tables.sql
+🔧 [syncproo***] Applying migration: 0038_migrate_vessel_ids_to_external_api.sql
+✅ [syncproo***] Applied: 0038_migrate_vessel_ids_to_external_api.sql
+🔧 [syncproo***] Applying migration: 0039_add_rank_groups_archived_at.sql
+✅ [syncproo***] Applied: 0039_add_rank_groups_archived_at.sql
+🔧 [syncproo***] Applying migration: 0040_add_form_versions_table.sql
+✅ [syncproo***] Applied: 0038_migrate_vessel_ids_to_external_api.sql
+🔧 [syncproo***] Applying migration: 0039_add_rank_groups_archived_at.sql
+✅ [syncproo***] Applied: 0039_add_rank_groups_archived_at.sql
+🔧 [syncproo***] Applying migration: 0040_add_form_versions_table.sql
+✅ [syncproo***] Applied: 0038_migrate_vessel_ids_to_external_api.sql
+🔧 [syncproo***] Applying migration: 0039_add_rank_groups_archived_at.sql
+✅ [syncproo***] Applied: 0039_add_rank_groups_archived_at.sql
+🔧 [syncproo***] Applying migration: 0040_add_form_versions_table.sql
+✅ [syncproo***] Applied: 0040_add_form_versions_table.sql
+🔧 [syncproo***] Applying migration: 0041_add_appraisal_type_master.sql
+✅ [syncproo***] Applied: 0040_add_form_versions_table.sql
+🔧 [syncproo***] Applying migration: 0041_add_appraisal_type_master.sql
+✅ [syncproo***] Applied: 0041_add_appraisal_type_master.sql
+🔧 [syncproo***] Applying migration: 0042_add_rank_group_configuration.sql
+✅ [syncproo***] Applied: 0041_add_appraisal_type_master.sql
+🔧 [syncproo***] Applying migration: 0042_add_rank_group_configuration.sql
+✅ [syncproo***] Applied: 0040_add_form_versions_table.sql
+🔧 [syncproo***] Applying migration: 0041_add_appraisal_type_master.sql
+✅ [syncproo***] Applied: 0042_add_rank_group_configuration.sql
+🔧 [syncproo***] Applying migration: 0043_add_rank_group_id_to_form_versions.sql
+✅ [syncproo***] Applied: 0042_add_rank_group_configuration.sql
+🔧 [syncproo***] Applying migration: 0043_add_rank_group_id_to_form_versions.sql
+✅ [syncproo***] Applied: 0041_add_appraisal_type_master.sql
+🔧 [syncproo***] Applying migration: 0042_add_rank_group_configuration.sql
+✅ [syncproo***] Applied: 0042_add_rank_group_configuration.sql
+🔧 [syncproo***] Applying migration: 0043_add_rank_group_id_to_form_versions.sql
+✅ [syncproo***] Applied: 0043_add_rank_group_id_to_form_versions.sql
+🔧 [syncproo***] Applying migration: 0044_add_promotion_reviews_table.sql
+✅ [syncproo***] Applied: 0043_add_rank_group_id_to_form_versions.sql
+🔧 [syncproo***] Applying migration: 0044_add_promotion_reviews_table.sql
+✅ [syncproo***] Applied: 0043_add_rank_group_id_to_form_versions.sql
+🔧 [syncproo***] Applying migration: 0044_add_promotion_reviews_table.sql
+✅ [syncproo***] Applied: 0044_add_promotion_reviews_table.sql
+🔧 [syncproo***] Applying migration: 0045_add_criteria_meets_status.sql
+✅ [syncproo***] Applied: 0044_add_promotion_reviews_table.sql
+🔧 [syncproo***] Applying migration: 0045_add_criteria_meets_status.sql
+✅ [syncproo***] Applied: 0045_add_criteria_meets_status.sql
+🔧 [syncproo***] Applying migration: 0046_add_users_master.sql
+✅ [syncproo***] Applied: 0045_add_criteria_meets_status.sql
+🔧 [syncproo***] Applying migration: 0046_add_users_master.sql
+✅ [syncproo***] Applied: 0044_add_promotion_reviews_table.sql
+🔧 [syncproo***] Applying migration: 0045_add_criteria_meets_status.sql
+✅ [syncproo***] Applied: 0045_add_criteria_meets_status.sql
+🔧 [syncproo***] Applying migration: 0046_add_users_master.sql
+✅ [syncproo***] Applied: 0046_add_users_master.sql
+🔧 [syncproo***] Applying migration: 0047_add_handover_attachments.sql
+✅ [syncproo***] Applied: 0046_add_users_master.sql
+🔧 [syncproo***] Applying migration: 0047_add_handover_attachments.sql
+✅ [syncproo***] Applied: 0046_add_users_master.sql
+🔧 [syncproo***] Applying migration: 0047_add_handover_attachments.sql
+✅ [syncproo***] Applied: 0047_add_handover_attachments.sql
+🔧 [syncproo***] Applying migration: 0048_add_selected_approvers_for_submission.sql
+✅ [syncproo***] Applied: 0047_add_handover_attachments.sql
+🔧 [syncproo***] Applying migration: 0048_add_selected_approvers_for_submission.sql
+✅ [syncproo***] Applied: 0047_add_handover_attachments.sql
+🔧 [syncproo***] Applying migration: 0048_add_selected_approvers_for_submission.sql
+✅ [syncproo***] Applied: 0048_add_selected_approvers_for_submission.sql
+🔧 [syncproo***] Applying migration: 0049_add_gender_field.sql
+✅ [syncproo***] Applied: 0048_add_selected_approvers_for_submission.sql
+🔧 [syncproo***] Applying migration: 0049_add_gender_field.sql
+✅ [syncproo***] Applied: 0048_add_selected_approvers_for_submission.sql
+🔧 [syncproo***] Applying migration: 0049_add_gender_field.sql
+✅ [syncproo***] Applied: 0049_add_gender_field.sql
+🔧 [syncproo***] Applying migration: 0050_add_checklist_progress_data.sql
+✅ [syncproo***] Applied: 0049_add_gender_field.sql
+🔧 [syncproo***] Applying migration: 0050_add_checklist_progress_data.sql
+✅ [syncproo***] Applied: 0049_add_gender_field.sql
+🔧 [syncproo***] Applying migration: 0050_add_checklist_progress_data.sql
+✅ [syncproo***] Applied: 0050_add_checklist_progress_data.sql
+🔧 [syncproo***] Applying migration: 0051_add_promotion_review_unique_index.sql
+✅ [syncproo***] Applied: 0050_add_checklist_progress_data.sql
+🔧 [syncproo***] Applying migration: 0051_add_promotion_review_unique_index.sql
+✅ [syncproo***] Applied: 0050_add_checklist_progress_data.sql
+🔧 [syncproo***] Applying migration: 0051_add_promotion_review_unique_index.sql
+✅ [syncproo***] Applied: 0051_add_promotion_review_unique_index.sql
+🔧 [syncproo***] Applying migration: 0052_add_rest_hours_daily_records_unique_constraint.sql
+✅ [syncproo***] Applied: 0051_add_promotion_review_unique_index.sql
+🔧 [syncproo***] Applying migration: 0052_add_rest_hours_daily_records_unique_constraint.sql
+✅ [syncproo***] Applied: 0051_add_promotion_review_unique_index.sql
+🔧 [syncproo***] Applying migration: 0052_add_rest_hours_daily_records_unique_constraint.sql
+✅ [syncproo***] Applied: 0052_add_rest_hours_daily_records_unique_constraint.sql
+🔧 [syncproo***] Applying migration: 0053_add_drug_alcohol_test_status.sql
+✅ [syncproo***] Applied: 0052_add_rest_hours_daily_records_unique_constraint.sql
+🔧 [syncproo***] Applying migration: 0053_add_drug_alcohol_test_status.sql
+✅ [syncproo***] Applied: 0052_add_rest_hours_daily_records_unique_constraint.sql
+🔧 [syncproo***] Applying migration: 0053_add_drug_alcohol_test_status.sql
+✅ [syncproo***] Applied: 0053_add_drug_alcohol_test_status.sql
+🔧 [syncproo***] Applying migration: 0054_add_external_master_data_tables.sql
+✅ [syncproo***] Applied: 0053_add_drug_alcohol_test_status.sql
+🔧 [syncproo***] Applying migration: 0054_add_external_master_data_tables.sql
+✅ [syncproo***] Applied: 0053_add_drug_alcohol_test_status.sql
+🔧 [syncproo***] Applying migration: 0054_add_external_master_data_tables.sql
+✅ [syncproo***] Applied: 0054_add_external_master_data_tables.sql
+🔧 [syncproo***] Applying migration: 0055_add_reliever_contract_fields.sql
+✅ [syncproo***] Applied: 0055_add_reliever_contract_fields.sql
+🔧 [syncproo***] Applying migration: 0056_rename_master_uuid_columns.sql
+✅ [syncproo***] Applied: 0054_add_external_master_data_tables.sql
+🔧 [syncproo***] Applying migration: 0055_add_reliever_contract_fields.sql
+✅ [syncproo***] Applied: 0055_add_reliever_contract_fields.sql
+🔧 [syncproo***] Applying migration: 0056_rename_master_uuid_columns.sql
+✅ [syncproo***] Applied: 0054_add_external_master_data_tables.sql
+🔧 [syncproo***] Applying migration: 0055_add_reliever_contract_fields.sql
+✅ [syncproo***] Applied: 0055_add_reliever_contract_fields.sql
+🔧 [syncproo***] Applying migration: 0056_rename_master_uuid_columns.sql
+✅ [syncproo***] Applied: 0056_rename_master_uuid_columns.sql
+🔧 [syncproo***] Applying migration: 0064_rollback_recruitment_v2.sql
+✅ [syncproo***] Applied: 0056_rename_master_uuid_columns.sql
+🔧 [syncproo***] Applying migration: 0064_rollback_recruitment_v2.sql
+✅ [syncproo***] Applied: 0056_rename_master_uuid_columns.sql
+🔧 [syncproo***] Applying migration: 0064_rollback_recruitment_v2.sql
+✅ [syncproo***] Applied: 0064_rollback_recruitment_v2.sql
+🔧 [syncproo***] Applying migration: 0065_recruitment_v2_tables.sql
+✅ [syncproo***] Applied: 0064_rollback_recruitment_v2.sql
+🔧 [syncproo***] Applying migration: 0065_recruitment_v2_tables.sql
+✅ [syncproo***] Applied: 0064_rollback_recruitment_v2.sql
+🔧 [syncproo***] Applying migration: 0065_recruitment_v2_tables.sql
+✅ [syncproo***] Applied: 0065_recruitment_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0066_fix_v2_schema_alignment.sql
+✅ [syncproo***] Applied: 0065_recruitment_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0066_fix_v2_schema_alignment.sql
+✅ [syncproo***] Applied: 0065_recruitment_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0066_fix_v2_schema_alignment.sql
+✅ [syncproo***] Applied: 0066_fix_v2_schema_alignment.sql
+🔧 [syncproo***] Applying migration: 0067_align_v2_with_specification.sql
+✅ [syncproo***] Applied: 0067_align_v2_with_specification.sql
+🔧 [syncproo***] Applying migration: 0068_add_suitability_sort_order.sql
+✅ [syncproo***] Applied: 0068_add_suitability_sort_order.sql
+🔧 [syncproo***] Applying migration: 0069_create_crew_pool_v2_tables.sql
+✅ [syncproo***] Applied: 0066_fix_v2_schema_alignment.sql
+🔧 [syncproo***] Applying migration: 0067_align_v2_with_specification.sql
+✅ [syncproo***] Applied: 0066_fix_v2_schema_alignment.sql
+🔧 [syncproo***] Applying migration: 0067_align_v2_with_specification.sql
+✅ [syncproo***] Applied: 0067_align_v2_with_specification.sql
+🔧 [syncproo***] Applying migration: 0068_add_suitability_sort_order.sql
+✅ [syncproo***] Applied: 0068_add_suitability_sort_order.sql
+🔧 [syncproo***] Applying migration: 0069_create_crew_pool_v2_tables.sql
+✅ [syncproo***] Applied: 0067_align_v2_with_specification.sql
+🔧 [syncproo***] Applying migration: 0068_add_suitability_sort_order.sql
+✅ [syncproo***] Applied: 0068_add_suitability_sort_order.sql
+🔧 [syncproo***] Applying migration: 0069_create_crew_pool_v2_tables.sql
+✅ [syncproo***] Applied: 0069_create_crew_pool_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0070_make_vessel_fields_nullable.sql
+✅ [syncproo***] Applied: 0069_create_crew_pool_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0070_make_vessel_fields_nullable.sql
+✅ [syncproo***] Applied: 0070_make_vessel_fields_nullable.sql
+🔧 [syncproo***] Applying migration: 0071_add_crew_visas_country_column.sql
+✅ [syncproo***] Applied: 0070_make_vessel_fields_nullable.sql
+🔧 [syncproo***] Applying migration: 0071_add_crew_visas_country_column.sql
+✅ [syncproo***] Applied: 0071_add_crew_visas_country_column.sql
+🔧 [syncproo***] Applying migration: 0072_add_missing_v2_crew_columns.sql
+✅ [syncproo***] Applied: 0071_add_crew_visas_country_column.sql
+🔧 [syncproo***] Applying migration: 0072_add_missing_v2_crew_columns.sql
+✅ [syncproo***] Applied: 0072_add_missing_v2_crew_columns.sql
+🔧 [syncproo***] Applying migration: 0073_add_native_language_column.sql
+✅ [syncproo***] Applied: 0072_add_missing_v2_crew_columns.sql
+🔧 [syncproo***] Applying migration: 0073_add_native_language_column.sql
+✅ [syncproo***] Applied: 0073_add_native_language_column.sql
+🔧 [syncproo***] Applying migration: 0074_create_vessel_planning_v2.sql
+✅ [syncproo***] Applied: 0073_add_native_language_column.sql
+🔧 [syncproo***] Applying migration: 0074_create_vessel_planning_v2.sql
+✅ [syncproo***] Applied: 0069_create_crew_pool_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0070_make_vessel_fields_nullable.sql
+✅ [syncproo***] Applied: 0070_make_vessel_fields_nullable.sql
+🔧 [syncproo***] Applying migration: 0071_add_crew_visas_country_column.sql
+✅ [syncproo***] Applied: 0071_add_crew_visas_country_column.sql
+🔧 [syncproo***] Applying migration: 0072_add_missing_v2_crew_columns.sql
+✅ [syncproo***] Applied: 0072_add_missing_v2_crew_columns.sql
+🔧 [syncproo***] Applying migration: 0073_add_native_language_column.sql
+✅ [syncproo***] Applied: 0073_add_native_language_column.sql
+🔧 [syncproo***] Applying migration: 0074_create_vessel_planning_v2.sql
+✅ [syncproo***] Applied: 0074_create_vessel_planning_v2.sql
+🔧 [syncproo***] Applying migration: 0075_create_vessel_planning_attachments_v2.sql
+✅ [syncproo***] Applied: 0074_create_vessel_planning_v2.sql
+🔧 [syncproo***] Applying migration: 0075_create_vessel_planning_attachments_v2.sql
+✅ [syncproo***] Applied: 0074_create_vessel_planning_v2.sql
+🔧 [syncproo***] Applying migration: 0075_create_vessel_planning_attachments_v2.sql
+✅ [syncproo***] Applied: 0075_create_vessel_planning_attachments_v2.sql
+🔧 [syncproo***] Applying migration: 0076_create_rotation_drafts_v2.sql
+✅ [syncproo***] Applied: 0075_create_vessel_planning_attachments_v2.sql
+🔧 [syncproo***] Applying migration: 0076_create_rotation_drafts_v2.sql
+✅ [syncproo***] Applied: 0075_create_vessel_planning_attachments_v2.sql
+🔧 [syncproo***] Applying migration: 0076_create_rotation_drafts_v2.sql
+✅ [syncproo***] Applied: 0076_create_rotation_drafts_v2.sql
+🔧 [syncproo***] Applying migration: 0077_create_rotation_draft_vessels_v2.sql
+✅ [syncproo***] Applied: 0076_create_rotation_drafts_v2.sql
+🔧 [syncproo***] Applying migration: 0077_create_rotation_draft_vessels_v2.sql
+✅ [syncproo***] Applied: 0076_create_rotation_drafts_v2.sql
+🔧 [syncproo***] Applying migration: 0077_create_rotation_draft_vessels_v2.sql
+✅ [syncproo***] Applied: 0077_create_rotation_draft_vessels_v2.sql
+🔧 [syncproo***] Applying migration: 0078_create_rotation_draft_ranks_v2.sql
+✅ [syncproo***] Applied: 0077_create_rotation_draft_vessels_v2.sql
+🔧 [syncproo***] Applying migration: 0078_create_rotation_draft_ranks_v2.sql
+✅ [syncproo***] Applied: 0077_create_rotation_draft_vessels_v2.sql
+🔧 [syncproo***] Applying migration: 0078_create_rotation_draft_ranks_v2.sql
+✅ [syncproo***] Applied: 0078_create_rotation_draft_ranks_v2.sql
+🔧 [syncproo***] Applying migration: 0079_create_rotation_entries_v2.sql
+✅ [syncproo***] Applied: 0078_create_rotation_draft_ranks_v2.sql
+🔧 [syncproo***] Applying migration: 0079_create_rotation_entries_v2.sql
+✅ [syncproo***] Applied: 0078_create_rotation_draft_ranks_v2.sql
+🔧 [syncproo***] Applying migration: 0079_create_rotation_entries_v2.sql
+✅ [syncproo***] Applied: 0079_create_rotation_entries_v2.sql
+🔧 [syncproo***] Applying migration: 0080_create_rotation_archive_v2.sql
+✅ [syncproo***] Applied: 0079_create_rotation_entries_v2.sql
+🔧 [syncproo***] Applying migration: 0080_create_rotation_archive_v2.sql
+✅ [syncproo***] Applied: 0079_create_rotation_entries_v2.sql
+🔧 [syncproo***] Applying migration: 0080_create_rotation_archive_v2.sql
+✅ [syncproo***] Applied: 0080_create_rotation_archive_v2.sql
+🔧 [syncproo***] Applying migration: 0081_make_rotation_draft_created_by_nullable.sql
+✅ [syncproo***] Applied: 0081_make_rotation_draft_created_by_nullable.sql
+🔧 [syncproo***] Applying migration: 0082_add_selected_approver_uuids_to_b8.sql
+✅ [syncproo***] Applied: 0080_create_rotation_archive_v2.sql
+🔧 [syncproo***] Applying migration: 0081_make_rotation_draft_created_by_nullable.sql
+✅ [syncproo***] Applied: 0081_make_rotation_draft_created_by_nullable.sql
+🔧 [syncproo***] Applying migration: 0082_add_selected_approver_uuids_to_b8.sql
+✅ [syncproo***] Applied: 0082_add_selected_approver_uuids_to_b8.sql
+🔧 [syncproo***] Applying migration: 0083_create_rest_hours_v2_tables.sql
+✅ [syncproo***] Applied: 0082_add_selected_approver_uuids_to_b8.sql
+🔧 [syncproo***] Applying migration: 0083_create_rest_hours_v2_tables.sql
+✅ [syncproo***] Applied: 0080_create_rotation_archive_v2.sql
+🔧 [syncproo***] Applying migration: 0081_make_rotation_draft_created_by_nullable.sql
+✅ [syncproo***] Applied: 0081_make_rotation_draft_created_by_nullable.sql
+🔧 [syncproo***] Applying migration: 0082_add_selected_approver_uuids_to_b8.sql
+✅ [syncproo***] Applied: 0082_add_selected_approver_uuids_to_b8.sql
+🔧 [syncproo***] Applying migration: 0083_create_rest_hours_v2_tables.sql
+✅ [syncproo***] Applied: 0083_create_rest_hours_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0084_align_variable_tasks_v2_with_v1.sql
+✅ [syncproo***] Applied: 0083_create_rest_hours_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0084_align_variable_tasks_v2_with_v1.sql
+✅ [syncproo***] Applied: 0084_align_variable_tasks_v2_with_v1.sql
+🔧 [syncproo***] Applying migration: 0085_add_nc_reports_v2_missing_columns.sql
+✅ [syncproo***] Applied: 0084_align_variable_tasks_v2_with_v1.sql
+🔧 [syncproo***] Applying migration: 0085_add_nc_reports_v2_missing_columns.sql
+✅ [syncproo***] Applied: 0085_add_nc_reports_v2_missing_columns.sql
+🔧 [syncproo***] Applying migration: 0086_create_drugs_alcohol_v2_tables.sql
+✅ [syncproo***] Applied: 0085_add_nc_reports_v2_missing_columns.sql
+🔧 [syncproo***] Applying migration: 0086_create_drugs_alcohol_v2_tables.sql
+✅ [syncproo***] Applied: 0083_create_rest_hours_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0084_align_variable_tasks_v2_with_v1.sql
+✅ [syncproo***] Applied: 0084_align_variable_tasks_v2_with_v1.sql
+🔧 [syncproo***] Applying migration: 0085_add_nc_reports_v2_missing_columns.sql
+✅ [syncproo***] Applied: 0085_add_nc_reports_v2_missing_columns.sql
+🔧 [syncproo***] Applying migration: 0086_create_drugs_alcohol_v2_tables.sql
+✅ [syncproo***] Applied: 0086_create_drugs_alcohol_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0087_create_admin_v2_tables.sql
+✅ [syncproo***] Applied: 0086_create_drugs_alcohol_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0087_create_admin_v2_tables.sql
+✅ [syncproo***] Applied: 0086_create_drugs_alcohol_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0087_create_admin_v2_tables.sql
+✅ [syncproo***] Applied: 0087_create_admin_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0088_create_admin_v2_extended_tables.sql
+✅ [syncproo***] Applied: 0087_create_admin_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0088_create_admin_v2_extended_tables.sql
+✅ [syncproo***] Applied: 0087_create_admin_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0088_create_admin_v2_extended_tables.sql
+✅ [syncproo***] Applied: 0088_create_admin_v2_extended_tables.sql
+🔧 [syncproo***] Applying migration: 0089_backfill_admin_v2_tables.sql
+✅ [syncproo***] Applied: 0088_create_admin_v2_extended_tables.sql
+🔧 [syncproo***] Applying migration: 0089_backfill_admin_v2_tables.sql
+✅ [syncproo***] Applied: 0088_create_admin_v2_extended_tables.sql
+🔧 [syncproo***] Applying migration: 0089_backfill_admin_v2_tables.sql
+✅ [syncproo***] Applied: 0089_backfill_admin_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0090_create_highlighted_master_tables.sql
+✅ [syncproo***] Applied: 0089_backfill_admin_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0090_create_highlighted_master_tables.sql
+✅ [syncproo***] Applied: 0089_backfill_admin_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0090_create_highlighted_master_tables.sql
+✅ [syncproo***] Applied: 0090_create_highlighted_master_tables.sql
+🔧 [syncproo***] Applying migration: 0091_create_promotions_v2_tables.sql
+✅ [syncproo***] Applied: 0090_create_highlighted_master_tables.sql
+🔧 [syncproo***] Applying migration: 0091_create_promotions_v2_tables.sql
+✅ [syncproo***] Applied: 0090_create_highlighted_master_tables.sql
+🔧 [syncproo***] Applying migration: 0091_create_promotions_v2_tables.sql
+✅ [syncproo***] Applied: 0091_create_promotions_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0092_add_checklist_progress_columns.sql
+✅ [syncproo***] Applied: 0092_add_checklist_progress_columns.sql
+🔧 [syncproo***] Applying migration: 0093_create_appraisal_v2_tables.sql
+✅ [syncproo***] Applied: 0091_create_promotions_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0092_add_checklist_progress_columns.sql
+✅ [syncproo***] Applied: 0092_add_checklist_progress_columns.sql
+🔧 [syncproo***] Applying migration: 0093_create_appraisal_v2_tables.sql
+✅ [syncproo***] Applied: 0091_create_promotions_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0092_add_checklist_progress_columns.sql
+✅ [syncproo***] Applied: 0092_add_checklist_progress_columns.sql
+🔧 [syncproo***] Applying migration: 0093_create_appraisal_v2_tables.sql
+✅ [syncproo***] Applied: 0093_create_appraisal_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0094_drop_legacy_v1_tables.sql
+✅ [syncproo***] Applied: 0093_create_appraisal_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0094_drop_legacy_v1_tables.sql
+✅ [syncproo***] Applied: 0093_create_appraisal_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0094_drop_legacy_v1_tables.sql
+✅ [syncproo***] Applied: 0094_drop_legacy_v1_tables.sql
+🔧 [syncproo***] Applying migration: 0095_add_previous_plan_status_to_rotation_drafts.sql
+✅ [syncproo***] Applied: 0094_drop_legacy_v1_tables.sql
+🔧 [syncproo***] Applying migration: 0095_add_previous_plan_status_to_rotation_drafts.sql
+✅ [syncproo***] Applied: 0095_add_previous_plan_status_to_rotation_drafts.sql
+🔧 [syncproo***] Applying migration: 0095_create_access_control_tables.sql
+✅ [syncproo***] Applied: 0095_add_previous_plan_status_to_rotation_drafts.sql
+🔧 [syncproo***] Applying migration: 0095_create_access_control_tables.sql
+✅ [syncproo***] Applied: 0094_drop_legacy_v1_tables.sql
+🔧 [syncproo***] Applying migration: 0095_add_previous_plan_status_to_rotation_drafts.sql
+✅ [syncproo***] Applied: 0095_add_previous_plan_status_to_rotation_drafts.sql
+🔧 [syncproo***] Applying migration: 0095_create_access_control_tables.sql
+✅ [syncproo***] Applied: 0095_create_access_control_tables.sql
+🔧 [syncproo***] Applying migration: 0096_seed_access_control_menus.sql
+✅ [syncproo***] Applied: 0095_create_access_control_tables.sql
+🔧 [syncproo***] Applying migration: 0096_seed_access_control_menus.sql
+✅ [syncproo***] Applied: 0096_seed_access_control_menus.sql
+🔧 [syncproo***] Applying migration: 0097_add_vessel_appraisal_handover_menus.sql
+✅ [syncproo***] Applied: 0097_add_vessel_appraisal_handover_menus.sql
+🔧 [syncproo***] Applying migration: 0098_update_rolemaster_ac.sql
+✅ [syncproo***] Applied: 0096_seed_access_control_menus.sql
+🔧 [syncproo***] Applying migration: 0097_add_vessel_appraisal_handover_menus.sql
+✅ [syncproo***] Applied: 0098_update_rolemaster_ac.sql
+🔧 [syncproo***] Applying migration: 0099_add_is_locked_to_rh_vessel_records.sql
+✅ [syncproo***] Applied: 0097_add_vessel_appraisal_handover_menus.sql
+🔧 [syncproo***] Applying migration: 0098_update_rolemaster_ac.sql
+✅ [syncproo***] Applied: 0099_add_is_locked_to_rh_vessel_records.sql
+🔧 [syncproo***] Applying migration: 0100_add_is_reliever_archived.sql
+✅ [syncproo***] Applied: 0098_update_rolemaster_ac.sql
+🔧 [syncproo***] Applying migration: 0099_add_is_locked_to_rh_vessel_records.sql
+✅ [syncproo***] Applied: 0100_add_is_reliever_archived.sql
+🔧 [syncproo***] Applying migration: 0100_add_rh_lock_unlock_menus.sql
+✅ [syncproo***] Applied: 0099_add_is_locked_to_rh_vessel_records.sql
+🔧 [syncproo***] Applying migration: 0100_add_is_reliever_archived.sql
+✅ [syncproo***] Applied: 0100_add_is_reliever_archived.sql
+🔧 [syncproo***] Applying migration: 0100_add_rh_lock_unlock_menus.sql
+✅ [syncproo***] Applied: 0100_add_rh_lock_unlock_menus.sql
+🔧 [syncproo***] Applying migration: 0101_rename_violation_codes_to_letters.sql
+✅ [syncproo***] Applied: 0100_add_rh_lock_unlock_menus.sql
+🔧 [syncproo***] Applying migration: 0101_rename_violation_codes_to_letters.sql
+✅ [syncproo***] Applied: 0095_create_access_control_tables.sql
+🔧 [syncproo***] Applying migration: 0096_seed_access_control_menus.sql
+✅ [syncproo***] Applied: 0101_rename_violation_codes_to_letters.sql
+🔧 [syncproo***] Applying migration: 0102_split_ef_violation_codes.sql
+✅ [syncproo***] Applied: 0101_rename_violation_codes_to_letters.sql
+🔧 [syncproo***] Applying migration: 0102_split_ef_violation_codes.sql
+✅ [syncproo***] Applied: 0102_split_ef_violation_codes.sql
+🔧 [syncproo***] Applying migration: 0103_add_crew_pool_section_menus.sql
+✅ [syncproo***] Applied: 0102_split_ef_violation_codes.sql
+🔧 [syncproo***] Applying migration: 0103_add_crew_pool_section_menus.sql
+✅ [syncproo***] Applied: 0096_seed_access_control_menus.sql
+🔧 [syncproo***] Applying migration: 0097_add_vessel_appraisal_handover_menus.sql
+✅ [syncproo***] Applied: 0097_add_vessel_appraisal_handover_menus.sql
+🔧 [syncproo***] Applying migration: 0098_update_rolemaster_ac.sql
+✅ [syncproo***] Applied: 0098_update_rolemaster_ac.sql
+🔧 [syncproo***] Applying migration: 0099_add_is_locked_to_rh_vessel_records.sql
+✅ [syncproo***] Applied: 0099_add_is_locked_to_rh_vessel_records.sql
+🔧 [syncproo***] Applying migration: 0100_add_is_reliever_archived.sql
+✅ [syncproo***] Applied: 0100_add_is_reliever_archived.sql
+🔧 [syncproo***] Applying migration: 0100_add_rh_lock_unlock_menus.sql
+✅ [syncproo***] Applied: 0100_add_rh_lock_unlock_menus.sql
+🔧 [syncproo***] Applying migration: 0101_rename_violation_codes_to_letters.sql
+✅ [syncproo***] Applied: 0103_add_crew_pool_section_menus.sql
+🔧 [syncproo***] Applying migration: 0104_add_promotion_section_menus.sql
+✅ [syncproo***] Applied: 0103_add_crew_pool_section_menus.sql
+🔧 [syncproo***] Applying migration: 0104_add_promotion_section_menus.sql
+✅ [syncproo***] Applied: 0101_rename_violation_codes_to_letters.sql
+🔧 [syncproo***] Applying migration: 0102_split_ef_violation_codes.sql
+✅ [syncproo***] Applied: 0102_split_ef_violation_codes.sql
+🔧 [syncproo***] Applying migration: 0103_add_crew_pool_section_menus.sql
+✅ [syncproo***] Applied: 0104_add_promotion_section_menus.sql
+🔧 [syncproo***] Applying migration: 0105_add_appraisal_section_menus.sql
+✅ [syncproo***] Applied: 0104_add_promotion_section_menus.sql
+🔧 [syncproo***] Applying migration: 0105_add_appraisal_section_menus.sql
+✅ [syncproo***] Applied: 0105_add_appraisal_section_menus.sql
+🔧 [syncproo***] Applying migration: 0106_seed_vessel_org_chart.sql
+✅ [syncproo***] Applied: 0105_add_appraisal_section_menus.sql
+🔧 [syncproo***] Applying migration: 0106_seed_vessel_org_chart.sql
+✅ [syncproo***] Applied: 0103_add_crew_pool_section_menus.sql
+🔧 [syncproo***] Applying migration: 0104_add_promotion_section_menus.sql
+✅ [syncproo***] Applied: 0104_add_promotion_section_menus.sql
+🔧 [syncproo***] Applying migration: 0105_add_appraisal_section_menus.sql
+✅ [syncproo***] Applied: 0105_add_appraisal_section_menus.sql
+🔧 [syncproo***] Applying migration: 0106_seed_vessel_org_chart.sql
+✅ [syncproo***] Applied: 0106_seed_vessel_org_chart.sql
+🔧 [syncproo***] Applying migration: 0107_update_manning_agent_names.sql
+✅ [syncproo***] Applied: 0106_seed_vessel_org_chart.sql
+🔧 [syncproo***] Applying migration: 0107_update_manning_agent_names.sql
+✅ [syncproo***] Applied: 0107_update_manning_agent_names.sql
+🔧 [syncproo***] Applying migration: 0108_add_flag_to_master_vessels.sql
+✅ [syncproo***] Applied: 0107_update_manning_agent_names.sql
+🔧 [syncproo***] Applying migration: 0108_add_flag_to_master_vessels.sql
+✅ [syncproo***] Applied: 0106_seed_vessel_org_chart.sql
+🔧 [syncproo***] Applying migration: 0107_update_manning_agent_names.sql
+✅ [syncproo***] Applied: 0108_add_flag_to_master_vessels.sql
+🔧 [syncproo***] Applying migration: 0109_add_watchkeeper_to_rh_daily_records_v2.sql
+✅ [syncproo***] Applied: 0108_add_flag_to_master_vessels.sql
+🔧 [syncproo***] Applying migration: 0109_add_watchkeeper_to_rh_daily_records_v2.sql
+✅ [syncproo***] Applied: 0107_update_manning_agent_names.sql
+🔧 [syncproo***] Applying migration: 0108_add_flag_to_master_vessels.sql
+✅ [syncproo***] Applied: 0108_add_flag_to_master_vessels.sql
+🔧 [syncproo***] Applying migration: 0109_add_watchkeeper_to_rh_daily_records_v2.sql
+✅ [syncproo***] Applied: 0109_add_watchkeeper_to_rh_daily_records_v2.sql
+🔧 [syncproo***] Applying migration: 0110_create_training_needs_other.sql
+✅ [syncproo***] Applied: 0109_add_watchkeeper_to_rh_daily_records_v2.sql
+🔧 [syncproo***] Applying migration: 0110_create_training_needs_other.sql
+✅ [syncproo***] Applied: 0109_add_watchkeeper_to_rh_daily_records_v2.sql
+🔧 [syncproo***] Applying migration: 0110_create_training_needs_other.sql
+✅ [syncproo***] Applied: 0110_create_training_needs_other.sql
+🔧 [syncproo***] Applying migration: 0110_seed_initial_released_form_versions.sql
+✅ [syncproo***] Applied: 0110_create_training_needs_other.sql
+🔧 [syncproo***] Applying migration: 0110_seed_initial_released_form_versions.sql
+✅ [syncproo***] Applied: 0110_create_training_needs_other.sql
+🔧 [syncproo***] Applying migration: 0110_seed_initial_released_form_versions.sql
+✅ [syncproo***] Applied: 0110_seed_initial_released_form_versions.sql
+🔧 [syncproo***] Applying migration: 0111_create_training_needs_source_overlay.sql
+✅ [syncproo***] Applied: 0110_seed_initial_released_form_versions.sql
+🔧 [syncproo***] Applying migration: 0111_create_training_needs_source_overlay.sql
+✅ [syncproo***] Applied: 0110_seed_initial_released_form_versions.sql
+🔧 [syncproo***] Applying migration: 0111_create_training_needs_source_overlay.sql
+✅ [syncproo***] Applied: 0111_create_training_needs_source_overlay.sql
+🔧 [syncproo***] Applying migration: 0111_reset_crew_appraisal_form_versions.sql
+✅ [syncproo***] Applied: 0111_create_training_needs_source_overlay.sql
+🔧 [syncproo***] Applying migration: 0111_reset_crew_appraisal_form_versions.sql
+✅ [syncproo***] Applied: 0111_create_training_needs_source_overlay.sql
+🔧 [syncproo***] Applying migration: 0111_reset_crew_appraisal_form_versions.sql
+✅ [syncproo***] Applied: 0111_reset_crew_appraisal_form_versions.sql
+🔧 [syncproo***] Applying migration: 0113_add_form_version_to_appraisal_results_v2.sql
+✅ [syncproo***] Applied: 0111_reset_crew_appraisal_form_versions.sql
+🔧 [syncproo***] Applying migration: 0113_add_form_version_to_appraisal_results_v2.sql
+✅ [syncproo***] Applied: 0111_reset_crew_appraisal_form_versions.sql
+🔧 [syncproo***] Applying migration: 0113_add_form_version_to_appraisal_results_v2.sql
+✅ [syncproo***] Applied: 0113_add_form_version_to_appraisal_results_v2.sql
+🔧 [syncproo***] Applying migration: 0114_cleanup_appraisal_corresponding_in_db_placeholder.sql
+✅ [syncproo***] Applied: 0113_add_form_version_to_appraisal_results_v2.sql
+🔧 [syncproo***] Applying migration: 0114_cleanup_appraisal_corresponding_in_db_placeholder.sql
+✅ [syncproo***] Applied: 0113_add_form_version_to_appraisal_results_v2.sql
+🔧 [syncproo***] Applying migration: 0114_cleanup_appraisal_corresponding_in_db_placeholder.sql
+✅ [syncproo***] Applied: 0114_cleanup_appraisal_corresponding_in_db_placeholder.sql
+🔧 [syncproo***] Applying migration: 0115_add_crew_terminations.sql
+✅ [syncproo***] Applied: 0114_cleanup_appraisal_corresponding_in_db_placeholder.sql
+🔧 [syncproo***] Applying migration: 0115_add_crew_terminations.sql
+✅ [syncproo***] Applied: 0114_cleanup_appraisal_corresponding_in_db_placeholder.sql
+🔧 [syncproo***] Applying migration: 0115_add_crew_terminations.sql
+✅ [syncproo***] Applied: 0115_add_crew_terminations.sql
+🔧 [syncproo***] Applying migration: 0116_crew_terminations_fk.sql
+✅ [syncproo***] Applied: 0115_add_crew_terminations.sql
+🔧 [syncproo***] Applying migration: 0116_crew_terminations_fk.sql
+✅ [syncproo***] Applied: 0115_add_crew_terminations.sql
+🔧 [syncproo***] Applying migration: 0116_crew_terminations_fk.sql
+✅ [syncproo***] Applied: 0116_crew_terminations_fk.sql
+🔧 [syncproo***] Applying migration: 0117_add_phase1_rbac_menus.sql
+✅ [syncproo***] Applied: 0117_add_phase1_rbac_menus.sql
+🔧 [syncproo***] Applying migration: 0118_add_promo_suitability_tables.sql
+✅ [syncproo***] Applied: 0116_crew_terminations_fk.sql
+🔧 [syncproo***] Applying migration: 0117_add_phase1_rbac_menus.sql
+✅ [syncproo***] Applied: 0117_add_phase1_rbac_menus.sql
+🔧 [syncproo***] Applying migration: 0118_add_promo_suitability_tables.sql
+✅ [syncproo***] Applied: 0116_crew_terminations_fk.sql
+🔧 [syncproo***] Applying migration: 0117_add_phase1_rbac_menus.sql
+✅ [syncproo***] Applied: 0117_add_phase1_rbac_menus.sql
+🔧 [syncproo***] Applying migration: 0118_add_promo_suitability_tables.sql
+✅ [syncproo***] Applied: 0118_add_promo_suitability_tables.sql
+🔧 [syncproo***] Applying migration: 0119_add_promo_suitability_master_uuids.sql
+✅ [syncproo***] Applied: 0118_add_promo_suitability_tables.sql
+🔧 [syncproo***] Applying migration: 0119_add_promo_suitability_master_uuids.sql
+✅ [syncproo***] Applied: 0119_add_promo_suitability_master_uuids.sql
+🔧 [syncproo***] Applying migration: 0120_consolidate_promo_suitability.sql
+✅ [syncproo***] Applied: 0119_add_promo_suitability_master_uuids.sql
+🔧 [syncproo***] Applying migration: 0120_consolidate_promo_suitability.sql
+✅ [syncproo***] Applied: 0118_add_promo_suitability_tables.sql
+🔧 [syncproo***] Applying migration: 0119_add_promo_suitability_master_uuids.sql
+✅ [syncproo***] Applied: 0119_add_promo_suitability_master_uuids.sql
+🔧 [syncproo***] Applying migration: 0120_consolidate_promo_suitability.sql
+✅ [syncproo***] Applied: 0120_consolidate_promo_suitability.sql
+🔧 [syncproo***] Applying migration: 0121_cleanup_stale_a3_training_defaults.sql
+✅ [syncproo***] Applied: 0120_consolidate_promo_suitability.sql
+🔧 [syncproo***] Applying migration: 0121_cleanup_stale_a3_training_defaults.sql
+✅ [syncproo***] Applied: 0121_cleanup_stale_a3_training_defaults.sql
+🔧 [syncproo***] Applying migration: 0122_backfill_f2_recommendation_answers.sql
+✅ [syncproo***] Applied: 0121_cleanup_stale_a3_training_defaults.sql
+🔧 [syncproo***] Applying migration: 0122_backfill_f2_recommendation_answers.sql
+✅ [syncproo***] Applied: 0122_backfill_f2_recommendation_answers.sql
+🔧 [syncproo***] Applying migration: 0123_appraisal_lock_form.sql
+✅ [syncproo***] Applied: 0122_backfill_f2_recommendation_answers.sql
+🔧 [syncproo***] Applying migration: 0123_appraisal_lock_form.sql
+✅ [syncproo***] Applied: 0123_appraisal_lock_form.sql
+🔧 [syncproo***] Applying migration: 0124_appraisal_training_needs_source.sql
+✅ [syncproo***] Applied: 0123_appraisal_lock_form.sql
+🔧 [syncproo***] Applying migration: 0124_appraisal_training_needs_source.sql
+✅ [syncproo***] Applied: 0124_appraisal_training_needs_source.sql
+🔧 [syncproo***] Applying migration: 0125_appraisal_training_needs_corresponding_in_db.sql
+✅ [syncproo***] Applied: 0124_appraisal_training_needs_source.sql
+🔧 [syncproo***] Applying migration: 0125_appraisal_training_needs_corresponding_in_db.sql
+✅ [syncproo***] Applied: 0125_appraisal_training_needs_corresponding_in_db.sql
+🔧 [syncproo***] Applying migration: 0126_backfill_appraisal_vessel_uuid.sql
+✅ [syncproo***] Applied: 0125_appraisal_training_needs_corresponding_in_db.sql
+🔧 [syncproo***] Applying migration: 0126_backfill_appraisal_vessel_uuid.sql
+✅ [syncproo***] Applied: 0126_backfill_appraisal_vessel_uuid.sql
+🔧 [syncproo***] Applying migration: 0127_backfill_promotion_vessel_uuid.sql
+✅ [syncproo***] Applied: 0126_backfill_appraisal_vessel_uuid.sql
+🔧 [syncproo***] Applying migration: 0127_backfill_promotion_vessel_uuid.sql
+✅ [syncproo***] Applied: 0127_backfill_promotion_vessel_uuid.sql
+🔧 [syncproo***] Applying migration: 0128_add_recruitment_date.sql
+✅ [syncproo***] Applied: 0127_backfill_promotion_vessel_uuid.sql
+🔧 [syncproo***] Applying migration: 0128_add_recruitment_date.sql
+✅ [syncproo***] Applied: 0120_consolidate_promo_suitability.sql
+🔧 [syncproo***] Applying migration: 0121_cleanup_stale_a3_training_defaults.sql
+✅ [syncproo***] Applied: 0128_add_recruitment_date.sql
+🔧 [syncproo***] Applying migration: 0129_add_screening_date_to_recruitment_candidates_v2.sql
+✅ [syncproo***] Applied: 0128_add_recruitment_date.sql
+🔧 [syncproo***] Applying migration: 0129_add_screening_date_to_recruitment_candidates_v2.sql
+✅ [syncproo***] Applied: 0121_cleanup_stale_a3_training_defaults.sql
+🔧 [syncproo***] Applying migration: 0122_backfill_f2_recommendation_answers.sql
+✅ [syncproo***] Applied: 0122_backfill_f2_recommendation_answers.sql
+🔧 [syncproo***] Applying migration: 0123_appraisal_lock_form.sql
+✅ [syncproo***] Applied: 0123_appraisal_lock_form.sql
+🔧 [syncproo***] Applying migration: 0124_appraisal_training_needs_source.sql
+✅ [syncproo***] Applied: 0124_appraisal_training_needs_source.sql
+🔧 [syncproo***] Applying migration: 0125_appraisal_training_needs_corresponding_in_db.sql
+✅ [syncproo***] Applied: 0129_add_screening_date_to_recruitment_candidates_v2.sql
+🔧 [syncproo***] Applying migration: 0130_add_is_lock_form_to_promotion_reviews_v2.sql
+✅ [syncproo***] Applied: 0129_add_screening_date_to_recruitment_candidates_v2.sql
+🔧 [syncproo***] Applying migration: 0130_add_is_lock_form_to_promotion_reviews_v2.sql
+✅ [syncproo***] Applied: 0125_appraisal_training_needs_corresponding_in_db.sql
+🔧 [syncproo***] Applying migration: 0126_backfill_appraisal_vessel_uuid.sql
+✅ [syncproo***] Applied: 0130_add_is_lock_form_to_promotion_reviews_v2.sql
+🔧 [syncproo***] Applying migration: 0131_create_briefing_debriefing_v2_tables.sql
+✅ [syncproo***] Applied: 0130_add_is_lock_form_to_promotion_reviews_v2.sql
+🔧 [syncproo***] Applying migration: 0131_create_briefing_debriefing_v2_tables.sql
+✅ [syncproo***] Applied: 0126_backfill_appraisal_vessel_uuid.sql
+🔧 [syncproo***] Applying migration: 0127_backfill_promotion_vessel_uuid.sql
+✅ [syncproo***] Applied: 0127_backfill_promotion_vessel_uuid.sql
+🔧 [syncproo***] Applying migration: 0128_add_recruitment_date.sql
+✅ [syncproo***] Applied: 0128_add_recruitment_date.sql
+🔧 [syncproo***] Applying migration: 0129_add_screening_date_to_recruitment_candidates_v2.sql
+✅ [syncproo***] Applied: 0129_add_screening_date_to_recruitment_candidates_v2.sql
+🔧 [syncproo***] Applying migration: 0130_add_is_lock_form_to_promotion_reviews_v2.sql
+✅ [syncproo***] Applied: 0130_add_is_lock_form_to_promotion_reviews_v2.sql
+🔧 [syncproo***] Applying migration: 0131_create_briefing_debriefing_v2_tables.sql
+✅ [syncproo***] Applied: 0131_create_briefing_debriefing_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0132_create_test_cases_v2_table.sql
+✅ [syncproo***] Applied: 0131_create_briefing_debriefing_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0132_create_test_cases_v2_table.sql
+✅ [syncproo***] Applied: 0131_create_briefing_debriefing_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0132_create_test_cases_v2_table.sql
+✅ [syncproo***] Applied: 0132_create_test_cases_v2_table.sql
+🔧 [syncproo***] Applying migration: 0133_test_cases_v2_area_feature_constraints_menu.sql
+✅ [syncproo***] Applied: 0132_create_test_cases_v2_table.sql
+🔧 [syncproo***] Applying migration: 0133_test_cases_v2_area_feature_constraints_menu.sql
+✅ [syncproo***] Applied: 0133_test_cases_v2_area_feature_constraints_menu.sql
+🔧 [syncproo***] Applying migration: 0134_test_cases_v2_pms_fields.sql
+✅ [syncproo***] Applied: 0133_test_cases_v2_area_feature_constraints_menu.sql
+🔧 [syncproo***] Applying migration: 0134_test_cases_v2_pms_fields.sql
+✅ [syncproo***] Applied: 0132_create_test_cases_v2_table.sql
+🔧 [syncproo***] Applying migration: 0133_test_cases_v2_area_feature_constraints_menu.sql
+✅ [syncproo***] Applied: 0134_test_cases_v2_pms_fields.sql
+🔧 [syncproo***] Applying migration: 0135_test_cases_v2_deregister_menu.sql
+✅ [syncproo***] Applied: 0134_test_cases_v2_pms_fields.sql
+🔧 [syncproo***] Applying migration: 0135_test_cases_v2_deregister_menu.sql
+✅ [syncproo***] Applied: 0135_test_cases_v2_deregister_menu.sql
+🔧 [syncproo***] Applying migration: 0136_add_promo_execution_ledger.sql
+✅ [syncproo***] Applied: 0135_test_cases_v2_deregister_menu.sql
+🔧 [syncproo***] Applying migration: 0136_add_promo_execution_ledger.sql
+✅ [syncproo***] Applied: 0133_test_cases_v2_area_feature_constraints_menu.sql
+🔧 [syncproo***] Applying migration: 0134_test_cases_v2_pms_fields.sql
+✅ [syncproo***] Applied: 0134_test_cases_v2_pms_fields.sql
+🔧 [syncproo***] Applying migration: 0135_test_cases_v2_deregister_menu.sql
+✅ [syncproo***] Applied: 0135_test_cases_v2_deregister_menu.sql
+🔧 [syncproo***] Applying migration: 0136_add_promo_execution_ledger.sql
+✅ [syncproo***] Applied: 0136_add_promo_execution_ledger.sql
+🔧 [syncproo***] Applying migration: 0137_create_alerts_v2_tables.sql
+✅ [syncproo***] Applied: 0136_add_promo_execution_ledger.sql
+🔧 [syncproo***] Applying migration: 0137_create_alerts_v2_tables.sql
+✅ [syncproo***] Applied: 0136_add_promo_execution_ledger.sql
+🔧 [syncproo***] Applying migration: 0137_create_alerts_v2_tables.sql
+✅ [syncproo***] Applied: 0137_create_alerts_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0138_rh_records_per_rank_promotion.sql
+✅ [syncproo***] Applied: 0137_create_alerts_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0138_rh_records_per_rank_promotion.sql
+✅ [syncproo***] Applied: 0138_rh_records_per_rank_promotion.sql
+🔧 [syncproo***] Applying migration: 0139_add_admin_accept_to_vessel_planning.sql
+✅ [syncproo***] Applied: 0138_rh_records_per_rank_promotion.sql
+🔧 [syncproo***] Applying migration: 0139_add_admin_accept_to_vessel_planning.sql
+✅ [syncproo***] Applied: 0139_add_admin_accept_to_vessel_planning.sql
+🔧 [syncproo***] Applying migration: 0140_create_accounts_v2_tables.sql
+✅ [syncproo***] Applied: 0139_add_admin_accept_to_vessel_planning.sql
+🔧 [syncproo***] Applying migration: 0140_create_accounts_v2_tables.sql
+✅ [syncproo***] Applied: 0137_create_alerts_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0138_rh_records_per_rank_promotion.sql
+✅ [syncproo***] Applied: 0138_rh_records_per_rank_promotion.sql
+🔧 [syncproo***] Applying migration: 0139_add_admin_accept_to_vessel_planning.sql
+✅ [syncproo***] Applied: 0139_add_admin_accept_to_vessel_planning.sql
+🔧 [syncproo***] Applying migration: 0140_create_accounts_v2_tables.sql
+✅ [syncproo***] Applied: 0140_create_accounts_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0141_add_account_rbac_menus.sql
+✅ [syncproo***] Applied: 0140_create_accounts_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0141_add_account_rbac_menus.sql
+✅ [syncproo***] Applied: 0141_add_account_rbac_menus.sql
+🔧 [syncproo***] Applying migration: 0142_seed_accounts_pay_elements.sql
+✅ [syncproo***] Applied: 0141_add_account_rbac_menus.sql
+🔧 [syncproo***] Applying migration: 0142_seed_accounts_pay_elements.sql
+✅ [syncproo***] Applied: 0142_seed_accounts_pay_elements.sql
+🔧 [syncproo***] Applying migration: 0143_accounts_unique_constraints.sql
+✅ [syncproo***] Applied: 0142_seed_accounts_pay_elements.sql
+🔧 [syncproo***] Applying migration: 0143_accounts_unique_constraints.sql
+✅ [syncproo***] Applied: 0143_accounts_unique_constraints.sql
+🔧 [syncproo***] Applying migration: 0144_create_accounts_payruns_v2.sql
+✅ [syncproo***] Applied: 0140_create_accounts_v2_tables.sql
+🔧 [syncproo***] Applying migration: 0141_add_account_rbac_menus.sql
+✅ [syncproo***] Applied: 0141_add_account_rbac_menus.sql
+🔧 [syncproo***] Applying migration: 0142_seed_accounts_pay_elements.sql
+✅ [syncproo***] Applied: 0143_accounts_unique_constraints.sql
+🔧 [syncproo***] Applying migration: 0144_create_accounts_payruns_v2.sql
+✅ [syncproo***] Applied: 0142_seed_accounts_pay_elements.sql
+🔧 [syncproo***] Applying migration: 0143_accounts_unique_constraints.sql
+✅ [syncproo***] Applied: 0143_accounts_unique_constraints.sql
+🔧 [syncproo***] Applying migration: 0144_create_accounts_payruns_v2.sql
+✅ [syncproo***] Applied: 0144_create_accounts_payruns_v2.sql
+🔧 [syncproo***] Applying migration: 0145_seed_accounts_dummy_data.sql
+✅ [syncproo***] Applied: 0144_create_accounts_payruns_v2.sql
+🔧 [syncproo***] Applying migration: 0145_seed_accounts_dummy_data.sql
+✅ [syncproo***] Applied: 0144_create_accounts_payruns_v2.sql
+🔧 [syncproo***] Applying migration: 0145_seed_accounts_dummy_data.sql
+✅ [syncproo***] Applied: 0145_seed_accounts_dummy_data.sql
+🔧 [syncproo***] Applying migration: 0146_fix_accounts_dummy_contract_values.sql
+✅ [syncproo***] Applied: 0145_seed_accounts_dummy_data.sql
+🔧 [syncproo***] Applying migration: 0146_fix_accounts_dummy_contract_values.sql
+✅ [syncproo***] Applied: 0146_fix_accounts_dummy_contract_values.sql
+🔧 [syncproo***] Applying migration: 0147_create_promo_checklist_attachments_table.sql
+✅ [syncproo***] Applied: 0146_fix_accounts_dummy_contract_values.sql
+🔧 [syncproo***] Applying migration: 0147_create_promo_checklist_attachments_table.sql
+✅ [syncproo***] Applied: 0145_seed_accounts_dummy_data.sql
+🔧 [syncproo***] Applying migration: 0146_fix_accounts_dummy_contract_values.sql
+✅ [syncproo***] Applied: 0146_fix_accounts_dummy_contract_values.sql
+🔧 [syncproo***] Applying migration: 0147_create_promo_checklist_attachments_table.sql
+✅ [syncproo***] Applied: 0147_create_promo_checklist_attachments_table.sql
+🔧 [syncproo***] Applying migration: 0148_migrate_promotions_json_to_table.sql
+✅ [syncproo***] Applied: 0147_create_promo_checklist_attachments_table.sql
+🔧 [syncproo***] Applying migration: 0148_migrate_promotions_json_to_table.sql
+✅ [syncproo***] Applied: 0148_migrate_promotions_json_to_table.sql
+🔧 [syncproo***] Applying migration: 0149_rename_da_filename_to_file_name.sql
+✅ [syncproo***] Applied: 0148_migrate_promotions_json_to_table.sql
+🔧 [syncproo***] Applying migration: 0149_rename_da_filename_to_file_name.sql
+✅ [syncproo***] Applied: 0147_create_promo_checklist_attachments_table.sql
+🔧 [syncproo***] Applying migration: 0148_migrate_promotions_json_to_table.sql
+✅ [syncproo***] Applied: 0149_rename_da_filename_to_file_name.sql
+🔧 [syncproo***] Applying migration: 0150_add_updated_at_triggers.sql
+✅ [syncproo***] Applied: 0149_rename_da_filename_to_file_name.sql
+🔧 [syncproo***] Applying migration: 0150_add_updated_at_triggers.sql
+✅ [syncproo***] Applied: 0148_migrate_promotions_json_to_table.sql
+🔧 [syncproo***] Applying migration: 0149_rename_da_filename_to_file_name.sql
+✅ [syncproo***] Applied: 0149_rename_da_filename_to_file_name.sql
+🔧 [syncproo***] Applying migration: 0150_add_updated_at_triggers.sql
+✅ [syncproo***] Applied: 0150_add_updated_at_triggers.sql
+🔧 [syncproo***] Applying migration: 0151_add_da_lock_unlock.sql
+✅ [syncproo***] Applied: 0150_add_updated_at_triggers.sql
+🔧 [syncproo***] Applying migration: 0151_add_da_lock_unlock.sql
+✅ [syncproo***] Applied: 0151_add_da_lock_unlock.sql
+🔧 [syncproo***] Applying migration: 0152_rename_da_lock_unlock_display.sql
+✅ [syncproo***] Applied: 0150_add_updated_at_triggers.sql
+🔧 [syncproo***] Applying migration: 0151_add_da_lock_unlock.sql
+✅ [syncproo***] Applied: 0151_add_da_lock_unlock.sql
+🔧 [syncproo***] Applying migration: 0152_rename_da_lock_unlock_display.sql
+✅ [syncproo***] Applied: 0151_add_da_lock_unlock.sql
+🔧 [syncproo***] Applying migration: 0152_rename_da_lock_unlock_display.sql
+✅ [syncproo***] Applied: 0152_rename_da_lock_unlock_display.sql
+🔧 [syncproo***] Applying migration: 0153_create_master_training_status.sql
+✅ [syncproo***] Applied: 0152_rename_da_lock_unlock_display.sql
+🔧 [syncproo***] Applying migration: 0153_create_master_training_status.sql
+✅ [syncproo***] Applied: 0152_rename_da_lock_unlock_display.sql
+🔧 [syncproo***] Applying migration: 0153_create_master_training_status.sql
+✅ [syncproo***] Applied: 0153_create_master_training_status.sql
+🔧 [syncproo***] Applying migration: 0154_add_training_status_master_entry.sql
+✅ [syncproo***] Applied: 0153_create_master_training_status.sql
+🔧 [syncproo***] Applying migration: 0154_add_training_status_master_entry.sql
+✅ [syncproo***] Applied: 0153_create_master_training_status.sql
+🔧 [syncproo***] Applying migration: 0154_add_training_status_master_entry.sql
+✅ [syncproo***] Applied: 0154_add_training_status_master_entry.sql
+🔧 [syncproo***] Applying migration: 0155_create_master_training_category.sql
+✅ [syncproo***] Applied: 0154_add_training_status_master_entry.sql
+🔧 [syncproo***] Applying migration: 0155_create_master_training_category.sql
+✅ [syncproo***] Applied: 0154_add_training_status_master_entry.sql
+🔧 [syncproo***] Applying migration: 0155_create_master_training_category.sql
+✅ [syncproo***] Applied: 0155_create_master_training_category.sql
+🔧 [syncproo***] Applying migration: 0156_add_training_category_master_entry.sql
+✅ [syncproo***] Applied: 0155_create_master_training_category.sql
+🔧 [syncproo***] Applying migration: 0156_add_training_category_master_entry.sql
+✅ [syncproo***] Applied: 0156_add_training_category_master_entry.sql
+🔧 [syncproo***] Applying migration: 0157_add_status_to_b7_training_items.sql
+✅ [syncproo***] Applied: 0155_create_master_training_category.sql
+🔧 [syncproo***] Applying migration: 0156_add_training_category_master_entry.sql
+✅ [syncproo***] Applied: 0156_add_training_category_master_entry.sql
+🔧 [syncproo***] Applying migration: 0157_add_status_to_b7_training_items.sql
+✅ [syncproo***] Applied: 0156_add_training_category_master_entry.sql
+🔧 [syncproo***] Applying migration: 0157_add_status_to_b7_training_items.sql
+✅ [syncproo***] Applied: 0157_add_status_to_b7_training_items.sql
+🔧 [syncproo***] Applying migration: 0158_add_corresponding_in_db_to_overlay.sql
+✅ [syncproo***] Applied: 0157_add_status_to_b7_training_items.sql
+🔧 [syncproo***] Applying migration: 0158_add_corresponding_in_db_to_overlay.sql
+✅ [syncproo***] Applied: 0157_add_status_to_b7_training_items.sql
+🔧 [syncproo***] Applying migration: 0158_add_corresponding_in_db_to_overlay.sql
+✅ [syncproo***] Applied: 0158_add_corresponding_in_db_to_overlay.sql
+🔧 [syncproo***] Applying migration: 0159_add_identified_by_uuid_to_training_needs.sql
+✅ [syncproo***] Applied: 0158_add_corresponding_in_db_to_overlay.sql
+🔧 [syncproo***] Applying migration: 0159_add_identified_by_uuid_to_training_needs.sql
+✅ [syncproo***] Applied: 0158_add_corresponding_in_db_to_overlay.sql
+🔧 [syncproo***] Applying migration: 0159_add_identified_by_uuid_to_training_needs.sql
+✅ [syncproo***] Applied: 0159_add_identified_by_uuid_to_training_needs.sql
+🔧 [syncproo***] Applying migration: 0160_add_da_history_menu.sql
+✅ [syncproo***] Applied: 0159_add_identified_by_uuid_to_training_needs.sql
+🔧 [syncproo***] Applying migration: 0160_add_da_history_menu.sql
+✅ [syncproo***] Applied: 0159_add_identified_by_uuid_to_training_needs.sql
+🔧 [syncproo***] Applying migration: 0160_add_da_history_menu.sql
+✅ [syncproo***] Applied: 0160_add_da_history_menu.sql
+🔧 [syncproo***] Applying migration: 0161_add_sign_off_reason_to_sea_service.sql
+✅ [syncproo***] Applied: 0160_add_da_history_menu.sql
+🔧 [syncproo***] Applying migration: 0161_add_sign_off_reason_to_sea_service.sql
+✅ [syncproo***] Applied: 0160_add_da_history_menu.sql
+🔧 [syncproo***] Applying migration: 0161_add_sign_off_reason_to_sea_service.sql
+✅ [syncproo***] Applied: 0161_add_sign_off_reason_to_sea_service.sql
+🔧 [syncproo***] Applying migration: 0162_accounts_schema_rebuild.sql
+✅ [syncproo***] Applied: 0161_add_sign_off_reason_to_sea_service.sql
+🔧 [syncproo***] Applying migration: 0162_accounts_schema_rebuild.sql
+✅ [syncproo***] Applied: 0161_add_sign_off_reason_to_sea_service.sql
+🔧 [syncproo***] Applying migration: 0162_accounts_schema_rebuild.sql
+✅ [syncproo***] Applied: 0162_accounts_schema_rebuild.sql
+🔧 [syncproo***] Applying migration: 0163_accounts_amendments.sql
+✅ [syncproo***] Applied: 0162_accounts_schema_rebuild.sql
+🔧 [syncproo***] Applying migration: 0163_accounts_amendments.sql
+✅ [syncproo***] Applied: 0163_accounts_amendments.sql
+🔧 [syncproo***] Applying migration: 0164_accounts_rbac_reconcile.sql
+✅ [syncproo***] Applied: 0162_accounts_schema_rebuild.sql
+🔧 [syncproo***] Applying migration: 0163_accounts_amendments.sql
+✅ [syncproo***] Applied: 0164_accounts_rbac_reconcile.sql
+🔧 [syncproo***] Applying migration: 0165_accounts_engine_prep.sql
+✅ [syncproo***] Applied: 0165_accounts_engine_prep.sql
+🔧 [syncproo***] Applying migration: 0166_accounts_payroll_run_prep.sql
+✅ [syncproo***] Applied: 0163_accounts_amendments.sql
+🔧 [syncproo***] Applying migration: 0164_accounts_rbac_reconcile.sql
+✅ [syncproo***] Applied: 0166_accounts_payroll_run_prep.sql
+🔧 [syncproo***] Applying migration: 0167_accounts_payroll_rbac.sql
+✅ [syncproo***] Applied: 0167_accounts_payroll_rbac.sql
+🔧 [syncproo***] Applying migration: 0168_accounts_settlements.sql
+✅ [syncproo***] Applied: 0164_accounts_rbac_reconcile.sql
+🔧 [syncproo***] Applying migration: 0165_accounts_engine_prep.sql
+✅ [syncproo***] Applied: 0163_accounts_amendments.sql
+🔧 [syncproo***] Applying migration: 0164_accounts_rbac_reconcile.sql
+✅ [syncproo***] Applied: 0165_accounts_engine_prep.sql
+🔧 [syncproo***] Applying migration: 0166_accounts_payroll_run_prep.sql
+✅ [syncproo***] Applied: 0164_accounts_rbac_reconcile.sql
+🔧 [syncproo***] Applying migration: 0165_accounts_engine_prep.sql
+✅ [syncproo***] Applied: 0165_accounts_engine_prep.sql
+🔧 [syncproo***] Applying migration: 0166_accounts_payroll_run_prep.sql
+✅ [syncproo***] Applied: 0166_accounts_payroll_run_prep.sql
+🔧 [syncproo***] Applying migration: 0167_accounts_payroll_rbac.sql
+✅ [syncproo***] Applied: 0167_accounts_payroll_rbac.sql
+🔧 [syncproo***] Applying migration: 0168_accounts_settlements.sql
+✅ [syncproo***] Applied: 0166_accounts_payroll_run_prep.sql
+🔧 [syncproo***] Applying migration: 0167_accounts_payroll_rbac.sql
+✅ [syncproo***] Applied: 0167_accounts_payroll_rbac.sql
+🔧 [syncproo***] Applying migration: 0168_accounts_settlements.sql
+✅ [syncproo***] Applied: 0168_accounts_settlements.sql
+🔧 [syncproo***] Applying migration: 0169_accounts_settlements_rbac.sql
+✅ [syncproo***] Applied: 0169_accounts_settlements_rbac.sql
+🔧 [syncproo***] Applying migration: 0170_vessel_submission_ctm.sql
+✅ [syncproo***] Applied: 0170_vessel_submission_ctm.sql
+🔧 [syncproo***] Applying migration: 0171_vessel_portage_rbac.sql
+✅ [syncproo***] Applied: 0171_vessel_portage_rbac.sql
+🔧 [syncproo***] Applying migration: 0172_allotments_cash_bond.sql
+✅ [syncproo***] Applied: 0168_accounts_settlements.sql
+🔧 [syncproo***] Applying migration: 0169_accounts_settlements_rbac.sql
+✅ [syncproo***] Applied: 0169_accounts_settlements_rbac.sql
+🔧 [syncproo***] Applying migration: 0170_vessel_submission_ctm.sql
+✅ [syncproo***] Applied: 0170_vessel_submission_ctm.sql
+🔧 [syncproo***] Applying migration: 0171_vessel_portage_rbac.sql
+✅ [syncproo***] Applied: 0171_vessel_portage_rbac.sql
+🔧 [syncproo***] Applying migration: 0172_allotments_cash_bond.sql
+✅ [syncproo***] Applied: 0168_accounts_settlements.sql
+🔧 [syncproo***] Applying migration: 0169_accounts_settlements_rbac.sql
+✅ [syncproo***] Applied: 0169_accounts_settlements_rbac.sql
+🔧 [syncproo***] Applying migration: 0170_vessel_submission_ctm.sql
+✅ [syncproo***] Applied: 0170_vessel_submission_ctm.sql
+🔧 [syncproo***] Applying migration: 0171_vessel_portage_rbac.sql
+✅ [syncproo***] Applied: 0171_vessel_portage_rbac.sql
+🔧 [syncproo***] Applying migration: 0172_allotments_cash_bond.sql
+✅ [syncproo***] Applied: 0172_allotments_cash_bond.sql
+🔧 [syncproo***] Applying migration: 0173_allotments_cash_bond_rbac.sql
+✅ [syncproo***] Applied: 0173_allotments_cash_bond_rbac.sql
+🔧 [syncproo***] Applying migration: 0174_gl_wages_payable_code.sql
+✅ [syncproo***] Applied: 0174_gl_wages_payable_code.sql
+🔧 [syncproo***] Applying migration: 0175_accounts_reports_rbac.sql
+✅ [syncproo***] Applied: 0175_accounts_reports_rbac.sql
+🔧 [syncproo***] Applying migration: 0176_add_attachment_ref.sql
+✅ [syncproo***] Applied: 0176_add_attachment_ref.sql
+🔧 [syncproo***] Applying migration: 0177_add_source_to_b7_training_items.sql
+✅ [syncproo***] Applied: 0172_allotments_cash_bond.sql
+🔧 [syncproo***] Applying migration: 0173_allotments_cash_bond_rbac.sql
+✅ [syncproo***] Applied: 0177_add_source_to_b7_training_items.sql
+🔧 [syncproo***] Applying migration: 0178_add_source_to_cand_visas.sql
+✅ [syncproo***] Applied: 0173_allotments_cash_bond_rbac.sql
+🔧 [syncproo***] Applying migration: 0174_gl_wages_payable_code.sql
+✅ [syncproo***] Applied: 0178_add_source_to_cand_visas.sql
+🔧 [syncproo***] Applying migration: 0178_backfill_wage_scale_vessel_type_uuid.sql
+✅ [syncproo***] Applied: 0174_gl_wages_payable_code.sql
+🔧 [syncproo***] Applying migration: 0175_accounts_reports_rbac.sql
+✅ [syncproo***] Applied: 0175_accounts_reports_rbac.sql
+🔧 [syncproo***] Applying migration: 0176_add_attachment_ref.sql
+✅ [syncproo***] Applied: 0172_allotments_cash_bond.sql
+🔧 [syncproo***] Applying migration: 0173_allotments_cash_bond_rbac.sql
+✅ [syncproo***] Applied: 0176_add_attachment_ref.sql
+🔧 [syncproo***] Applying migration: 0177_add_source_to_b7_training_items.sql
+✅ [syncproo***] Applied: 0173_allotments_cash_bond_rbac.sql
+🔧 [syncproo***] Applying migration: 0174_gl_wages_payable_code.sql
+✅ [syncproo***] Applied: 0174_gl_wages_payable_code.sql
+🔧 [syncproo***] Applying migration: 0175_accounts_reports_rbac.sql
+✅ [syncproo***] Applied: 0178_backfill_wage_scale_vessel_type_uuid.sql
+🔧 [syncproo***] Applying migration: 0179_add_appr_reviewers_v2.sql
+✅ [syncproo***] Applied: 0177_add_source_to_b7_training_items.sql
+🔧 [syncproo***] Applying migration: 0178_add_source_to_cand_visas.sql
+✅ [syncproo***] Applied: 0178_add_source_to_cand_visas.sql
+🔧 [syncproo***] Applying migration: 0178_backfill_wage_scale_vessel_type_uuid.sql
+✅ [syncproo***] Applied: 0175_accounts_reports_rbac.sql
+🔧 [syncproo***] Applying migration: 0176_add_attachment_ref.sql
+✅ [syncproo***] Applied: 0176_add_attachment_ref.sql
+🔧 [syncproo***] Applying migration: 0177_add_source_to_b7_training_items.sql
+✅ [syncproo***] Applied: 0177_add_source_to_b7_training_items.sql
+🔧 [syncproo***] Applying migration: 0178_add_source_to_cand_visas.sql
+✅ [syncproo***] Applied: 0178_backfill_wage_scale_vessel_type_uuid.sql
+🔧 [syncproo***] Applying migration: 0179_add_appr_reviewers_v2.sql
+✅ [syncproo***] Applied: 0178_add_source_to_cand_visas.sql
+🔧 [syncproo***] Applying migration: 0178_backfill_wage_scale_vessel_type_uuid.sql
+✅ [syncproo***] Applied: 0178_backfill_wage_scale_vessel_type_uuid.sql
+🔧 [syncproo***] Applying migration: 0179_add_appr_reviewers_v2.sql
+✅ [syncproo***] Applied: 0179_add_appr_reviewers_v2.sql
+🔧 [syncproo***] Applying migration: 0180_add_user_uuid_is_assigned_to_office_reviews.sql
+✅ [syncproo***] Applied: 0179_add_appr_reviewers_v2.sql
+🔧 [syncproo***] Applying migration: 0180_add_user_uuid_is_assigned_to_office_reviews.sql
+✅ [syncproo***] Applied: 0180_add_user_uuid_is_assigned_to_office_reviews.sql
+🔧 [syncproo***] Applying migration: 0181_add_email_sent_at_to_office_reviews.sql
+✅ [syncproo***] Applied: 0180_add_user_uuid_is_assigned_to_office_reviews.sql
+🔧 [syncproo***] Applying migration: 0181_add_email_sent_at_to_office_reviews.sql
+✅ [syncproo***] Applied: 0179_add_appr_reviewers_v2.sql
+🔧 [syncproo***] Applying migration: 0180_add_user_uuid_is_assigned_to_office_reviews.sql
+✅ [syncproo***] Applied: 0181_add_email_sent_at_to_office_reviews.sql
+🔧 [syncproo***] Applying migration: 0182_unique_live_engagement_per_assignment.sql
+✅ [syncproo***] Applied: 0181_add_email_sent_at_to_office_reviews.sql
+🔧 [syncproo***] Applying migration: 0182_unique_live_engagement_per_assignment.sql
+✅ [syncproo***] Applied: 0180_add_user_uuid_is_assigned_to_office_reviews.sql
+🔧 [syncproo***] Applying migration: 0181_add_email_sent_at_to_office_reviews.sql
+✅ [syncproo***] Applied: 0181_add_email_sent_at_to_office_reviews.sql
+🔧 [syncproo***] Applying migration: 0182_unique_live_engagement_per_assignment.sql
+✅ [syncproo***] Applied: 0182_unique_live_engagement_per_assignment.sql
+🔧 [syncproo***] Applying migration: 0183_ctm_opening_carried_from_period.sql
+✅ [syncproo***] Applied: 0182_unique_live_engagement_per_assignment.sql
+🔧 [syncproo***] Applying migration: 0183_ctm_opening_carried_from_period.sql
+✅ [syncproo***] Applied: 0182_unique_live_engagement_per_assignment.sql
+🔧 [syncproo***] Applying migration: 0183_ctm_opening_carried_from_period.sql
+✅ [syncproo***] Applied: 0183_ctm_opening_carried_from_period.sql
+🔧 [syncproo***] Applying migration: 0184_seniority_anchor_confirmed.sql
+✅ [syncproo***] Applied: 0183_ctm_opening_carried_from_period.sql
+🔧 [syncproo***] Applying migration: 0184_seniority_anchor_confirmed.sql
+✅ [syncproo***] Applied: 0183_ctm_opening_carried_from_period.sql
+🔧 [syncproo***] Applying migration: 0184_seniority_anchor_confirmed.sql
+✅ [syncproo***] Applied: 0184_seniority_anchor_confirmed.sql
+🔧 [syncproo***] Applying migration: 0185_vessel_portage_category_tabs.sql
+✅ [syncproo***] Applied: 0184_seniority_anchor_confirmed.sql
+🔧 [syncproo***] Applying migration: 0185_vessel_portage_category_tabs.sql
+✅ [syncproo***] Applied: 0184_seniority_anchor_confirmed.sql
+🔧 [syncproo***] Applying migration: 0185_vessel_portage_category_tabs.sql
+✅ [syncproo***] Applied: 0185_vessel_portage_category_tabs.sql
+🔧 [syncproo***] Applying migration: 0186_allotments_cash_menu_merge.sql
+✅ [syncproo***] Applied: 0185_vessel_portage_category_tabs.sql
+🔧 [syncproo***] Applying migration: 0186_allotments_cash_menu_merge.sql
+✅ [syncproo***] Applied: 0185_vessel_portage_category_tabs.sql
+🔧 [syncproo***] Applying migration: 0186_allotments_cash_menu_merge.sql
+✅ [syncproo***] Applied: 0186_allotments_cash_menu_merge.sql
+🔧 [syncproo***] Applying migration: 0187_contracts_menu_and_manual_end_date.sql
+✅ [syncproo***] Applied: 0186_allotments_cash_menu_merge.sql
+🔧 [syncproo***] Applying migration: 0187_contracts_menu_and_manual_end_date.sql
+✅ [syncproo***] Applied: 0186_allotments_cash_menu_merge.sql
+🔧 [syncproo***] Applying migration: 0187_contracts_menu_and_manual_end_date.sql
+✅ [syncproo***] Applied: 0187_contracts_menu_and_manual_end_date.sql
+🔧 [syncproo***] Applying migration: 0188_add_travel_payroll_date_columns.sql
+✅ [syncproo***] Applied: 0187_contracts_menu_and_manual_end_date.sql
+🔧 [syncproo***] Applying migration: 0188_add_travel_payroll_date_columns.sql
+✅ [syncproo***] Applied: 0187_contracts_menu_and_manual_end_date.sql
+🔧 [syncproo***] Applying migration: 0188_add_travel_payroll_date_columns.sql
+✅ [syncproo***] Applied: 0188_add_travel_payroll_date_columns.sql
+🔧 [syncproo***] Applying migration: 0189_add_form_version_to_promotion_reviews_v2.sql
+✅ [syncproo***] Applied: 0188_add_travel_payroll_date_columns.sql
+🔧 [syncproo***] Applying migration: 0189_add_form_version_to_promotion_reviews_v2.sql
+✅ [syncproo***] Applied: 0188_add_travel_payroll_date_columns.sql
+🔧 [syncproo***] Applying migration: 0189_add_form_version_to_promotion_reviews_v2.sql
+✅ [syncproo***] Applied: 0189_add_form_version_to_promotion_reviews_v2.sql
+🔧 [syncproo***] Applying migration: 0190_unpin_unsubmitted_promotion_reviews.sql
+✅ [syncproo***] Applied: 0189_add_form_version_to_promotion_reviews_v2.sql
+🔧 [syncproo***] Applying migration: 0190_unpin_unsubmitted_promotion_reviews.sql
+✅ [syncproo***] Applied: 0189_add_form_version_to_promotion_reviews_v2.sql
+🔧 [syncproo***] Applying migration: 0190_unpin_unsubmitted_promotion_reviews.sql
+✅ [syncproo***] Applied: 0190_unpin_unsubmitted_promotion_reviews.sql
+🔧 [syncproo***] Applying migration: 0191_add_vessel_api_fields_and_cache.sql
+✅ [syncproo***] Applied: 0190_unpin_unsubmitted_promotion_reviews.sql
+🔧 [syncproo***] Applying migration: 0191_add_vessel_api_fields_and_cache.sql
+✅ [syncproo***] Applied: 0190_unpin_unsubmitted_promotion_reviews.sql
+🔧 [syncproo***] Applying migration: 0191_add_vessel_api_fields_and_cache.sql
+✅ [syncproo***] Applied: 0191_add_vessel_api_fields_and_cache.sql
+🔧 [syncproo***] Applying migration: 0192_add_is_active_is_deleted_to_master_vessels.sql
+✅ [syncproo***] Applied: 0191_add_vessel_api_fields_and_cache.sql
+🔧 [syncproo***] Applying migration: 0192_add_is_active_is_deleted_to_master_vessels.sql
+✅ [syncproo***] Applied: 0192_add_is_active_is_deleted_to_master_vessels.sql
+🔧 [syncproo***] Applying migration: 0193_add_vessel_ids_to_master_users.sql
+✅ [syncproo***] Applied: 0192_add_is_active_is_deleted_to_master_vessels.sql
+🔧 [syncproo***] Applying migration: 0193_add_vessel_ids_to_master_users.sql
+✅ [syncproo***] Applied: 0191_add_vessel_api_fields_and_cache.sql
+🔧 [syncproo***] Applying migration: 0192_add_is_active_is_deleted_to_master_vessels.sql
+✅ [syncproo***] Applied: 0192_add_is_active_is_deleted_to_master_vessels.sql
+🔧 [syncproo***] Applying migration: 0193_add_vessel_ids_to_master_users.sql
+✅ [syncproo***] Applied: 0193_add_vessel_ids_to_master_users.sql
+🔧 [syncproo***] Applying migration: 0194_compliance_screening.sql
+✅ [syncproo***] Applied: 0193_add_vessel_ids_to_master_users.sql
+🔧 [syncproo***] Applying migration: 0194_compliance_screening.sql
+✅ [syncproo***] Applied: 0193_add_vessel_ids_to_master_users.sql
+🔧 [syncproo***] Applying migration: 0194_compliance_screening.sql
+✅ [syncproo***] Applied: 0194_compliance_screening.sql
+🔧 [syncproo***] Applying migration: 0195_add_selected_position_to_promotion_reviews_v2.sql
+✅ [syncproo***] Applied: 0194_compliance_screening.sql
+🔧 [syncproo***] Applying migration: 0195_add_selected_position_to_promotion_reviews_v2.sql
+✅ [syncproo***] Applied: 0194_compliance_screening.sql
+🔧 [syncproo***] Applying migration: 0195_add_selected_position_to_promotion_reviews_v2.sql
+✅ [syncproo***] Applied: 0195_add_selected_position_to_promotion_reviews_v2.sql
+🔧 [syncproo***] Applying migration: 0195_add_vessel_detail_fields.sql
+✅ [syncproo***] Applied: 0195_add_selected_position_to_promotion_reviews_v2.sql
+🔧 [syncproo***] Applying migration: 0195_add_vessel_detail_fields.sql
+✅ [syncproo***] Applied: 0195_add_selected_position_to_promotion_reviews_v2.sql
+🔧 [syncproo***] Applying migration: 0195_add_vessel_detail_fields.sql
+✅ [syncproo***] Applied: 0195_add_vessel_detail_fields.sql
+🔧 [syncproo***] Applying migration: 0196_add_crew_sea_service_vessel_details.sql
+✅ [syncproo***] Applied: 0195_add_vessel_detail_fields.sql
+🔧 [syncproo***] Applying migration: 0196_add_crew_sea_service_vessel_details.sql
+✅ [syncproo***] Applied: 0195_add_vessel_detail_fields.sql
+🔧 [syncproo***] Applying migration: 0196_add_crew_sea_service_vessel_details.sql
+✅ [syncproo***] Applied: 0196_add_crew_sea_service_vessel_details.sql
+🔧 [syncproo***] Applying migration: 0196_enforce_form_version_pin_contract.sql
+✅ [syncproo***] Applied: 0196_add_crew_sea_service_vessel_details.sql
+🔧 [syncproo***] Applying migration: 0196_enforce_form_version_pin_contract.sql
+✅ [syncproo***] Applied: 0196_add_crew_sea_service_vessel_details.sql
+🔧 [syncproo***] Applying migration: 0196_enforce_form_version_pin_contract.sql
+✅ [syncproo***] Applied: 0196_enforce_form_version_pin_contract.sql
+🔧 [syncproo***] Applying migration: 0197_add_engine_type_power_to_master_vessels.sql
+✅ [syncproo***] Applied: 0196_enforce_form_version_pin_contract.sql
+🔧 [syncproo***] Applying migration: 0197_add_engine_type_power_to_master_vessels.sql
+✅ [syncproo***] Applied: 0196_enforce_form_version_pin_contract.sql
+🔧 [syncproo***] Applying migration: 0197_add_engine_type_power_to_master_vessels.sql
+✅ [syncproo***] Applied: 0197_add_engine_type_power_to_master_vessels.sql
+🔧 [syncproo***] Applying migration: 0197_create_shared_configurable_forms_tables.sql
+✅ [syncproo***] Applied: 0197_add_engine_type_power_to_master_vessels.sql
+🔧 [syncproo***] Applying migration: 0197_create_shared_configurable_forms_tables.sql
+✅ [syncproo***] Applied: 0197_add_engine_type_power_to_master_vessels.sql
+🔧 [syncproo***] Applying migration: 0197_create_shared_configurable_forms_tables.sql
+✅ [syncproo***] Applied: 0197_create_shared_configurable_forms_tables.sql
+🔧 [syncproo***] Applying migration: 0198_add_officer_matrix_label_to_license_dce.sql
+✅ [syncproo***] Applied: 0197_create_shared_configurable_forms_tables.sql
+🔧 [syncproo***] Applying migration: 0198_add_officer_matrix_label_to_license_dce.sql
+✅ [syncproo***] Applied: 0198_add_officer_matrix_label_to_license_dce.sql
+🔧 [syncproo***] Applying migration: 0198_seed_shared_configurable_forms.sql
+✅ [syncproo***] Applied: 0198_add_officer_matrix_label_to_license_dce.sql
+🔧 [syncproo***] Applying migration: 0198_seed_shared_configurable_forms.sql
+✅ [syncproo***] Applied: 0197_create_shared_configurable_forms_tables.sql
+🔧 [syncproo***] Applying migration: 0198_add_officer_matrix_label_to_license_dce.sql
+✅ [syncproo***] Applied: 0198_add_officer_matrix_label_to_license_dce.sql
+🔧 [syncproo***] Applying migration: 0198_seed_shared_configurable_forms.sql
+✅ [syncproo***] Applied: 0198_seed_shared_configurable_forms.sql
+🔧 [syncproo***] Applying migration: 0199_correct_shared_configurable_form_parts.sql
+✅ [syncproo***] Applied: 0198_seed_shared_configurable_forms.sql
+🔧 [syncproo***] Applying migration: 0199_correct_shared_configurable_form_parts.sql
+✅ [syncproo***] Applied: 0198_seed_shared_configurable_forms.sql
+🔧 [syncproo***] Applying migration: 0199_correct_shared_configurable_form_parts.sql
+✅ [syncproo***] Applied: 0199_correct_shared_configurable_form_parts.sql
+🔧 [syncproo***] Applying migration: 0199_create_master_travel_document_types.sql
+✅ [syncproo***] Applied: 0199_correct_shared_configurable_form_parts.sql
+🔧 [syncproo***] Applying migration: 0199_create_master_travel_document_types.sql
+✅ [syncproo***] Applied: 0199_correct_shared_configurable_form_parts.sql
+🔧 [syncproo***] Applying migration: 0199_create_master_travel_document_types.sql
+✅ [syncproo***] Applied: 0199_create_master_travel_document_types.sql
+🔧 [syncproo***] Applying migration: 0200_add_travel_document_type_master_entry.sql
+✅ [syncproo***] Applied: 0199_create_master_travel_document_types.sql
+🔧 [syncproo***] Applying migration: 0200_add_travel_document_type_master_entry.sql
+✅ [syncproo***] Applied: 0200_add_travel_document_type_master_entry.sql
+🔧 [syncproo***] Applying migration: 0200_form_version_option_sets.sql
+✅ [syncproo***] Applied: 0200_add_travel_document_type_master_entry.sql
+🔧 [syncproo***] Applying migration: 0200_form_version_option_sets.sql
+✅ [syncproo***] Applied: 0199_create_master_travel_document_types.sql
+🔧 [syncproo***] Applying migration: 0200_add_travel_document_type_master_entry.sql
+✅ [syncproo***] Applied: 0200_add_travel_document_type_master_entry.sql
+🔧 [syncproo***] Applying migration: 0200_form_version_option_sets.sql
+✅ [syncproo***] Applied: 0200_form_version_option_sets.sql
+🔧 [syncproo***] Applying migration: 0201_create_crew_reactivations.sql
+✅ [syncproo***] Applied: 0200_form_version_option_sets.sql
+🔧 [syncproo***] Applying migration: 0201_create_crew_reactivations.sql
+✅ [syncproo***] Applied: 0200_form_version_option_sets.sql
+🔧 [syncproo***] Applying migration: 0201_create_crew_reactivations.sql
+✅ [syncproo***] Applied: 0201_create_crew_reactivations.sql
+🔧 [syncproo***] Applying migration: 0201_option_set_endpoint_labels.sql
+✅ [syncproo***] Applied: 0201_create_crew_reactivations.sql
+🔧 [syncproo***] Applying migration: 0201_option_set_endpoint_labels.sql
+✅ [syncproo***] Applied: 0201_create_crew_reactivations.sql
+🔧 [syncproo***] Applying migration: 0201_option_set_endpoint_labels.sql
+✅ [syncproo***] Applied: 0201_option_set_endpoint_labels.sql
+🔧 [syncproo***] Applying migration: 0202_backfill_training_attachment_ref.sql
+✅ [syncproo***] Applied: 0201_option_set_endpoint_labels.sql
+🔧 [syncproo***] Applying migration: 0202_backfill_training_attachment_ref.sql
+✅ [syncproo***] Applied: 0201_option_set_endpoint_labels.sql
+🔧 [syncproo***] Applying migration: 0202_backfill_training_attachment_ref.sql
+✅ [syncproo***] Applied: 0202_backfill_training_attachment_ref.sql
+🔧 [syncproo***] Applying migration: 0202_create_crew_briefing_submission_tables.sql
+✅ [syncproo***] Applied: 0202_backfill_training_attachment_ref.sql
+🔧 [syncproo***] Applying migration: 0202_create_crew_briefing_submission_tables.sql
+✅ [syncproo***] Applied: 0202_backfill_training_attachment_ref.sql
+🔧 [syncproo***] Applying migration: 0202_create_crew_briefing_submission_tables.sql
+✅ [syncproo***] Applied: 0202_create_crew_briefing_submission_tables.sql
+🔧 [syncproo***] Applying migration: 0203_add_crew_briefing_signature_attachment_fk.sql
+✅ [syncproo***] Applied: 0202_create_crew_briefing_submission_tables.sql
+🔧 [syncproo***] Applying migration: 0203_add_crew_briefing_signature_attachment_fk.sql
+✅ [syncproo***] Applied: 0202_create_crew_briefing_submission_tables.sql
+🔧 [syncproo***] Applying migration: 0203_add_crew_briefing_signature_attachment_fk.sql
+✅ [syncproo***] Applied: 0203_add_crew_briefing_signature_attachment_fk.sql
+🔧 [syncproo***] Applying migration: 0204_soft_delete_duplicate_access_control_roles.sql
+✅ [syncproo***] Applied: 0204_soft_delete_duplicate_access_control_roles.sql
+🔧 [syncproo***] Applying migration: 0205_seed_missing_shared_form_skeletons.sql
+✅ [syncproo***] Applied: 0203_add_crew_briefing_signature_attachment_fk.sql
+🔧 [syncproo***] Applying migration: 0204_soft_delete_duplicate_access_control_roles.sql
+✅ [syncproo***] Applied: 0203_add_crew_briefing_signature_attachment_fk.sql
+🔧 [syncproo***] Applying migration: 0204_soft_delete_duplicate_access_control_roles.sql
+✅ [syncproo***] Applied: 0204_soft_delete_duplicate_access_control_roles.sql
+🔧 [syncproo***] Applying migration: 0205_seed_missing_shared_form_skeletons.sql
+✅ [syncproo***] Applied: 0204_soft_delete_duplicate_access_control_roles.sql
+🔧 [syncproo***] Applying migration: 0205_seed_missing_shared_form_skeletons.sql
+✅ [syncproo***] Applied: 0205_seed_missing_shared_form_skeletons.sql
+🔧 [syncproo***] Applying migration: 0206_add_master_data_entries_officer_matrix_schema.sql
+✅ [syncproo***] Applied: 0205_seed_missing_shared_form_skeletons.sql
+🔧 [syncproo***] Applying migration: 0206_add_master_data_entries_officer_matrix_schema.sql
+✅ [syncproo***] Applied: 0205_seed_missing_shared_form_skeletons.sql
+🔧 [syncproo***] Applying migration: 0206_add_master_data_entries_officer_matrix_schema.sql
+✅ [syncproo***] Applied: 0206_add_master_data_entries_officer_matrix_schema.sql
+🔧 [syncproo***] Applying migration: 0207_support_officer_seafarer_section_signatures.sql
+✅ [syncproo***] Applied: 0206_add_master_data_entries_officer_matrix_schema.sql
+🔧 [syncproo***] Applying migration: 0207_support_officer_seafarer_section_signatures.sql
+✅ [syncproo***] Applied: 0206_add_master_data_entries_officer_matrix_schema.sql
+🔧 [syncproo***] Applying migration: 0207_support_officer_seafarer_section_signatures.sql
+✅ [syncproo***] Applied: 0207_support_officer_seafarer_section_signatures.sql
+🔧 [syncproo***] Applying migration: 0208_link_briefing_submission_to_g1.sql
+✅ [syncproo***] Applied: 0207_support_officer_seafarer_section_signatures.sql
+🔧 [syncproo***] Applying migration: 0208_link_briefing_submission_to_g1.sql
+✅ [syncproo***] Applied: 0207_support_officer_seafarer_section_signatures.sql
+🔧 [syncproo***] Applying migration: 0208_link_briefing_submission_to_g1.sql
+✅ [syncproo***] Applied: 0208_link_briefing_submission_to_g1.sql
+🔧 [syncproo***] Applying migration: 0209_create_crew_interview_submissions.sql
+✅ [syncproo***] Applied: 0208_link_briefing_submission_to_g1.sql
+🔧 [syncproo***] Applying migration: 0209_create_crew_interview_submissions.sql
+✅ [syncproo***] Applied: 0208_link_briefing_submission_to_g1.sql
+🔧 [syncproo***] Applying migration: 0209_create_crew_interview_submissions.sql
+✅ [syncproo***] Applied: 0209_create_crew_interview_submissions.sql
+🔧 [syncproo***] Applying migration: 0210_add_crew_interview_office_review_audit.sql
+✅ [syncproo***] Applied: 0210_add_crew_interview_office_review_audit.sql
+🔧 [syncproo***] Applying migration: 0211_create_crew_debriefing_submissions.sql
+✅ [syncproo***] Applied: 0209_create_crew_interview_submissions.sql
+🔧 [syncproo***] Applying migration: 0210_add_crew_interview_office_review_audit.sql
+✅ [syncproo***] Applied: 0209_create_crew_interview_submissions.sql
+🔧 [syncproo***] Applying migration: 0210_add_crew_interview_office_review_audit.sql
+✅ [syncproo***] Applied: 0210_add_crew_interview_office_review_audit.sql
+🔧 [syncproo***] Applying migration: 0211_create_crew_debriefing_submissions.sql
+✅ [syncproo***] Applied: 0210_add_crew_interview_office_review_audit.sql
+🔧 [syncproo***] Applying migration: 0211_create_crew_debriefing_submissions.sql
+✅ [syncproo***] Applied: 0211_create_crew_debriefing_submissions.sql
+🔧 [syncproo***] Applying migration: 0212_add_office_advance_write_off_period.sql
+✅ [syncproo***] Applied: 0212_add_office_advance_write_off_period.sql
+🔧 [syncproo***] Applying migration: 0212_version_owned_form_parts.sql
+✅ [syncproo***] Applied: 0211_create_crew_debriefing_submissions.sql
+🔧 [syncproo***] Applying migration: 0212_add_office_advance_write_off_period.sql
+✅ [syncproo***] Applied: 0212_add_office_advance_write_off_period.sql
+🔧 [syncproo***] Applying migration: 0212_version_owned_form_parts.sql
+✅ [syncproo***] Applied: 0211_create_crew_debriefing_submissions.sql
+🔧 [syncproo***] Applying migration: 0212_add_office_advance_write_off_period.sql
+✅ [syncproo***] Applied: 0212_add_office_advance_write_off_period.sql
+🔧 [syncproo***] Applying migration: 0212_version_owned_form_parts.sql
+✅ [syncproo***] Applied: 0212_version_owned_form_parts.sql
+🔧 [syncproo***] Applying migration: 0213_constrain_form_category.sql
+✅ [syncproo***] Applied: 0212_version_owned_form_parts.sql
+🔧 [syncproo***] Applying migration: 0213_constrain_form_category.sql
+✅ [syncproo***] Applied: 0213_constrain_form_category.sql
+🔧 [syncproo***] Applying migration: 0214_company_form_description_archive.sql
+✅ [syncproo***] Applied: 0213_constrain_form_category.sql
+🔧 [syncproo***] Applying migration: 0214_company_form_description_archive.sql
+✅ [syncproo***] Applied: 0214_company_form_description_archive.sql
+🔧 [syncproo***] Applying migration: 0215_add_company_form_content_points.sql
+✅ [syncproo***] Applied: 0214_company_form_description_archive.sql
+🔧 [syncproo***] Applying migration: 0215_add_company_form_content_points.sql
+✅ [syncproo***] Applied: 0215_add_company_form_content_points.sql
+🔧 [syncproo***] Applying migration: 0216_company_form_system_fields.sql
+✅ [syncproo***] Applied: 0215_add_company_form_content_points.sql
+🔧 [syncproo***] Applying migration: 0216_company_form_system_fields.sql
+✅ [syncproo***] Applied: 0216_company_form_system_fields.sql
+🔧 [syncproo***] Applying migration: 0217_link_reliever_assignments.sql
+✅ [syncproo***] Applied: 0216_company_form_system_fields.sql
+🔧 [syncproo***] Applying migration: 0217_link_reliever_assignments.sql
+✅ [syncproo***] Applied: 0212_version_owned_form_parts.sql
+🔧 [syncproo***] Applying migration: 0213_constrain_form_category.sql
+✅ [syncproo***] Applied: 0213_constrain_form_category.sql
+🔧 [syncproo***] Applying migration: 0214_company_form_description_archive.sql
+✅ [syncproo***] Applied: 0214_company_form_description_archive.sql
+🔧 [syncproo***] Applying migration: 0215_add_company_form_content_points.sql
+✅ [syncproo***] Applied: 0215_add_company_form_content_points.sql
+🔧 [syncproo***] Applying migration: 0216_company_form_system_fields.sql
+✅ [syncproo***] Applied: 0217_link_reliever_assignments.sql
+🔧 [syncproo***] Applying migration: 0218_enforce_unique_reliever_assignment_link.sql
+✅ [syncproo***] Applied: 0216_company_form_system_fields.sql
+🔧 [syncproo***] Applying migration: 0217_link_reliever_assignments.sql
+✅ [syncproo***] Applied: 0217_link_reliever_assignments.sql
+🔧 [syncproo***] Applying migration: 0218_enforce_unique_reliever_assignment_link.sql
+✅ [syncproo***] Applied: 0218_enforce_unique_reliever_assignment_link.sql
+🔧 [syncproo***] Applying migration: 0219_assignment_identity_and_type_constraint.sql
+✅ [syncproo***] Applied: 0218_enforce_unique_reliever_assignment_link.sql
+🔧 [syncproo***] Applying migration: 0219_assignment_identity_and_type_constraint.sql
+✅ [syncproo***] Applied: 0217_link_reliever_assignments.sql
+🔧 [syncproo***] Applying migration: 0218_enforce_unique_reliever_assignment_link.sql
+✅ [syncproo***] Applied: 0219_assignment_identity_and_type_constraint.sql
+🔧 [syncproo***] Applying migration: 0220_remove_inferred_incumbent_links.sql
+✅ [syncproo***] Applied: 0219_assignment_identity_and_type_constraint.sql
+🔧 [syncproo***] Applying migration: 0220_remove_inferred_incumbent_links.sql
+✅ [syncproo***] Applied: 0220_remove_inferred_incumbent_links.sql
+🔧 [syncproo***] Applying migration: 0221_incumbent_assignment_reconciliation_audit.sql
+✅ [syncproo***] Applied: 0220_remove_inferred_incumbent_links.sql
+🔧 [syncproo***] Applying migration: 0221_incumbent_assignment_reconciliation_audit.sql
+✅ [syncproo***] Applied: 0218_enforce_unique_reliever_assignment_link.sql
+🔧 [syncproo***] Applying migration: 0219_assignment_identity_and_type_constraint.sql
+✅ [syncproo***] Applied: 0219_assignment_identity_and_type_constraint.sql
+🔧 [syncproo***] Applying migration: 0220_remove_inferred_incumbent_links.sql
+✅ [syncproo***] Applied: 0220_remove_inferred_incumbent_links.sql
+🔧 [syncproo***] Applying migration: 0221_incumbent_assignment_reconciliation_audit.sql
+✅ [syncproo***] Applied: 0221_incumbent_assignment_reconciliation_audit.sql
+🔧 [syncproo***] Applying migration: 0222_backfill_exclusive_current_incumbents.sql
+✅ [syncproo***] Applied: 0221_incumbent_assignment_reconciliation_audit.sql
+🔧 [syncproo***] Applying migration: 0222_backfill_exclusive_current_incumbents.sql
+✅ [syncproo***] Applied: 0222_backfill_exclusive_current_incumbents.sql
+🔧 [syncproo***] Applying migration: 0223_unlinked_reliever_clear_audit.sql
+✅ [syncproo***] Applied: 0222_backfill_exclusive_current_incumbents.sql
+🔧 [syncproo***] Applying migration: 0223_unlinked_reliever_clear_audit.sql
+✅ [syncproo***] Applied: 0221_incumbent_assignment_reconciliation_audit.sql
+🔧 [syncproo***] Applying migration: 0222_backfill_exclusive_current_incumbents.sql
+✅ [syncproo***] Applied: 0222_backfill_exclusive_current_incumbents.sql
+🔧 [syncproo***] Applying migration: 0223_unlinked_reliever_clear_audit.sql
+✅ [syncproo***] Applied: 0223_unlinked_reliever_clear_audit.sql
+🔧 [syncproo***] Applying migration: 0224_guard_crew_assignment_vessel_uuid.sql
+✅ [syncproo***] Applied: 0223_unlinked_reliever_clear_audit.sql
+🔧 [syncproo***] Applying migration: 0224_guard_crew_assignment_vessel_uuid.sql
+✅ [syncproo***] Applied: 0224_guard_crew_assignment_vessel_uuid.sql
+🔧 [syncproo***] Applying migration: 0225_lock_assignment_vessel_master_against_soft_delete.sql
+✅ [syncproo***] Applied: 0224_guard_crew_assignment_vessel_uuid.sql
+🔧 [syncproo***] Applying migration: 0225_lock_assignment_vessel_master_against_soft_delete.sql
+✅ [syncproo***] Applied: 0223_unlinked_reliever_clear_audit.sql
+🔧 [syncproo***] Applying migration: 0224_guard_crew_assignment_vessel_uuid.sql
+✅ [syncproo***] Applied: 0225_lock_assignment_vessel_master_against_soft_delete.sql
+🔧 [syncproo***] Applying migration: 0226_company_form_stages_and_submissions.sql
+✅ [syncproo***] Applied: 0225_lock_assignment_vessel_master_against_soft_delete.sql
+🔧 [syncproo***] Applying migration: 0226_company_form_stages_and_submissions.sql
+✅ [syncproo***] Applied: 0224_guard_crew_assignment_vessel_uuid.sql
+🔧 [syncproo***] Applying migration: 0225_lock_assignment_vessel_master_against_soft_delete.sql
+✅ [syncproo***] Applied: 0225_lock_assignment_vessel_master_against_soft_delete.sql
+🔧 [syncproo***] Applying migration: 0226_company_form_stages_and_submissions.sql
+✅ [syncproo***] Applied: 0226_company_form_stages_and_submissions.sql
+🔧 [syncproo***] Applying migration: 0227_company_form_seafarer_responsibility.sql
+✅ [syncproo***] Applied: 0226_company_form_stages_and_submissions.sql
+🔧 [syncproo***] Applying migration: 0227_company_form_seafarer_responsibility.sql
+✅ [syncproo***] Applied: 0227_company_form_seafarer_responsibility.sql
+🔧 [syncproo***] Applying migration: 0228_company_form_officer_designation.sql
+✅ [syncproo***] Applied: 0226_company_form_stages_and_submissions.sql
+🔧 [syncproo***] Applying migration: 0227_company_form_seafarer_responsibility.sql
+✅ [syncproo***] Applied: 0227_company_form_seafarer_responsibility.sql
+🔧 [syncproo***] Applying migration: 0228_company_form_officer_designation.sql
+✅ [syncproo***] Applied: 0227_company_form_seafarer_responsibility.sql
+🔧 [syncproo***] Applying migration: 0228_company_form_officer_designation.sql
+✅ [syncproo***] Applied: 0228_company_form_officer_designation.sql
+🔧 [syncproo***] Applying migration: 0229_company_form_submission_signing_and_voiding.sql
+✅ [syncproo***] Applied: 0228_company_form_officer_designation.sql
+🔧 [syncproo***] Applying migration: 0229_company_form_submission_signing_and_voiding.sql
+✅ [syncproo***] Applied: 0228_company_form_officer_designation.sql
+🔧 [syncproo***] Applying migration: 0229_company_form_submission_signing_and_voiding.sql
+✅ [syncproo***] Applied: 0229_company_form_submission_signing_and_voiding.sql
+🔧 [syncproo***] Applying migration: 0230_company_form_readable_snapshots.sql
+✅ [syncproo***] Applied: 0229_company_form_submission_signing_and_voiding.sql
+🔧 [syncproo***] Applying migration: 0230_company_form_readable_snapshots.sql
+✅ [syncproo***] Applied: 0229_company_form_submission_signing_and_voiding.sql
+🔧 [syncproo***] Applying migration: 0230_company_form_readable_snapshots.sql
+✅ [syncproo***] Applied: 0230_company_form_readable_snapshots.sql
+🔧 [syncproo***] Applying migration: 0231_company_form_vessel_management.sql
+✅ [syncproo***] Applied: 0230_company_form_readable_snapshots.sql
+🔧 [syncproo***] Applying migration: 0231_company_form_vessel_management.sql
+✅ [syncproo***] Applied: 0230_company_form_readable_snapshots.sql
+🔧 [syncproo***] Applying migration: 0231_company_form_vessel_management.sql
+✅ [syncproo***] Applied: 0231_company_form_vessel_management.sql
+🔧 [syncproo***] Applying migration: 0232_company_form_signature_subject_provenance.sql
+✅ [syncproo***] Applied: 0231_company_form_vessel_management.sql
+🔧 [syncproo***] Applying migration: 0232_company_form_signature_subject_provenance.sql
+✅ [syncproo***] Applied: 0231_company_form_vessel_management.sql
+🔧 [syncproo***] Applying migration: 0232_company_form_signature_subject_provenance.sql
+✅ [syncproo***] Applied: 0232_company_form_signature_subject_provenance.sql
+🔧 [syncproo***] Applying migration: 0233_resource_action_permissions.sql
+✅ [syncproo***] Applied: 0232_company_form_signature_subject_provenance.sql
+🔧 [syncproo***] Applying migration: 0233_resource_action_permissions.sql
+✅ [syncproo***] Applied: 0232_company_form_signature_subject_provenance.sql
+🔧 [syncproo***] Applying migration: 0233_resource_action_permissions.sql
+✅ [syncproo***] Applied: 0233_resource_action_permissions.sql
+🔧 [syncproo***] Applying migration: 0234_company_form_permission_upgrade.sql
+✅ [syncproo***] Applied: 0233_resource_action_permissions.sql
+🔧 [syncproo***] Applying migration: 0234_company_form_permission_upgrade.sql
+✅ [syncproo***] Applied: 0233_resource_action_permissions.sql
+🔧 [syncproo***] Applying migration: 0234_company_form_permission_upgrade.sql
+✅ [syncproo***] Applied: 0234_company_form_permission_upgrade.sql
+🔧 [syncproo***] Applying migration: 0235_preserve_company_grants_on_role_sync.sql
+✅ [syncproo***] Applied: 0234_company_form_permission_upgrade.sql
+🔧 [syncproo***] Applying migration: 0235_preserve_company_grants_on_role_sync.sql
+✅ [syncproo***] Applied: 0234_company_form_permission_upgrade.sql
+🔧 [syncproo***] Applying migration: 0235_preserve_company_grants_on_role_sync.sql
+✅ [syncproo***] Applied: 0235_preserve_company_grants_on_role_sync.sql
+🔧 [syncproo***] Applying migration: 0236_access_control_management.sql
+✅ [syncproo***] Applied: 0235_preserve_company_grants_on_role_sync.sql
+🔧 [syncproo***] Applying migration: 0236_access_control_management.sql
+✅ [syncproo***] Applied: 0235_preserve_company_grants_on_role_sync.sql
+🔧 [syncproo***] Applying migration: 0236_access_control_management.sql
+✅ [syncproo***] Applied: 0236_access_control_management.sql
+🔧 [syncproo***] Applying migration: 0237_company_form_applicability_policy.sql
+✅ [syncproo***] Applied: 0236_access_control_management.sql
+🔧 [syncproo***] Applying migration: 0237_company_form_applicability_policy.sql
+✅ [syncproo***] Applied: 0236_access_control_management.sql
+🔧 [syncproo***] Applying migration: 0237_company_form_applicability_policy.sql
+✅ [syncproo***] Applied: 0237_company_form_applicability_policy.sql
+🔧 [syncproo***] Applying migration: 0238_company_form_policy_idempotency.sql
+✅ [syncproo***] Applied: 0237_company_form_applicability_policy.sql
+🔧 [syncproo***] Applying migration: 0238_company_form_policy_idempotency.sql
+✅ [syncproo***] Applied: 0238_company_form_policy_idempotency.sql
+🔧 [syncproo***] Applying migration: 0239_company_form_release_effective_date.sql
+✅ [syncproo***] Applied: 0238_company_form_policy_idempotency.sql
+🔧 [syncproo***] Applying migration: 0239_company_form_release_effective_date.sql
+✅ [syncproo***] Applied: 0237_company_form_applicability_policy.sql
+🔧 [syncproo***] Applying migration: 0238_company_form_policy_idempotency.sql
+✅ [syncproo***] Applied: 0238_company_form_policy_idempotency.sql
+🔧 [syncproo***] Applying migration: 0239_company_form_release_effective_date.sql
+✅ [syncproo***] Applied: 0239_company_form_release_effective_date.sql
+🔧 [syncproo***] Applying migration: 0240_company_form_release_changes.sql
+✅ [syncproo***] Applied: 0239_company_form_release_effective_date.sql
+🔧 [syncproo***] Applying migration: 0240_company_form_release_changes.sql
+✅ [syncproo***] Applied: 0239_company_form_release_effective_date.sql
+🔧 [syncproo***] Applying migration: 0240_company_form_release_changes.sql
+✅ [syncproo***] Applied: 0240_company_form_release_changes.sql
+🔧 [syncproo***] Applying migration: 0241_crew_assignment_rule_context.sql
+✅ [syncproo***] Applied: 0240_company_form_release_changes.sql
+🔧 [syncproo***] Applying migration: 0241_crew_assignment_rule_context.sql
+✅ [syncproo***] Applied: 0240_company_form_release_changes.sql
+🔧 [syncproo***] Applying migration: 0241_crew_assignment_rule_context.sql
+✅ [syncproo***] Applied: 0241_crew_assignment_rule_context.sql
+🔧 [syncproo***] Applying migration: 0242_company_form_dimension_release_validation.sql
+✅ [syncproo***] Applied: 0241_crew_assignment_rule_context.sql
+🔧 [syncproo***] Applying migration: 0242_company_form_dimension_release_validation.sql
+✅ [syncproo***] Applied: 0241_crew_assignment_rule_context.sql
+🔧 [syncproo***] Applying migration: 0242_company_form_dimension_release_validation.sql
+✅ [syncproo***] Applied: 0242_company_form_dimension_release_validation.sql
+🔧 [syncproo***] Applying migration: 0243_crew_assignment_rank_alias_provenance.sql
+✅ [syncproo***] Applied: 0242_company_form_dimension_release_validation.sql
+🔧 [syncproo***] Applying migration: 0243_crew_assignment_rank_alias_provenance.sql
+✅ [syncproo***] Applied: 0242_company_form_dimension_release_validation.sql
+🔧 [syncproo***] Applying migration: 0243_crew_assignment_rank_alias_provenance.sql
+✅ [syncproo***] Applied: 0243_crew_assignment_rank_alias_provenance.sql
+🔧 [syncproo***] Applying migration: 0244_current_assignment_verified_history.sql
+✅ [syncproo***] Applied: 0243_crew_assignment_rank_alias_provenance.sql
+🔧 [syncproo***] Applying migration: 0244_current_assignment_verified_history.sql
+✅ [syncproo***] Applied: 0243_crew_assignment_rank_alias_provenance.sql
+🔧 [syncproo***] Applying migration: 0244_current_assignment_verified_history.sql
+✅ [syncproo***] Applied: 0244_current_assignment_verified_history.sql
+🔧 [syncproo***] Applying migration: 0245_company_form_requirement_ledger.sql
+✅ [syncproo***] Applied: 0244_current_assignment_verified_history.sql
+🔧 [syncproo***] Applying migration: 0245_company_form_requirement_ledger.sql
+✅ [syncproo***] Applied: 0244_current_assignment_verified_history.sql
+🔧 [syncproo***] Applying migration: 0245_company_form_requirement_ledger.sql
+✅ [syncproo***] Applied: 0245_company_form_requirement_ledger.sql
+🔧 [syncproo***] Applying migration: 0246_requirement_binding_consistency.sql
+✅ [syncproo***] Applied: 0245_company_form_requirement_ledger.sql
+🔧 [syncproo***] Applying migration: 0246_requirement_binding_consistency.sql
+✅ [syncproo***] Applied: 0246_requirement_binding_consistency.sql
+🔧 [syncproo***] Applying migration: 0247_requirement_recheck_audit.sql
+✅ [syncproo***] Applied: 0246_requirement_binding_consistency.sql
+🔧 [syncproo***] Applying migration: 0247_requirement_recheck_audit.sql
+✅ [syncproo***] Applied: 0245_company_form_requirement_ledger.sql
+🔧 [syncproo***] Applying migration: 0246_requirement_binding_consistency.sql
+✅ [syncproo***] Applied: 0247_requirement_recheck_audit.sql
+🔧 [syncproo***] Applying migration: 0248_company_form_stage_events.sql
+✅ [syncproo***] Applied: 0247_requirement_recheck_audit.sql
+🔧 [syncproo***] Applying migration: 0248_company_form_stage_events.sql
+✅ [syncproo***] Applied: 0246_requirement_binding_consistency.sql
+🔧 [syncproo***] Applying migration: 0247_requirement_recheck_audit.sql
+✅ [syncproo***] Applied: 0247_requirement_recheck_audit.sql
+🔧 [syncproo***] Applying migration: 0248_company_form_stage_events.sql
+✅ [syncproo***] Applied: 0248_company_form_stage_events.sql
+🔧 [syncproo***] Applying migration: 0249_company_form_tenant_go_live.sql
+✅ [syncproo***] Applied: 0248_company_form_stage_events.sql
+🔧 [syncproo***] Applying migration: 0249_company_form_tenant_go_live.sql
+✅ [syncproo***] Applied: 0248_company_form_stage_events.sql
+🔧 [syncproo***] Applying migration: 0249_company_form_tenant_go_live.sql
+✅ [syncproo***] Applied: 0249_company_form_tenant_go_live.sql
+🔧 [syncproo***] Applying migration: 0250_rerunnable_verified_service_history.sql
+✅ [syncproo***] Applied: 0249_company_form_tenant_go_live.sql
+🔧 [syncproo***] Applying migration: 0250_rerunnable_verified_service_history.sql
+✅ [syncproo***] Applied: 0249_company_form_tenant_go_live.sql
+🔧 [syncproo***] Applying migration: 0250_rerunnable_verified_service_history.sql
+✅ [syncproo***] Applied: 0250_rerunnable_verified_service_history.sql
+🔧 [syncproo***] Applying migration: 0251_company_form_checklist_override.sql
+✅ [syncproo***] Applied: 0250_rerunnable_verified_service_history.sql
+🔧 [syncproo***] Applying migration: 0251_company_form_checklist_override.sql
+✅ [syncproo***] Applied: 0250_rerunnable_verified_service_history.sql
+🔧 [syncproo***] Applying migration: 0251_company_form_checklist_override.sql
+✅ [syncproo***] Applied: 0251_company_form_checklist_override.sql
+🔧 [syncproo***] Applying migration: 0252_company_form_checklist_write_guard.sql
+✅ [syncproo***] Applied: 0251_company_form_checklist_override.sql
+🔧 [syncproo***] Applying migration: 0252_company_form_checklist_write_guard.sql
+✅ [syncproo***] Applied: 0251_company_form_checklist_override.sql
+🔧 [syncproo***] Applying migration: 0252_company_form_checklist_write_guard.sql
+✅ [syncproo***] Applied: 0252_company_form_checklist_write_guard.sql
+🔧 [syncproo***] Applying migration: 0253_company_form_document_evidence.sql
+✅ [syncproo***] Applied: 0252_company_form_checklist_write_guard.sql
+🔧 [syncproo***] Applying migration: 0253_company_form_document_evidence.sql
+✅ [syncproo***] Applied: 0252_company_form_checklist_write_guard.sql
+🔧 [syncproo***] Applying migration: 0253_company_form_document_evidence.sql
+✅ [syncproo***] Applied: 0253_company_form_document_evidence.sql
+🔧 [syncproo***] Applying migration: 0254_company_form_document_requests.sql
+✅ [syncproo***] Applied: 0253_company_form_document_evidence.sql
+🔧 [syncproo***] Applying migration: 0254_company_form_document_requests.sql
+✅ [syncproo***] Applied: 0253_company_form_document_evidence.sql
+🔧 [syncproo***] Applying migration: 0254_company_form_document_requests.sql
+✅ [syncproo***] Applied: 0254_company_form_document_requests.sql
+🔧 [syncproo***] Applying migration: 0255_company_document_branding.sql
+✅ [syncproo***] Applied: 0254_company_form_document_requests.sql
+🔧 [syncproo***] Applying migration: 0255_company_document_branding.sql
+✅ [syncproo***] Applied: 0254_company_form_document_requests.sql
+🔧 [syncproo***] Applying migration: 0255_company_document_branding.sql
+✅ [syncproo***] Applied: 0255_company_document_branding.sql
+🔧 [syncproo***] Applying migration: 0256_company_document_archive.sql
+✅ [syncproo***] Applied: 0255_company_document_branding.sql
+🔧 [syncproo***] Applying migration: 0256_company_document_archive.sql
+✅ [syncproo***] Applied: 0255_company_document_branding.sql
+🔧 [syncproo***] Applying migration: 0256_company_document_archive.sql
+✅ [syncproo***] Applied: 0256_company_document_archive.sql
+🔧 [syncproo***] Applying migration: 0257_company_document_handover.sql
+✅ [syncproo***] Applied: 0256_company_document_archive.sql
+🔧 [syncproo***] Applying migration: 0257_company_document_handover.sql
+✅ [syncproo***] Applied: 0256_company_document_archive.sql
+🔧 [syncproo***] Applying migration: 0257_company_document_handover.sql
+✅ [syncproo***] Applied: 0257_company_document_handover.sql
+🔧 [syncproo***] Applying migration: 0258_company_document_references.sql
+✅ [syncproo***] Applied: 0257_company_document_handover.sql
+🔧 [syncproo***] Applying migration: 0258_company_document_references.sql
+✅ [syncproo***] Applied: 0257_company_document_handover.sql
+🔧 [syncproo***] Applying migration: 0258_company_document_references.sql
+✅ [syncproo***] Applied: 0258_company_document_references.sql
+🔧 [syncproo***] Applying migration: 0259_company_document_void_notices.sql
+✅ [syncproo***] Applied: 0258_company_document_references.sql
+🔧 [syncproo***] Applying migration: 0259_company_document_void_notices.sql
+✅ [syncproo***] Applied: 0258_company_document_references.sql
+🔧 [syncproo***] Applying migration: 0259_company_document_void_notices.sql
+✅ [syncproo***] Applied: 0259_company_document_void_notices.sql
+🔧 [syncproo***] Applying migration: 0260_training_matrix_equivalents.sql
+✅ [syncproo***] Applied: 0259_company_document_void_notices.sql
+🔧 [syncproo***] Applying migration: 0260_training_matrix_equivalents.sql
+✅ [syncproo***] Applied: 0259_company_document_void_notices.sql
+🔧 [syncproo***] Applying migration: 0260_training_matrix_equivalents.sql
+✅ [syncproo***] Applied: 0260_training_matrix_equivalents.sql
+🔧 [syncproo***] Applying migration: 0261_training_checklist_evidence.sql
+✅ [syncproo***] Applied: 0260_training_matrix_equivalents.sql
+🔧 [syncproo***] Applying migration: 0261_training_checklist_evidence.sql
+✅ [syncproo***] Applied: 0260_training_matrix_equivalents.sql
+🔧 [syncproo***] Applying migration: 0261_training_checklist_evidence.sql
+✅ [syncproo***] Applied: 0261_training_checklist_evidence.sql
+🔧 [syncproo***] Applying migration: 0262_training_checklist_write_guard.sql
+✅ [syncproo***] Applied: 0261_training_checklist_evidence.sql
+🔧 [syncproo***] Applying migration: 0262_training_checklist_write_guard.sql
+✅ [syncproo***] Applied: 0261_training_checklist_evidence.sql
+🔧 [syncproo***] Applying migration: 0262_training_checklist_write_guard.sql
+✅ [syncproo***] Applied: 0262_training_checklist_write_guard.sql
+🔧 [syncproo***] Applying migration: 0263_training_certificate_expiry_policy.sql
+✅ [syncproo***] Applied: 0262_training_checklist_write_guard.sql
+🔧 [syncproo***] Applying migration: 0263_training_certificate_expiry_policy.sql
+✅ [syncproo***] Applied: 0262_training_checklist_write_guard.sql
+🔧 [syncproo***] Applying migration: 0263_training_certificate_expiry_policy.sql
+✅ [syncproo***] Applied: 0263_training_certificate_expiry_policy.sql
+🔧 [syncproo***] Applying migration: 0264_training_compliance_suggestions.sql
+✅ [syncproo***] Applied: 0263_training_certificate_expiry_policy.sql
+🔧 [syncproo***] Applying migration: 0264_training_compliance_suggestions.sql
+✅ [syncproo***] Applied: 0263_training_certificate_expiry_policy.sql
+🔧 [syncproo***] Applying migration: 0264_training_compliance_suggestions.sql
+✅ [syncproo***] Applied: 0264_training_compliance_suggestions.sql
+🔧 [syncproo***] Applying migration: 0265_training_suggestion_lifecycle.sql
+✅ [syncproo***] Applied: 0264_training_compliance_suggestions.sql
+🔧 [syncproo***] Applying migration: 0265_training_suggestion_lifecycle.sql
+✅ [syncproo***] Applied: 0264_training_compliance_suggestions.sql
+🔧 [syncproo***] Applying migration: 0265_training_suggestion_lifecycle.sql
+✅ [syncproo***] Applied: 0265_training_suggestion_lifecycle.sql
+🔧 [syncproo***] Applying migration: 0266_company_form_unfinished_drafts.sql
+✅ [syncproo***] Applied: 0265_training_suggestion_lifecycle.sql
+🔧 [syncproo***] Applying migration: 0266_company_form_unfinished_drafts.sql
+✅ [syncproo***] Applied: 0265_training_suggestion_lifecycle.sql
+🔧 [syncproo***] Applying migration: 0266_company_form_unfinished_drafts.sql
+✅ [syncproo***] Applied: 0266_company_form_unfinished_drafts.sql
+🔧 [syncproo***] Applying migration: 0267_access_audit_actor_name.sql
+✅ [syncproo***] Applied: 0266_company_form_unfinished_drafts.sql
+🔧 [syncproo***] Applying migration: 0267_access_audit_actor_name.sql
+✅ [syncproo***] Applied: 0266_company_form_unfinished_drafts.sql
+🔧 [syncproo***] Applying migration: 0267_access_audit_actor_name.sql
+✅ [syncproo***] Applied: 0267_access_audit_actor_name.sql
+🔧 [syncproo***] Applying migration: 0267_advance_cancelled_period.sql
+✅ [syncproo***] Applied: 0267_access_audit_actor_name.sql
+🔧 [syncproo***] Applying migration: 0267_advance_cancelled_period.sql
+✅ [syncproo***] Applied: 0267_access_audit_actor_name.sql
+🔧 [syncproo***] Applying migration: 0267_advance_cancelled_period.sql
+✅ [syncproo***] Applied: 0267_advance_cancelled_period.sql
+🔧 [syncproo***] Applying migration: 0268_access_audit_affected_role_name.sql
+✅ [syncproo***] Applied: 0267_advance_cancelled_period.sql
+🔧 [syncproo***] Applying migration: 0268_access_audit_affected_role_name.sql
+✅ [syncproo***] Applied: 0267_advance_cancelled_period.sql
+🔧 [syncproo***] Applying migration: 0268_access_audit_affected_role_name.sql
+✅ [syncproo***] Applied: 0268_access_audit_affected_role_name.sql
+🔧 [syncproo***] Applying migration: 0268_wage_revision_rate_protection.sql
+✅ [syncproo***] Applied: 0268_access_audit_affected_role_name.sql
+🔧 [syncproo***] Applying migration: 0268_wage_revision_rate_protection.sql
+✅ [syncproo***] Applied: 0268_access_audit_affected_role_name.sql
+🔧 [syncproo***] Applying migration: 0268_wage_revision_rate_protection.sql
+✅ [syncproo***] Applied: 0268_wage_revision_rate_protection.sql
+🔧 [syncproo***] Applying migration: 0269_access_audit_permission_label.sql
+✅ [syncproo***] Applied: 0268_wage_revision_rate_protection.sql
+🔧 [syncproo***] Applying migration: 0269_access_audit_permission_label.sql
+✅ [syncproo***] Applied: 0268_wage_revision_rate_protection.sql
+🔧 [syncproo***] Applying migration: 0269_access_audit_permission_label.sql
+✅ [syncproo***] Applied: 0269_access_audit_permission_label.sql
+🔧 [syncproo***] Applying migration: 0269_contract_pay_item_rules_version.sql
+✅ [syncproo***] Applied: 0269_access_audit_permission_label.sql
+🔧 [syncproo***] Applying migration: 0269_contract_pay_item_rules_version.sql
+✅ [syncproo***] Applied: 0269_access_audit_permission_label.sql
+🔧 [syncproo***] Applying migration: 0269_contract_pay_item_rules_version.sql
+✅ [syncproo***] Applied: 0269_contract_pay_item_rules_version.sql
+🔧 [syncproo***] Applying migration: 0270_allotment_bond_remarks.sql
+✅ [syncproo***] Applied: 0269_contract_pay_item_rules_version.sql
+🔧 [syncproo***] Applying migration: 0270_allotment_bond_remarks.sql
+✅ [syncproo***] Applied: 0269_contract_pay_item_rules_version.sql
+🔧 [syncproo***] Applying migration: 0270_allotment_bond_remarks.sql
+✅ [syncproo***] Applied: 0270_allotment_bond_remarks.sql
+🔧 [syncproo***] Applying migration: 0270_kpi_targets.sql
+✅ [syncproo***] Applied: 0270_allotment_bond_remarks.sql
+🔧 [syncproo***] Applying migration: 0270_kpi_targets.sql
+✅ [syncproo***] Applied: 0270_allotment_bond_remarks.sql
+🔧 [syncproo***] Applying migration: 0270_kpi_targets.sql
+✅ [syncproo***] Applied: 0270_kpi_targets.sql
+🔧 [syncproo***] Applying migration: 0271_kpi_permission.sql
+✅ [syncproo***] Applied: 0271_kpi_permission.sql
+🔧 [syncproo***] Applying migration: 0271_live_form_explicit_draft_save.sql
+✅ [syncproo***] Applied: 0270_kpi_targets.sql
+🔧 [syncproo***] Applying migration: 0271_kpi_permission.sql
+✅ [syncproo***] Applied: 0271_live_form_explicit_draft_save.sql
+🔧 [syncproo***] Applying migration: 0271_rank_code_resolver.sql
+✅ [syncproo***] Applied: 0271_kpi_permission.sql
+🔧 [syncproo***] Applying migration: 0271_live_form_explicit_draft_save.sql
+✅ [syncproo***] Applied: 0270_kpi_targets.sql
+🔧 [syncproo***] Applying migration: 0271_kpi_permission.sql
+✅ [syncproo***] Applied: 0271_live_form_explicit_draft_save.sql
+🔧 [syncproo***] Applying migration: 0271_rank_code_resolver.sql
+✅ [syncproo***] Applied: 0271_kpi_permission.sql
+🔧 [syncproo***] Applying migration: 0271_live_form_explicit_draft_save.sql
+✅ [syncproo***] Applied: 0271_rank_code_resolver.sql
+🔧 [syncproo***] Applying migration: 0272_generic_promotion_destinations.sql
+✅ [syncproo***] Applied: 0271_rank_code_resolver.sql
+🔧 [syncproo***] Applying migration: 0272_generic_promotion_destinations.sql
+✅ [syncproo***] Applied: 0271_live_form_explicit_draft_save.sql
+🔧 [syncproo***] Applying migration: 0271_rank_code_resolver.sql
+✅ [syncproo***] Applied: 0271_rank_code_resolver.sql
+🔧 [syncproo***] Applying migration: 0272_generic_promotion_destinations.sql
+✅ [syncproo***] Applied: 0272_generic_promotion_destinations.sql
+🔧 [syncproo***] Applying migration: 0272_rank_master_protection.sql
+✅ [syncproo***] Applied: 0272_generic_promotion_destinations.sql
+🔧 [syncproo***] Applying migration: 0272_rank_master_protection.sql
+✅ [syncproo***] Applied: 0272_generic_promotion_destinations.sql
+🔧 [syncproo***] Applying migration: 0272_rank_master_protection.sql
+✅ [syncproo***] Applied: 0272_rank_master_protection.sql
+🔧 [syncproo***] Applying migration: 0272_retention_all_officers_label.sql
+✅ [syncproo***] Applied: 0272_rank_master_protection.sql
+🔧 [syncproo***] Applying migration: 0272_retention_all_officers_label.sql
+✅ [syncproo***] Applied: 0272_retention_all_officers_label.sql
+🔧 [syncproo***] Applying migration: 0273_crew_internal_records.sql
+✅ [syncproo***] Applied: 0272_retention_all_officers_label.sql
+🔧 [syncproo***] Applying migration: 0273_crew_internal_records.sql
+✅ [syncproo***] Applied: 0272_rank_master_protection.sql
+🔧 [syncproo***] Applying migration: 0272_retention_all_officers_label.sql
+✅ [syncproo***] Applied: 0272_retention_all_officers_label.sql
+🔧 [syncproo***] Applying migration: 0273_crew_internal_records.sql
+✅ [syncproo***] Applied: 0273_crew_internal_records.sql
+🔧 [syncproo***] Applying migration: 0273_inline_promotion_rank_priorities.sql
+✅ [syncproo***] Applied: 0273_crew_internal_records.sql
+🔧 [syncproo***] Applying migration: 0273_inline_promotion_rank_priorities.sql
+✅ [syncproo***] Applied: 0273_inline_promotion_rank_priorities.sql
+🔧 [syncproo***] Applying migration: 0273_rank_rename_history.sql
+✅ [syncproo***] Applied: 0273_inline_promotion_rank_priorities.sql
+🔧 [syncproo***] Applying migration: 0273_rank_rename_history.sql
+✅ [syncproo***] Applied: 0273_rank_rename_history.sql
+🔧 [syncproo***] Applying migration: 0274_crew_internal_permissions.sql
+✅ [syncproo***] Applied: 0273_rank_rename_history.sql
+🔧 [syncproo***] Applying migration: 0274_crew_internal_permissions.sql
+✅ [syncproo***] Applied: 0274_crew_internal_permissions.sql
+🔧 [syncproo***] Applying migration: 0274_rank_rename_step.sql
+✅ [syncproo***] Applied: 0274_crew_internal_permissions.sql
+🔧 [syncproo***] Applying migration: 0274_rank_rename_step.sql
+✅ [syncproo***] Applied: 0274_rank_rename_step.sql
+🔧 [syncproo***] Applying migration: 0275_access_audit_search.sql
+✅ [syncproo***] Applied: 0274_rank_rename_step.sql
+🔧 [syncproo***] Applying migration: 0275_access_audit_search.sql
+✅ [syncproo***] Applied: 0273_crew_internal_records.sql
+🔧 [syncproo***] Applying migration: 0273_inline_promotion_rank_priorities.sql
+✅ [syncproo***] Applied: 0273_inline_promotion_rank_priorities.sql
+🔧 [syncproo***] Applying migration: 0273_rank_rename_history.sql
+✅ [syncproo***] Applied: 0273_rank_rename_history.sql
+🔧 [syncproo***] Applying migration: 0274_crew_internal_permissions.sql
+✅ [syncproo***] Applied: 0274_crew_internal_permissions.sql
+🔧 [syncproo***] Applying migration: 0274_rank_rename_step.sql
+✅ [syncproo***] Applied: 0274_rank_rename_step.sql
+🔧 [syncproo***] Applying migration: 0275_access_audit_search.sql
+✅ [syncproo***] Applied: 0275_access_audit_search.sql
+🔧 [syncproo***] Applying migration: 0275_rank_setting_codes.sql
+✅ [syncproo***] Applied: 0275_rank_setting_codes.sql
+🔧 [syncproo***] Applying migration: 0276_access_audit_menu_search_parts.sql
+✅ [syncproo***] Applied: 0275_access_audit_search.sql
+🔧 [syncproo***] Applying migration: 0275_rank_setting_codes.sql
+✅ [syncproo***] Applied: 0275_rank_setting_codes.sql
+🔧 [syncproo***] Applying migration: 0276_access_audit_menu_search_parts.sql
+✅ [syncproo***] Applied: 0276_access_audit_menu_search_parts.sql
+🔧 [syncproo***] Applying migration: 0276_rank_setting_codes_backfill.sql
+✅ [syncproo***] Applied: 0276_access_audit_menu_search_parts.sql
+🔧 [syncproo***] Applying migration: 0276_rank_setting_codes_backfill.sql
+✅ [syncproo***] Applied: 0276_rank_setting_codes_backfill.sql
+🔧 [syncproo***] Applying migration: 0277_access_audit_menu_label.sql
+✅ [syncproo***] Applied: 0276_rank_setting_codes_backfill.sql
+🔧 [syncproo***] Applying migration: 0277_access_audit_menu_label.sql
+✅ [syncproo***] Applied: 0277_access_audit_menu_label.sql
+🔧 [syncproo***] Applying migration: 0277_rank_rename_step_skip_coded_settings.sql
+✅ [syncproo***] Applied: 0277_access_audit_menu_label.sql
+🔧 [syncproo***] Applying migration: 0277_rank_rename_step_skip_coded_settings.sql
+✅ [syncproo***] Applied: 0277_rank_rename_step_skip_coded_settings.sql
+🔧 [syncproo***] Applying migration: 0278_rank_crew_codes.sql
+✅ [syncproo***] Applied: 0277_rank_rename_step_skip_coded_settings.sql
+🔧 [syncproo***] Applying migration: 0278_rank_crew_codes.sql
+✅ [syncproo***] Applied: 0278_rank_crew_codes.sql
+🔧 [syncproo***] Applying migration: 0279_rank_crew_codes_backfill.sql
+✅ [syncproo***] Applied: 0275_access_audit_search.sql
+🔧 [syncproo***] Applying migration: 0275_rank_setting_codes.sql
+✅ [syncproo***] Applied: 0278_rank_crew_codes.sql
+🔧 [syncproo***] Applying migration: 0279_rank_crew_codes_backfill.sql
+✅ [syncproo***] Applied: 0275_rank_setting_codes.sql
+🔧 [syncproo***] Applying migration: 0276_access_audit_menu_search_parts.sql
+✅ [syncproo***] Applied: 0276_access_audit_menu_search_parts.sql
+🔧 [syncproo***] Applying migration: 0276_rank_setting_codes_backfill.sql
+✅ [syncproo***] Applied: 0276_rank_setting_codes_backfill.sql
+🔧 [syncproo***] Applying migration: 0277_access_audit_menu_label.sql
+✅ [syncproo***] Applied: 0277_access_audit_menu_label.sql
+🔧 [syncproo***] Applying migration: 0277_rank_rename_step_skip_coded_settings.sql
+✅ [syncproo***] Applied: 0277_rank_rename_step_skip_coded_settings.sql
+🔧 [syncproo***] Applying migration: 0278_rank_crew_codes.sql
+✅ [syncproo***] Applied: 0278_rank_crew_codes.sql
+🔧 [syncproo***] Applying migration: 0279_rank_crew_codes_backfill.sql
+✅ [syncproo***] Applied: 0279_rank_crew_codes_backfill.sql
+🔧 [syncproo***] Applying migration: 0280_rank_vessel_rotation_codes.sql
+✅ [syncproo***] Applied: 0279_rank_crew_codes_backfill.sql
+🔧 [syncproo***] Applying migration: 0280_rank_vessel_rotation_codes.sql
+✅ [syncproo***] Applied: 0280_rank_vessel_rotation_codes.sql
+🔧 [syncproo***] Applying migration: 0281_rank_vessel_rotation_codes_backfill.sql
+✅ [syncproo***] Applied: 0280_rank_vessel_rotation_codes.sql
+🔧 [syncproo***] Applying migration: 0281_rank_vessel_rotation_codes_backfill.sql
+✅ [syncproo***] Applied: 0279_rank_crew_codes_backfill.sql
+🔧 [syncproo***] Applying migration: 0280_rank_vessel_rotation_codes.sql
+✅ [syncproo***] Applied: 0280_rank_vessel_rotation_codes.sql
+🔧 [syncproo***] Applying migration: 0281_rank_vessel_rotation_codes_backfill.sql
+✅ [syncproo***] Applied: 0281_rank_vessel_rotation_codes_backfill.sql
+🔧 [syncproo***] Applying migration: 0282_rank_rest_hours_da_codes.sql
+✅ [syncproo***] Applied: 0281_rank_vessel_rotation_codes_backfill.sql
+🔧 [syncproo***] Applying migration: 0282_rank_rest_hours_da_codes.sql
+✅ [syncproo***] Applied: 0282_rank_rest_hours_da_codes.sql
+🔧 [syncproo***] Applying migration: 0283_rank_rest_hours_da_codes_backfill.sql
+✅ [syncproo***] Applied: 0282_rank_rest_hours_da_codes.sql
+🔧 [syncproo***] Applying migration: 0283_rank_rest_hours_da_codes_backfill.sql
+✅ [syncproo***] Applied: 0281_rank_vessel_rotation_codes_backfill.sql
+🔧 [syncproo***] Applying migration: 0282_rank_rest_hours_da_codes.sql
+✅ [syncproo***] Applied: 0282_rank_rest_hours_da_codes.sql
+🔧 [syncproo***] Applying migration: 0283_rank_rest_hours_da_codes_backfill.sql
+✅ [syncproo***] Applied: 0283_rank_rest_hours_da_codes_backfill.sql
+🔧 [syncproo***] Applying migration: 0284_rank_appraisal_promotion_codes.sql
+✅ [syncproo***] Applied: 0284_rank_appraisal_promotion_codes.sql
+🔧 [syncproo***] Applying migration: 0285_rank_appraisal_promotion_codes_backfill.sql
+✅ [syncproo***] Applied: 0283_rank_rest_hours_da_codes_backfill.sql
+🔧 [syncproo***] Applying migration: 0284_rank_appraisal_promotion_codes.sql
+✅ [syncproo***] Applied: 0284_rank_appraisal_promotion_codes.sql
+🔧 [syncproo***] Applying migration: 0285_rank_appraisal_promotion_codes_backfill.sql
+✅ [syncproo***] Applied: 0285_rank_appraisal_promotion_codes_backfill.sql
+🔧 [syncproo***] Applying migration: 0286_rank_training_accounts_codes.sql
+✅ [syncproo***] Applied: 0283_rank_rest_hours_da_codes_backfill.sql
+🔧 [syncproo***] Applying migration: 0284_rank_appraisal_promotion_codes.sql
+✅ [syncproo***] Applied: 0284_rank_appraisal_promotion_codes.sql
+🔧 [syncproo***] Applying migration: 0285_rank_appraisal_promotion_codes_backfill.sql
+✅ [syncproo***] Applied: 0285_rank_appraisal_promotion_codes_backfill.sql
+🔧 [syncproo***] Applying migration: 0286_rank_training_accounts_codes.sql
+✅ [syncproo***] Applied: 0286_rank_training_accounts_codes.sql
+🔧 [syncproo***] Applying migration: 0287_rank_training_accounts_codes_backfill.sql
+✅ [syncproo***] Applied: 0286_rank_training_accounts_codes.sql
+🔧 [syncproo***] Applying migration: 0287_rank_training_accounts_codes_backfill.sql
+✅ [syncproo***] Applied: 0287_rank_training_accounts_codes_backfill.sql
+🔧 [syncproo***] Applying migration: 0288_rank_rename_step_removed.sql
+✅ [syncproo***] Applied: 0287_rank_training_accounts_codes_backfill.sql
+🔧 [syncproo***] Applying migration: 0288_rank_rename_step_removed.sql
+✅ [syncproo***] Applied: 0288_rank_rename_step_removed.sql
+🔧 [syncproo***] Applying migration: 0289_appraisal_derived_rows_backfill.sql
+✅ [syncproo***] Applied: 0288_rank_rename_step_removed.sql
+🔧 [syncproo***] Applying migration: 0289_appraisal_derived_rows_backfill.sql
+✅ [syncproo***] Applied: 0285_rank_appraisal_promotion_codes_backfill.sql
+🔧 [syncproo***] Applying migration: 0286_rank_training_accounts_codes.sql
+✅ [syncproo***] Applied: 0289_appraisal_derived_rows_backfill.sql
+🔧 [syncproo***] Applying migration: 0290_appraisal_delete_cascade_backfill.sql
+✅ [syncproo***] Applied: 0289_appraisal_derived_rows_backfill.sql
+🔧 [syncproo***] Applying migration: 0290_appraisal_delete_cascade_backfill.sql
+✅ [syncproo***] Applied: 0286_rank_training_accounts_codes.sql
+🔧 [syncproo***] Applying migration: 0287_rank_training_accounts_codes_backfill.sql
+✅ [syncproo***] Applied: 0287_rank_training_accounts_codes_backfill.sql
+🔧 [syncproo***] Applying migration: 0288_rank_rename_step_removed.sql
+✅ [syncproo***] Applied: 0288_rank_rename_step_removed.sql
+🔧 [syncproo***] Applying migration: 0289_appraisal_derived_rows_backfill.sql
+✅ [syncproo***] Applied: 0289_appraisal_derived_rows_backfill.sql
+🔧 [syncproo***] Applying migration: 0290_appraisal_delete_cascade_backfill.sql
+✅ [syncproo***] Applied: 0290_appraisal_delete_cascade_backfill.sql
+🔧 [syncproo***] Applying migration: 0291_training_corresponding_in_db_ct_uuid.sql
+✅ [syncproo***] Applied: 0290_appraisal_delete_cascade_backfill.sql
+🔧 [syncproo***] Applying migration: 0291_training_corresponding_in_db_ct_uuid.sql
+✅ [syncproo***] Applied: 0291_training_corresponding_in_db_ct_uuid.sql
+🔧 [syncproo***] Applying migration: 0292_appraisal_b1_source_train_uuid.sql
+✅ [syncproo***] Applied: 0290_appraisal_delete_cascade_backfill.sql
+🔧 [syncproo***] Applying migration: 0291_training_corresponding_in_db_ct_uuid.sql
+✅ [syncproo***] Applied: 0292_appraisal_b1_source_train_uuid.sql
+🔧 [syncproo***] Applying migration: 0293_appraisal_training_needs_source_from_link.sql
+✅ [syncproo***] Applied: 0291_training_corresponding_in_db_ct_uuid.sql
+🔧 [syncproo***] Applying migration: 0292_appraisal_b1_source_train_uuid.sql
+✅ [syncproo***] Applied: 0292_appraisal_b1_source_train_uuid.sql
+🔧 [syncproo***] Applying migration: 0293_appraisal_training_needs_source_from_link.sql
+✅ [syncproo***] Applied: 0293_appraisal_training_needs_source_from_link.sql
+🔧 [syncproo***] Applying migration: 0294_appraisal_child_appraisal_uuid_index.sql
+✅ [syncproo***] Applied: 0293_appraisal_training_needs_source_from_link.sql
+🔧 [syncproo***] Applying migration: 0294_appraisal_child_appraisal_uuid_index.sql
+✅ [syncproo***] Applied: 0291_training_corresponding_in_db_ct_uuid.sql
+🔧 [syncproo***] Applying migration: 0292_appraisal_b1_source_train_uuid.sql
+✅ [syncproo***] Applied: 0292_appraisal_b1_source_train_uuid.sql
+🔧 [syncproo***] Applying migration: 0293_appraisal_training_needs_source_from_link.sql
+✅ [syncproo***] Applied: 0293_appraisal_training_needs_source_from_link.sql
+🔧 [syncproo***] Applying migration: 0294_appraisal_child_appraisal_uuid_index.sql
+✅ [syncproo***] Applied: 0294_appraisal_child_appraisal_uuid_index.sql
+🔧 [syncproo***] Applying migration: 0295_appraisal_updated_at_triggers.sql
+✅ [syncproo***] Applied: 0294_appraisal_child_appraisal_uuid_index.sql
+🔧 [syncproo***] Applying migration: 0295_appraisal_updated_at_triggers.sql
+✅ [syncproo***] Applied: 0294_appraisal_child_appraisal_uuid_index.sql
+🔧 [syncproo***] Applying migration: 0295_appraisal_updated_at_triggers.sql
+✅ [syncproo***] Applied: 0295_appraisal_updated_at_triggers.sql
+🔧 [syncproo***] Applying migration: 0296_appraisal_master_refs.sql
+✅ [syncproo***] Applied: 0295_appraisal_updated_at_triggers.sql
+🔧 [syncproo***] Applying migration: 0296_appraisal_master_refs.sql
+✅ [syncproo***] Applied: 0296_appraisal_master_refs.sql
+🔧 [syncproo***] Applying migration: 0297_company_training_ct_uuid_from_code.sql
+✅ [syncproo***] Applied: 0296_appraisal_master_refs.sql
+🔧 [syncproo***] Applying migration: 0297_company_training_ct_uuid_from_code.sql
+✅ [syncproo***] Applied: 0295_appraisal_updated_at_triggers.sql
+🔧 [syncproo***] Applying migration: 0296_appraisal_master_refs.sql
+✅ [syncproo***] Applied: 0296_appraisal_master_refs.sql
+🔧 [syncproo***] Applying migration: 0297_company_training_ct_uuid_from_code.sql
+✅ [syncproo***] Applied: 0297_company_training_ct_uuid_from_code.sql
+🔧 [syncproo***] Applying migration: 0298_promo_training_comment_row_uuid.sql
+✅ [syncproo***] Applied: 0297_company_training_ct_uuid_from_code.sql
+🔧 [syncproo***] Applying migration: 0298_promo_training_comment_row_uuid.sql
+✅ [syncproo***] Applied: 0298_promo_training_comment_row_uuid.sql
+🔧 [syncproo***] Applying migration: 0299_promo_criteria_status_unique.sql
+✅ [syncproo***] Applied: 0298_promo_training_comment_row_uuid.sql
+🔧 [syncproo***] Applying migration: 0299_promo_criteria_status_unique.sql
+✅ [syncproo***] Applied: 0297_company_training_ct_uuid_from_code.sql
+🔧 [syncproo***] Applying migration: 0298_promo_training_comment_row_uuid.sql
+✅ [syncproo***] Applied: 0299_promo_criteria_status_unique.sql
+🔧 [syncproo***] Applying migration: 0300_promo_checklist_verifications_comments_tables.sql
+✅ [syncproo***] Applied: 0299_promo_criteria_status_unique.sql
+🔧 [syncproo***] Applying migration: 0300_promo_checklist_verifications_comments_tables.sql
+✅ [syncproo***] Applied: 0298_promo_training_comment_row_uuid.sql
+🔧 [syncproo***] Applying migration: 0299_promo_criteria_status_unique.sql
+✅ [syncproo***] Applied: 0299_promo_criteria_status_unique.sql
+🔧 [syncproo***] Applying migration: 0300_promo_checklist_verifications_comments_tables.sql
+✅ [syncproo***] Applied: 0300_promo_checklist_verifications_comments_tables.sql
+🔧 [syncproo***] Applying migration: 0301_rh_natural_key_unique.sql
+✅ [syncproo***] Applied: 0300_promo_checklist_verifications_comments_tables.sql
+🔧 [syncproo***] Applying migration: 0301_rh_natural_key_unique.sql
+✅ [syncproo***] Applied: 0300_promo_checklist_verifications_comments_tables.sql
+🔧 [syncproo***] Applying migration: 0301_rh_natural_key_unique.sql
+✅ [syncproo***] Applied: 0301_rh_natural_key_unique.sql
+🔧 [syncproo***] Applying migration: 0302_sync_tables.sql
+✅ [syncproo***] Applied: 0301_rh_natural_key_unique.sql
+🔧 [syncproo***] Applying migration: 0302_sync_tables.sql
+✅ [syncproo***] Applied: 0301_rh_natural_key_unique.sql
+🔧 [syncproo***] Applying migration: 0302_sync_tables.sql
+✅ [syncproo***] Applied: 0302_sync_tables.sql
+🔧 [syncproo***] Applying migration: 0303_sync_batches_checkpoints_conflicts.sql
+✅ [syncproo***] Applied: 0302_sync_tables.sql
+🔧 [syncproo***] Applying migration: 0303_sync_batches_checkpoints_conflicts.sql
+✅ [syncproo***] Applied: 0302_sync_tables.sql
+🔧 [syncproo***] Applying migration: 0303_sync_batches_checkpoints_conflicts.sql
+✅ [syncproo***] Applied: 0303_sync_batches_checkpoints_conflicts.sql
+🔧 [syncproo***] Applying migration: 0304_rh_vessel_updated_at_triggers.sql
+✅ [syncproo***] Applied: 0303_sync_batches_checkpoints_conflicts.sql
+🔧 [syncproo***] Applying migration: 0304_rh_vessel_updated_at_triggers.sql
+✅ [syncproo***] Applied: 0303_sync_batches_checkpoints_conflicts.sql
+🔧 [syncproo***] Applying migration: 0304_rh_vessel_updated_at_triggers.sql
+✅ [syncproo***] Applied: 0304_rh_vessel_updated_at_triggers.sql
+🔧 [syncproo***] Applying migration: 0305_sync_vessel_revisions.sql
+✅ [syncproo***] Applied: 0304_rh_vessel_updated_at_triggers.sql
+🔧 [syncproo***] Applying migration: 0305_sync_vessel_revisions.sql
+✅ [syncproo***] Applied: 0305_sync_vessel_revisions.sql
+🔧 [syncproo***] Applying migration: 0306_sync_ships.sql
+✅ [syncproo***] Applied: 0305_sync_vessel_revisions.sql
+🔧 [syncproo***] Applying migration: 0306_sync_ships.sql
+✅ [syncproo***] Applied: 0304_rh_vessel_updated_at_triggers.sql
+🔧 [syncproo***] Applying migration: 0305_sync_vessel_revisions.sql
+✅ [syncproo***] Applied: 0305_sync_vessel_revisions.sql
+🔧 [syncproo***] Applying migration: 0306_sync_ships.sql
+✅ [syncproo***] Applied: 0306_sync_ships.sql
+🔧 [syncproo***] Applying migration: 0307_sync_checkpoint_watermark_text.sql
+✅ [syncproo***] Applied: 0306_sync_ships.sql
+🔧 [syncproo***] Applying migration: 0307_sync_checkpoint_watermark_text.sql
+✅ [syncproo***] Applied: 0307_sync_checkpoint_watermark_text.sql
+🔧 [syncproo***] Applying migration: 0308_sync_row_aliases.sql
+✅ [syncproo***] Applied: 0307_sync_checkpoint_watermark_text.sql
+🔧 [syncproo***] Applying migration: 0308_sync_row_aliases.sql
+✅ [syncproo***] Applied: 0306_sync_ships.sql
+🔧 [syncproo***] Applying migration: 0307_sync_checkpoint_watermark_text.sql
+✅ [syncproo***] Applied: 0307_sync_checkpoint_watermark_text.sql
+🔧 [syncproo***] Applying migration: 0308_sync_row_aliases.sql
+✅ [syncproo***] Applied: 0308_sync_row_aliases.sql
+🔧 [syncproo***] Applying migration: 0309_sync_ship_vessel_setting.sql
+✅ [syncproo***] Applied: 0308_sync_row_aliases.sql
+🔧 [syncproo***] Applying migration: 0309_sync_ship_vessel_setting.sql
+✅ [syncproo***] Applied: 0309_sync_ship_vessel_setting.sql
+🔧 [syncproo***] Applying migration: 0310_sync_failed_rows.sql
+✅ [syncproo***] Applied: 0309_sync_ship_vessel_setting.sql
+🔧 [syncproo***] Applying migration: 0310_sync_failed_rows.sql
+✅ [syncproo***] Applied: 0308_sync_row_aliases.sql
+🔧 [syncproo***] Applying migration: 0309_sync_ship_vessel_setting.sql
+✅ [syncproo***] Applied: 0309_sync_ship_vessel_setting.sql
+🔧 [syncproo***] Applying migration: 0310_sync_failed_rows.sql
+✅ [syncproo***] Applied: 0310_sync_failed_rows.sql
+🔧 [syncproo***] Applying migration: 0311_sync_menu.sql
+✅ [syncproo***] Applied: 0310_sync_failed_rows.sql
+🔧 [syncproo***] Applying migration: 0311_sync_menu.sql
+✅ [syncproo***] Applied: 0310_sync_failed_rows.sql
+🔧 [syncproo***] Applying migration: 0311_sync_menu.sql
+✅ [syncproo***] Applied: 0311_sync_menu.sql
+🔧 [syncproo***] Applying migration: 0312_sync_public_shore_url.sql
+✅ [syncproo***] Applied: 0311_sync_menu.sql
+🔧 [syncproo***] Applying migration: 0312_sync_public_shore_url.sql
+✅ [syncproo***] Applied: 0311_sync_menu.sql
+🔧 [syncproo***] Applying migration: 0312_sync_public_shore_url.sql
+✅ [syncproo***] Applied: 0312_sync_public_shore_url.sql
+🔧 [syncproo***] Applying migration: 0313_sync_ships_key_reissue.sql
+✅ [syncproo***] Applied: 0312_sync_public_shore_url.sql
+🔧 [syncproo***] Applying migration: 0313_sync_ships_key_reissue.sql
+✅ [syncproo***] Applied: 0312_sync_public_shore_url.sql
+🔧 [syncproo***] Applying migration: 0313_sync_ships_key_reissue.sql
+✅ [syncproo***] Applied: 0313_sync_ships_key_reissue.sql
+🔧 [syncproo***] Applying migration: 0314_rh_daily_natural_key_partial.sql
+✅ [syncproo***] Applied: 0313_sync_ships_key_reissue.sql
+🔧 [syncproo***] Applying migration: 0314_rh_daily_natural_key_partial.sql
+✅ [syncproo***] Applied: 0313_sync_ships_key_reissue.sql
+🔧 [syncproo***] Applying migration: 0314_rh_daily_natural_key_partial.sql
+✅ [syncproo***] Applied: 0314_rh_daily_natural_key_partial.sql
+🔧 [syncproo***] Applying migration: 0315_sync_crew_one_way_apply_order.sql
+✅ [syncproo***] Applied: 0314_rh_daily_natural_key_partial.sql
+🔧 [syncproo***] Applying migration: 0315_sync_crew_one_way_apply_order.sql
+✅ [syncproo***] Applied: 0314_rh_daily_natural_key_partial.sql
+🔧 [syncproo***] Applying migration: 0315_sync_crew_one_way_apply_order.sql
+✅ [syncproo***] Applied: 0315_sync_crew_one_way_apply_order.sql
+🔧 [syncproo***] Applying migration: 0316_sync_conflict_resolution.sql
+✅ [syncproo***] Applied: 0315_sync_crew_one_way_apply_order.sql
+🔧 [syncproo***] Applying migration: 0316_sync_conflict_resolution.sql
+✅ [syncproo***] Applied: 0315_sync_crew_one_way_apply_order.sql
+🔧 [syncproo***] Applying migration: 0316_sync_conflict_resolution.sql
+✅ [syncproo***] Applied: 0316_sync_conflict_resolution.sql
+🔧 [syncproo***] Applying migration: 0317_sync_drift_findings.sql
+✅ [syncproo***] Applied: 0316_sync_conflict_resolution.sql
+🔧 [syncproo***] Applying migration: 0317_sync_drift_findings.sql
+✅ [syncproo***] Applied: 0316_sync_conflict_resolution.sql
+🔧 [syncproo***] Applying migration: 0317_sync_drift_findings.sql
+✅ [syncproo***] Applied: 0317_sync_drift_findings.sql
+🔧 [syncproo***] Applying migration: 0318_sync_apply_order_planning_after_assignments.sql
+✅ [syncproo***] Applied: 0317_sync_drift_findings.sql
+🔧 [syncproo***] Applying migration: 0318_sync_apply_order_planning_after_assignments.sql
+✅ [syncproo***] Applied: 0317_sync_drift_findings.sql
+🔧 [syncproo***] Applying migration: 0318_sync_apply_order_planning_after_assignments.sql
+✅ [syncproo***] Applied: 0318_sync_apply_order_planning_after_assignments.sql
+📊 [syncproo***] Tenant migration: 342 applied, 0 skipped, 342 total
+🔗 Tenant pool created for 'syncproo***' (active pools: 1)
+✅ [syncproo***] Applied: 0318_sync_apply_order_planning_after_assignments.sql
+📊 [syncproo***] Tenant migration: 342 applied, 0 skipped, 342 total
+🔗 Tenant pool created for 'syncproo***' (active pools: 2)
+✅ [syncproo***] Applied: 0318_sync_apply_order_planning_after_assignments.sql
+📊 [syncproo***] Tenant migration: 342 applied, 0 skipped, 342 total
+🔗 Tenant pool created for 'syncproo***' (active pools: 3)
+Starting the office server on port 60990 (multi-company, SYNC_INSTANCE_ID set on purpose)...
+
+== 1. master table and ship registry (2.1)
+PASS  the sync door without credentials answers 401
+PASS  ship registered in company alpha (200, key returned once)
+PASS  second ship registered in company alpha
+PASS  ship registered in company beta
+PASS  master table: SHIP-ALPHA and SHIP-ALPHA2 -> alpha.test, SHIP-BETA -> beta.test
+PASS  master table keeps the vessel id of each ship
+PASS  master key is the ship's key in clear text, as in Technical (no encryption, no server setting)
+PASS  company beta cannot register an id that company alpha holds (409)
+PASS  ... and nothing was written in beta for it
+PASS  ... and the master row of SHIP-ALPHA is untouched (still alpha, same key)
+
+== 2. protocol per company (2.2)
+PASS  ping: ship alpha is answered by OFFICE-ALPHA, with its own vessel
+PASS  ping: ship beta is answered by OFFICE-BETA, with its own vessel
+PASS  ship alpha: initiate, push, pull and complete all answered 200
+PASS  ship beta: initiate, push, pull and complete all answered 200
+PASS  ship alpha's batch completed
+PASS  push applied without a row error (alpha, beta)
+PASS  pull: ship alpha receives alpha's comment and nothing from beta
+PASS  pull: ship beta receives beta's comment and nothing from alpha
+
+== 3. rows counted in both company databases
+PASS  ship alpha's pushed row is in alpha, not in beta
+PASS  ship beta's pushed row is in beta, not in alpha
+PASS  ship alpha's batch exists in alpha only
+PASS  ship beta's batch exists in beta only
+PASS  ship alpha naming company beta in a header is still served by alpha
+
+== 4. refusals
+PASS  unknown ship: 401 with the same body
+PASS  wrong key: 401 with the same body
+PASS  alpha's key on beta's ship id: 401 with the same body
+PASS  beta's key on alpha's ship id: 401 with the same body
+PASS  no key: 401 with the same body
+PASS  no instance id: 401 with the same body
+PASS  ship alpha cannot push, pull or complete ship beta's batch (404 each)
+PASS  inside one company, ship alpha cannot use ship alpha2's batch either (404)
+PASS  beta's batch was not changed by the attempts (completed once)
+PASS  a deactivated ship is refused (401) although the master table still has its key
+PASS  ... and served again once activated
+PASS  rotate key: old key refused (401), new key accepted (200)
+
+== 5. refused requests do not need the company's sync tables
+PASS  30 refused requests for/against company beta are answered 401 at once while its sync tables are locked
+PASS  positive control: a valid request for beta waits while the lock is held
+PASS  ... and once the lock is released, valid requests for beta are answered again (200)
+
+== 6. office screens and routes (2.4)
+PASS  admin ship list of company alpha shows alpha's ships only
+PASS  admin ship list of company beta shows beta's ship only
+PASS  status of each company reports its own office id (cache is per company)
+PASS  ship-setup state on a multi-company office: 'office', cannot set up (no 500)
+PASS  ship-setup import on a multi-company office: clean 403, no 500
+PASS  prune of company alpha runs (200) in its own context
+
+== 7. provisioning file: the first download registers the ship and writes the master row
+PASS  first download in alpha: 200, the ship is created, its key is in the file
+PASS  ... and the master table now maps that ship to alpha, with the same key as in the file
+PASS  ... and the ship can use the key from the file at once (200, answered by OFFICE-ALPHA)
+PASS  second download: the same key again (no new key)
+OBSERVED  a vessel with the same name in company beta: download answers 409 {"error":"Ship id 'SHIP-MVATLANTICSTAR' is already registered for another company."}
+PASS  a second company's vessel with the same name is refused (409), nothing written in beta, alpha's master row untouched
+PASS  ... the workaround works: beta registers that vessel by hand under another id (200)
+
+== 8. company with no instance id of its own, while the server process has SYNC_INSTANCE_ID set
+PASS  company gamma has no instance id of its own (precondition)
+PASS  its ship, with a valid key, is NOT served under the process variable: 503 sync_not_configured
+PASS  ... and no batch was opened in gamma
+PASS  start-up log: says SYNC_INSTANCE_ID is set but not used on a multi-company office
+PASS  start-up log: names company gamma as having NO instance id, and does not name alpha or beta
+
+== 9. final counts
+PASS  alpha database holds only alpha's ships, batches and rows
+PASS  beta database holds only beta's ships, batches and rows
+
+== 10. change capture per company (2.3), real tenant manager, sink and getBaseDb in this process
+🔗 Using DATABASE_URL from environment (Replit PostgreSQL)
+🔐 SSL Configuration: DISABLED (internal database)
+🛡️ Database Connection Manager initialized with resilience features
+✅ Schema migrations handled by Drizzle/PostgreSQL migrations
+🔌 Attempting to connect to PostgreSQL...
+🎯 Target Database: PostgreSQL 'crew_database'
+⏳ Testing database connection...
+ℹ️ Automatic data seeding is disabled - users manage their own entries
+✅ SUCCESS: PostgreSQL database connected successfully!
+✅ DatabaseStorage (PostgreSQL) initialized successfully!
+🚀 Application is ready to serve requests with persistent PostgreSQL storage
+PASS  alpha's write is logged in alpha, stamped OFFICE-ALPHA, with alpha's vessel
+PASS  beta's write is logged in beta, stamped OFFICE-BETA, with beta's vessel
+PASS  neither log is in the other company's database
+PASS  40 interleaved writes of both companies: every log in its own database with its own office id
+PASS  each database's field log holds only its own office id
+PASS  business write of a company with no instance id is NOT failed
+PASS  ... nothing is logged for it
+PASS  ... and the sink says so, naming the company
+PASS  a company without its own id does NOT borrow the process variable SYNC_INSTANCE_ID
+
+== 11. a ship id belongs to ONE company, also when two companies ask at the same moment (2.1)
+PASS  40 simultaneous registrations of one fresh ship id by two companies: exactly one wins every time, and its company and key are what is stored
+
+== 12. daily prune: a company whose database stops answering does not hold up the others (2.4)
+[2026-12-10T07:40:34.140Z] [SyncDiag] [company syncproof_mxh8vdww_alpha] PRUNE: removed 1 field logs, 0 batches, 0 conflicts in 25 ms
+[2026-12-10T07:40:34.148Z] [SyncDiag] [company syncproof_mxh8vdww_alpha] STALE BATCHES: 1 batch still 'started' after 6 h closed as failed (interrupted)
+[2026-12-10T07:40:36.203Z] [SyncDiag] [company syncproof_mxh8vdww_gamma] PRUNE: removed 1 field logs, 0 batches, 0 conflicts in 38 ms
+[2026-12-10T07:40:36.207Z] [SyncDiag] [company syncproof_mxh8vdww_gamma] STALE BATCHES: 1 batch still 'started' after 6 h closed as failed (interrupted)
+[Sync] Pruned old sync data: 2 field logs, 0 batches, 0 conflicts.
+[2026-12-10T07:40:36.219Z] [SyncDiag] [company syncproof_mxh8vdww_alpha] PRUNE: removed 0 field logs, 0 batches, 0 conflicts in 6 ms
+[2026-12-10T07:40:36.226Z] [SyncDiag] [company syncproof_mxh8vdww_gamma] PRUNE: removed 0 field logs, 0 batches, 0 conflicts in 4 ms
+PASS  pass 1 does not hang: it gives up on beta after the time limit and prunes the other companies
+PASS  pass 1 also closes the batches that never ended (older than 6 hours) as failed, 'Interrupted', and leaves a recent one alone
+PASS  ... but not beta's yet: its database was stuck
+PASS  ... and the log says beta did not finish in time
+PASS  pass 2 does not start beta again while its first run is still stuck, and returns at once
+[2026-12-10T07:40:36.253Z] [SyncDiag] [company syncproof_mxh8vdww_beta] PRUNE: removed 1 field logs, 0 batches, 0 conflicts in 2102 ms
+[2026-12-10T07:40:36.256Z] [SyncDiag] [company syncproof_mxh8vdww_beta] STALE BATCHES: 1 batch still 'started' after 6 h closed as failed (interrupted)
+PASS  once beta's database answers again its first run finishes by itself (the old row is deleted)
+PASS  ... and beta's old batch is closed too
+[2026-12-10T07:40:36.265Z] [SyncDiag] [company syncproof_mxh8vdww_alpha] PRUNE: removed 0 field logs, 0 batches, 0 conflicts in 4 ms
+[2026-12-10T07:40:36.272Z] [SyncDiag] [company syncproof_mxh8vdww_beta] PRUNE: removed 1 field logs, 0 batches, 0 conflicts in 5 ms
+[2026-12-10T07:40:36.278Z] [SyncDiag] [company syncproof_mxh8vdww_gamma] PRUNE: removed 0 field logs, 0 batches, 0 conflicts in 4 ms
+[Sync] Pruned old sync data: 1 field logs, 0 batches, 0 conflicts.
+PASS  the next pass prunes beta again
+
+== 13. sync log and drift check per company (Step 9): the real server, two companies
+PASS  the server's log file has a HEALTH line for each company, tagged with it
+PASS  ... and a DRIFT SCAN line for each company
+PASS  the list of log files shows the days and no folder or sizes on a multi-company office
+PASS  alpha reads only alpha's lines
+PASS  beta reads only beta's lines
+PASS  the file itself holds both (the filter is what separates them)
+PASS  a date that is not a date is refused
+PASS  a day with no log answers 404
+PASS  alpha: a row written through capture shows no drift
+PASS  alpha: a write that skipped capture is found
+PASS  beta: the same scan finds nothing (it reads only beta's database)
+PASS  alpha's finding is stored in alpha's database only
+PASS  a bad scan request is refused with 400
+PASS  alpha's log shows its scan that found 1 field; beta's log does not
+
+== 14. apply order against the real foreign keys (Step 5): company alpha, built from the migrations
+PASS  every foreign key between registered tables has its parent applied first (2 found)
+PASS  with the numbers of 0315 (plans before assignments) the plan row fails on its foreign key
+PASS  0318 (run twice) puts the numbers at people 10, assignments 20, plans 30, plan attachments 40
+PASS  with 0318 the same pull applies people, assignments, then the plan, and nothing fails
+PASS  the plan row is stored and points at its assignment
+🔒 All tenant database connections closed
+
+94/94 checks passed
