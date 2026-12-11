@@ -1,3 +1,5 @@
+import { TOP_NAV_MODULES, type TopNavModuleDef } from "@/config/topNavModules";
+
 export interface MenuItemApi {
   id: number;
   muid: string;
@@ -253,4 +255,37 @@ export function transformVesselDisplayTree(tree: MenuTreeItem[]): MenuTreeItem[]
   const rewrittenDatabase = copyWithChildren(vesselDatabase, databaseChildren);
   const rewrittenVessel = copyWithChildren(vessel, [rewrittenDatabase]);
   return tree.map(node => node.muid === vessel.muid ? rewrittenVessel : node);
+}
+
+/**
+ * Orders top-level Access Control modules to match the application's top navigation bar
+ * (from the same TOP_NAV_MODULES source). Any module not shown in the top navigation
+ * stays at the end in its existing relative order. Display-only: never alters resource
+ * keys, routes, names, or stored grants.
+ */
+export function orderTopLevelModules(
+  tree: MenuTreeItem[],
+  navModules: readonly TopNavModuleDef[] = TOP_NAV_MODULES,
+): MenuTreeItem[] {
+  const rankOf = (node: MenuTreeItem): number => {
+    const nodeRoute = node.route?.trim().toLowerCase() ?? "";
+    const nodeName = node.name.trim().toLowerCase();
+    const nodeDisplay = node.displayName?.trim().toLowerCase() ?? "";
+    const idx = navModules.findIndex((mod) => {
+      const modHref = mod.href.trim().toLowerCase();
+      const modMenu = mod.menuName.trim().toLowerCase();
+      const modLabel = mod.label.trim().toLowerCase();
+      return (
+        (nodeRoute !== "" && nodeRoute === modHref) ||
+        nodeName === modMenu ||
+        nodeDisplay === modLabel
+      );
+    });
+    return idx === -1 ? Number.MAX_SAFE_INTEGER : idx;
+  };
+
+  return tree
+    .map((node, originalIndex) => ({ node, rank: rankOf(node), originalIndex }))
+    .sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.originalIndex - b.originalIndex))
+    .map((entry) => entry.node);
 }

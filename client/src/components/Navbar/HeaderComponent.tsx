@@ -7,6 +7,7 @@ import { usePermissions } from '@/contexts/PermissionsContext';
 import NotificationBell from '../NotificationBell';
 import { DEV_BYPASS, getActiveDevPersona } from '@/lib/devPersona';
 import type { DevPersonaUser } from '@/lib/devPersona';
+import { TOP_NAV_MODULES } from '@/config/topNavModules';
 import { useQuery } from '@tanstack/react-query';
 const DevPersonaSwitcher = !import.meta.env.PROD && import.meta.env.VITE_AUTH_BYPASS === "true"
     ? lazy(() => import('./DevPersonaSwitcher')) : null;
@@ -32,160 +33,33 @@ import {
     ClipboardList
 } from "lucide-react";
 
-const navItems = [
-    {
-        label: "My Files",
-        href: "/my-files",
-        menuName: "My Files",
-        icon: FolderOpen,
-        activeBg: "#5DADE2",
-        activeText: "white",
-        inactiveBg: "#f1f1f1",
-        inactiveText: "#4f5863",
-    },
-    {
-        label: "Dashboard",
-        href: "/dashboard",
-        menuName: "Dashboard",
-        icon: LayoutGrid,
-        activeBg: "#5DADE2",
-        activeText: "white",
-        inactiveBg: "#f1f1f1",
-        inactiveText: "#4f5863",
-    },
-    {
-        label: "Recruitment",
-        href: "/recruitment",
-        menuName: "Recruitment",
-        icon: UserPlus,
-        activeBg: "#5DADE2",
-        activeText: "white",
-        inactiveBg: "#f1f1f1",
-        inactiveText: "#4f5863",
-    },
-    {
-        label: "Crew Pool",
-        href: "/crew-pool",
-        menuName: "Crew Pool",
-        icon: Users,
-        activeBg: "#5DADE2",
-        activeText: "white",
-        inactiveBg: "#f1f1f1",
-        inactiveText: "#4f5863",
-    },
-    {
-        label: "Vessel",
-        href: "/vessel",
-        menuName: "Vessel",
-        icon: Ship,
-        activeBg: "#5DADE2",
-        activeText: "white",
-        inactiveBg: "#f1f1f1",
-        inactiveText: "#4f5863",
-    },
-    {
-        label: "Rotation",
-        href: "/rotation",
-        menuName: "Rotation",
-        icon: Calendar,
-        activeBg: "#5DADE2",
-        activeText: "white",
-        inactiveBg: "#f1f1f1",
-        inactiveText: "#4f5863",
-    },
-    {
-        label: "Promotions",
-        href: "/promotions",
-        menuName: "Promotions",
-        icon: TrendingUp,
-        activeBg: "#5DADE2",
-        activeText: "white",
-        inactiveBg: "#f1f1f1",
-        inactiveText: "#4f5863",
-    },
-    {
-        label: "Appraisals",
-        href: "/",
-        menuName: "Crewing",
-        icon: FileText,
-        activeBg: "#5DADE2",
-        activeText: "white",
-        inactiveBg: "#f1f1f1",
-        inactiveText: "#4f5863",
-    },
-    {
-        label: "Drugs Alcohol",
-        href: "/drugs-alcohol",
-        menuName: "Drugs Alcohol",
-        icon: FlaskConical,
-        activeBg: "#5DADE2",
-        activeText: "white",
-        inactiveBg: "#f1f1f1",
-        inactiveText: "#4f5863",
-    },
-    {
-        label: "Rest Hours",
-        href: "/rest-hours",
-        menuName: "Rest Hours",
-        icon: Clock,
-        activeBg: "#5DADE2",
-        activeText: "white",
-        inactiveBg: "#f1f1f1",
-        inactiveText: "#4f5863",
-    },
-    {
-        label: "Training & Ret.",
-        href: "/training-retention",
-        menuName: "Training & Ret.",
-        icon: UsersRound,
-        activeBg: "#5DADE2",
-        activeText: "white",
-        inactiveBg: "#f1f1f1",
-        inactiveText: "#4f5863",
-    },
-    {
-        label: "Reports",
-        href: "/reports",
-        menuName: "Reports",
-        icon: BarChart3,
-        activeBg: "#5DADE2",
-        activeText: "white",
-        inactiveBg: "#f1f1f1",
-        inactiveText: "#4f5863",
-    },
-    {
-        label: "Account",
-        href: "/accounts",
-        menuName: "Account",
-        icon: User,
-        activeBg: "#5DADE2",
-        activeText: "white",
-        inactiveBg: "#f1f1f1",
-        inactiveText: "#4f5863",
-    },
-    {
-        label: "Admin",
-        href: "/admin",
-        menuName: "Admin",
-        icon: Settings,
-        activeBg: "#5DADE2",
-        activeText: "white",
-        inactiveBg: "#f1f1f1",
-        inactiveText: "#4f5863",
-    },
-    // Test Cases menu hidden — page is reachable only via direct /test-cases URL.
-    // Preserved for later restore.
-    // {
-    //     label: "Test Cases",
-    //     href: "/test-cases",
-    //     menuName: "Test Cases",
-    //     icon: ClipboardList,
-    //     activeBg: "#5DADE2",
-    //     activeText: "white",
-    //     inactiveBg: "#f1f1f1",
-    //     inactiveText: "#4f5863",
-    // },
-];
+const NAV_ICON_BY_MENU_NAME: Record<string, typeof LayoutGrid> = {
+    "My Files": FolderOpen,
+    "Dashboard": LayoutGrid,
+    "Recruitment": UserPlus,
+    "Crew Pool": Users,
+    "Vessel": Ship,
+    "Rotation": Calendar,
+    "Promotions": TrendingUp,
+    "Crewing": FileText,
+    "Drugs Alcohol": FlaskConical,
+    "Rest Hours": Clock,
+    "Training & Ret.": UsersRound,
+    "Reports": BarChart3,
+    "Account": User,
+    "Admin": Settings,
+};
+
+const navItems = TOP_NAV_MODULES.map((mod) => ({
+    ...mod,
+    icon: NAV_ICON_BY_MENU_NAME[mod.menuName] ?? LayoutGrid,
+    activeBg: "#5DADE2",
+    activeText: "white",
+    inactiveBg: "#f1f1f1",
+    inactiveText: "#4f5863",
+}));
+// Test Cases menu hidden — page is reachable only via direct /test-cases URL.
+// Preserved for later restore.
 
 interface HeaderComponentProps {
     showSidebarToggle?: boolean;

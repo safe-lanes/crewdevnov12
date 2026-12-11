@@ -29,7 +29,7 @@ import { MedicalSectionPermissionEditor } from "./MedicalSectionPermissionEditor
 import { PersonalSectionPermissionEditor } from "./PersonalSectionPermissionEditor";
 import {BriefingSectionPermissionEditor} from "./BriefingSectionPermissionEditor";
 import {BRIEFING_ACTIONS,type BriefingDenial,type BriefingRights} from "@shared/crew-briefing-permissions";
-import { buildMenuTree, transformCrewPoolDisplayTree, transformVesselDisplayTree } from "./crewPoolPermissionTree";
+import { buildMenuTree, orderTopLevelModules, transformCrewPoolDisplayTree, transformVesselDisplayTree } from "./crewPoolPermissionTree";
 import { CascadeParentTools } from "./CascadeParentTools";
 import {
   CASCADE_ACTIONS, cascadeCell, cascadeForest, cascadeMarker, cascadeResetChanges,
@@ -391,7 +391,7 @@ export default function AccessControlPage() {
   }, [kpiTargetsQuery.data, isDirty, selectedRoleUuid]);
 
   const menuTree = useMemo(
-    () => transformVesselDisplayTree(transformCrewPoolDisplayTree(buildMenuTree(menusData as MenuItemApi[]))),
+    () => orderTopLevelModules(transformVesselDisplayTree(transformCrewPoolDisplayTree(buildMenuTree(menusData as MenuItemApi[])))),
     [menusData],
   );
   const allMenuMuids = useMemo(() => (menusData as MenuItemApi[]).map(m => m.muid), [menusData]);
