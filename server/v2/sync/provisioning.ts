@@ -52,6 +52,9 @@ type Scope = "all" | "assigned" | "crew";
 export interface ProvisionTable {
   table: string;
   scope: Scope;
+  // Column that identifies a row on both sides when the serial id does not. Rows are then matched on it, the
+  // ship keeps (or assigns) its own id, and the office id in the file is ignored. Default: "id".
+  matchOn?: string;
 }
 
 // Parents before children (master_data_entries has a foreign key to data_masters).
@@ -93,7 +96,10 @@ export const PROVISION_TABLES: readonly ProvisionTable[] = [
   { table: "adm_company_trainings_v2", scope: "all" },
   { table: "adm_company_training_requirements_v2", scope: "all" },
   { table: "oil_major_rules", scope: "all" },
-  { table: "crew_members_v2", scope: "crew" },
+  // Crew is matched on crew_uuid, not id: migrations seed rows on every database with serial ids of their own
+  // (the DEMO-CREW-PB-* rows of 0145 are id 1..3 on a new ship and 171 on the office), so the same person can
+  // sit under two ids. Every table that points at a crew row does so by crew_uuid.
+  { table: "crew_members_v2", scope: "crew", matchOn: "crew_uuid" },
   { table: "crew_assignments", scope: "assigned" },
 ];
 
@@ -272,6 +278,8 @@ export function validateBundle(raw: any): ProvisioningBundle {
     for (const r of d.rows) {
       if (!r || typeof r !== "object" || Array.isArray(r)) throw bad(`'${name}' has a row that is not an object.`);
       if (!isRowId(r.id)) throw bad(`'${name}' has a row without an id.`);
+      const matchOn = PROVISION_TABLES.find((t) => t.table === name)?.matchOn;
+      if (matchOn && !(typeof r[matchOn] === "string" && (r[matchOn] as string).length > 0)) throw bad(`'${name}' has a row without ${matchOn}.`);
     }
     // Crew rows must belong to this ship's vessel only.
     if (name === "crew_assignments" && d.rows.some((r: any) => String(r.vessel_uuid) !== String(m.vesselUuid))) {
@@ -312,27 +320,32 @@ async function shipColumns(tx: Queryable, table: string): Promise<ShipColumn[]> 
   return rows.map((r) => ({ name: String(r.column_name) }));
 }
 
-async function importTable(tx: Queryable, table: string, rows: Record<string, unknown>[]): Promise<void> {
+async function importTable(tx: Queryable, table: string, rows: Record<string, unknown>[], matchOn: string = "id"): Promise<void> {
   if (rows.length === 0) return;
   const have = await shipColumns(tx, table);
   if (!have.some((c) => c.name === "id")) throw new SyncRequestError(409, `This ship has no table '${table}'. Update the ship software first.`);
+  if (!have.some((c) => c.name === matchOn)) throw new SyncRequestError(409, `This ship has no column '${matchOn}' in '${table}'. Update the ship software first.`);
+  const byId = matchOn === "id";
   const inBundle = new Set(rows.flatMap((r) => Object.keys(r)));
-  const cols = have.map((c) => c.name).filter((c) => inBundle.has(c));
+  // Matched on another column: the office id is not stored, the ship's own serial id (or the row's current id) stays.
+  const cols = have.map((c) => c.name).filter((c) => inBundle.has(c) && (byId || c !== "id"));
   const colList = sql.join(cols.map((c) => q(c)), sql`, `);
   const setList = sql.join(
-    cols.filter((c) => c !== "id").map((c) => sql`${q(c)} = EXCLUDED.${q(c)}`),
+    cols.filter((c) => c !== "id" && c !== matchOn).map((c) => sql`${q(c)} = EXCLUDED.${q(c)}`),
     sql`, `,
   );
-  const conflict = cols.length > 1 ? sql`DO UPDATE SET ${setList}` : sql`DO NOTHING`;
+  const hasSet = cols.some((c) => c !== "id" && c !== matchOn);
+  const conflict = hasSet ? sql`DO UPDATE SET ${setList}` : sql`DO NOTHING`;
   for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
     const chunk = JSON.stringify(rows.slice(i, i + INSERT_CHUNK));
     await tx.execute(sql`
       INSERT INTO ${q(table)} (${colList})
       SELECT ${colList} FROM jsonb_populate_recordset(NULL::${q(table)}, ${chunk}::jsonb)
-      ON CONFLICT (id) ${conflict}`);
+      ON CONFLICT (${q(matchOn)}) ${conflict}`);
   }
   // Rows were inserted with explicit ids: move an integer id sequence past them.
-  // Text and uuid ids have no sequence.
+  // Text and uuid ids have no sequence. Not needed when the ship assigned the ids itself.
+  if (!byId) return;
   const seq = rowsOf(await tx.execute(sql`SELECT pg_get_serial_sequence(${`public."${table}"`}, 'id') AS seq`))[0]?.seq;
   if (seq) {
     await tx.execute(sql`SELECT setval(${String(seq)}, GREATEST(COALESCE((SELECT max(id) FROM ${q(table)}), 0), 1))`);
@@ -348,7 +361,7 @@ async function importTable(tx: Queryable, table: string, rows: Record<string, un
 export async function importTableReplacing(tx: Queryable, t: ProvisionTable, rows: Record<string, unknown>[]): Promise<void> {
   const nested = (tx as any).transaction as undefined | (<T>(fn: (x: Queryable) => Promise<T>) => Promise<T>);
   try {
-    await (nested ? nested.call(tx, (x) => importTable(x, t.table, rows)) : importTable(tx, t.table, rows));
+    await (nested ? nested.call(tx, (x) => importTable(x, t.table, rows, t.matchOn)) : importTable(tx, t.table, rows, t.matchOn));
   } catch (err: any) {
     const code = err?.cause?.code ?? err?.code;
     // 23505: a second unique key clashes. 23514: a ship-side rule refuses to change a seeded row that has
@@ -357,17 +370,17 @@ export async function importTableReplacing(tx: Queryable, t: ProvisionTable, row
     if ((code !== "23505" && code !== "23514") || !replacesShipRows(t)) throw err;
     const again = async (x: Queryable) => {
       await x.execute(sql`DELETE FROM ${q(t.table)}`);
-      await importTable(x, t.table, rows);
+      await importTable(x, t.table, rows, t.matchOn);
     };
     await (nested ? nested.call(tx, again) : again(tx));
   }
 }
 
-async function countPresent(tx: Queryable, table: string, ids: string[]): Promise<number> {
+async function countPresent(tx: Queryable, table: string, keys: string[], column: string = "id"): Promise<number> {
   const rows = rowsOf(
     await tx.execute(sql`
       SELECT count(*)::int AS c FROM ${q(table)}
-      WHERE id::text IN (SELECT jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))`),
+      WHERE ${q(column)}::text IN (SELECT jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb))`),
   );
   return Number(rows[0]?.c ?? 0);
 }
@@ -415,7 +428,7 @@ export async function importBundle(db: Db, bundleIn: ProvisioningBundle, options
     const result: ImportResult["tables"] = [];
     for (const t of PROVISION_TABLES) {
       const rows = bundle.data.find((d) => d.table === t.table)!.rows;
-      const present = await countPresent(tx, t.table, rows.map((r) => String(r.id)));
+      const present = await countPresent(tx, t.table, rows.map((r) => String(r[t.matchOn ?? "id"])), t.matchOn);
       if (present !== rows.length) throw new SyncRequestError(409, `Import check failed for ${t.table}: ${present} of ${rows.length} rows present. Nothing was saved.`);
       result.push({ table: t.table, rowCount: rows.length });
     }

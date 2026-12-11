@@ -163,7 +163,7 @@ describe("provisioning file carries the id-linked config tables", () => {
     provisioningSrc.indexOf("export const PROVISION_TABLES"),
     provisioningSrc.indexOf("];", provisioningSrc.indexOf("export const PROVISION_TABLES")),
   );
-  const PROVISION_TABLES = [...list.matchAll(/^\s*\{\s*table:\s*"(\w+)",\s*scope:\s*"(\w+)"\s*\}/gm)]
+  const PROVISION_TABLES = [...list.matchAll(/^\s*\{\s*table:\s*"(\w+)",\s*scope:\s*"(\w+)"\s*[,}]/gm)]
     .map((m) => ({ table: m[1], scope: m[2] }));
   const names = PROVISION_TABLES.map((t) => t.table);
 
