@@ -8,7 +8,7 @@ import { FITNESS_RESOURCE } from "../../shared/crew-medical-permissions";
 import { RECRUITMENT_PERMISSION_ROWS, TAB_NAMES } from "../../shared/recruitment-section-permissions";
 
 const names = ["Crew Pool", "Crew Database", "CP Dashboard", "CP Medical", "Internal Comments",
-  "Internal Actions", "Terminated", "Recruitment", "In Progress", "Recruited", "Waitlist", "Rejected", "Vessel"];
+  "Internal Actions", "Terminated", "Recruitment", "In Progress", "Recruited", "Waitlist", "Rejected", "Reports"];
 const parents = [null, "Crew Pool", "Crew Pool", "Crew Pool", "Crew Database", "Crew Database",
   "Crew Pool", null, "Recruitment", "Recruitment", "Recruitment", "Recruitment", null];
 const tree = transformCrewPoolDisplayTree(buildMenuTree(names.map((name, id) => ({
@@ -27,7 +27,7 @@ describe("approved Crew Pool and Recruitment editor cascade", () => {
   it("constructs a pure displayed tree with A–H, F1/F2 and actionless headings, excluding every other module", () => {
     const before = JSON.stringify(tree);
     const nodes = flattenCascade(roots);
-    expect(nodes.some(n => n.id === "Vessel")).toBe(false);
+    expect(nodes.some(n => n.id === "Reports")).toBe(false);
     expect(nodes.filter(n => n.kind === "medical")).toHaveLength(3);
     expect(nodes.filter(n => n.kind === "recruitment")).toHaveLength(12);
     const recruitment = nodes.find(node => node.menuName === "recruitment");

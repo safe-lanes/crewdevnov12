@@ -163,7 +163,8 @@ beforeAll(async () => {
   // classification; this is isolated fixture data, not a client grant change.
   for (const name of new Set([...specs.map(s => s.owner.menu), "CP Medical"])) {
     const menu = randomUUID();
-    await insert("adm_menumaster_ac", { muid: menu, name, is_active: true, is_deleted: false });
+    const route = name === "Handover" ? "/vessel/crew-list/handover" : undefined;
+    await insert("adm_menumaster_ac", { muid: menu, name, ...(route ? { route } : {}), is_active: true, is_deleted: false });
     menus.push(menu);
     if(name==="Recruitment")recruitmentMenu=menu;
   }

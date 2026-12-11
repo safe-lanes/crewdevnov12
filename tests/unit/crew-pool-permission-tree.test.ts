@@ -57,8 +57,8 @@ describe("Crew Pool permission tree display hierarchy", () => {
   it("does not regroup, relabel or drop an unrelated module", () => {
     const vessel = buildMenuTree(fixture()).find(node => node.muid === "vessel");
     expect(vessel).toEqual({
-      muid: "vessel", name: "Vessel", displayName: null,
-      children: [{ muid: "other", name: "Unrelated", displayName: null, children: [] }],
+      muid: "vessel", name: "Vessel", displayName: null, route: "/fixture/vessel",
+      children: [{ muid: "other", name: "Unrelated", displayName: null, route: "/fixture/other", children: [] }],
     });
   });
 
