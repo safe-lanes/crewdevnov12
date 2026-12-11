@@ -142,7 +142,7 @@ describe("Access Control configure-once panels", () => {
       ["terminated", "Terminated", "pool"], ["recruitment", "Recruitment", null],
       ["progress", "In Progress", "recruitment"], ["recruited", "Recruited", "recruitment"],
       ["waitlist", "Waitlist", "recruitment"], ["rejected", "Rejected", "recruitment"],
-      ["vessel", "Vessel", null], ["vessel-db", "Vessel Database", "vessel"],
+      ["reports", "Reports", null], ["reports-crew", "Crew Reports", "reports"],
     ] as const;
     mocks.menus.splice(0, mocks.menus.length, ...definitions.map(([muid, name, parentMenu], id) => ({
       id, muid, name, parentMenu, displayName: null,
@@ -167,9 +167,9 @@ describe("Access Control configure-once panels", () => {
       expect(screen.getByTestId("checkbox-comments-cancreate")).toHaveAttribute("aria-checked", "false");
       expect(screen.getByTestId("checkbox-pool-cancreate")).toHaveAttribute("aria-checked", "true");
       expect(screen.getByTestId("cascade-marker-crew")).toHaveTextContent("sections changed");
-      fireEvent.click(screen.getByTestId("checkbox-vessel-cancreate"));
-      expect(screen.getByTestId("checkbox-vessel-db-cancreate")).toHaveAttribute("aria-checked", "false");
-      expect(screen.queryByTestId("cascade-reset-vessel")).toBeNull();
+      fireEvent.click(screen.getByTestId("checkbox-reports-cancreate"));
+      expect(screen.getByTestId("checkbox-reports-crew-cancreate")).toHaveAttribute("aria-checked", "false");
+      expect(screen.queryByTestId("cascade-reset-reports")).toBeNull();
     });
   });
 
@@ -621,7 +621,7 @@ describe("Access Control configure-once panels", () => {
     expect(screen.queryByTestId("management-fallback-warning")).not.toBeInTheDocument();
     expect(screen.queryByText(/not supplied by the parent/i)).not.toBeInTheDocument();
   });
-  it("relabels Vessel Crew List Appraisal as 'Crew List appraisals' with the cross-screen info icon", async () => {
+  it("relabels Vessel Crew List Appraisal as 'Crew List Appraisal' with the cross-screen info icon", async () => {
     mocks.menus = [
       { id: 1, muid: "vessel", name: "Vessel", displayName: null, route: "/vessel", parentMenu: null } as any,
       { id: 2, muid: "vappr", name: "Appraisal", displayName: null, route: "/vessel/crew-list/appraisal", parentMenu: "vessel" } as any,
@@ -632,36 +632,82 @@ describe("Access Control configure-once panels", () => {
       if (expandBtn) fireEvent.click(expandBtn);
     }
     const labelCell = await screen.findByTestId("text-menu-name-vappr");
-    expect(labelCell).toHaveTextContent("Crew List appraisals");
-    const infoBtn = within(labelCell).getByRole("button", { name: /About Crew List appraisals permissions/i });
+    expect(labelCell).toHaveTextContent("Crew List Appraisal");
+    const infoBtn = within(labelCell).getByRole("button", { name: /About Crew List Appraisal permissions/i });
     fireEvent.click(infoBtn);
     expect(within(labelCell).getByRole("tooltip")).toHaveTextContent(
       "Controls the Appraisal column on the Vessel Crew List. The Appraisals top menu has its own rows.",
     );
   });
-  it("renders 'Crew List archived' directly after 'Crew List' as View-only with its info icon", async () => {
+  it("renders the restructured Vessel display tree with unchanged keys, View-only Crew List Archived, greyed Handover Edit, and cascade", async () => {
     mocks.menus = [
-      { id: 1, muid: "vessel", name: "Vessel", displayName: null, route: "/vessel", parentMenu: null, sortOrder: 1 } as any,
-      { id: 2, muid: "vcrew", name: "Crew List", displayName: "Crew List", route: "/vessel/crew-list", parentMenu: "vessel", sortOrder: 2 } as any,
-      { id: 3, muid: "varch", name: "Crew List archived", displayName: "Crew List archived", route: "/vessel/crew-list/archived", parentMenu: "vessel", sortOrder: 3 } as any,
-      { id: 4, muid: "vtrain", name: "Training Matrix", displayName: "Training Matrix", route: "/vessel/training-matrix", parentMenu: "vessel", sortOrder: 4 } as any,
+      { id: 1, muid: "v-root", name: "Vessel", displayName: "Vessel", route: "/vessel", parentMenu: null, sortOrder: 1 } as any,
+      { id: 2, muid: "v-db", name: "Vessel Database", displayName: "Vessel Database", route: "/vessel/vessel-database", parentMenu: "v-root", sortOrder: 1 } as any,
+      { id: 3, muid: "v-crew", name: "Crew List", displayName: "Crew List", route: "/vessel/crew-list", parentMenu: "v-root", sortOrder: 2 } as any,
+      { id: 4, muid: "v-arch", name: "Crew List archived", displayName: "Crew List archived", route: "/vessel/crew-list/archived", parentMenu: "v-root", sortOrder: 3 } as any,
+      { id: 5, muid: "v-train", name: "Training Matrix", displayName: "Training Matrix", route: "/vessel/training-matrix", parentMenu: "v-root", sortOrder: 4 } as any,
+      { id: 6, muid: "v-off", name: "Officer Matrix", displayName: "Officer Matrix", route: "/vessel/officer-matrix", parentMenu: "v-root", sortOrder: 5 } as any,
+      { id: 7, muid: "v-plan", name: "Planning", displayName: "Planning", route: "/vessel/planning", parentMenu: "v-root", sortOrder: 6 } as any,
+      { id: 8, muid: "v-appr", name: "Appraisal", displayName: "Appraisal", route: "/vessel/crew-list/appraisal", parentMenu: "v-root", sortOrder: 7 } as any,
+      { id: 9, muid: "v-ho", name: "Handover", displayName: "Handover", route: "/vessel/crew-list/handover", parentMenu: "v-root", sortOrder: 8 } as any,
+      { id: 10, muid: "v-med", name: "Onboard Medical", displayName: "Doctor Visits", route: "/vessel/onboard-medical", parentMenu: "v-root", sortOrder: 50 } as any,
     ];
     await boot("reviewer");
-    if (!screen.queryByTestId("text-menu-name-varch")) {
-      const expandBtn = screen.queryByTestId("toggle-menu-vessel");
-      if (expandBtn) fireEvent.click(expandBtn);
+    // Expand Vessel -> Vessel Database -> Crew List if collapsed
+    for (const id of ["v-root", "v-db", "v-crew"]) {
+      const btn = screen.queryByTestId(`toggle-menu-${id}`);
+      if (btn && !screen.queryByTestId(id === "v-root" ? "permission-row-v-db" : id === "v-db" ? "permission-row-v-crew" : "permission-row-v-arch")) {
+        fireEvent.click(btn);
+      }
     }
-    const labelCell = await screen.findByTestId("text-menu-name-varch");
-    expect(labelCell).toHaveTextContent("Crew List archived");
-    const infoBtn = within(labelCell).getByRole("button", { name: /About Crew List archived permissions/i });
-    fireEvent.click(infoBtn);
-    expect(within(labelCell).getByRole("tooltip")).toHaveTextContent(
-      "Controls the Show Archived toggle and archived crew rows on the Vessel Crew List.",
+    const orderedIds = Array.from(document.querySelectorAll('[data-testid^="permission-row-v-"]')).map(el =>
+      el.getAttribute("data-testid")!.replace("permission-row-", ""),
     );
-    const row = screen.getByTestId("permission-row-varch");
-    expect(within(row).getByTestId("checkbox-varch-canview")).not.toBeDisabled();
-    expect(within(row).getByTestId("checkbox-varch-cancreate")).toBeDisabled();
-    expect(within(row).getByTestId("checkbox-varch-canedit")).toBeDisabled();
-    expect(within(row).getByTestId("checkbox-varch-candelete")).toBeDisabled();
+    expect(orderedIds).toEqual(["v-root", "v-db", "v-crew", "v-appr", "v-ho", "v-arch", "v-train", "v-off", "v-plan", "v-med"]);
+
+    // Labels and info icons
+    expect(screen.getByTestId("text-menu-name-v-appr")).toHaveTextContent("Crew List Appraisal");
+    expect(screen.getByTestId("text-menu-name-v-arch")).toHaveTextContent("Crew List Archived");
+    const hoLabel = screen.getByTestId("text-menu-name-v-ho");
+    expect(hoLabel).toHaveTextContent("Handover");
+    fireEvent.click(within(hoLabel).getByRole("button", { name: /About Handover permissions/i }));
+    expect(within(hoLabel).getByRole("tooltip")).toHaveTextContent(
+      "Controls the Handover column and handover attachments on the Vessel Crew List.",
+    );
+
+    // Crew List Archived is View-only; Handover Edit is greyed out
+    const archRow = screen.getByTestId("permission-row-v-arch");
+    expect(within(archRow).getByTestId("checkbox-v-arch-canview")).not.toBeDisabled();
+    expect(within(archRow).getByTestId("checkbox-v-arch-cancreate")).toBeDisabled();
+    expect(within(archRow).getByTestId("checkbox-v-arch-canedit")).toBeDisabled();
+    expect(within(archRow).getByTestId("checkbox-v-arch-candelete")).toBeDisabled();
+
+    const hoRow = screen.getByTestId("permission-row-v-ho");
+    expect(within(hoRow).getByTestId("checkbox-v-ho-canview")).not.toBeDisabled();
+    expect(within(hoRow).getByTestId("checkbox-v-ho-cancreate")).not.toBeDisabled();
+    expect(within(hoRow).getByTestId("checkbox-v-ho-canedit")).toBeDisabled();
+    expect(within(hoRow).getByTestId("checkbox-v-ho-candelete")).not.toBeDisabled();
+
+    // Cascade markers exist on Vessel, Vessel Database, and Crew List
+    expect(screen.getByTestId("cascade-marker-v-root")).toHaveTextContent("All sections match");
+    expect(screen.getByTestId("cascade-marker-v-db")).toHaveTextContent("All sections match");
+    expect(screen.getByTestId("cascade-marker-v-crew")).toHaveTextContent("All sections match");
+
+    // Ticking Select All on Vessel fills available child actions while respecting View-only and greyed cells
+    fireEvent.click(screen.getByTestId("checkbox-select-all-v-root"));
+    expect(screen.getByTestId("checkbox-v-arch-canview")).toHaveAttribute("data-state", "checked");
+    expect(screen.getByTestId("checkbox-v-arch-cancreate")).toHaveAttribute("data-state", "unchecked");
+    expect(screen.getByTestId("checkbox-v-ho-canview")).toHaveAttribute("data-state", "checked");
+    expect(screen.getByTestId("checkbox-v-ho-cancreate")).toHaveAttribute("data-state", "checked");
+    expect(screen.getByTestId("checkbox-v-ho-canedit")).toHaveAttribute("data-state", "unchecked");
+    expect(screen.getByTestId("checkbox-v-ho-candelete")).toHaveAttribute("data-state", "checked");
+    // Office role: Doctor Visits gets View only
+    expect(screen.getByTestId("checkbox-v-med-canview")).toHaveAttribute("data-state", "checked");
+    expect(screen.getByTestId("checkbox-v-med-cancreate")).toHaveAttribute("data-state", "unchecked");
+
+    // Unticking Vessel does NOT auto-untick children
+    fireEvent.click(screen.getByTestId("checkbox-v-root-canview"));
+    expect(screen.getByTestId("checkbox-v-root-canview")).toHaveAttribute("data-state", "unchecked");
+    expect(screen.getByTestId("checkbox-v-crew-canview")).toHaveAttribute("data-state", "checked");
   });
 });

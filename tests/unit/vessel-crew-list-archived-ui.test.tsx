@@ -61,13 +61,16 @@ vi.mock("@/modules/vessel/components/OnboardCompanyForms", () => ({
 
 import { VesselModule_v2 } from "@/modules/vessel/VesselModule_v2";
 
-function basePermissions(archivedView: boolean) {
+function basePermissions(archivedView: boolean, handoverView = false) {
   return [
     { menuName: "Vessel", route: "/vessel", canview: true, cancreate: false, canedit: false, candelete: false },
     { menuName: "Vessel Database", route: "/vessel/vessel-database", canview: true, cancreate: false, canedit: false, candelete: false },
     { menuName: "Crew List", route: "/vessel/crew-list", canview: true, cancreate: false, canedit: false, candelete: false },
     ...(archivedView
       ? [{ menuName: "Crew List archived", route: "/vessel/crew-list/archived", canview: true, cancreate: false, canedit: false, candelete: false }]
+      : []),
+    ...(handoverView
+      ? [{ menuName: "Handover", route: "/vessel/crew-list/handover", canview: true, cancreate: true, canedit: false, candelete: true }]
       : []),
   ];
 }
@@ -96,6 +99,12 @@ describe("VesselModule_v2 Show Archived toggle gating", () => {
       if (url.includes("/api/v2/vessel/list")) {
         return new Response(
           JSON.stringify([{ id: 1, vesselUuid: "v-1", vessel: "MV Alpha", vesselType: "Oil Tanker", imoNumber: "9000001" }]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.includes("/api/v2/admin/vessel-revisions/ranks/")) {
+        return new Response(
+          JSON.stringify([{ id: 1, role: "Master", displayRole: "Master", officer: true, sortOrder: 1 }]),
           { status: 200, headers: { "content-type": "application/json" } },
         );
       }
@@ -134,5 +143,34 @@ describe("VesselModule_v2 Show Archived toggle gating", () => {
       expect(screen.getByTestId("vessel-name-ship-user")).toHaveTextContent("MV Alpha");
     });
     expect(screen.getByTestId("checkbox-show-archived-crew")).toBeInTheDocument();
+  });
+
+  it("hides the Handover column for a Ship role without /vessel/crew-list/handover View (no isShipUser bypass)", async () => {
+    mocks.userType = "Ship";
+    mocks.permissions = basePermissions(false, false);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, queryFn: async () => [] } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <VesselModule_v2 />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("vessel-name-ship-user")).toHaveTextContent("MV Alpha");
+    });
+    expect(screen.queryByTestId("cell-handover-1")).not.toBeInTheDocument();
+  });
+
+  it("shows the Handover column for a Ship role with /vessel/crew-list/handover View", async () => {
+    mocks.userType = "Ship";
+    mocks.permissions = basePermissions(false, true);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, queryFn: async () => [] } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <VesselModule_v2 />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("cell-handover-1")).toBeInTheDocument();
+    });
   });
 });

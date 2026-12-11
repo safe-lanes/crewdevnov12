@@ -3,6 +3,7 @@ const TRACKED_MENUS = [
   "Training",
   "Crew List",
   "Crew List archived",
+  "Handover",
   "Officer Matrix",
   "Planning",
   "Plan",
@@ -35,12 +36,13 @@ export async function perScreenGuardsAccessReport(client) {
   `, [TRACKED_MENUS])).rows;
 
   const grants = (await client.query(`
-    SELECT a.role_id, m.name, a.canview, a.canedit
+    SELECT a.role_id, m.name, lower(btrim(coalesce(m.route, ''))) AS route,
+           a.canview, a.cancreate, a.canedit, a.candelete
     FROM public.adm_roleaccess_ac a
     JOIN public.adm_menumaster_ac m ON m.muid = a.menu_id
     WHERE NOT coalesce(a.is_deleted, false)
       AND m.is_active AND NOT coalesce(m.is_deleted, false)
-      AND m.name = ANY($1::text[])
+      AND (m.name = ANY($1::text[]) OR lower(btrim(coalesce(m.route, ''))) IN ('/vessel/crew-list', '/vessel/crew-list/handover', '/vessel/crew-list/archived'))
   `, [TRACKED_MENUS])).rows;
 
   const overridesInstalled = (await client.query(
@@ -62,6 +64,10 @@ export async function perScreenGuardsAccessReport(client) {
   const hasEdit = (roleId, menuName) => {
     const matches = grants.filter(g => g.role_id === roleId && g.name === menuName);
     return matches.length === 1 && matches[0].canedit === true;
+  };
+  const routeGrant = (roleId, route) => {
+    const matches = grants.filter(g => g.role_id === roleId && g.route === route);
+    return matches.length === 1 ? matches[0] : null;
   };
   const isVessel = role => ["vessel", "ship"].includes(String(role.roletype ?? "").trim().toLowerCase());
 
@@ -122,6 +128,57 @@ export async function perScreenGuardsAccessReport(client) {
       roleType: role.roletype,
     }));
 
+  const shipRolesSeededByMigration0296 = roles
+    .filter(role => {
+      if (!isVessel(role)) return false;
+      const cl = routeGrant(role.ruid, "/vessel/crew-list");
+      if (!cl || cl.canview !== true) return false;
+      const ho = routeGrant(role.ruid, "/vessel/crew-list/handover");
+      return !ho || (!ho.canview && !ho.cancreate && !ho.canedit && !ho.candelete);
+    })
+    .map(role => ({
+      roleId: role.ruid,
+      role: role.assigned_role,
+      roleType: role.roletype,
+    }));
+
+  rolesLosingAccess.vesselHandoverShip = {
+    endpoint: "Vessel -> Crew List Handover column & /api/v2/vessel/planning/:planUuid/attachments*",
+    requiredMenu: "Handover (/vessel/crew-list/handover) View / Create / Delete",
+    previousGuard: "UI: isShipUser bypass; GET attachments: Planning View; POST/DELETE attachments: unchecked",
+    roles: roles
+      .filter(role => {
+        if (!isVessel(role)) return false;
+        const cl = routeGrant(role.ruid, "/vessel/crew-list");
+        const ho = routeGrant(role.ruid, "/vessel/crew-list/handover");
+        return cl?.canview === true && ho?.canview !== true;
+      })
+      .map(role => ({
+        roleId: role.ruid,
+        role: role.assigned_role,
+        roleType: role.roletype,
+      })),
+    note: "Migration 0296 seeds Handover View, Create, and Delete for Ship roles holding Crew List View whose Handover row is all false so no Ship role loses access on release.",
+  };
+
+  rolesLosingAccess.vesselHandoverOfficeAttachments = {
+    endpoint: "GET/POST/DELETE /api/v2/vessel/planning/:planUuid/attachments*",
+    requiredMenu: "Handover (/vessel/crew-list/handover) View (read), Create (upload), Delete (delete)",
+    previousGuard: "GET: Planning View; POST/DELETE: unchecked",
+    roles: roles
+      .filter(role => {
+        if (isVessel(role)) return false;
+        const ho = routeGrant(role.ruid, "/vessel/crew-list/handover");
+        return (hasView(role.ruid, "Planning") || hasView(role.ruid, "Crew List")) && ho?.canview !== true;
+      })
+      .map(role => ({
+        roleId: role.ruid,
+        role: role.assigned_role,
+        roleType: role.roletype,
+      })),
+    note: "Office roles are not auto-seeded by migration 0296 because their Handover column already followed Handover View.",
+  };
+
   const officeDoctorVisitsWithoutCpMedical = roles
     .filter(role => !isVessel(role) && hasView(role.ruid, "Onboard Medical") && !hasView(role.ruid, "CP Medical"))
     .map(role => ({
@@ -137,6 +194,7 @@ export async function perScreenGuardsAccessReport(client) {
     ambiguousMenus,
     rolesLosingAccess,
     vesselRolesWithCrewListArchived,
+    shipRolesSeededByMigration0296,
     officeDoctorVisitsWithoutCpMedical,
     reviewRequired: missingMenus.length > 0 || ambiguousMenus.length > 0 || officeDoctorVisitsWithoutCpMedical.length > 0,
   };
