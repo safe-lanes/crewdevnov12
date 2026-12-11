@@ -7,8 +7,12 @@ export default defineConfig({
   test: {
     environment: "node",
     setupFiles: ["./tests/helpers/forbid-database-connections.ts"],
+    // Only files that exist and pass with database connections forbidden.
+    // The sync and Rest Hours capture suites are picked up by pattern so new ones
+    // join automatically. Run with: npm run test:isolated
     include: [
-      "tests/unit/appraisal-create-version-ratings.test.ts",
+      "tests/unit/sync-*.test.ts",
+      "tests/unit/rest-hours-*.test.ts",
       "tests/unit/appraisal-effectiveness.test.ts",
       "tests/unit/crew-reactivation.test.ts",
       "tests/unit/forms-version-effectiveness.test.ts",
@@ -17,6 +21,7 @@ export default defineConfig({
       "tests/unit/training-attachment-reference.test.ts",
       "tests/unit/training-save-reference.test.ts",
       "tests/unit/training-compliance-suggestions.test.ts",
+      "tests/unit/rank-rules-current-jsonb.test.ts",
     ],
     fileParallelism: false,
     reporters: ["default"],

@@ -56,21 +56,23 @@ beforeEach(() => {
   state.captured = [];
 });
 
-const SIMPLE: Array<[string, any, string, string]> = [
-  ["daily records", new DailyRecordsRepository(), "rhDailyUuid", "rh_daily_records_v2"],
-  ["crew records", new CrewRecordsRepository(), "rhCrewRecordUuid", "rh_crew_records_v2"],
-  ["fixed tasks", new FixedTasksRepository(), "fixedTaskUuid", "rh_fixed_tasks_v2"],
-  ["variable tasks", new VariableTasksRepository(), "variableTaskUuid", "rh_variable_tasks_v2"],
-  ["dateline", new DatelineRepository(), "adjustmentUuid", "rh_dateline_adjustments_v2"],
-  ["office comments", new OfficeCommentsRepository(), "officeCommentUuid", "rh_office_violation_comments_v2"],
-  ["vessel comments", new VesselCommentsRepository(), "vesselCommentUuid", "rh_vessel_violation_comments_v2"],
+// The last column says whether update() reads the saved row back with a caller-chosen column list (daily records:
+// the live Rank Master columns). That read is one more query after the update, so its fixture needs one more result.
+const SIMPLE: Array<[string, any, string, string, boolean]> = [
+  ["daily records", new DailyRecordsRepository(), "rhDailyUuid", "rh_daily_records_v2", true],
+  ["crew records", new CrewRecordsRepository(), "rhCrewRecordUuid", "rh_crew_records_v2", false],
+  ["fixed tasks", new FixedTasksRepository(), "fixedTaskUuid", "rh_fixed_tasks_v2", false],
+  ["variable tasks", new VariableTasksRepository(), "variableTaskUuid", "rh_variable_tasks_v2", false],
+  ["dateline", new DatelineRepository(), "adjustmentUuid", "rh_dateline_adjustments_v2", false],
+  ["office comments", new OfficeCommentsRepository(), "officeCommentUuid", "rh_office_violation_comments_v2", false],
+  ["vessel comments", new VesselCommentsRepository(), "vesselCommentUuid", "rh_vessel_violation_comments_v2", false],
 ];
 
-describe.each(SIMPLE)("%s capture", (_name, repo, key, tableName) => {
+describe.each(SIMPLE)("%s capture", (_name, repo, key, tableName, readsBack) => {
   it("update captures old and new row in one transaction", async () => {
     const old = { [key]: "u1", v: 1 };
     const next = { [key]: "u1", v: 2 };
-    state.queue = [[old], [next]]; // lock read, update returning
+    state.queue = [[old], [next], ...(readsBack ? [[next]] : [])]; // lock read, update returning, (read back)
     await repo.update("u1", { updatedByUuid: "actor" });
     expect(state.transactions).toBe(1);
     expect(state.captured).toHaveLength(1);
@@ -87,7 +89,7 @@ describe.each(SIMPLE)("%s capture", (_name, repo, key, tableName) => {
   });
 
   it("joins the caller's transaction instead of opening one", async () => {
-    state.queue = [[{ [key]: "u1" }], [{ [key]: "u1" }]];
+    state.queue = [[{ [key]: "u1" }], [{ [key]: "u1" }], ...(readsBack ? [[{ [key]: "u1" }]] : [])];
     const callerTx = state.tx;
     await repo.update("u1", {}, callerTx);
     expect(state.transactions).toBe(0);
@@ -101,9 +103,36 @@ describe.each(SIMPLE)("%s capture", (_name, repo, key, tableName) => {
   });
 });
 
+describe("daily records create (the row id comes from the key, G18)", () => {
+  const data = { vesselId: "v1", crewMemberId: "c1", monthYear: "2026-01", rank: "Master", createdByUuid: "creator" };
+
+  it("captures an insert when no row was there, and returns the row read back", async () => {
+    const saved = { rhDailyUuid: "new1", rank: "Master" };
+    const shown = { rhDailyUuid: "new1", rank: "Master (as shown now)" };
+    state.queue = [[], saved, [shown]]; // lock read (none), insertOnNaturalKey, read back
+    const out = await new DailyRecordsRepository().create(data as any);
+    expect(state.captured).toHaveLength(1);
+    expect(state.captured[0]).toMatchObject({ rowUuid: "new1", oldRow: null, newRow: saved, actorUuid: "creator" });
+    expect(out).toEqual(shown);
+  });
+
+  it("captures an update, with the old row, when the key already holds a row", async () => {
+    const old = { rhDailyUuid: "new1", v: 1 };
+    const saved = { rhDailyUuid: "new1", v: 2 };
+    state.queue = [[old], saved, [saved]];
+    await new DailyRecordsRepository().create(data as any);
+    expect(state.captured[0]).toMatchObject({ rowUuid: "new1", oldRow: old, newRow: saved });
+  });
+
+  it("refuses a create with no vessel (the id cannot be built) and writes nothing", async () => {
+    state.queue = [];
+    await expect(new DailyRecordsRepository().create({ ...data, vesselId: "" } as any)).rejects.toThrow("Vessel ID is required");
+    expect(state.captured).toHaveLength(0);
+  });
+});
+
 describe("plain-create repositories capture an insert", () => {
   it.each([
-    ["daily records", new DailyRecordsRepository(), "rhDailyUuid"],
     ["fixed tasks", new FixedTasksRepository(), "fixedTaskUuid"],
     ["variable tasks", new VariableTasksRepository(), "variableTaskUuid"],
     ["dateline", new DatelineRepository(), "adjustmentUuid"],
