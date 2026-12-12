@@ -26,6 +26,13 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { findNextPromotionRank } from '../../../client/src/modules/promotions/promotionUtils';
 
 const API_BASE = process.env.TEST_API_URL!;
+const officeAuthHeaders = (json = false): Record<string, string> => ({
+  ...(json ? { 'Content-Type': 'application/json' } : {}),
+  Authorization: `Bearer ${jwt.sign(
+    { id: 24, userType: "Office", domain: "test" },
+    "isolated-promotion-roundtrip-test-key",
+  )}`,
+});
 
 describe('Promotions API Integration', () => {
   let testHierarchyId: number;
@@ -44,6 +51,7 @@ describe('Promotions API Integration', () => {
       createdReviewUuids.map((reviewUuid) =>
         fetch(`${API_BASE}/api/v2/promotions/reviews/${reviewUuid}`, {
           method: 'DELETE',
+          headers: officeAuthHeaders(),
         }),
       ),
     );
@@ -93,7 +101,7 @@ describe('Promotions API Integration', () => {
       attachmentOwnerCrewUuids.push(crewUuid);
       const createResponse = await fetch(`${API_BASE}/api/v2/promotions/reviews`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: officeAuthHeaders(true),
         body: JSON.stringify({
           crewMemberId,
           promotionToRank: 'AB',
@@ -126,7 +134,7 @@ describe('Promotions API Integration', () => {
       const crewMemberId = `T493-PRESERVE-${Date.now()}`;
       const createResponse = await fetch(`${API_BASE}/api/v2/promotions/reviews`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: officeAuthHeaders(true),
         body: JSON.stringify({
           crewMemberId,
           promotionToRank: 'AB',
@@ -143,7 +151,7 @@ describe('Promotions API Integration', () => {
         `${API_BASE}/api/v2/promotions/reviews/${created.reviewUuid}`,
         {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
+          headers: officeAuthHeaders(true),
           body: JSON.stringify({ partANotes: 'Task 493 Part A preservation check' }),
         },
       );
@@ -155,7 +163,7 @@ describe('Promotions API Integration', () => {
         `${API_BASE}/api/v2/promotions/reviews/${created.reviewUuid}`,
         {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
+          headers: officeAuthHeaders(true),
           body: JSON.stringify({ partBNotes: 'Task 493 Part B preservation check' }),
         },
       );
@@ -168,7 +176,7 @@ describe('Promotions API Integration', () => {
       const crewMemberId = `T493-PRIOR-${Date.now()}`;
       const createResponse = await fetch(`${API_BASE}/api/v2/promotions/reviews`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: officeAuthHeaders(true),
         body: JSON.stringify({
           crewMemberId,
           promotionToRank: 'AB',
@@ -185,7 +193,7 @@ describe('Promotions API Integration', () => {
         `${API_BASE}/api/v2/promotions/reviews/${created.reviewUuid}`,
         {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
+          headers: officeAuthHeaders(true),
           body: JSON.stringify({ promotionTiming: 'prior-joining' }),
         },
       );
@@ -198,7 +206,7 @@ describe('Promotions API Integration', () => {
       const crewMemberId = `T493-TIMING-${Date.now()}`;
       const createResponse = await fetch(`${API_BASE}/api/v2/promotions/reviews`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: officeAuthHeaders(true),
         body: JSON.stringify({
           crewMemberId,
           promotionToRank: 'AB',
@@ -215,7 +223,7 @@ describe('Promotions API Integration', () => {
         `${API_BASE}/api/v2/promotions/reviews/${created.reviewUuid}`,
         {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
+          headers: officeAuthHeaders(true),
           body: JSON.stringify({ promotionTiming: 'prior-joining' }),
         },
       );
