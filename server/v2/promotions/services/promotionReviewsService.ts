@@ -1960,8 +1960,8 @@ export class PromotionReviewsService {
     return persistReview(null);
   }
 
-  async deleteReview(reviewUuid: string): Promise<boolean> {
-    return reviewsRepo.softDelete(reviewUuid);
+  async deleteReview(reviewUuid: string, auditUserUuid: string | null = null): Promise<boolean> {
+    return reviewsRepo.softDelete(reviewUuid, auditUserUuid);
   }
 
   private async saveChildData(reviewUuid: string, data: any, auditUserUuid: string | null = null) {

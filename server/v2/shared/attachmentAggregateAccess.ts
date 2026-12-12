@@ -25,12 +25,23 @@ export const drugAlcoholAggregateAttachmentAccess = attachmentGuard(async req =>
 
 export const promotionAggregateAttachmentAccess = attachmentGuard(async req => {
   if (!["GET", "HEAD"].includes(req.method) || !/^\/reviews(?:\/|$)/i.test(req.path)) return;
-  await authorizeAttachmentMenu(req, "Promotions");
+  const isListEndpoint = /^\/reviews\/?$/i.test(req.path);
+  let authorizedMenu = "Promotions";
+  try {
+    await authorizeAttachmentMenu(req, "Promotions");
+  } catch (err) {
+    if (isListEndpoint && err instanceof AttachmentAccessError && err.status === 403) {
+      await authorizeAttachmentMenu(req, "Dashboard");
+      authorizedMenu = "Dashboard";
+    } else {
+      throw err;
+    }
+  }
   scopeAttachmentJson(req.res!, async row => {
     if (!row?.crewMemberId) throw new AttachmentAccessError(404);
     const rows = (await getDb().execute(sql`SELECT crew_uuid FROM crew_members_v2
       WHERE emp_no=${row.crewMemberId} AND NOT coalesce(is_deleted,false)`)).rows;
     if (rows.length !== 1) throw new AttachmentAccessError(404);
-    await authorizeAttachmentSubject(req, "Promotions", rows[0].crew_uuid);
+    await authorizeAttachmentSubject(req, authorizedMenu, rows[0].crew_uuid);
   });
 });

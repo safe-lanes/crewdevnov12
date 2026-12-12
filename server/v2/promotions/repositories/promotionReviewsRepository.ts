@@ -82,11 +82,11 @@ export class PromotionReviewsRepository {
     return results[0];
   }
 
-  async softDelete(reviewUuid: string): Promise<boolean> {
+  async softDelete(reviewUuid: string, auditUserUuid: string | null = null): Promise<boolean> {
     const db = getDb();
     const results = await db
       .update(promotionReviewsV2)
-      .set({ isDeleted: true, updatedAt: new Date() })
+      .set({ isDeleted: true, updatedAt: new Date(), updatedByUuid: auditUserUuid })
       .where(and(eq(promotionReviewsV2.reviewUuid, reviewUuid), eq(promotionReviewsV2.isDeleted, false)))
       .returning();
     return results.length > 0;
