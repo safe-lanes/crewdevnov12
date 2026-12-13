@@ -1,106 +1,6 @@
 {
   "version": 1,
   "suites": {
-    "tests/unit/crew-reactivation.test.ts": [
-      "crew reactivation merge integration reaches the static list route with trusted role permissions and redacts attachment JSON",
-      "crew reactivation merge integration keeps aggregate vessel scoping on the reactivated list",
-      "crew reactivation merge integration retains Crew Database authorization on the new collection and existing crew routes",
-      "crew reactivation merge integration denies listing without the Terminated view permission",
-      "crew reactivation merge integration rejects unauthenticated mutation even with the old development bypass enabled",
-      "crew reactivation merge integration fails closed when the authenticated identity cannot resolve to a trusted role",
-      "crew reactivation merge integration requires edit permission before starting a reactivation transaction",
-      "crew reactivation merge integration reactivates and records the trusted actor within one transaction"
-    ],
-    "tests/unit/forms-version-effectiveness.test.ts": [
-      "form version ratings and Company Form protections rejects invalid rating configuration before creating a draft",
-      "form version ratings and Company Form protections validates the existing configuration when an update omits configuration",
-      "form version ratings and Company Form protections accepts a valid replacement configuration within the locked transaction",
-      "form version ratings and Company Form protections rejects release of an invalid rating configuration before updating any records",
-      "form version ratings and Company Form protections still creates rankless Company Form drafts with copied structure and applicability",
-      "form version ratings and Company Form protections retains Company Form release validation and atomic parent metadata updates",
-      "form version ratings and Company Form protections continues to reject edits to archived Company Forms",
-      "form version ratings and Company Form protections continues to reject ownership changes and released-stage changes"
-    ],
-    "tests/unit/modules/vessel/onboard-duration-dialog.test.tsx": [
-      "onboard duration in the real dialog updates after manual date input and never saves on editing",
-      "onboard duration in the real dialog resets for another crew and when reopened without planning data",
-      "onboard duration in the real dialog preserves the exact sign-off request without sending duration",
-      "onboard duration in the real dialog preserves existing regular update payload keys",
-      "onboard duration in the real dialog keeps sign-off reason validation and future-date clearing"
-    ],
-    "tests/unit/crew-name-match-controller.test.ts": [
-      "Crew Match access rejects anonymous requests in normal authentication mode",
-      "Crew Match access supports the explicitly configured development bypass without querying roles",
-      "Crew Match access does not bypass authentication with NODE_ENV=production, AUTH_BYPASS=true, secret=",
-      "Crew Match access does not bypass authentication with NODE_ENV=production, AUTH_BYPASS=true, secret=configured-secret",
-      "Crew Match access does not bypass authentication with NODE_ENV=test, AUTH_BYPASS=true, secret=",
-      "Crew Match access does not bypass authentication with NODE_ENV=development, AUTH_BYPASS=false, secret=",
-      "Crew Match access does not bypass authentication with NODE_ENV=development, AUTH_BYPASS=true, secret=configured-secret",
-      "Crew Match access still enforces supplied-user permissions in development bypass mode",
-      "Crew Match access does not fall back to a different database when development tenant resolution fails",
-      "Crew Match access requires both view permissions, including Crew Database",
-      "Crew Match access requires both view permissions, including Terminated",
-      "Crew Match access denies unresolved users and tenant failures without falling back to partial data",
-      "Crew Match access keeps the request-scoped database and prevents browser caching",
-      "Crew Match access refuses vessel search with unresolved trusted membership instead of searching the whole tenant",
-      "Crew Match access refuses production startup without a signing secret even when development bypass is requested",
-      "Crew Match controller inspects worksheet names without querying crew records",
-      "Crew Match controller performs one crew read and generates an actual Excel report without a write interface",
-      "Crew Match controller does not turn a database failure into Not Found results",
-      "Crew Match controller requires an explicit worksheet before querying any crew data",
-      "Crew Match controller does not leak a different request database into a report",
-      "Crew Match HTTP route integration (mocked database) enforces authentication before parsing uploaded data",
-      "Crew Match HTTP route integration (mocked database) returns a downloadable noncached template and inspects raw XLSX bytes",
-      "Crew Match HTTP route integration (mocked database) downloads the template without a token in the existing local development mode",
-      "Crew Match HTTP route integration (mocked database) returns actionable JSON for over-limit uploads",
-      "Crew Match HTTP route integration (mocked database) rejects incorrect body types rather than treating them as unmatched names"
-    ],
-    "tests/integration/recruitment-submission-browser.test.ts": [
-      "shows the legacy explanation by keyboard and tap, then submits and displays a verified frozen line without an icon"
-    ],
-    "tests/integration/recruitment-submission-migration.test.ts": [
-      "preserves legacy bytes, validates all eight stamp constraints and refuses destructive rollback"
-    ],
-    "tests/integration/recruitment-submission-provenance.test.ts": [
-      "B1 captures server identity/time, freezes snapshots and preserves ordinary saves",
-      "B2 captures server identity/time, freezes snapshots and preserves ordinary saves",
-      "B3 captures server identity/time, freezes snapshots and preserves ordinary saves",
-      "B4 captures server identity/time, freezes snapshots and preserves ordinary saves",
-      "B5 captures server identity/time, freezes snapshots and preserves ordinary saves",
-      "B6 captures server identity/time, freezes snapshots and preserves ordinary saves",
-      "B7 captures server identity/time, freezes snapshots and preserves ordinary saves",
-      "B8 captures server identity/time, freezes snapshots and preserves ordinary saves",
-      "B1 refuses every forged identity/date alias without any write",
-      "B2 refuses every forged identity/date alias without any write",
-      "B3 refuses every forged identity/date alias without any write",
-      "B4 refuses every forged identity/date alias without any write",
-      "B5 refuses every forged identity/date alias without any write",
-      "B6 refuses every forged identity/date alias without any write",
-      "B7 refuses every forged identity/date alias without any write",
-      "B8 refuses every forged identity/date alias without any write",
-      "B1 retains legacy text/date through saves and verified resubmission",
-      "B2 retains legacy text/date through saves and verified resubmission",
-      "B3 retains legacy text/date through saves and verified resubmission",
-      "B4 retains legacy text/date through saves and verified resubmission",
-      "B5 retains legacy text/date through saves and verified resubmission",
-      "B6 retains legacy text/date through saves and verified resubmission",
-      "B7 retains legacy text/date through saves and verified resubmission",
-      "B8 retains legacy text/date through saves and verified resubmission",
-      "records missing designation without using role and refuses unverifiable identities",
-      "B1 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
-      "B2 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
-      "B3 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
-      "B4 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
-      "B5 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
-      "B6 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
-      "B7 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
-      "B8 requires tab Edit and rejects ungranted vessel and unauthenticated callers"
-    ],
-    "tests/unit/recruitment-submission-line.test.tsx": [
-      "preserves the legacy line with a discreet hover, tap and keyboard accessible explanation",
-      "shows the frozen verified name/designation and no icon even when legacy text remains",
-      "has no legacy icon for an unsubmitted section and never interprets the UUID as display text"
-    ],
     "tests/integration/api/attachment-security.test.ts": [
       "attachment 'briefings' allows authenticated office and own-vessel users to read actual bytes",
       "attachment 'briefings' refuses deleted attachment, deleted parent, deleted crew and orphaned parent",
@@ -327,6 +227,13 @@
       "Forms Configuration list with server version summaries loads 1,000 mixed forms with real versions and metadata in one response",
       "Forms Configuration list with server version summaries loads one row's summary for Retry without requesting or replacing other forms"
     ],
+    "tests/integration/api/promotions-lookups-access.test.ts": [
+      "Promotions-owned lookup endpoints (per-screen rule & minimal fields) vessel user with Promotions View only sees only vessel 04 onboard crew, with server-calculated age and no dob, and zero 403s on Promotions endpoints",
+      "Promotions-owned lookup endpoints (per-screen rule & minimal fields) vessel user can open candidate context for own onboard crew (dob gated on A1 View) and is 403 for other-vessel crew",
+      "Promotions-owned lookup endpoints (per-screen rule & minimal fields) does NOT open Crew Database or Admin Forms endpoints to a Promotions-only role",
+      "Promotions-owned lookup endpoints (per-screen rule & minimal fields) office user with Promotions View only sees the entire fleet with minimal fields and no dob",
+      "Promotions-owned lookup endpoints (per-screen rule & minimal fields) role without Promotions View receives 403 on all Promotions lookup endpoints"
+    ],
     "tests/integration/company-form-combined-grid-browser.test.ts": [
       "keeps management roles independent, confirms grants and own-role removal, and retains frozen audit capture",
       "saves all three groups through the screen, then proves a real third-writer failure rolls everything back"
@@ -446,6 +353,47 @@
       "first form version template initialization initializes the rank-group save path and does not reinitialize an existing draft",
       "first form version template initialization permits an empty first version when the form has no templates",
       "first form version template initialization rolls back the version and parts together if initialization's transaction fails"
+    ],
+    "tests/integration/recruitment-submission-browser.test.ts": [
+      "shows the legacy explanation by keyboard and tap, then submits and displays a verified frozen line without an icon"
+    ],
+    "tests/integration/recruitment-submission-migration.test.ts": [
+      "preserves legacy bytes, validates all eight stamp constraints and refuses destructive rollback"
+    ],
+    "tests/integration/recruitment-submission-provenance.test.ts": [
+      "B1 captures server identity/time, freezes snapshots and preserves ordinary saves",
+      "B2 captures server identity/time, freezes snapshots and preserves ordinary saves",
+      "B3 captures server identity/time, freezes snapshots and preserves ordinary saves",
+      "B4 captures server identity/time, freezes snapshots and preserves ordinary saves",
+      "B5 captures server identity/time, freezes snapshots and preserves ordinary saves",
+      "B6 captures server identity/time, freezes snapshots and preserves ordinary saves",
+      "B7 captures server identity/time, freezes snapshots and preserves ordinary saves",
+      "B8 captures server identity/time, freezes snapshots and preserves ordinary saves",
+      "B1 refuses every forged identity/date alias without any write",
+      "B2 refuses every forged identity/date alias without any write",
+      "B3 refuses every forged identity/date alias without any write",
+      "B4 refuses every forged identity/date alias without any write",
+      "B5 refuses every forged identity/date alias without any write",
+      "B6 refuses every forged identity/date alias without any write",
+      "B7 refuses every forged identity/date alias without any write",
+      "B8 refuses every forged identity/date alias without any write",
+      "B1 retains legacy text/date through saves and verified resubmission",
+      "B2 retains legacy text/date through saves and verified resubmission",
+      "B3 retains legacy text/date through saves and verified resubmission",
+      "B4 retains legacy text/date through saves and verified resubmission",
+      "B5 retains legacy text/date through saves and verified resubmission",
+      "B6 retains legacy text/date through saves and verified resubmission",
+      "B7 retains legacy text/date through saves and verified resubmission",
+      "B8 retains legacy text/date through saves and verified resubmission",
+      "records missing designation without using role and refuses unverifiable identities",
+      "B1 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
+      "B2 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
+      "B3 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
+      "B4 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
+      "B5 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
+      "B6 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
+      "B7 requires tab Edit and rejects ungranted vessel and unauthenticated callers",
+      "B8 requires tab Edit and rejects ungranted vessel and unauthenticated callers"
     ],
     "tests/unit/access-control-my-permissions.test.ts": [
       "/my-permissions returns a generic 403 without querying permissions when role resolution fails",
@@ -778,6 +726,15 @@
       "Company Forms closing test gate fails a missing or skipped suite even when the runner reports success",
       "Company Forms closing test gate fails a skipped test inside a passed suite"
     ],
+    "tests/unit/company-forms/applicabilitySummary.test.ts": [
+      "summarizeApplicability explains manual start without implying a mandatory or blocking requirement",
+      "summarizeApplicability formats a specific effective date as readable language",
+      "summarizeApplicability joins conditions with and, then alternate groups with or",
+      "summarizeApplicability names all crew for the all mode and includes the actual release date when known",
+      "summarizeApplicability retains readable labels for selected values that are no longer in current choices",
+      "summarizeApplicability states mandatory obligation and release timing",
+      "summarizeApplicability states optional obligation"
+    ],
     "tests/unit/company-forms/CompanyFormApplicabilityEditor.test.tsx": [
       "CompanyFormApplicabilityEditor permissions and frozen cards allows viewing but keeps policy controls read-only without explicit Forms edit permission",
       "CompanyFormApplicabilityEditor permissions and frozen cards clarifies that a specific date is compared with the actual release date",
@@ -788,15 +745,6 @@
     "tests/unit/company-forms/CompanyFormRuleTrial.test.tsx": [
       "CompanyFormRuleTrial blocks a trial while the subject stage is being saved and hides trials outside draft status",
       "CompanyFormRuleTrial checks the current displayed policy for a friendly crew assignment, even without edit permission"
-    ],
-    "tests/unit/company-forms/applicabilitySummary.test.ts": [
-      "summarizeApplicability explains manual start without implying a mandatory or blocking requirement",
-      "summarizeApplicability formats a specific effective date as readable language",
-      "summarizeApplicability joins conditions with and, then alternate groups with or",
-      "summarizeApplicability names all crew for the all mode and includes the actual release date when known",
-      "summarizeApplicability retains readable labels for selected values that are no longer in current choices",
-      "summarizeApplicability states mandatory obligation and release timing",
-      "summarizeApplicability states optional obligation"
     ],
     "tests/unit/configured-form-renderer.test.tsx": [
       "configured form renderer preview PASS: Preview comment controls open and accept typed text",
@@ -853,6 +801,43 @@
       "G3 office sign-off creation and unfinished indicators re-fetches subject history and resumes a nonvoided form rather than starting another",
       "G3 office sign-off creation and unfinished indicators surfaces explicit permission failures from eligible-form requests"
     ],
+    "tests/unit/crew-name-match-controller.test.ts": [
+      "Crew Match access rejects anonymous requests in normal authentication mode",
+      "Crew Match access supports the explicitly configured development bypass without querying roles",
+      "Crew Match access does not bypass authentication with NODE_ENV=production, AUTH_BYPASS=true, secret=",
+      "Crew Match access does not bypass authentication with NODE_ENV=production, AUTH_BYPASS=true, secret=configured-secret",
+      "Crew Match access does not bypass authentication with NODE_ENV=test, AUTH_BYPASS=true, secret=",
+      "Crew Match access does not bypass authentication with NODE_ENV=development, AUTH_BYPASS=false, secret=",
+      "Crew Match access does not bypass authentication with NODE_ENV=development, AUTH_BYPASS=true, secret=configured-secret",
+      "Crew Match access still enforces supplied-user permissions in development bypass mode",
+      "Crew Match access does not fall back to a different database when development tenant resolution fails",
+      "Crew Match access requires both view permissions, including Crew Database",
+      "Crew Match access requires both view permissions, including Terminated",
+      "Crew Match access denies unresolved users and tenant failures without falling back to partial data",
+      "Crew Match access keeps the request-scoped database and prevents browser caching",
+      "Crew Match access refuses vessel search with unresolved trusted membership instead of searching the whole tenant",
+      "Crew Match access refuses production startup without a signing secret even when development bypass is requested",
+      "Crew Match controller inspects worksheet names without querying crew records",
+      "Crew Match controller performs one crew read and generates an actual Excel report without a write interface",
+      "Crew Match controller does not turn a database failure into Not Found results",
+      "Crew Match controller requires an explicit worksheet before querying any crew data",
+      "Crew Match controller does not leak a different request database into a report",
+      "Crew Match HTTP route integration (mocked database) enforces authentication before parsing uploaded data",
+      "Crew Match HTTP route integration (mocked database) returns a downloadable noncached template and inspects raw XLSX bytes",
+      "Crew Match HTTP route integration (mocked database) downloads the template without a token in the existing local development mode",
+      "Crew Match HTTP route integration (mocked database) returns actionable JSON for over-limit uploads",
+      "Crew Match HTTP route integration (mocked database) rejects incorrect body types rather than treating them as unmatched names"
+    ],
+    "tests/unit/crew-reactivation.test.ts": [
+      "crew reactivation merge integration reaches the static list route with trusted role permissions and redacts attachment JSON",
+      "crew reactivation merge integration keeps aggregate vessel scoping on the reactivated list",
+      "crew reactivation merge integration retains Crew Database authorization on the new collection and existing crew routes",
+      "crew reactivation merge integration denies listing without the Terminated view permission",
+      "crew reactivation merge integration rejects unauthenticated mutation even with the old development bypass enabled",
+      "crew reactivation merge integration fails closed when the authenticated identity cannot resolve to a trusted role",
+      "crew reactivation merge integration requires edit permission before starting a reactivation transaction",
+      "crew reactivation merge integration reactivates and records the trusted actor within one transaction"
+    ],
     "tests/unit/debriefing-live-submission-host.test.ts": [
       "Debriefing submission helpers builds the exact Part A PUT contract for every API mode",
       "Debriefing submission helpers builds the exact Part C PUT contract and preserves null for an empty review",
@@ -899,6 +884,16 @@
     "tests/unit/forms-rank-fallback.test.ts": [
       "getFormForRank unmatched-rank behavior returns null if there are no forms in the requested category",
       "getFormForRank unmatched-rank behavior returns null instead of the newest unrelated form when no group covers the rank"
+    ],
+    "tests/unit/forms-version-effectiveness.test.ts": [
+      "form version ratings and Company Form protections rejects invalid rating configuration before creating a draft",
+      "form version ratings and Company Form protections validates the existing configuration when an update omits configuration",
+      "form version ratings and Company Form protections accepts a valid replacement configuration within the locked transaction",
+      "form version ratings and Company Form protections rejects release of an invalid rating configuration before updating any records",
+      "form version ratings and Company Form protections still creates rankless Company Form drafts with copied structure and applicability",
+      "form version ratings and Company Form protections retains Company Form release validation and atomic parent metadata updates",
+      "form version ratings and Company Form protections continues to reject edits to archived Company Forms",
+      "form version ratings and Company Form protections continues to reject ownership changes and released-stage changes"
     ],
     "tests/unit/generic-form-editor-helpers.test.ts": [
       "generic configurable-form editor helpers PASS: keeps Configure and Preview scroll positions independent across view switches",
@@ -971,6 +966,13 @@
       "Joining Company Forms use the recorded planning association shows only before-joining declarations and keeps assignment IDs out of the introduction",
       "Joining Company Forms use the recorded planning association uses pinned version metadata and the display stage even outside today's eligible catalogue"
     ],
+    "tests/unit/modules/vessel/onboard-duration-dialog.test.tsx": [
+      "onboard duration in the real dialog updates after manual date input and never saves on editing",
+      "onboard duration in the real dialog resets for another crew and when reopened without planning data",
+      "onboard duration in the real dialog preserves the exact sign-off request without sending duration",
+      "onboard duration in the real dialog preserves existing regular update payload keys",
+      "onboard duration in the real dialog keeps sign-off reason validation and future-date clearing"
+    ],
     "tests/unit/native-dialog-continuations.test.ts": [
       "every converted confirmation/prompt continuation components/company-forms/CompanyFormApplicabilityEditor.tsx / Changing this mode cancels without touching anything and confirms once",
       "every converted confirmation/prompt continuation components/company-forms/CompanyFormApplicabilityEditor.tsx / Discard unsaved applicability cancels without touching anything and confirms once",
@@ -1006,6 +1008,11 @@
       "Crew List popup preserves retained history and refreshes the column refreshes completion and current eligibility when the embedded-form popup is closed and reopened",
       "Crew List popup preserves retained history and refreshes the column shows permission/load failures rather than manufacturing a zero",
       "Crew List popup preserves retained history and refreshes the column uses scoped counts and refreshes counts after creation and renderer return"
+    ],
+    "tests/unit/recruitment-submission-line.test.tsx": [
+      "preserves the legacy line with a discreet hover, tap and keyboard accessible explanation",
+      "shows the frozen verified name/designation and no icon even when legacy text remains",
+      "has no legacy icon for an unsubmitted section and never interprets the UUID as display text"
     ],
     "tests/unit/scratch/restrictedPaste.test.ts": [
       "restricted Word paste flattens nested lists and joins each table row into one paragraph",
