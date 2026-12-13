@@ -355,3 +355,18 @@ export const admAppraisalSectionOverrides = pgTable("adm_appraisal_section_overr
   actionCheck: check("appraisal_section_known_action", sql`${t.action} IN ('view','create','edit','delete')`),
   resourceCheck: check("appraisal_section_known_resource", sql`${t.resourceKey} IN ('appraisal.part_a','appraisal.part_b','appraisal.part_c','appraisal.part_d','appraisal.part_e','appraisal.part_f','appraisal.part_g')`),
 }));
+
+export const admPromotionSectionOverrides = pgTable("adm_promotion_section_overrides", {
+  roleId: text("role_id").notNull(),
+  resourceKey: text("resource_key").notNull(),
+  action: text("action").notNull(),
+  decision: text("decision").notNull().default("deny"),
+  updatedByUuid: text("updated_by_uuid").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => ({
+  pk: primaryKey({ columns: [t.roleId, t.resourceKey, t.action] }),
+  decisionCheck: check("promotion_section_deny_only", sql`${t.decision} = 'deny'`),
+  actionCheck: check("promotion_section_known_action", sql`${t.action} IN ('view','create','edit','delete')`),
+  resourceCheck: check("promotion_section_known_resource", sql`${t.resourceKey} IN ('promotion.part_a1','promotion.part_a2','promotion.part_a3','promotion.part_a4','promotion.part_b','promotion.part_c','promotion.checklist','promotion.checklist_completed','promotion.checklist_comments','promotion.checklist_verify')`),
+}));
