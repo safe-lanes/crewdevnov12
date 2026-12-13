@@ -178,7 +178,7 @@ export function PromotionSectionPermissionEditor({
                   className={`${grid} min-h-10`}
                   data-testid={`promotion-section-row-${section.key}`}
                 >
-                  <div className="flex min-w-0 items-center gap-1 py-1 pl-14 pr-2">
+                  <div className="flex min-w-0 items-center gap-1 py-1 pl-20 pr-2">
                     <span className="min-w-0 text-xs font-medium leading-4">{section.label}</span>
                     {" "}
                     <PermissionHint
@@ -305,7 +305,7 @@ export function PromotionSectionPermissionEditor({
                   className={`${grid} min-h-10`}
                   data-testid={`promotion-section-row-${row.key}`}
                 >
-                  <div className="flex min-w-0 items-center gap-1 py-1 pl-14 pr-2">
+                  <div className="flex min-w-0 items-center gap-1 py-1 pl-20 pr-2">
                     <span className="min-w-0 text-xs font-medium leading-4">{row.label}</span>
                     {" "}
                     <PermissionHint

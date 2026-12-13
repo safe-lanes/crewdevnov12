@@ -130,7 +130,7 @@ export function AppraisalSectionPermissionEditor({
                   className={`${grid} min-h-10`}
                   data-testid={`appraisal-section-row-${section.key}`}
                 >
-                  <div className="flex min-w-0 items-center gap-1 py-1 pl-14 pr-2">
+                  <div className="flex min-w-0 items-center gap-1 py-1 pl-20 pr-2">
                     <span className="min-w-0 text-xs font-medium leading-4">{section.label}</span>
                     {showHint && (
                       <PermissionHint

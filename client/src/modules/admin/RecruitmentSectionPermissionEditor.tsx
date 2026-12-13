@@ -46,7 +46,7 @@ function PermissionRow({ section, denies, tabs, disabled, onChange, partA = fals
     ? `Denied action: ${actionNames[0]}.`
     : `Denied actions: ${actionNames.slice(0, -1).join(", ")} and ${actionNames.at(-1)}.`;
   return <div className={`${grid} min-h-10`} data-testid={`section-permission-row-${section.key}`}>
-    <div className="flex min-w-0 items-center gap-1 py-1 pl-20 pr-2">
+    <div className={`flex min-w-0 items-center gap-1 py-1 pr-2 ${partA ? "pl-20" : "pl-24"}`}>
       <span className="min-w-0 text-xs font-medium leading-4">{section.label}</span>
       {(deniedActions.length > 0 || differingActions.length > 0) &&
         <PermissionHint trigger={<button type="button" aria-label={`About ${section.label} permissions`}
