@@ -42,6 +42,12 @@ const requirePromotionsDelete = requirePromotionsAccess((a) => a.allDelete);
 const requirePromotionsBackfill = requirePromotionsAccess((a) => a.canBackfill);
 
 router.get("/criteria-master", requirePromotionsView, (req, res) => controller.getCriteriaMaster(req, res));
+router.get("/candidates", requirePromotionsView, (req, res) => controller.getCandidates(req, res));
+router.get("/candidates/:empNo/context", requirePromotionsView, (req, res) => controller.getCandidateContext(req, res));
+router.get("/rank-group-config", requirePromotionsView, (req, res) => controller.getRankGroupConfig(req, res));
+router.get("/hierarchies", requirePromotionsView, (req, res) => controller.getHierarchies(req, res));
+router.get("/company-trainings", requirePromotionsView, (req, res) => controller.getCompanyTrainings(req, res));
+router.get("/vessel-ranks/:vesselUuid", requirePromotionsView, (req, res) => controller.getVesselRanks(req, res));
 router.get("/reviews", requirePromotionsOrDashboardView, (req, res) => controller.getAllReviews(req, res));
 router.get("/reviews/by-uuid/:reviewUuid", requirePromotionsView, (req, res) => controller.getReviewByUuid(req, res));
 router.get("/reviews/by-id/:id", requirePromotionsView, (req, res) => controller.getReviewById(req, res));

@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { PromotionReviewsService } from "../services";
+import { promotionLookupsService } from "../services/promotionLookupsService";
 import { promotionReviewWritableSchema, PromotionGuardError } from "../services/promotionReviewsService";
 import { getDb } from "../../db.js";
 import {
@@ -52,6 +53,102 @@ export class PromotionReviewsController {
     } catch (error) {
       console.error("[Promotions V2] Failed to fetch criteria master:", error);
       res.status(500).json({ error: "Failed to fetch criteria master" });
+    }
+  }
+
+  async getCandidates(req: Request, res: Response) {
+    try {
+      const actor = await getActor(req);
+      const candidates = await promotionLookupsService.listCandidates(actor);
+      res.json(candidates);
+    } catch (error) {
+      if (error instanceof PromotionsAccessError) {
+        return res.status(error.status).json({ error: "forbidden", message: error.message });
+      }
+      console.error("[Promotions V2] Failed to fetch promotion candidates:", error);
+      res.status(500).json({ error: "Failed to fetch promotion candidates" });
+    }
+  }
+
+  async getRankGroupConfig(req: Request, res: Response) {
+    try {
+      const rawPinned = req.query.pinnedVersionId;
+      const pinnedVersionId =
+        typeof rawPinned === "string" && rawPinned.trim() !== ""
+          ? Number(rawPinned)
+          : null;
+      const config = await promotionLookupsService.getRankGroupConfig(
+        Number.isFinite(pinnedVersionId) ? pinnedVersionId : null,
+      );
+      res.json(config);
+    } catch (error) {
+      if (error instanceof PromotionsAccessError) {
+        return res.status(error.status).json({ error: "forbidden", message: error.message });
+      }
+      console.error("[Promotions V2] Failed to fetch promotion rank group config:", error);
+      res.status(500).json({ error: "Failed to fetch promotion rank group config" });
+    }
+  }
+
+  async getCandidateContext(req: Request, res: Response) {
+    try {
+      const actor = await getActor(req);
+      const { empNo } = req.params;
+      if (!empNo) {
+        return res.status(400).json({ error: "Employee number is required" });
+      }
+      const context = await promotionLookupsService.getCandidateContext(actor, empNo);
+      if (!context) {
+        return res.status(404).json({ error: "Crew member not found" });
+      }
+      res.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+      res.set("Pragma", "no-cache");
+      res.set("Expires", "0");
+      res.json(context);
+    } catch (error) {
+      if (error instanceof PromotionsAccessError) {
+        return res.status(error.status).json({ error: "forbidden", message: error.message });
+      }
+      console.error("[Promotions V2] Failed to fetch candidate context:", error);
+      res.status(500).json({ error: "Failed to fetch candidate context" });
+    }
+  }
+
+  async getHierarchies(_req: Request, res: Response) {
+    try {
+      const hierarchies = await promotionLookupsService.getHierarchies();
+      res.json(hierarchies);
+    } catch (error) {
+      console.error("[Promotions V2] Failed to fetch promotion hierarchies:", error);
+      res.status(500).json({ error: "Failed to fetch promotion hierarchies" });
+    }
+  }
+
+  async getCompanyTrainings(_req: Request, res: Response) {
+    try {
+      const trainings = await promotionLookupsService.getCompanyTrainings();
+      res.json(trainings);
+    } catch (error) {
+      console.error("[Promotions V2] Failed to fetch company trainings:", error);
+      res.status(500).json({ error: "Failed to fetch company trainings" });
+    }
+  }
+
+  async getVesselRanks(req: Request, res: Response) {
+    try {
+      const actor = await getActor(req);
+      const { vesselUuid } = req.params;
+      if (!vesselUuid) {
+        return res.status(400).json({ error: "Vessel UUID is required" });
+      }
+      const ranks = await promotionLookupsService.getVesselRanks(actor, vesselUuid);
+      res.json(ranks);
+    } catch (error) {
+      if (error instanceof PromotionsAccessError) {
+        return res.status(error.status).json({ error: "forbidden", message: error.message });
+      }
+      console.error("[Promotions V2] Failed to fetch vessel ranks:", error);
+      res.status(500).json({ error: "Failed to fetch vessel ranks" });
     }
   }
 
