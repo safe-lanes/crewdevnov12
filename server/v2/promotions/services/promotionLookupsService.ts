@@ -61,9 +61,11 @@ export interface PromotionCandidateContextResponse {
   age: number | null;
   dob?: string | null;
   licenses: Array<{
+    id?: string | number | null;
     name?: string | null;
     licenseType?: string | null;
     certificateName?: string | null;
+    certificateDocument?: string | null;
     entryId?: string | null;
     masterLicenseId?: string | null;
   }>;
@@ -446,9 +448,11 @@ export const promotionLookupsService = {
     const licenses =
       canViewA2 && Array.isArray((dashboard as any)?.licenses)
         ? (dashboard as any).licenses.map((lic: any) => ({
+            id: lic?.id ?? null,
             name: lic?.name ?? null,
             licenseType: lic?.licenseType ?? null,
             certificateName: lic?.certificateName ?? null,
+            certificateDocument: lic?.certificateDocument ?? null,
             entryId: lic?.entryId ?? null,
             masterLicenseId: lic?.masterLicenseId ?? null,
           }))

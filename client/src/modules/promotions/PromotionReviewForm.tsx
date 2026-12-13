@@ -111,14 +111,6 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
     [canViewSection]
   );
 
-  const { data: formsData } = useQuery<Form[]>({
-    queryKey: ['/api/v2/admin/forms'],
-  });
-
-  const { data: rankGroupsData } = useQuery<RankGroup[]>({
-    queryKey: ['/api/v2/admin/rank-groups'],
-  });
-
   const { data: licenseEntriesData } = useQuery<any[]>({
     queryKey: ['/api/v2/masters/licenses-dce'],
   });
@@ -128,7 +120,7 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
   });
 
   const { data: companyTrainingsData = [], isLoading: isLoadingDbTrainings, isError: isErrorDbTrainings } = useQuery<Array<{ id: number; trainingLabel: string }>>({
-    queryKey: ['/api/v2/admin/company-trainings'],
+    queryKey: ['/api/v2/promotions/company-trainings'],
     retry: false,
   });
 
@@ -168,15 +160,12 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
   const crewMemberId = promotionData?.crewMemberId ?? '';
   const promotionToRank = promotionData?.promotionToRank ?? '';
 
-  const { data: crewMemberData } = useQuery<any>({
-    queryKey: [`/api/v2/crew-pool/crew/by-emp-no/${crewMemberId}`],
+  const { data: candidateContext } = useQuery<any>({
+    queryKey: [`/api/v2/promotions/candidates/${encodeURIComponent(crewMemberId)}/context`],
     enabled: !!crewMemberId,
   });
-
-  const { data: dashboardData } = useQuery<CrewDashboardSummary>({
-    queryKey: [`/api/v2/crew-pool/crew/by-emp-no/${crewMemberId}/dashboard`],
-    enabled: !!crewMemberId,
-  });
+  const crewMemberData = candidateContext;
+  const dashboardData = candidateContext as CrewDashboardSummary | undefined;
 
   const { data: vesselTypesV2Data, isLoading: isLoadingVesselTypesV2 } = useVesselTypesV2();
   const { data: fleetGroupsV2Data, isLoading: isLoadingFleetGroupsV2 } = useFleetGroupsV2();
@@ -340,123 +329,61 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
     return [];
   }, []);
 
+  // Task 334: if this review is pinned to a form version, load THAT version's
+  // config via the Promotions-owned rank-group-config endpoint instead of Admin endpoints.
+  const pinnedVersionId = (existingReviewData as any)?.formVersionId ?? null;
+  const rankGroupConfigUrl = pinnedVersionId
+    ? `/api/v2/promotions/rank-group-config?pinnedVersionId=${encodeURIComponent(String(pinnedVersionId))}`
+    : '/api/v2/promotions/rank-group-config';
+
+  const {
+    data: promotionRankGroupConfig,
+    isLoading: isRankGroupConfigLoading,
+  } = useQuery<{
+    configuredRanks: string[];
+    ageRequirementsByRank: Record<string, { ageMin?: number; ageMax?: number }>;
+    checklistConfigByRank: Record<string, { minChecklistVerifications: number; minChecklistCompletionPercent: number }>;
+    rankGroups: Array<{ rankGroupId: number; ranks: string[]; a2Config: PromotionA2Config | null }>;
+    pinnedA2Config: PromotionA2Config | null;
+  }>({
+    queryKey: [rankGroupConfigUrl],
+  });
+
   const rankGroupLookupResult = useMemo<{ attempted: boolean; found: boolean; targetRank: string | null }>(() => {
-    if (!promotionData?.promotionToRank || !formsData || !rankGroupsData) {
+    if (!promotionData?.promotionToRank || !promotionRankGroupConfig) {
       return { attempted: false, found: false, targetRank: null };
     }
-    const promotionReviewForm = formsData.find(f => f.name === 'Promotion Review Form');
-    if (!promotionReviewForm) {
-      return { attempted: true, found: false, targetRank: promotionData.promotionToRank };
-    }
-    const formRankGroups = rankGroupsData.filter(rg => 
-      rg.formId === promotionReviewForm.id && !rg.archivedAt
-    );
     const targetRank = promotionData.promotionToRank;
     const normalizedTarget = normalizeRank(targetRank);
-    const matchingRankGroup = formRankGroups.find(rg => {
-      const groupRanks = parseRanksArray(rg.ranks);
-      return groupRanks.some((rank: string) => {
-        const normalizedGroupRank = normalizeRank(rank);
-        return normalizedGroupRank === normalizedTarget;
-      });
-    });
+    const matchingRankGroup = promotionRankGroupConfig.rankGroups.find(rg =>
+      rg.ranks.some((rank: string) => normalizeRank(rank) === normalizedTarget)
+    );
     return {
       attempted: true,
       found: !!matchingRankGroup,
       targetRank,
     };
-  }, [promotionData?.promotionToRank, formsData, rankGroupsData, normalizeRank, parseRanksArray]);
+  }, [promotionData?.promotionToRank, promotionRankGroupConfig, normalizeRank]);
 
-  // Resolve the matching rank group for the target promotion rank.
-  const matchingRankGroupForA2 = useMemo<{ formId: number; rankGroupId: number; configuration: string | null } | null>(() => {
-    if (!promotionData?.promotionToRank || !formsData || !rankGroupsData) return null;
-    const promotionReviewForm = formsData.find(f => f.name === 'Promotion Review Form');
-    if (!promotionReviewForm) return null;
-    const formRankGroups = rankGroupsData.filter(rg =>
-      rg.formId === promotionReviewForm.id && !rg.archivedAt
-    );
+  const matchingRankGroupForA2 = useMemo<{ rankGroupId: number; a2Config: PromotionA2Config | null } | null>(() => {
+    if (!promotionData?.promotionToRank || !promotionRankGroupConfig) return null;
     const normalizedTarget = normalizeRank(promotionData.promotionToRank);
-    const matching = formRankGroups.find(rg => {
-      const groupRanks = parseRanksArray(rg.ranks);
-      return groupRanks.some((rank: string) => normalizeRank(rank) === normalizedTarget);
-    });
+    const matching = promotionRankGroupConfig.rankGroups.find(rg =>
+      rg.ranks.some((rank: string) => normalizeRank(rank) === normalizedTarget)
+    );
     if (!matching) return null;
-    return { formId: promotionReviewForm.id, rankGroupId: matching.id, configuration: matching.configuration ?? null };
-  }, [promotionData?.promotionToRank, formsData, rankGroupsData, normalizeRank, parseRanksArray]);
-
-  // Fetch versions for the matched form so we can prefer the latest released
-  // form-version over the legacy adm_rank_groups_v2.configuration column.
-  const { data: a2FormVersions = [] } = useQuery<Array<{ id: number; rankGroupId: number | null; versionNo: string; status: string; configuration: string | null; releasedAt: string | null }>>({
-    queryKey: [`/api/v2/admin/forms/${matchingRankGroupForA2?.formId}/versions`],
-    enabled: !!matchingRankGroupForA2?.formId,
-  });
-
-  // Task 334: if this review is pinned to a form version, load THAT version's
-  // config instead of the latest released one.
-  const pinnedVersionId = (existingReviewData as any)?.formVersionId ?? null;
-  const { data: pinnedVersionData, isLoading: isPinnedConfigLoading } = useQuery<{ configuration?: string | null; rankGroupConfig?: any }>({
-    queryKey: [`/api/v2/admin/form-versions/${pinnedVersionId}/configuration`],
-    enabled: !!pinnedVersionId,
-  });
+    return { rankGroupId: matching.rankGroupId, a2Config: matching.a2Config ?? null };
+  }, [promotionData?.promotionToRank, promotionRankGroupConfig, normalizeRank]);
 
   const a2Config = useMemo<PromotionA2Config | null>(() => {
-    if (!matchingRankGroupForA2) return null;
-    const extractKnown = (parsed: any): any | null => {
-      const promotionConfig = parsed?.promotionA2 ?? parsed;
-      if (promotionConfig && typeof promotionConfig === 'object') {
-        const knownFields = ['higherLicenseIds', 'ageMin', 'ageMax', 'experienceMonths',
-          'minRecommendations', 'minChecklistVerifications', 'minChecklistCompletionPercent',
-          'otherCriteria', 'cesTests'];
-        if (knownFields.some(field => field in promotionConfig)) return promotionConfig;
-      }
-      return null;
-    };
-
-    // 0. Pinned form version (frozen at creation) — highest priority.
     if (pinnedVersionId) {
-      if (isPinnedConfigLoading) return null; // wait — never flash the latest config
-      const pinnedRaw = pinnedVersionData?.rankGroupConfig ?? pinnedVersionData?.configuration;
-      if (pinnedRaw) {
-        try {
-          const parsed = typeof pinnedRaw === 'string'
-            ? JSON.parse(pinnedRaw)
-            : pinnedRaw;
-          const known = extractKnown(parsed);
-          if (known) return known;
-        } catch { /* fall through to latest */ }
+      if (isRankGroupConfigLoading) return null;
+      if (promotionRankGroupConfig?.pinnedA2Config) {
+        return promotionRankGroupConfig.pinnedA2Config;
       }
     }
-
-    // 1. Latest released form-version for this rank group (preferred).
-    const released = a2FormVersions.filter(v =>
-      v.rankGroupId === matchingRankGroupForA2.rankGroupId && v.status === 'released' && v.configuration
-    );
-    if (released.length > 0) {
-      const latest = released.reduce((max, v) => {
-        const vNo = parseInt(v.versionNo, 10);
-        const maxNo = parseInt(max.versionNo, 10);
-        if (!isNaN(vNo) && !isNaN(maxNo) && vNo !== maxNo) return vNo > maxNo ? v : max;
-        const vAt = v.releasedAt ? new Date(v.releasedAt).getTime() : 0;
-        const maxAt = max.releasedAt ? new Date(max.releasedAt).getTime() : 0;
-        return vAt > maxAt ? v : max;
-      }, released[0]);
-      try {
-        const parsed = typeof latest.configuration === 'string' ? JSON.parse(latest.configuration!) : latest.configuration;
-        const known = extractKnown(parsed);
-        if (known) return known;
-      } catch { /* fall through to legacy */ }
-    }
-
-    // 2. Legacy adm_rank_groups_v2.configuration fallback.
-    const legacyConfig = matchingRankGroupForA2.configuration;
-    if (!legacyConfig) return null;
-    try {
-      const parsed = typeof legacyConfig === 'string' ? JSON.parse(legacyConfig) : legacyConfig;
-      return extractKnown(parsed);
-    } catch {
-      return null;
-    }
-  }, [matchingRankGroupForA2, a2FormVersions, pinnedVersionId, pinnedVersionData, isPinnedConfigLoading]);
+    return matchingRankGroupForA2?.a2Config ?? null;
+  }, [pinnedVersionId, isRankGroupConfigLoading, promotionRankGroupConfig, matchingRankGroupForA2]);
 
   const licenseDataByEntryId = useMemo(() => {
     if (!licenseEntriesData) return {};
@@ -527,6 +454,9 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
   }, [crewMemberData, dashboardData, a2Config?.higherLicenseIds, licenseDataByEntryId]);
 
   const a2_2_ageResult = useMemo(() => {
+    if (typeof crewMemberData?.age === 'number' && Number.isFinite(crewMemberData.age)) {
+      return `${crewMemberData.age} Years`;
+    }
     const dobValue = crewMemberData?.dob || crewMemberData?.dateOfBirth;
     if (!dobValue) return '';
     const dob = new Date(dobValue);
@@ -537,7 +467,7 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
       age--;
     }
     return `${age} Years`;
-  }, [crewMemberData?.dob, crewMemberData?.dateOfBirth]);
+  }, [crewMemberData?.age, crewMemberData?.dob, crewMemberData?.dateOfBirth]);
 
   const a2_3a_rankExperienceResult = useMemo(() => {
     if (dashboardData?.experience?.rank == null) return '';
@@ -828,18 +758,8 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
     isError: isCurrentVesselRanksError,
   } = useQuery<any[]>({
     queryKey: [
-      '/api/v2/admin/vessel-revisions/ranks',
-      currentVesselUuid,
+      `/api/v2/promotions/vessel-ranks/${encodeURIComponent(currentVesselUuid || '')}`,
     ],
-    queryFn: async () => {
-      const response = await fetch(
-        `/api/v2/admin/vessel-revisions/ranks/${currentVesselUuid}`,
-      );
-      if (!response.ok) {
-        throw new Error('Failed to load vessel positions');
-      }
-      return response.json();
-    },
     enabled:
       promotionTiming === 'on-board' &&
       !!currentVesselUuid,
@@ -1918,7 +1838,7 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
                       </div>
                       <div>
                         <Label className="text-xs text-gray-500">DOB / Age</Label>
-                        <div className="text-sm font-medium mt-1">{promotionData?.dob || '08-Jul-1991'} / {promotionData?.ageValue || 'N/A'}</div>
+                        <div className="text-sm font-medium mt-1">{crewMemberData?.dob || 'N/A'} / {crewMemberData?.age ?? promotionData?.ageValue ?? 'N/A'}</div>
                       </div>
                       <div>
                         <Label className="text-xs text-gray-500">Nationality</Label>

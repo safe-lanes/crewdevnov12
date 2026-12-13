@@ -250,23 +250,26 @@ export const PromotionsTable: React.FC<PromotionsTableProps> = ({
     return allowedRanks.includes(rank) || allowedRanks.includes(getBaseRank(rank));
   }, [allowedRanks, shouldRestrictForShipUser]);
 
-  const { data: crewMembers = [], isLoading } = useQuery({
-    queryKey: ['/api/v2/crew-pool/crew/enriched'],
+  const { data: crewMembers = [], isLoading } = useQuery<any[]>({
+    queryKey: ['/api/v2/promotions/candidates'],
     staleTime: REVIEW_DATA_STALE_TIME,
   });
 
   const { data: hierarchies = [], isLoading: isLoadingHierarchies } = useQuery<PromotionHierarchy[]>({
-    queryKey: ['/api/v2/admin/promotion-hierarchies'],
+    queryKey: ['/api/v2/promotions/hierarchies'],
     staleTime: REFERENCE_DATA_STALE_TIME,
   });
 
-  const { data: formsData = [], isLoading: isLoadingForms, isFetched: isFormsFetched } = useQuery<any[]>({
-    queryKey: ['/api/v2/admin/forms'],
-    staleTime: REFERENCE_DATA_STALE_TIME,
-  });
-
-  const { data: rankGroupsData = [], isLoading: isLoadingRankGroups, isFetched: isRankGroupsFetched } = useQuery<any[]>({
-    queryKey: ['/api/v2/admin/rank-groups'],
+  const {
+    data: rankGroupConfig,
+    isLoading: isLoadingRankGroupConfig,
+    isFetched: isRankGroupConfigFetched,
+  } = useQuery<{
+    configuredRanks: string[];
+    ageRequirementsByRank: Record<string, { ageMin?: number; ageMax?: number }>;
+    checklistConfigByRank: Record<string, { minChecklistVerifications: number; minChecklistCompletionPercent: number }>;
+  }>({
+    queryKey: ['/api/v2/promotions/rank-group-config'],
     staleTime: REFERENCE_DATA_STALE_TIME,
   });
 
@@ -277,113 +280,38 @@ export const PromotionsTable: React.FC<PromotionsTableProps> = ({
 
   const ageRequirementsByRank = useMemo(() => {
     const map = new Map<string, { ageMin?: number; ageMax?: number }>();
-    
-    const promotionReviewForm = formsData.find((f: any) => f.name === 'Promotion Review Form');
-    if (!promotionReviewForm) return map;
-    
-    const formRankGroups = rankGroupsData.filter((rg: any) => 
-      rg.formId === promotionReviewForm.id && !rg.archivedAt
-    );
-    
-    for (const rg of formRankGroups) {
-      let ranks: string[] = [];
-      try {
-        ranks = typeof rg.ranks === 'string' ? JSON.parse(rg.ranks) : rg.ranks || [];
-      } catch (e) {
-        ranks = [];
-      }
-      
-      let config: any = null;
-      try {
-        if (rg.configuration) {
-          const parsed = typeof rg.configuration === 'string' ? JSON.parse(rg.configuration) : rg.configuration;
-          config = parsed?.promotionA2 ?? parsed;
-        }
-      } catch (e) {
-        config = null;
-      }
-      
-      if (config && (config.ageMin || config.ageMax)) {
-        for (const rank of ranks) {
-          map.set(normalizeRank(rank), { ageMin: config.ageMin, ageMax: config.ageMax });
-        }
-      }
+    const source = rankGroupConfig?.ageRequirementsByRank ?? {};
+    for (const [rank, req] of Object.entries(source)) {
+      map.set(normalizeRank(rank), req);
     }
-    
     return map;
-  }, [formsData, rankGroupsData, normalizeRank]);
+  }, [rankGroupConfig, normalizeRank]);
 
   const checklistConfigByRank = useMemo(() => {
     const map = new Map<string, { minChecklistVerifications: number; minChecklistCompletionPercent: number }>();
-
-    const promotionReviewForm = formsData.find((f: any) => f.name === 'Promotion Review Form');
-    if (!promotionReviewForm) return map;
-
-    const formRankGroups = rankGroupsData.filter((rg: any) =>
-      rg.formId === promotionReviewForm.id && !rg.archivedAt
-    );
-
-    for (const rg of formRankGroups) {
-      let ranks: string[] = [];
-      try {
-        ranks = typeof rg.ranks === 'string' ? JSON.parse(rg.ranks) : rg.ranks || [];
-      } catch {
-        ranks = [];
-      }
-
-      let config: any = null;
-      try {
-        if (rg.configuration) {
-          const parsed = typeof rg.configuration === 'string' ? JSON.parse(rg.configuration) : rg.configuration;
-          config = parsed?.promotionA2 ?? parsed;
-        }
-      } catch {
-        config = null;
-      }
-
-      if (config) {
-        const minVer = Number(config.minChecklistVerifications);
-        const minPct = Number(config.minChecklistCompletionPercent);
-        const entry = {
-          minChecklistVerifications: Number.isFinite(minVer) && minVer > 0 ? minVer : 1,
-          minChecklistCompletionPercent: Number.isFinite(minPct) && minPct > 0 ? minPct : 100,
-        };
-        for (const rank of ranks) {
-          map.set(normalizeRank(rank), entry);
-        }
-      }
+    const source = rankGroupConfig?.checklistConfigByRank ?? {};
+    for (const [rank, cfg] of Object.entries(source)) {
+      map.set(normalizeRank(rank), cfg);
     }
-
     return map;
-  }, [formsData, rankGroupsData, normalizeRank]);
+  }, [rankGroupConfig, normalizeRank]);
 
   const configuredRankSet = useMemo(() => {
     const set = new Set<string>();
-    const promotionReviewForm = formsData.find((f: any) => f.name === 'Promotion Review Form');
-    if (!promotionReviewForm) return set;
-    const formRankGroups = rankGroupsData.filter((rg: any) =>
-      rg.formId === promotionReviewForm.id && !rg.archivedAt
-    );
-    for (const rg of formRankGroups) {
-      let ranks: string[] = [];
-      try {
-        ranks = typeof rg.ranks === 'string' ? JSON.parse(rg.ranks) : rg.ranks || [];
-      } catch {
-        ranks = [];
-      }
-      for (const r of ranks) set.add(normalizeRank(r));
+    for (const r of rankGroupConfig?.configuredRanks ?? []) {
+      set.add(normalizeRank(r));
     }
     return set;
-  }, [formsData, rankGroupsData, normalizeRank]);
+  }, [rankGroupConfig, normalizeRank]);
 
   const isRankGroupConfigured = useCallback((rank: string | undefined | null) => {
     if (!rank) return true;
     // Allow open while reference data is still loading / not yet fetched
     // to avoid false negatives on initial paint.
-    if (isLoadingForms || isLoadingRankGroups) return true;
-    if (!isFormsFetched || !isRankGroupsFetched) return true;
+    if (isLoadingRankGroupConfig) return true;
+    if (!isRankGroupConfigFetched) return true;
     return configuredRankSet.has(normalizeRank(rank));
-  }, [isLoadingForms, isLoadingRankGroups, isFormsFetched, isRankGroupsFetched, configuredRankSet, normalizeRank]);
+  }, [isLoadingRankGroupConfig, isRankGroupConfigFetched, configuredRankSet, normalizeRank]);
 
   const showMissingRankGroupToast = useCallback((rank: string | undefined | null) => {
     toast({
@@ -532,8 +460,11 @@ export const PromotionsTable: React.FC<PromotionsTableProps> = ({
     ) => {
       const crewId = crew.empNo || crew.id;
       const vesselLeave = crew.vesselName ? crew.vesselName : 'On Leave';
-      const dobString = crew.dob || crew.dateOfBirth || '-';
-      const calculatedAge = calculateAge(dobString);
+      const calculatedAge =
+        typeof crew.age === 'number' && Number.isFinite(crew.age)
+          ? crew.age
+          : calculateAge(crew.dob || crew.dateOfBirth || '');
+      const dobString = '-';
 
       let ageStatus: 'met' | 'pending' | 'not-met' = 'met';
       if (calculatedAge !== null && toRank) {

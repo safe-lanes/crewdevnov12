@@ -141,7 +141,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
       canCancelVerify);
 
   const { data: dashboardData, isLoading: isLoadingCrew, error: crewError } = useQuery<any>({
-    queryKey: [`/api/v2/crew-pool/crew/by-emp-no/${promotionData.crewMemberId}/dashboard`],
+    queryKey: [`/api/v2/promotions/candidates/${encodeURIComponent(promotionData.crewMemberId)}/context`],
     enabled: !!promotionData.crewMemberId,
   });
 
@@ -150,8 +150,8 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
     rank: promotionData?.currentRank || 'N/A',
     promotionRank: promotionData?.promotionToRank || 'N/A',
     vessel: promotionData?.vesselLeave || 'N/A',
-    dateOfBirth: promotionData?.dob || 'N/A',
-    age: promotionData?.age || 'N/A',
+    dateOfBirth: dashboardData?.dob || 'N/A',
+    age: dashboardData?.age != null ? String(dashboardData.age) : (promotionData?.age || 'N/A'),
     nationality: promotionData?.nationality || 'N/A',
   };
 
