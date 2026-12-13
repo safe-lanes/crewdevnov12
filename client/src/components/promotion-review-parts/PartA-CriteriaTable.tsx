@@ -28,6 +28,7 @@ interface PartACriteriaTableProps extends React.HTMLAttributes<HTMLDivElement> {
   onSetCriteriaComments: React.Dispatch<React.SetStateAction<Record<string, Comment[]>>>;
   onAddCesTest: () => void;
   onShowChecklistForm: () => void;
+  canViewChecklist?: boolean;
   cesTestsSection: React.ReactNode;
   checklistProgressData?: string | null;
   minChecklistVerifications?: number;
@@ -60,6 +61,7 @@ export const PartACriteriaTable = memo(function PartACriteriaTable({
   onSetCriteriaComments,
   onAddCesTest,
   onShowChecklistForm,
+  canViewChecklist = true,
   cesTestsSection,
   checklistProgressData,
   minChecklistVerifications = 0,
@@ -339,28 +341,35 @@ export const PartACriteriaTable = memo(function PartACriteriaTable({
             {criteriaData.map((row) => {
               if (row.id === 'a2.5a') {
                 const progressBarColor = checklistProgress.meetsThreshold ? 'bg-green-500' : 'bg-[#EAB308]';
+                const canOpenChecklist = !disabled && canViewChecklist;
                 return (
                   <React.Fragment key={row.id}>
                     <TableRow 
                       key="a2.5-progress" 
-                      className={disabled ? 'opacity-60' : 'cursor-pointer hover:bg-gray-50'}
-                      onClick={disabled ? undefined : onShowChecklistForm}
+                      className={canOpenChecklist ? 'cursor-pointer hover:bg-gray-50' : 'opacity-60'}
+                      onClick={canOpenChecklist ? onShowChecklistForm : undefined}
                       data-testid="row-promotion-checklist-progress"
                     >
                       <TableCell colSpan={2} className="text-sm">A2.5 Promotion Checklist Progress</TableCell>
                       <TableCell colSpan={4}>
-                        <div className="flex items-center gap-2">
-                          <div className="flex-1 bg-gray-200 rounded-full h-2">
-                            <div 
-                              className={`h-2 rounded-full ${progressBarColor}`} 
-                              style={{ width: `${checklistProgress.percentage}%` }}
-                              data-testid="progress-bar-fill-a25"
-                            ></div>
-                          </div>
-                          <span className="text-sm text-gray-600" data-testid="progress-text-a25">
-                            {checklistProgress.percentage}%
+                        {!canViewChecklist ? (
+                          <span className="text-sm text-gray-500 italic" data-testid="text-checklist-restricted-a25">
+                            Restricted
                           </span>
-                        </div>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <div className="flex-1 bg-gray-200 rounded-full h-2">
+                              <div 
+                                className={`h-2 rounded-full ${progressBarColor}`} 
+                                style={{ width: `${checklistProgress.percentage}%` }}
+                                data-testid="progress-bar-fill-a25"
+                              ></div>
+                            </div>
+                            <span className="text-sm text-gray-600" data-testid="progress-text-a25">
+                              {checklistProgress.percentage}%
+                            </span>
+                          </div>
+                        )}
                       </TableCell>
                     </TableRow>
                     {renderCriteriaRow(row)}

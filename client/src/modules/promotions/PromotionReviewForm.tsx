@@ -74,21 +74,31 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
   onClose,
 }) => {
   const { toast } = useToast();
-  const { permissions, canView, userType } = usePermissions();
+  const { permissions, userType, promotionSections, promotionChecklist } = usePermissions();
   const isShipUser = userType === 'Ship';
 
-  const pmSectionMenuMap: Record<string, string> = {
-    a: 'PM Criteria Review',
-    b: 'PM Approval',
-    c: 'PM Execution',
-  };
+  const defaultSectionRights = { view: true, create: true, edit: true, delete: true };
+  const sectionRights = useMemo(
+    () => ({
+      A1: promotionSections?.A1 ?? defaultSectionRights,
+      A2: promotionSections?.A2 ?? defaultSectionRights,
+      A3: promotionSections?.A3 ?? defaultSectionRights,
+      A4: promotionSections?.A4 ?? defaultSectionRights,
+      B: promotionSections?.B ?? defaultSectionRights,
+      C: promotionSections?.C ?? defaultSectionRights,
+    }),
+    [promotionSections],
+  );
+  const canViewChecklist = promotionChecklist ? promotionChecklist.checklist.view : true;
 
   const canViewSection = useCallback((sectionId: string): boolean => {
-    const menuName = pmSectionMenuMap[sectionId];
-    if (!menuName) return true;
-    if (permissions.length === 0) return true;
-    return canView(menuName);
-  }, [permissions, canView]);
+    if (sectionId === 'a') {
+      return sectionRights.A1.view || sectionRights.A2.view || sectionRights.A3.view || sectionRights.A4.view;
+    }
+    if (sectionId === 'b') return sectionRights.B.view;
+    if (sectionId === 'c') return sectionRights.C.view;
+    return true;
+  }, [sectionRights]);
 
   const allSections = [
     { id: 'a', title: 'Part A: Promotion Criteria Review', letter: 'A' },
@@ -98,7 +108,7 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
 
   const sections = useMemo(() =>
     allSections.filter(s => canViewSection(s.id)),
-    [permissions]
+    [canViewSection]
   );
 
   const { data: formsData } = useQuery<Form[]>({
@@ -1893,153 +1903,186 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
                   <p className="text-sm text-gray-500 mt-1">Assess candidate's compliance with minimum promotion criteria</p>
                 </div>
 
-                <div className="border border-[#EAEBEF] rounded-lg p-4">
-                  <h3 className="text-base font-medium text-[#16569e] mb-4">A1. Seafarer's Information</h3>
-                  <div className="grid grid-cols-3 gap-4">
-                    <div>
-                      <Label className="text-xs text-gray-500">Name</Label>
-                      <div className="text-sm font-medium mt-1">{promotionData?.name || 'Grace Davis'}</div>
-                    </div>
-                    <div>
-                      <Label className="text-xs text-gray-500">DOB / Age</Label>
-                      <div className="text-sm font-medium mt-1">{promotionData?.dob || '08-Jul-1991'} / {promotionData?.ageValue || 'N/A'}</div>
-                    </div>
-                    <div>
-                      <Label className="text-xs text-gray-500">Nationality</Label>
-                      <div className="text-sm font-medium mt-1">{promotionData?.nationality || 'Georgian'}</div>
-                    </div>
-                    <div>
-                      <Label className="text-xs text-gray-500">Present Rank</Label>
-                      <div className="text-sm font-medium mt-1">{promotionData?.currentRank || 'Chief Officer'}</div>
-                    </div>
-                    <div>
-                      <Label className="text-xs text-gray-500">Promotion to Rank</Label>
-                      <div className="text-sm font-medium mt-1">{promotionData?.promotionToRank || 'Master'}</div>
-                    </div>
-                    <div>
-                      <Label className="text-xs text-gray-500">Current Vessel or On Leave</Label>
-                      <div className="text-sm font-medium mt-1 text-blue-600">{promotionData?.vesselLeave || 'On Leave'}</div>
+                {!sectionRights.A1.view ? (
+                  <div className="border border-[#EAEBEF] rounded-lg p-4" data-testid="section-restricted-a1">
+                    <h3 className="text-base font-medium text-[#16569e] mb-2">A1. Seafarer's Information</h3>
+                    <p className="text-sm text-gray-500 italic">Restricted</p>
+                  </div>
+                ) : (
+                  <div className="border border-[#EAEBEF] rounded-lg p-4">
+                    <h3 className="text-base font-medium text-[#16569e] mb-4">A1. Seafarer's Information</h3>
+                    <div className="grid grid-cols-3 gap-4">
+                      <div>
+                        <Label className="text-xs text-gray-500">Name</Label>
+                        <div className="text-sm font-medium mt-1">{promotionData?.name || 'Grace Davis'}</div>
+                      </div>
+                      <div>
+                        <Label className="text-xs text-gray-500">DOB / Age</Label>
+                        <div className="text-sm font-medium mt-1">{promotionData?.dob || '08-Jul-1991'} / {promotionData?.ageValue || 'N/A'}</div>
+                      </div>
+                      <div>
+                        <Label className="text-xs text-gray-500">Nationality</Label>
+                        <div className="text-sm font-medium mt-1">{promotionData?.nationality || 'Georgian'}</div>
+                      </div>
+                      <div>
+                        <Label className="text-xs text-gray-500">Present Rank</Label>
+                        <div className="text-sm font-medium mt-1">{promotionData?.currentRank || 'Chief Officer'}</div>
+                      </div>
+                      <div>
+                        <Label className="text-xs text-gray-500">Promotion to Rank</Label>
+                        <div className="text-sm font-medium mt-1">{promotionData?.promotionToRank || 'Master'}</div>
+                      </div>
+                      <div>
+                        <Label className="text-xs text-gray-500">Current Vessel or On Leave</Label>
+                        <div className="text-sm font-medium mt-1 text-blue-600">{promotionData?.vesselLeave || 'On Leave'}</div>
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
 
-                <PartACriteriaTable
-                  criteriaData={criteriaData}
-                  vesselTypeOptions={vesselTypeOptions}
-                  selectedVesselTypeForA2_3b={selectedVesselTypeForA2_3b}
-                  onVesselTypeChange={setSelectedVesselTypeForA2_3b}
-                  onUpdateVerified={updateCriteriaVerified}
-                  isParentCriteria={isParentCriteria}
-                  isOtherCriteriaSubItem={isOtherCriteriaSubItem}
-                  computeParentStatus={computeParentStatus}
-                  computeOtherCriteriaMeetsCriterion={computeOtherCriteriaMeetsCriterion}
-                  getMeetsCriterionBadge={renderMeetsCriterionBadge}
-                  criteriaComments={criteriaComments}
-                  newCriteriaComment={newCriteriaComment}
-                  onSetNewCriteriaComment={setNewCriteriaComment}
-                  editingCriteriaComment={editingCriteriaComment}
-                  onSetEditingCriteriaComment={setEditingCriteriaComment}
-                  onSetCriteriaComments={setCriteriaComments}
-                  onAddCesTest={addCesTest}
-                  onShowChecklistForm={() => setShowChecklistForm(true)}
-                  cesTestsSection={cesTestsSection}
-                  checklistProgressData={existingReviewData?.checklistProgressData}
-                  minChecklistVerifications={a2Config?.minChecklistVerifications ?? undefined}
-                  minChecklistCompletionPercent={a2Config?.minChecklistCompletionPercent ?? undefined}
-                  disabled={lockState.lockPartA}
-                />
-
-                <PartATrainingNeeds
-                  trainingNeeds={trainingNeeds}
-                  onUpdateTraining={updateTraining}
-                  onDeleteTraining={deleteTrainingRow}
-                  onAddTrainingRow={addTrainingRow}
-                  onOpenTrainingDialog={() => setIsTrainingDialogOpen(true)}
-                  trainingComments={trainingComments}
-                  newTrainingComment={newTrainingComment}
-                  onSetNewTrainingComment={setNewTrainingComment}
-                  editingTrainingComment={editingTrainingComment}
-                  onSetEditingTrainingComment={setEditingTrainingComment}
-                  editingTrainingCommentId={editingTrainingCommentId}
-                  onSetEditingTrainingCommentId={setEditingTrainingCommentId}
-                  onSetTrainingComments={setTrainingComments}
-                  dbTrainings={dbTrainings}
-                  isLoadingDbTrainings={isLoadingDbTrainings}
-                  isErrorDbTrainings={isErrorDbTrainings}
-                  disabled={lockState.lockPartA}
-                  users={trainingIdentifiedByUsers}
-                />
-
-                <div className="border border-[#EAEBEF] rounded-lg p-4">
-                  <div className="flex justify-between items-center mb-4">
-                    <h3 className="text-base font-medium text-[#16569e]">A4. Comments & Recommendations</h3>
-                    <Button 
-                      type="button"
-                      variant="outline" 
-                      size="sm" 
-                      className="text-xs" 
-                      onClick={addComment}
-                      data-testid="button-add-reviewer"
-                    >
-                      <Plus className="h-3 w-3 mr-1" />
-                      Add Reviewer
-                    </Button>
+                {!sectionRights.A2.view ? (
+                  <div className="border border-[#EAEBEF] rounded-lg p-4" data-testid="section-restricted-a2">
+                    <h3 className="text-base font-medium text-[#16569e] mb-2">A2. Minimum Promotion Criteria</h3>
+                    <p className="text-sm text-gray-500 italic">Restricted</p>
                   </div>
+                ) : (
+                  <PartACriteriaTable
+                    criteriaData={criteriaData}
+                    vesselTypeOptions={vesselTypeOptions}
+                    selectedVesselTypeForA2_3b={selectedVesselTypeForA2_3b}
+                    onVesselTypeChange={setSelectedVesselTypeForA2_3b}
+                    onUpdateVerified={updateCriteriaVerified}
+                    isParentCriteria={isParentCriteria}
+                    isOtherCriteriaSubItem={isOtherCriteriaSubItem}
+                    computeParentStatus={computeParentStatus}
+                    computeOtherCriteriaMeetsCriterion={computeOtherCriteriaMeetsCriterion}
+                    getMeetsCriterionBadge={renderMeetsCriterionBadge}
+                    criteriaComments={criteriaComments}
+                    newCriteriaComment={newCriteriaComment}
+                    onSetNewCriteriaComment={setNewCriteriaComment}
+                    editingCriteriaComment={editingCriteriaComment}
+                    onSetEditingCriteriaComment={setEditingCriteriaComment}
+                    onSetCriteriaComments={setCriteriaComments}
+                    onAddCesTest={addCesTest}
+                    onShowChecklistForm={() => setShowChecklistForm(true)}
+                    canViewChecklist={canViewChecklist}
+                    cesTestsSection={cesTestsSection}
+                    checklistProgressData={existingReviewData?.checklistProgressData}
+                    minChecklistVerifications={a2Config?.minChecklistVerifications ?? undefined}
+                    minChecklistCompletionPercent={a2Config?.minChecklistCompletionPercent ?? undefined}
+                    disabled={lockState.lockPartA || !sectionRights.A2.edit}
+                  />
+                )}
 
-                  <div className="space-y-3">
-                    {comments.map((comment) => {
-                      const isEditing = editingCommentId === comment.id || !comment.text?.trim();
-                      return (
-                        <div key={comment.id} className="bg-gray-50 p-3 rounded" data-testid={`comment-${comment.id}`}>
-                          <div className="flex justify-between items-start mb-2">
-                            <span className="text-sm font-medium" data-testid={`comment-user-${comment.id}`}>{comment.user}</span>
-                            <div className="flex gap-1">
-                              {!isEditing && (
-                                <Button 
-                                  type="button"
-                                  variant="ghost" 
-                                  size="sm" 
-                                  className="h-6 w-6 p-0"
-                                  onClick={() => setEditingCommentId(comment.id)}
-                                  data-testid={`button-comment-edit-${comment.id}`}
-                                >
-                                  <Edit className="h-3 w-3 text-gray-600" />
-                                </Button>
-                              )}
-                              <Button 
-                                type="button"
-                                variant="ghost" 
-                                size="icon" 
-                                className="h-6 w-6 text-gray-400 hover:text-red-600" 
-                                onClick={() => deleteComment(comment.id)}
-                                data-testid={`button-comment-delete-${comment.id}`}
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </Button>
+                {!sectionRights.A3.view ? (
+                  <div className="border border-[#EAEBEF] rounded-lg p-4" data-testid="section-restricted-a3">
+                    <h3 className="text-base font-medium text-[#16569e] mb-2">A3. Identified Training Needs</h3>
+                    <p className="text-sm text-gray-500 italic">Restricted</p>
+                  </div>
+                ) : (
+                  <PartATrainingNeeds
+                    trainingNeeds={trainingNeeds}
+                    onUpdateTraining={updateTraining}
+                    onDeleteTraining={deleteTrainingRow}
+                    onAddTrainingRow={addTrainingRow}
+                    onOpenTrainingDialog={() => setIsTrainingDialogOpen(true)}
+                    trainingComments={trainingComments}
+                    newTrainingComment={newTrainingComment}
+                    onSetNewTrainingComment={setNewTrainingComment}
+                    editingTrainingComment={editingTrainingComment}
+                    onSetEditingTrainingComment={setEditingTrainingComment}
+                    editingTrainingCommentId={editingTrainingCommentId}
+                    onSetEditingTrainingCommentId={setEditingTrainingCommentId}
+                    onSetTrainingComments={setTrainingComments}
+                    dbTrainings={dbTrainings}
+                    isLoadingDbTrainings={isLoadingDbTrainings}
+                    isErrorDbTrainings={isErrorDbTrainings}
+                    disabled={lockState.lockPartA || !sectionRights.A3.edit}
+                    users={trainingIdentifiedByUsers}
+                  />
+                )}
+
+                {!sectionRights.A4.view ? (
+                  <div className="border border-[#EAEBEF] rounded-lg p-4" data-testid="section-restricted-a4">
+                    <h3 className="text-base font-medium text-[#16569e] mb-2">A4. Comments & Recommendations</h3>
+                    <p className="text-sm text-gray-500 italic">Restricted</p>
+                  </div>
+                ) : (
+                  <div className="border border-[#EAEBEF] rounded-lg p-4">
+                    <div className="flex justify-between items-center mb-4">
+                      <h3 className="text-base font-medium text-[#16569e]">A4. Comments & Recommendations</h3>
+                      {sectionRights.A4.create && (
+                        <Button 
+                          type="button"
+                          variant="outline" 
+                          size="sm" 
+                          className="text-xs" 
+                          onClick={addComment}
+                          data-testid="button-add-reviewer"
+                        >
+                          <Plus className="h-3 w-3 mr-1" />
+                          Add Reviewer
+                        </Button>
+                      )}
+                    </div>
+
+                    <div className="space-y-3">
+                      {comments.map((comment) => {
+                        const isEditing = (editingCommentId === comment.id || !comment.text?.trim()) && (sectionRights.A4.edit || sectionRights.A4.create);
+                        return (
+                          <div key={comment.id} className="bg-gray-50 p-3 rounded" data-testid={`comment-${comment.id}`}>
+                            <div className="flex justify-between items-start mb-2">
+                              <span className="text-sm font-medium" data-testid={`comment-user-${comment.id}`}>{comment.user}</span>
+                              <div className="flex gap-1">
+                                {!isEditing && sectionRights.A4.edit && (
+                                  <Button 
+                                    type="button"
+                                    variant="ghost" 
+                                    size="sm" 
+                                    className="h-6 w-6 p-0"
+                                    onClick={() => setEditingCommentId(comment.id)}
+                                    data-testid={`button-comment-edit-${comment.id}`}
+                                  >
+                                    <Edit className="h-3 w-3 text-gray-600" />
+                                  </Button>
+                                )}
+                                {sectionRights.A4.delete && (
+                                  <Button 
+                                    type="button"
+                                    variant="ghost" 
+                                    size="icon" 
+                                    className="h-6 w-6 text-gray-400 hover:text-red-600" 
+                                    onClick={() => deleteComment(comment.id)}
+                                    data-testid={`button-comment-delete-${comment.id}`}
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </Button>
+                                )}
+                              </div>
                             </div>
+                            {isEditing ? (
+                              <textarea
+                                className="w-full min-h-[80px] p-2 border border-blue-200 rounded text-blue-600 italic text-sm resize-y"
+                                placeholder="Comment: Add your observations here..."
+                                value={comment.text}
+                                onChange={(e) => updateCommentText(comment.id, e.target.value)}
+                                onBlur={() => {
+                                  if (comment.text.trim()) {
+                                    setEditingCommentId(null);
+                                  }
+                                }}
+                                autoFocus
+                                data-testid={`textarea-comment-${comment.id}`}
+                              />
+                            ) : (
+                              <p className="text-sm text-gray-700 italic" data-testid={`comment-text-${comment.id}`}>{comment.text}</p>
+                            )}
                           </div>
-                          {isEditing ? (
-                            <textarea
-                              className="w-full min-h-[80px] p-2 border border-blue-200 rounded text-blue-600 italic text-sm resize-y"
-                              placeholder="Comment: Add your observations here..."
-                              value={comment.text}
-                              onChange={(e) => updateCommentText(comment.id, e.target.value)}
-                              onBlur={() => {
-                                if (comment.text.trim()) {
-                                  setEditingCommentId(null);
-                                }
-                              }}
-                              autoFocus
-                              data-testid={`textarea-comment-${comment.id}`}
-                            />
-                          ) : (
-                            <p className="text-sm text-gray-700 italic" data-testid={`comment-text-${comment.id}`}>{comment.text}</p>
-                          )}
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <div className="mt-6 pt-4 border-t border-gray-200">
                   <div className="flex items-center gap-4 mb-4">
@@ -2116,7 +2159,7 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
           )}
 
           {activeSection === 'b' && canViewSection('b') && (
-            <fieldset disabled={lockState.lockPartB || isShipUser} className="min-w-0 border-0 p-0 m-0">
+            <fieldset disabled={lockState.lockPartB || isShipUser || (!sectionRights.B.edit && !sectionRights.B.create && !sectionRights.B.delete)} className="min-w-0 border-0 p-0 m-0">
             {isShipUser && (
               <div
                 className="mb-4 rounded-md border border-gray-300 bg-gray-100 px-4 py-3 text-center text-sm font-medium text-gray-600"
@@ -2149,14 +2192,14 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
               onSave={handleSaveDraftB}
               onSubmit={confirmSubmitB}
               approverNames={approverMasterData.map(a => a.displayName)}
-              disabled={lockState.lockPartB}
+              disabled={lockState.lockPartB || (!sectionRights.B.edit && !sectionRights.B.create && !sectionRights.B.delete)}
             />
             </div>
             </fieldset>
           )}
 
           {activeSection === 'c' && canViewSection('c') && (
-            <fieldset disabled={lockState.lockPartC || lockState.lockPartCPriorJoining || isShipUser} className="min-w-0 border-0 p-0 m-0">
+            <fieldset disabled={lockState.lockPartC || lockState.lockPartCPriorJoining || isShipUser || !sectionRights.C.edit} className="min-w-0 border-0 p-0 m-0">
             {isShipUser && (
               <div
                 className="mb-4 rounded-md border border-gray-300 bg-gray-100 px-4 py-3 text-center text-sm font-medium text-gray-600"
@@ -2181,7 +2224,7 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
               currentUserDisplay={currentUserDisplay}
               onSave={handleSaveDraftC}
               onSubmit={confirmSubmitC}
-              disabled={lockState.lockPartC || lockState.lockPartCPriorJoining || isCompletedPromotion}
+              disabled={lockState.lockPartC || lockState.lockPartCPriorJoining || isCompletedPromotion || !sectionRights.C.edit}
               showPositionSelector={showPositionSelector}
               selectedPosition={selectedPosition}
               onOpenPositionSelector={() => setPositionDialogOpen(true)}
@@ -2195,7 +2238,7 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
       </BaseSubmoduleForm>
       </PromotionCalendarInputEventsContext.Provider>
 
-      {showChecklistForm && (
+      {showChecklistForm && canViewChecklist && (
         <PromotionChecklistForm 
           promotionData={promotionData}
           onClose={() => setShowChecklistForm(false)}

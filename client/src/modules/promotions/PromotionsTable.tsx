@@ -113,7 +113,17 @@ const StatusIndicatorRenderer = (params: ICellRendererParams) => {
   );
 };
 
-const ProgressBarRenderer = (params: ICellRendererParams & { onEdit?: (data: any) => void; canActOnRank?: (rank: string | null | undefined) => boolean }) => {
+const ProgressBarRenderer = (params: ICellRendererParams & { onEdit?: (data: any) => void; canActOnRank?: (rank: string | null | undefined) => boolean; canViewChecklist?: boolean }) => {
+  if (params.canViewChecklist === false) {
+    return (
+      <div
+        className="flex items-center justify-center h-full px-2 text-xs text-gray-500 italic"
+        data-testid={`checklist-restricted-${params.data?.crewId}`}
+      >
+        Restricted
+      </div>
+    );
+  }
   const progressData = params.data?.checklistProgressData;
   const meetsThreshold = progressData?.meetsThreshold ?? false;
   const percentage = progressData?.percentage ?? 0;
@@ -224,7 +234,7 @@ export const PromotionsTable: React.FC<PromotionsTableProps> = ({
   initialReviewUuid,
   onInitialReviewConsumed,
 }) => {
-  const { canEdit: canEditPerm, permissions } = usePermissions();
+  const { canEdit: canEditPerm, permissions, promotionChecklist } = usePermissions();
   const { toast } = useToast();
   const [gridApi, setGridApi] = useState<GridApi | null>(null);
   const [selectedPromotion, setSelectedPromotion] = useState<any | null>(null);
@@ -852,7 +862,8 @@ export const PromotionsTable: React.FC<PromotionsTableProps> = ({
       cellRenderer: ProgressBarRenderer,
       cellRendererParams: {
         onEdit: handleEditPromotion,
-        canActOnRank
+        canActOnRank,
+        canViewChecklist: promotionChecklist ? promotionChecklist.checklist.view : true,
       },
       sortable: true,
       resizable: true

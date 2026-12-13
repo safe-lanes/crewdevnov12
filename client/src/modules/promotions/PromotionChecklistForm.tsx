@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useToast } from '@/hooks/use-toast';
+import { usePermissions } from '@/contexts/PermissionsContext';
 import { z } from 'zod';
 import type { PromotionA2Config } from '@shared/schema';
 import { calculateChecklistProgress } from './checklistProgressUtils';
@@ -54,6 +55,8 @@ interface ChecklistComment {
   text: string;
   date: string;
   verificationId?: string;
+  authorUserUuid?: string | null;
+  authorLogin?: string | null;
 }
 
 interface ChecklistVerification {
@@ -111,7 +114,31 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
   existingChecklistData,
 }) => {
   const { toast } = useToast();
+  const { promotionChecklist, actorUserUuid } = usePermissions();
   const [isSaving, setIsSaving] = React.useState(false);
+
+  const canViewChecklist = promotionChecklist ? promotionChecklist.checklist.view : true;
+  const canViewCompleted = promotionChecklist ? promotionChecklist.completed.view : true;
+  const canUploadAttachment = promotionChecklist ? promotionChecklist.completed.create : true;
+  const canEditCompleted = promotionChecklist ? promotionChecklist.completed.edit : true;
+  const canDeleteAttachment = promotionChecklist ? promotionChecklist.completed.delete : true;
+  const canViewComments = promotionChecklist ? promotionChecklist.comments.view : true;
+  const canAddComment = promotionChecklist ? promotionChecklist.comments.create : true;
+  const canEditComment = promotionChecklist ? promotionChecklist.comments.edit : true;
+  const canDeleteComment = promotionChecklist ? promotionChecklist.comments.delete : true;
+  const canViewVerify = promotionChecklist ? promotionChecklist.verify.view : true;
+  const canVerify = promotionChecklist ? promotionChecklist.verify.create : true;
+  const canCancelVerify = promotionChecklist ? promotionChecklist.verify.delete : true;
+  const canSaveChecklist =
+    canViewChecklist &&
+    (canEditCompleted ||
+      canUploadAttachment ||
+      canDeleteAttachment ||
+      canAddComment ||
+      canEditComment ||
+      canDeleteComment ||
+      canVerify ||
+      canCancelVerify);
 
   const { data: dashboardData, isLoading: isLoadingCrew, error: crewError } = useQuery<any>({
     queryKey: [`/api/v2/crew-pool/crew/by-emp-no/${promotionData.crewMemberId}/dashboard`],
@@ -327,6 +354,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
   };
 
   const handleToggleComplete = (sectionId: string, pointId: string) => {
+    if (!canViewCompleted || !canEditCompleted) return;
     const section = checklistSections.find(s => s.id === sectionId);
     const point = section?.assessmentPoints.find(p => p.id === pointId);
     
@@ -438,6 +466,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
   };
 
   const handleAddComment = (sectionId: string, pointId: string) => {
+    if (!canAddComment) return;
     if (!commentText.trim()) return;
 
     const newComment: ChecklistComment = {
@@ -445,7 +474,8 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
       userName: currentUser.name,
       rank: currentUser.rank,
       text: commentText,
-      date: new Date().toLocaleDateString()
+      date: new Date().toLocaleDateString(),
+      authorUserUuid: actorUserUuid,
     };
 
     setChecklistSections(prev => prev.map(section =>
@@ -466,6 +496,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
   };
 
   const handleVerify = (sectionId: string, pointId: string) => {
+    if (!canVerify) return;
     if (!hasValidName) {
       toast({
         title: 'Name required',
@@ -478,7 +509,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
     const section = checklistSections.find(s => s.id === sectionId);
     const point = section?.assessmentPoints.find(p => p.id === pointId);
     
-    if (!point?.completed) {
+    if (canViewCompleted && !point?.completed) {
       toast({
         title: 'Not completed',
         description: 'Please mark this assessment point as completed before verifying.',
@@ -688,7 +719,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
         </div>
       </div>
 
-      {showNameInput && (
+      {showNameInput && canVerify && (
         <div className={`border border-[#EAEBEF] rounded-lg p-4 ${hasValidName ? 'bg-green-50 dark:bg-green-950/20' : 'bg-amber-50 dark:bg-amber-950/20'}`}>
           <h3 className="text-base font-medium text-[#16569e] mb-4">A4. Verifier Information</h3>
           
@@ -756,15 +787,30 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
                       <div className="space-y-2">
                         <div>{point.text}</div>
                         
+                        {!canViewComments && (
+                          <div className="text-xs text-gray-500 italic" data-testid={`comments-restricted-${point.id}`}>
+                            Comments: Restricted
+                          </div>
+                        )}
                         {point.comments.map((comment) => {
                           const isVerificationComment = comment.text === '';
+                          if (isVerificationComment && !canViewVerify) return null;
+                          if (!isVerificationComment && !canViewComments) return null;
                           const associatedVerification = isVerificationComment && comment.verificationId
                             ? point.verifications.find(v => v.id === comment.verificationId)
                             : null;
-                          const isAuthor =
+                          const isVerificationAuthor =
                             currentUser.name.trim().toLowerCase() === comment.userName.trim().toLowerCase();
-                          const canCancel = isVerificationComment && associatedVerification && isAuthor;
-                          const canEditComment = !isVerificationComment && isAuthor;
+                          // Own-author check for regular comments: strictly matches authenticated actorUserUuid;
+                          // pre-Stage-2 comments without authorUserUuid are read-only for everyone.
+                          const isOwnComment = Boolean(
+                            comment.authorUserUuid &&
+                              actorUserUuid &&
+                              comment.authorUserUuid === actorUserUuid,
+                          );
+                          const canCancel = isVerificationComment && associatedVerification && isVerificationAuthor && canCancelVerify;
+                          const canEditThisComment = !isVerificationComment && isOwnComment && canEditComment;
+                          const canDeleteThisComment = !isVerificationComment && isOwnComment && canDeleteComment;
                           const isEditing = editingCommentId === comment.id;
 
                           return (
@@ -829,13 +875,13 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
                                     <X className="h-3 w-3" />
                                   </button>
                                 ) : (
-                                  <span className="text-gray-300 cursor-not-allowed" title="Only the verifier can cancel">
+                                  <span className="text-gray-300 cursor-not-allowed" title="Only the verifier with Cancel permission can cancel">
                                     <X className="h-3 w-3" />
                                   </span>
                                 )
-                              ) : !isEditing && (
+                              ) : !isEditing && (canEditThisComment || canDeleteThisComment) && (
                                 <div className="flex items-start gap-1">
-                                  {canEditComment && (
+                                  {canEditThisComment && (
                                     <button
                                       onClick={() => {
                                         setEditingCommentId(comment.id);
@@ -848,14 +894,16 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
                                       <Pencil className="h-3 w-3" />
                                     </button>
                                   )}
-                                  <button
-                                    onClick={() => handleDeleteComment(section.id, point.id, comment.id)}
-                                    className="text-gray-400 hover:text-red-600"
-                                    title="Delete comment"
-                                    data-testid={`button-delete-comment-${comment.id}`}
-                                  >
-                                    <X className="h-3 w-3" />
-                                  </button>
+                                  {canDeleteThisComment && (
+                                    <button
+                                      onClick={() => handleDeleteComment(section.id, point.id, comment.id)}
+                                      className="text-gray-400 hover:text-red-600"
+                                      title="Delete comment"
+                                      data-testid={`button-delete-comment-${comment.id}`}
+                                    >
+                                      <X className="h-3 w-3" />
+                                    </button>
+                                  )}
                                 </div>
                               )}
                             </div>
@@ -864,23 +912,34 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
                       </div>
                     </TableCell>
                     <TableCell className="text-center">
-                      <div 
-                        className="flex items-center justify-center cursor-pointer"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          e.preventDefault();
-                          handleToggleComplete(section.id, point.id);
-                        }}
-                      >
-                        <Checkbox
-                          checked={point.completed}
-                          className="pointer-events-none"
-                          data-testid={`checkbox-completed-${point.id}`}
-                        />
-                      </div>
+                      {!canViewCompleted ? (
+                        <span className="text-xs text-gray-500 italic" data-testid={`completed-restricted-${point.id}`}>
+                          Restricted
+                        </span>
+                      ) : (
+                        <div 
+                          className={`flex items-center justify-center ${canEditCompleted ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            e.preventDefault();
+                            if (canEditCompleted) handleToggleComplete(section.id, point.id);
+                          }}
+                        >
+                          <Checkbox
+                            checked={point.completed}
+                            disabled={!canEditCompleted}
+                            className="pointer-events-none"
+                            data-testid={`checkbox-completed-${point.id}`}
+                          />
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell className="text-center">
-                      {(() => {
+                      {!canViewVerify ? (
+                        <span className="text-xs text-gray-500 italic" data-testid={`verify-restricted-${point.id}`}>
+                          Restricted
+                        </span>
+                      ) : (() => {
                         // Fall back to 1 when the admin hasn't configured a
                         // minimum — keeps the historical "any verification
                         // turns it green" behavior for un-migrated configs.
@@ -904,26 +963,37 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center justify-center gap-2">
+                        {canViewCompleted ? (
+                          <button
+                            onClick={() => setAttachmentDialog({ sectionId: section.id, pointId: point.id })}
+                            className="text-gray-500 hover:text-blue-600 relative flex items-center gap-1"
+                            title="Manage Attachments"
+                            data-testid={`button-attachment-${point.id}`}
+                          >
+                            <Paperclip className="h-4 w-4" />
+                            {point.attachments.length > 0 && (
+                              <span
+                                className="text-xs text-gray-600"
+                                data-testid={`text-attachment-count-${point.id}`}
+                              >
+                                {point.attachments.length}
+                              </span>
+                            )}
+                          </button>
+                        ) : (
+                          <span
+                            className="text-gray-300 cursor-not-allowed"
+                            title="Attachments restricted"
+                            data-testid={`button-attachment-restricted-${point.id}`}
+                          >
+                            <Paperclip className="h-4 w-4" />
+                          </span>
+                        )}
                         <button
-                          onClick={() => setAttachmentDialog({ sectionId: section.id, pointId: point.id })}
-                          className="text-gray-500 hover:text-blue-600 relative flex items-center gap-1"
-                          title="Manage Attachments"
-                          data-testid={`button-attachment-${point.id}`}
-                        >
-                          <Paperclip className="h-4 w-4" />
-                          {point.attachments.length > 0 && (
-                            <span
-                              className="text-xs text-gray-600"
-                              data-testid={`text-attachment-count-${point.id}`}
-                            >
-                              {point.attachments.length}
-                            </span>
-                          )}
-                        </button>
-                        <button
-                          onClick={() => handleToggleCommentBox(point.id)}
-                          className="text-gray-500 hover:text-blue-600"
-                          title="Add Comment"
+                          onClick={() => canAddComment && handleToggleCommentBox(point.id)}
+                          disabled={!canAddComment}
+                          className={canAddComment ? 'text-gray-500 hover:text-blue-600' : 'text-gray-300 cursor-not-allowed'}
+                          title={canAddComment ? 'Add Comment' : 'Adding comments is restricted'}
                           data-testid={`button-comment-${point.id}`}
                         >
                           <MessageSquare className="h-4 w-4" />
@@ -933,20 +1003,22 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
                             <button
                               onClick={() => handleVerify(section.id, point.id)}
                               className={`${
-                                point.completed && hasValidName
+                                canVerify && hasValidName && (!canViewCompleted || point.completed)
                                   ? 'text-gray-500 hover:text-green-600'
                                   : 'text-gray-300 cursor-not-allowed'
                               }`}
-                              disabled={!point.completed || !hasValidName}
+                              disabled={!canVerify || !hasValidName || (canViewCompleted && !point.completed)}
                               data-testid={`button-verify-${point.id}`}
                             >
                               <CheckCircle2 className="h-4 w-4" />
                             </button>
                           </TooltipTrigger>
                           <TooltipContent>
-                            {!hasValidName 
+                            {!canVerify
+                              ? 'Verification is restricted'
+                              : !hasValidName
                               ? 'Enter your name first'
-                              : !point.completed 
+                              : canViewCompleted && !point.completed
                               ? 'Mark as completed first'
                               : 'Verify this point'}
                           </TooltipContent>
@@ -1008,21 +1080,23 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
         <div className="sticky top-0 bg-white border-b p-4 flex items-center justify-between z-10">
           <h2 className="text-xl font-semibold text-gray-900">Promotion Checklist</h2>
           <div className="flex items-center gap-3">
-            <Button
-              onClick={handleSave}
-              className="bg-[#60a5fa] hover:bg-[#3b82f6] text-white"
-              data-testid="button-save-checklist"
-              disabled={isSaving}
-            >
-              {isSaving ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Saving...
-                </>
-              ) : (
-                'Save'
-              )}
-            </Button>
+            {canSaveChecklist && (
+              <Button
+                onClick={handleSave}
+                className="bg-[#60a5fa] hover:bg-[#3b82f6] text-white"
+                data-testid="button-save-checklist"
+                disabled={isSaving}
+              >
+                {isSaving ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  'Save'
+                )}
+              </Button>
+            )}
             <button
               onClick={onClose}
               className="text-gray-400 hover:text-gray-600 transition-colors"
@@ -1034,30 +1108,38 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 bg-[#f9fafb] space-y-6">
-          <div className="bg-white border border-gray-200 rounded-lg p-6">
-            <div className="border-b pb-4 mb-6">
-              <h3 className="text-lg font-semibold text-[#16569e]">Part A: General</h3>
-              <p className="text-sm text-[#60a5fa] mt-1">This section is read only & provides information on the seafarer and summary of progress</p>
+          {!canViewChecklist ? (
+            <div className="bg-white border border-gray-200 rounded-lg p-6 text-center text-sm text-gray-500 italic" data-testid="checklist-restricted-banner">
+              Restricted
             </div>
-            {renderPartA()}
-          </div>
+          ) : (
+            <>
+              <div className="bg-white border border-gray-200 rounded-lg p-6">
+                <div className="border-b pb-4 mb-6">
+                  <h3 className="text-lg font-semibold text-[#16569e]">Part A: General</h3>
+                  <p className="text-sm text-[#60a5fa] mt-1">This section is read only & provides information on the seafarer and summary of progress</p>
+                </div>
+                {renderPartA()}
+              </div>
 
-          <div className="bg-white border border-gray-200 rounded-lg p-6">
-            <div className="border-b pb-4 mb-6">
-              <h3 className="text-lg font-semibold text-[#16569e]">Part B: Promotion Checklist</h3>
-              <p className="text-sm text-[#60a5fa] mt-1">
-                {checklistConfig?.minChecklistVerifications 
-                  ? `At least ${checklistConfig.minChecklistVerifications} verification${checklistConfig.minChecklistVerifications !== 1 ? 's' : ''} required for each question`
-                  : 'Verifications required as per configuration'
-                }
-              </p>
-            </div>
-            {renderPartB()}
-          </div>
+              <div className="bg-white border border-gray-200 rounded-lg p-6">
+                <div className="border-b pb-4 mb-6">
+                  <h3 className="text-lg font-semibold text-[#16569e]">Part B: Promotion Checklist</h3>
+                  <p className="text-sm text-[#60a5fa] mt-1">
+                    {checklistConfig?.minChecklistVerifications 
+                      ? `At least ${checklistConfig.minChecklistVerifications} verification${checklistConfig.minChecklistVerifications !== 1 ? 's' : ''} required for each question`
+                      : 'Verifications required as per configuration'
+                    }
+                  </p>
+                </div>
+                {renderPartB()}
+              </div>
+            </>
+          )}
         </div>
       </div>
 
-      {attachmentDialog && (() => {
+      {attachmentDialog && canViewCompleted && (() => {
         const section = checklistSections.find(s => s.id === attachmentDialog.sectionId);
         const point = section?.assessmentPoints.find(p => p.id === attachmentDialog.pointId);
         const fileAttachments = (point?.attachments ?? []).map(toFileAttachment);
@@ -1077,6 +1159,8 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
             title="Manage Attachments"
             itemName={truncatedName}
             contentClassName="z-[220]"
+            canAdd={canUploadAttachment}
+            canDelete={canDeleteAttachment}
           />
         );
       })()}
