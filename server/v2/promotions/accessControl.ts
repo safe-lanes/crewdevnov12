@@ -137,6 +137,7 @@ export interface PromotionsActorPermissions {
   isShipUser: boolean;
   isOfficeUser: boolean;
   actorUuid: string | null;
+  actorLogin: string | null;
   promotionsView: boolean;
   dashboardView: boolean;
   allCreate: boolean;
@@ -144,6 +145,8 @@ export interface PromotionsActorPermissions {
   allDelete: boolean;
   canBackfill: boolean;
   vesselScope: string[];
+  sections: PromotionReviewSectionAccessMap;
+  checklist: PromotionChecklistAccessMap;
 }
 
 declare global {
@@ -202,17 +205,46 @@ async function resolvePromotionsVesselScope(
   return jwtVessels ?? [];
 }
 
-async function resolveActorUuid(req: Request, role: ResolvedRole, db: any): Promise<string | null> {
+async function resolveActorIdentity(
+  req: Request,
+  role: ResolvedRole,
+  db: any,
+): Promise<{ actorUuid: string | null; actorLogin: string | null }> {
   const rows = (await db.execute(sql`
-    SELECT user_uuid AS "userUuid"
+    SELECT user_uuid AS "userUuid", email
     FROM master_users
     WHERE id = ${role.masterUserId}
     LIMIT 1
-  `)).rows as Array<{ userUuid: string | null }>;
-  const masterUuid = rows[0]?.userUuid?.trim();
-  if (masterUuid) return masterUuid;
-  if (req.user?.id != null) return String(req.user.id);
-  return null;
+  `)).rows as Array<{ userUuid: string | null; email: string | null }>;
+  const masterUuid = rows[0]?.userUuid?.trim() || null;
+  const masterEmail = rows[0]?.email?.trim().toLowerCase() || null;
+  const actorUuid = masterUuid ?? (req.user?.id != null ? String(req.user.id) : null);
+  const actorLogin =
+    masterEmail ??
+    (typeof (req.user as any)?.email === "string" && (req.user as any).email.trim()
+      ? (req.user as any).email.trim().toLowerCase()
+      : actorUuid);
+  return { actorUuid, actorLogin };
+}
+
+function emptyPromotionSections(): PromotionReviewSectionAccessMap {
+  return {
+    A1: noPromotionSectionRights(),
+    A2: noPromotionSectionRights(),
+    A3: noPromotionSectionRights(),
+    A4: noPromotionSectionRights(),
+    B: noPromotionSectionRights(),
+    C: noPromotionSectionRights(),
+  };
+}
+
+function emptyPromotionChecklist(): PromotionChecklistAccessMap {
+  return {
+    checklist: noPromotionSectionRights(),
+    completed: noPromotionSectionRights(),
+    comments: noPromotionSectionRights(),
+    verify: noPromotionSectionRights(),
+  };
 }
 
 export async function resolvePromotionsActorPermissions(
@@ -229,6 +261,7 @@ export async function resolvePromotionsActorPermissions(
       isShipUser: false,
       isOfficeUser: false,
       actorUuid: null,
+      actorLogin: null,
       promotionsView: false,
       dashboardView: false,
       allCreate: false,
@@ -236,6 +269,8 @@ export async function resolvePromotionsActorPermissions(
       allDelete: false,
       canBackfill: false,
       vesselScope: [],
+      sections: emptyPromotionSections(),
+      checklist: emptyPromotionChecklist(),
     };
   }
 
@@ -311,7 +346,12 @@ export async function resolvePromotionsActorPermissions(
     isOfficeUser && adminRow?.canview === true && accessControlRow?.canedit === true;
 
   const vesselScope = isShipUser ? await resolvePromotionsVesselScope(req, role, db) : [];
-  const actorUuid = await resolveActorUuid(req, role, db);
+  const { actorUuid, actorLogin } = await resolveActorIdentity(req, role, db);
+  const { sections, checklist } = await resolveEffectivePromotionPermissionsForRole(
+    db,
+    role.roleId,
+    isShipUser,
+  );
 
   return {
     ok: true,
@@ -321,6 +361,7 @@ export async function resolvePromotionsActorPermissions(
     isShipUser,
     isOfficeUser,
     actorUuid,
+    actorLogin,
     promotionsView,
     dashboardView,
     allCreate,
@@ -328,6 +369,8 @@ export async function resolvePromotionsActorPermissions(
     allDelete,
     canBackfill,
     vesselScope,
+    sections,
+    checklist,
   };
 }
 
@@ -472,7 +515,7 @@ function normalizeApproverRow(row: Record<string, unknown>) {
  * "Submit for Approval" workflow (adding/preserving isFromPartA=true rows with blank
  * Part B decision fields while leaving all non-Part-A rows unchanged).
  */
-function isApprovalDataPartAOnlyChange(
+export function isApprovalDataPartAOnlyChange(
   existingApprovalData: unknown,
   incomingApprovalData: unknown,
 ): boolean {

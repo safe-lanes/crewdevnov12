@@ -2,18 +2,24 @@ import { Request, Response } from "express";
 import { PromotionReviewsService } from "../services";
 import { promotionReviewWritableSchema, PromotionGuardError } from "../services/promotionReviewsService";
 import { getDb } from "../../db.js";
-import { promoChecklistAttachmentsV2 } from "../../../../shared/v2/promotions/schema.js";
+import {
+  promoChecklistAttachmentsV2,
+  promoChecklistProgressV2,
+  promotionReviewsV2,
+} from "../../../../shared/v2/promotions/schema.js";
 import { eq, and } from "drizzle-orm";
 import { serveAttachmentFromFilePath } from "../../shared/serveAttachmentHelper.js";
 import {
   PromotionsAccessError,
-  assertNoShipPartBOrPartCWrites,
   getCurrentlyOnboardCrewIdentifiers,
-  isChecklistOnlyPatch,
   isCrewCurrentlyOnboardInVessels,
   resolvePromotionsActorPermissions,
   type PromotionsActorPermissions,
 } from "../accessControl";
+import {
+  enforceAndMergePromotionWrite,
+  redactPromotionReviewForActor,
+} from "../sectionEnforcement";
 
 const service = new PromotionReviewsService();
 
@@ -53,11 +59,13 @@ export class PromotionReviewsController {
     try {
       const actor = await getActor(req);
       const reviews = await service.getAllReviews();
-      if (actor.isShipUser) {
-        const onboardIds = await getCurrentlyOnboardCrewIdentifiers(getDb(), actor.vesselScope);
-        return res.json(reviews.filter((r: any) => r?.crewMemberId && onboardIds.has(r.crewMemberId)));
-      }
-      res.json(reviews);
+      const scoped = actor.isShipUser
+        ? await (async () => {
+            const onboardIds = await getCurrentlyOnboardCrewIdentifiers(getDb(), actor.vesselScope);
+            return reviews.filter((r: any) => r?.crewMemberId && onboardIds.has(r.crewMemberId));
+          })()
+        : reviews;
+      res.json(scoped.map((r: any) => redactPromotionReviewForActor(r, actor)));
     } catch (error) {
       if (error instanceof PromotionsAccessError) {
         return res.status(error.status).json({ error: "forbidden", message: error.message });
@@ -74,7 +82,7 @@ export class PromotionReviewsController {
       const review = await service.getReviewByUuid(reviewUuid);
       if (!review) return res.status(404).json({ error: "Promotion review not found" });
       await assertShipCrewOnboard(actor, review.crewMemberId);
-      res.json(review);
+      res.json(redactPromotionReviewForActor(review, actor));
     } catch (error) {
       if (error instanceof PromotionsAccessError) {
         return res.status(error.status).json({ error: "forbidden", message: error.message });
@@ -91,7 +99,7 @@ export class PromotionReviewsController {
       const review = await service.getReviewById(id);
       if (!review) return res.status(404).json({ error: "Promotion review not found" });
       await assertShipCrewOnboard(actor, review.crewMemberId);
-      res.json(review);
+      res.json(redactPromotionReviewForActor(review, actor));
     } catch (error) {
       if (error instanceof PromotionsAccessError) {
         return res.status(error.status).json({ error: "forbidden", message: error.message });
@@ -107,7 +115,7 @@ export class PromotionReviewsController {
       const { crewMemberId } = req.params;
       await assertShipCrewOnboard(actor, crewMemberId);
       const reviews = await service.getReviewsByCrewMember(crewMemberId);
-      res.json(reviews);
+      res.json(reviews.map((r: any) => redactPromotionReviewForActor(r, actor)));
     } catch (error) {
       if (error instanceof PromotionsAccessError) {
         return res.status(error.status).json({ error: "forbidden", message: error.message });
@@ -124,7 +132,7 @@ export class PromotionReviewsController {
       await assertShipCrewOnboard(actor, crewMemberId);
       const review = await service.getReviewByCrewAndRank(crewMemberId, decodeURIComponent(promotionToRank));
       if (!review) return res.status(404).json({ error: "Promotion review not found" });
-      res.json(review);
+      res.json(redactPromotionReviewForActor(review, actor));
     } catch (error) {
       if (error instanceof PromotionsAccessError) {
         return res.status(error.status).json({ error: "forbidden", message: error.message });
@@ -142,14 +150,12 @@ export class PromotionReviewsController {
         return res.status(400).json({ error: "Invalid promotion review payload", details: parsed.error.flatten() });
       }
       await assertShipCrewOnboard(actor, parsed.data.crewMemberId);
-      if (actor.isShipUser) {
-        assertNoShipPartBOrPartCWrites(null, parsed.data);
-      }
       // Actor is always derived from the authenticated login; never trust req.body.auditUserUuid.
       const { auditUserUuid: _ignored, ...cleanPayload } = parsed.data as Record<string, unknown>;
-      const review = await service.createReview({ ...cleanPayload, auditUserUuid: actor.actorUuid });
+      const safePayload = enforceAndMergePromotionWrite(null, cleanPayload, actor);
+      const review = await service.createReview({ ...safePayload, auditUserUuid: actor.actorUuid });
       console.log(`[Promotions V2] Created review ${review?.reviewUuid} for crew ${review?.crewMemberId}`);
-      res.status(201).json(review);
+      res.status(201).json(review ? redactPromotionReviewForActor(review, actor) : review);
     } catch (error) {
       if (error instanceof PromotionsAccessError) {
         return res.status(error.status).json({ error: "forbidden", message: error.message });
@@ -181,26 +187,19 @@ export class PromotionReviewsController {
         await assertShipCrewOnboard(actor, parsed.data.crewMemberId);
       }
 
-      const checklistOnly = isChecklistOnlyPatch(existing, parsed.data);
-      if (!checklistOnly && !actor.allEdit) {
-        return res.status(403).json({
-          error: "forbidden",
-          message: "You do not have permission to edit this promotion review.",
-        });
-      }
-      if (actor.isShipUser) {
-        assertNoShipPartBOrPartCWrites(existing, parsed.data);
-      }
-
       // Actor is always derived from the authenticated login; never trust req.body.auditUserUuid.
       const { auditUserUuid: _ignored, ...cleanPayload } = parsed.data as Record<string, unknown>;
+      const safePayload = enforceAndMergePromotionWrite(existing, cleanPayload, actor);
+      if (Object.keys(safePayload).length === 0) {
+        return res.json(redactPromotionReviewForActor(existing, actor));
+      }
       const review = await service.updateReview(reviewUuid, {
-        ...cleanPayload,
+        ...safePayload,
         auditUserUuid: actor.actorUuid,
       });
       if (!review) return res.status(404).json({ error: "Promotion review not found" });
       console.log(`[Promotions V2] Updated review ${reviewUuid}`);
-      res.json(review);
+      res.json(redactPromotionReviewForActor(review, actor));
     } catch (error) {
       if (error instanceof PromotionsAccessError) {
         return res.status(error.status).json({ error: "forbidden", message: error.message });
@@ -257,6 +256,14 @@ export class PromotionReviewsController {
 
   async serveRawAttachment(req: Request, res: Response) {
     try {
+      const actor = await getActor(req);
+      if (!actor.checklist.checklist.view || !actor.checklist.completed.view) {
+        return res.status(403).json({
+          error: "forbidden",
+          message: "You do not have permission to view promotion checklist attachments.",
+        });
+      }
+
       const { attUuid } = req.params;
       if (!attUuid) {
         return res.status(400).json({ error: "attUuid is required" });
@@ -264,13 +271,33 @@ export class PromotionReviewsController {
 
       const db = getDb();
       const results = await db
-        .select()
+        .select({
+          attUuid: promoChecklistAttachmentsV2.attUuid,
+          fileName: promoChecklistAttachmentsV2.fileName,
+          filePath: promoChecklistAttachmentsV2.filePath,
+          fileType: promoChecklistAttachmentsV2.fileType,
+          crewMemberId: promotionReviewsV2.crewMemberId,
+        })
         .from(promoChecklistAttachmentsV2)
+        .innerJoin(
+          promoChecklistProgressV2,
+          and(
+            eq(promoChecklistProgressV2.cpUuid, promoChecklistAttachmentsV2.checklistProgressUuid),
+            eq(promoChecklistProgressV2.isDeleted, false),
+          ),
+        )
+        .innerJoin(
+          promotionReviewsV2,
+          and(
+            eq(promotionReviewsV2.reviewUuid, promoChecklistProgressV2.reviewUuid),
+            eq(promotionReviewsV2.isDeleted, false),
+          ),
+        )
         .where(
           and(
             eq(promoChecklistAttachmentsV2.attUuid, attUuid),
-            eq(promoChecklistAttachmentsV2.isDeleted, false)
-          )
+            eq(promoChecklistAttachmentsV2.isDeleted, false),
+          ),
         )
         .limit(1);
 
@@ -279,6 +306,8 @@ export class PromotionReviewsController {
         return res.status(404).json({ error: "Attachment not found" });
       }
 
+      await assertShipCrewOnboard(actor, attachment.crewMemberId);
+
       await serveAttachmentFromFilePath(res, {
         filePath: attachment.filePath,
         fileData: null,
@@ -286,6 +315,9 @@ export class PromotionReviewsController {
         fileType: attachment.fileType,
       });
     } catch (error) {
+      if (error instanceof PromotionsAccessError) {
+        return res.status(error.status).json({ error: "forbidden", message: error.message });
+      }
       console.error("[Promotions V2] Failed to serve raw attachment:", error);
       res.status(500).json({ error: "Failed to serve raw attachment" });
     }

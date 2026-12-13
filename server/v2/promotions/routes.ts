@@ -49,8 +49,8 @@ router.get("/reviews/crew/:crewMemberId", requirePromotionsView, (req, res) => c
 router.get("/reviews/crew/:crewMemberId/rank/:promotionToRank", requirePromotionsView, (req, res) => controller.getReviewByCrewAndRank(req, res));
 router.post("/reviews/backfill", requirePromotionsBackfill, (req, res) => controller.runHistoricalBackfill(req, res));
 router.post("/reviews", requirePromotionsCreateOrEdit, (req, res) => controller.createReview(req, res));
-// PATCH requires Promotions View at the route gate; controller enforces Promotions All Edit
-// for any non-checklist change (temporary Stage 1 checklist-only exception pending Stage 2).
+// PATCH requires Promotions View at the route gate; controller enforces Stage 2
+// per-section and per-checklist permissions with safe point-by-point merge.
 router.patch("/reviews/:reviewUuid", requirePromotionsView, (req, res) => controller.updateReview(req, res));
 router.delete("/reviews/:reviewUuid", requirePromotionsDelete, (req, res) => controller.deleteReview(req, res));
 router.get("/attachments/:attUuid/raw", requirePromotionsView, (req, res) => controller.serveRawAttachment(req, res));
