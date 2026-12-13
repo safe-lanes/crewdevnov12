@@ -849,6 +849,7 @@ export function useSaveCombinedAccessControlPermissionsV2() {
       briefingSectionDenials,
       personalSectionDenials,
       appraisalSectionDenials,
+      promotionSectionDenials,
     }: {
       ruid: string;
       permissions: any[];
