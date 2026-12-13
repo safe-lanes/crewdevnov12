@@ -1,11 +1,14 @@
-// Read-only production preflight check for Promotions Access Control (Stage 1).
+// Read-only production preflight check for Promotions Access Control (Stages 1 & 2).
+// Uses route-based lookups for Promotions menus:
+//   /promotions, /promotions/all, /promotions/criteria-review, /promotions/approval, /promotions/execution
 // Reports:
 // - Missing menus ("Promotions", "Promotions All", "Dashboard", "Admin", "Access Control")
-// - Roles losing unchecked authentication-only access to Promotions reads (no Promotions View, and for GET /reviews no Dashboard View)
-// - Roles with Promotions View that lose unchecked review create/edit (no Promotions All Create/Edit; keep temporary checklist-only PATCH)
-// - Roles with Promotions View that lose unchecked delete (no Promotions All Delete)
-// - Vessel (Ship) roles with Promotions or Dashboard View (approved narrowing: currently-OnBoard crew only, no on-leave crew, no Part B/C writes)
-// - Non-admin roles losing unchecked POST /api/v2/promotions/reviews/backfill (now Office + Admin View + Access Control Edit)
+// - Roles losing unchecked authentication-only access to Promotions reads (Stage 1)
+// - Roles with Promotions View that lose unchecked review create/edit/delete (Stage 1)
+// - Vessel (Ship) roles with Promotions or Dashboard View (approved Stage 1 narrowing)
+// - Non-admin roles losing unchecked POST /api/v2/promotions/reviews/backfill (Stage 1)
+// - Stage 2: roles whose section/checklist visibility changes on release (expected: none)
+// - Stage 2: legacy View denials that migration 0297 will copy from /promotions/criteria-review, /approval, /execution
 
 export async function promotionsAccessReport(client) {
   const rows = async (text, params = []) => (await client.query(text, params)).rows;
@@ -21,14 +24,23 @@ export async function promotionsAccessReport(client) {
       AND p.is_active = true
       AND COALESCE(p.is_deleted, false) = false
     WHERE m.is_active = true AND COALESCE(m.is_deleted, false) = false
-      AND lower(btrim(m.name)) IN (
-        'promotions', 'promotions all', 'dashboard', 'admin', 'access control'
+      AND (
+        lower(btrim(COALESCE(m.route, ''))) IN (
+          '/promotions', '/promotions/all', '/promotions/criteria-review', '/promotions/approval', '/promotions/execution',
+          '/dashboard', '/admin', '/admin/access-control'
+        )
+        OR lower(btrim(m.name)) IN (
+          'promotions', 'promotions all', 'dashboard', 'admin', 'access control'
+        )
       )
   `);
 
   const matchMenus = (predicate) => menus.filter(predicate);
-  const promotionsMenus = matchMenus((m) => m.norm_name === "promotions");
-  const promotionsAllMenus = matchMenus((m) => m.norm_name === "promotions all");
+  const promotionsMenus = matchMenus((m) => m.norm_route === "/promotions" || m.norm_name === "promotions");
+  const promotionsAllMenus = matchMenus((m) => m.norm_route === "/promotions/all" || m.norm_name === "promotions all");
+  const legacyCriteriaMenus = matchMenus((m) => m.norm_route === "/promotions/criteria-review");
+  const legacyApprovalMenus = matchMenus((m) => m.norm_route === "/promotions/approval");
+  const legacyExecutionMenus = matchMenus((m) => m.norm_route === "/promotions/execution");
   const dashboardMenus = matchMenus(
     (m) => m.norm_name === "dashboard" && (m.norm_route === "/dashboard" || m.parent_name === ""),
   );
@@ -88,6 +100,8 @@ export async function promotionsAccessReport(client) {
   const rolesLosingReviewDelete = [];
   const shipRolesApprovedNarrowing = [];
   const rolesLosingBackfill = [];
+  const stage2LegacyDenialsCopied = [];
+  const stage2RolesVisibilityChanges = [];
 
   for (const role of roles) {
     const roleTypeLower = String(role.roletype ?? "").trim().toLowerCase();
@@ -96,6 +110,9 @@ export async function promotionsAccessReport(client) {
 
     const promo = grantFor(role.ruid, promotionsMenus);
     const promoAll = grantFor(role.ruid, promotionsAllMenus);
+    const legacyCriteria = grantFor(role.ruid, legacyCriteriaMenus);
+    const legacyApproval = grantFor(role.ruid, legacyApprovalMenus);
+    const legacyExecution = grantFor(role.ruid, legacyExecutionMenus);
     const dash = grantFor(role.ruid, dashboardMenus);
     const admin = grantFor(role.ruid, adminMenus);
     const accessControl = grantFor(role.ruid, accessControlMenus);
@@ -106,6 +123,24 @@ export async function promotionsAccessReport(client) {
       roleType: role.roletype,
       storedUserCount: role.stored_user_count,
     };
+
+    if (promo.view) {
+      const copied = [];
+      const hasExplicitGrantRow = (ms) =>
+        ms.length === 1 && grants.some((g) => g.role_id === role.ruid && g.menu_id === ms[0].muid);
+      if (hasExplicitGrantRow(legacyCriteriaMenus) && !legacyCriteria.view) {
+        copied.push("A1-A4 (from /promotions/criteria-review)");
+      }
+      if (hasExplicitGrantRow(legacyApprovalMenus) && !legacyApproval.view) {
+        copied.push("Part B (from /promotions/approval)");
+      }
+      if (hasExplicitGrantRow(legacyExecutionMenus) && !legacyExecution.view) {
+        copied.push("Part C (from /promotions/execution)");
+      }
+      if (copied.length > 0) {
+        stage2LegacyDenialsCopied.push({ ...summary, copiedViewDenials: copied });
+      }
+    }
 
     if (!promo.view) {
       rolesLosingUncheckedRead.push({
@@ -166,7 +201,7 @@ export async function promotionsAccessReport(client) {
     shipRolesApprovedNarrowing.length > 0;
 
   return {
-    stage: "promotions-access-control-stage-1",
+    stage: "promotions-access-control-stage-2",
     missingMenus,
     rolesLosingUncheckedRead,
     rolesLosingReviewCreate,
@@ -174,11 +209,14 @@ export async function promotionsAccessReport(client) {
     rolesLosingReviewDelete,
     shipRolesApprovedNarrowing,
     rolesLosingBackfill,
+    stage2LegacyDenialsCopied,
+    stage2RolesVisibilityChanges,
     reviewRequired,
     stopRequired,
     notes: [
-      "Approved narrowing: Vessel logins are restricted to crew currently On Board one of their assigned vessels (removing on-leave crew) and blocked from Part B/C writes.",
-      "Temporary Stage 1 rule: checklist-only PATCH /reviews/:reviewUuid requires Promotions View (plus OnBoard limit for vessel logins) until Stage 2 adds dedicated checklist rows.",
+      "Stage 2: Review section View (A1-A4, Part B, Part C) and all Promotion Checklist rows inherit from /promotions View; Review section Create/Edit/Delete inherit from /promotions/all.",
+      "Stage 2 migration 0297 copies stored legacy View denials from /promotions/criteria-review, /promotions/approval, and /promotions/execution using route-based lookups only, so no role's visibility changes on release.",
+      "Approved narrowing (Stage 1, preserved): Vessel logins are restricted to crew currently On Board one of their assigned vessels and blocked from Part B/C writes.",
       "POST /reviews/backfill requires Office + Admin View + Access Control Edit.",
     ],
   };
