@@ -25,6 +25,7 @@ import { usePermissions } from "@/contexts/PermissionsContext";
 import { adminApiV2 } from "./api/adminApiV2";
 import { RecruitmentSectionPermissionEditor } from "./RecruitmentSectionPermissionEditor";
 import { AppraisalSectionPermissionEditor } from "./AppraisalSectionPermissionEditor";
+import { PromotionSectionPermissionEditor } from "./PromotionSectionPermissionEditor";
 import { MedicalSectionPermissionEditor } from "./MedicalSectionPermissionEditor";
 import { PersonalSectionPermissionEditor } from "./PersonalSectionPermissionEditor";
 import {BriefingSectionPermissionEditor} from "./BriefingSectionPermissionEditor";
@@ -38,6 +39,11 @@ import {
 import type { MenuItemApi, MenuTreeItem } from "./crewPoolPermissionTree";
 import { TAB_NAMES,type SectionDenial } from "@shared/recruitment-section-permissions";
 import { APPRAISAL_LEGACY_SECTION_MENU_NAMES, type AppraisalSectionDenial } from "@shared/appraisal-section-permissions";
+import {
+  PROMOTION_LEGACY_SECTION_MENU_NAMES,
+  PROMOTION_LEGACY_SECTION_ROUTES,
+  type PromotionSectionDenial,
+} from "@shared/promotion-section-permissions";
 import type { MedicalDenial, MedicalRights } from "@shared/crew-medical-permissions";
 import { PERSONAL_ACTIONS, type PersonalDenial, type PersonalRights } from "@shared/crew-personal-permissions";
 import {
@@ -229,6 +235,8 @@ export default function AccessControlPage() {
   const [personalRole,setPersonalRole]=useState<string|null>(null);
   const [appraisalSectionDenials, setAppraisalSectionDenials] = useState<AppraisalSectionDenial[] | null>(null);
   const [appraisalRole, setAppraisalRole] = useState<string | null>(null);
+  const [promotionSectionDenials, setPromotionSectionDenials] = useState<PromotionSectionDenial[] | null>(null);
+  const [promotionRole, setPromotionRole] = useState<string | null>(null);
   const [protectedCascadeCells, setProtectedCascadeCells] = useState<Set<string>>(new Set());
   const [resetCascadeId, setResetCascadeId] = useState<string | null>(null);
 
@@ -262,6 +270,17 @@ export default function AccessControlPage() {
     enabled: !!selectedRoleUuid && !!stateQuery.data?.allowed,
     queryFn: () => adminApiV2.getAppraisalSections(selectedRoleUuid!),
   });
+  const promotionSectionsQuery = useQuery({
+    queryKey: [`/api/v2/admin/access-control/roles/${encodeURIComponent(selectedRoleUuid ?? "")}/promotion-sections`],
+    enabled: !!selectedRoleUuid && !!stateQuery.data?.allowed,
+    queryFn: () => adminApiV2.getPromotionSections(selectedRoleUuid!),
+  });
+  useEffect(() => {
+    if (!isDirty && promotionSectionsQuery.data && selectedRoleUuid && promotionRole !== selectedRoleUuid) {
+      setPromotionSectionDenials(promotionSectionsQuery.data.denies);
+      setPromotionRole(selectedRoleUuid);
+    }
+  }, [isDirty, promotionSectionsQuery.data, selectedRoleUuid, promotionRole]);
   useEffect(() => {
     if (!isDirty && appraisalSectionsQuery.data && selectedRoleUuid && appraisalRole !== selectedRoleUuid) {
       setAppraisalSectionDenials(appraisalSectionsQuery.data.denies);
@@ -536,6 +555,8 @@ export default function AccessControlPage() {
     setPersonalRole(null);
     setAppraisalSectionDenials(null);
     setAppraisalRole(null);
+    setPromotionSectionDenials(null);
+    setPromotionRole(null);
     setProtectedCascadeCells(new Set());
     setResetCascadeId(null);
   }, []);
@@ -636,6 +657,7 @@ export default function AccessControlPage() {
         briefingSectionDenials:briefingDenials,
         personalSectionDenials,
         appraisalSectionDenials: appraisalSectionDenials ?? undefined,
+        promotionSectionDenials: promotionSectionDenials ?? undefined,
       });
     } catch (error) {
       // A transport failure can lose a successful response after commit.
@@ -650,12 +672,13 @@ export default function AccessControlPage() {
     await personalSectionQuery.refetch();
     await sectionQuery.refetch();
     await appraisalSectionsQuery.refetch();
+    await promotionSectionsQuery.refetch();
     await Promise.all([permissionsQuery.refetch(), companyFormsQuery.refetch(), trainingComplianceQuery.refetch(), kpiTargetsQuery.refetch(), medicalSectionsQuery.refetch()]);
     toast({
       title: "Changes Saved",
       description: `Permissions for "${selectedRole?.assignedRole}" have been saved successfully.`,
     });
-  }, [briefingRole,briefingDenials,briefingQuery,personalRole,personalSectionDenials,personalSectionQuery,appraisalRole,appraisalSectionDenials,appraisalSectionsQuery,sectionRole,sectionDenials,sectionQuery,medicalRole,medicalSectionDenials,medicalSectionsQuery,selectedRoleUuid, menuPermissionsRoleUuid, companyFormGrants, companyFormGrantsRoleUuid, trainingComplianceRoleUuid,
+  }, [briefingRole,briefingDenials,briefingQuery,personalRole,personalSectionDenials,personalSectionQuery,appraisalRole,appraisalSectionDenials,appraisalSectionsQuery,promotionRole,promotionSectionDenials,promotionSectionsQuery,sectionRole,sectionDenials,sectionQuery,medicalRole,medicalSectionDenials,medicalSectionsQuery,selectedRoleUuid, menuPermissionsRoleUuid, companyFormGrants, companyFormGrantsRoleUuid, trainingComplianceRoleUuid,
     trainingComplianceAllowed, trainingComplianceQuery, permissionsLoading, permissionsQuery,
     companyFormsQuery, saveCombinedMutation, allMenuMuids, localPermissions, toast, dismiss, selectedRole,
     kpiTargetsRoleUuid, kpiTargetsQuery, kpiTargetsAllowed]);
@@ -865,7 +888,60 @@ export default function AccessControlPage() {
             )}
             {item.children
               .filter((child) => !(item.name.trim().toLowerCase() === "crewing" && APPRAISAL_LEGACY_SECTION_MENU_NAMES.has(child.name.trim().toLowerCase())))
+              .filter((child) => {
+                const isPromotionsParent =
+                  item.route?.trim().toLowerCase() === "/promotions" ||
+                  item.name.trim().toLowerCase() === "promotions";
+                if (!isPromotionsParent) return true;
+                const childRoute = child.route?.trim().toLowerCase() ?? "";
+                const childName = child.name.trim().toLowerCase();
+                return !PROMOTION_LEGACY_SECTION_ROUTES.has(childRoute) && !PROMOTION_LEGACY_SECTION_MENU_NAMES.has(childName);
+              })
               .map((child) => renderMenuRow(child, depth + 1))}
+            {(item.route?.trim().toLowerCase() === "/promotions" || item.name.trim().toLowerCase() === "promotions") &&
+              selectedRoleUuid &&
+              stateQuery.data?.allowed && (
+                promotionSectionsQuery.isError ? (
+                  <p role="alert" className="p-3 text-sm">
+                    Promotion section permissions could not be loaded.{" "}
+                    <button onClick={() => promotionSectionsQuery.refetch()} className="underline">Retry</button>
+                  </p>
+                ) : promotionRole !== selectedRoleUuid || !promotionSectionDenials ? (
+                  <p className="p-3 text-sm">Loading promotion section permissions…</p>
+                ) : (() => {
+                  const allMenu = (menusData as MenuItemApi[]).find(
+                    (m) =>
+                      m.route?.trim().toLowerCase() === "/promotions/all" &&
+                      m.parentMenu === item.muid,
+                  );
+                  const allGrant = allMenu ? localPermissions[allMenu.muid] : undefined;
+                  const moduleView = !!localPermissions[item.muid]?.canview;
+                  const reviewSource = {
+                    view: moduleView,
+                    create: moduleView && !!allGrant?.cancreate,
+                    edit: moduleView && !!allGrant?.canedit,
+                    delete: moduleView && !!allGrant?.candelete,
+                  };
+                  return (
+                    <PromotionSectionPermissionEditor
+                      reviewSource={reviewSource}
+                      checklistModuleView={moduleView}
+                      denies={promotionSectionDenials}
+                      disabled={grantControlsDisabled}
+                      isShipRole={selectedRoleType === "ship" || selectedRoleType === "vessel"}
+                      reviewOpen={expandedSectionGroups.has("promotion:review")}
+                      onReviewOpenChange={() => toggleSectionGroup("promotion:review")}
+                      checklistOpen={expandedSectionGroups.has("promotion:checklist")}
+                      onChecklistOpenChange={() => toggleSectionGroup("promotion:checklist")}
+                      onChange={(next) => {
+                        setPromotionSectionDenials(next);
+                        setIsDirty(true);
+                        setCombinedSaveError("");
+                      }}
+                    />
+                  );
+                })()
+              )}
             {item.name.trim().toLowerCase() === "crewing" && selectedRoleUuid && stateQuery.data?.allowed && (
               appraisalSectionsQuery.isError ? (
                 <p role="alert" className="p-3 text-sm">Appraisal section permissions could not be loaded. <button onClick={() => appraisalSectionsQuery.refetch()} className="underline">Retry</button></p>
@@ -955,6 +1031,7 @@ export default function AccessControlPage() {
     briefingRole!==selectedRoleUuid||!briefingDenials||briefingQuery.isFetching||briefingQuery.isError||
     personalRole!==selectedRoleUuid||!personalSectionDenials||personalSectionQuery.isFetching||personalSectionQuery.isError||
     appraisalRole !== selectedRoleUuid || !appraisalSectionDenials || appraisalSectionsQuery.isFetching || appraisalSectionsQuery.isError ||
+    promotionRole !== selectedRoleUuid || !promotionSectionDenials || promotionSectionsQuery.isFetching || promotionSectionsQuery.isError ||
     medicalRole !== selectedRoleUuid || !medicalSectionDenials || medicalSectionsQuery.isFetching || medicalSectionsQuery.isError ||
     kpiTargetsRoleUuid !== selectedRoleUuid || kpiTargetsQuery.isFetching || kpiTargetsQuery.isError ||
     menuPermissionsRoleUuid !== selectedRoleUuid || companyFormGrantsRoleUuid !== selectedRoleUuid ||

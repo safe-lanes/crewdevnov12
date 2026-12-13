@@ -10,6 +10,7 @@ import { companyFormGrantsSchema } from "./companyFormGrantSchema";
 import { sectionDenialsSchema, writeSectionDenials } from "./recruitmentSectionGrants";
 import { medicalDenialsSchema, writeMedicalDenials } from "./medicalSectionGrants";
 import { appraisalDenialsSchema, writeAppraisalDenials } from "./appraisalSectionGrants";
+import { promotionDenialsSchema, writePromotionDenials } from "./promotionSectionGrants";
 
 const menuFields = z.object({ name: z.string().min(1), displayName: z.string().nullable().optional(),
   route: z.string().min(1), parentMenu: z.string().nullable().optional(), isActive: z.boolean().optional(),
@@ -73,9 +74,12 @@ export async function writeCombinedRoleGrants(req: Request, roleId: string) {
     briefingSectionDenials: briefingDenialsSchema.optional(),
     personalSectionDenials: personalDenialsSchema.optional(),
     appraisalSectionDenials: appraisalDenialsSchema.optional(),
+    promotionSectionDenials: promotionDenialsSchema.optional(),
   }), req.body);
   validateMenuDecisions(body.permissions);
   return managedWrite(req, async (tx, actor) => {
+    if (body.promotionSectionDenials !== undefined)
+      await writePromotionDenials(tx, actor, roleId, body.promotionSectionDenials);
     if (body.appraisalSectionDenials !== undefined)
       await writeAppraisalDenials(tx, actor, roleId, body.appraisalSectionDenials);
     if (body.personalSectionDenials !== undefined)

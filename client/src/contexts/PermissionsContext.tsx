@@ -4,6 +4,10 @@ import { getDecryptedLocalStorageItem, secretKeyAvailable, getDecryptedRawString
 import type { ExtractedUserProfile } from '@/lib/encryptionService';
 import { adminApiV2 } from '@/modules/admin/api/adminApiV2';
 import { hasCompanyFormPermission, type CompanyFormPermission } from "@shared/v2/admin/companyFormPermissions";
+import type {
+  PromotionChecklistAccessMap,
+  PromotionReviewSectionAccessMap,
+} from "@shared/promotion-section-permissions";
 
 interface MenuPermission {
   menuName: string;
@@ -39,6 +43,9 @@ interface PermissionsContextType {
   canViewRoute: (route: string) => boolean;
   canCompanyFormAction: (action: CompanyFormPermission) => boolean;
   getVesselIds: () => string[];
+  promotionSections: PromotionReviewSectionAccessMap | null;
+  promotionChecklist: PromotionChecklistAccessMap | null;
+  actorUserUuid: string | null;
 }
 
 const PermissionsContext = createContext<PermissionsContextType | null>(null);
@@ -108,6 +115,9 @@ export function PermissionsProvider({ children }: { children: React.ReactNode })
 
   const permissions: MenuPermission[] = data?.permissions || [];
   const accessControlManagement = data?.accessControlManagement === true;
+  const promotionSections: PromotionReviewSectionAccessMap | null = data?.promotionSections ?? null;
+  const promotionChecklist: PromotionChecklistAccessMap | null = data?.promotionChecklist ?? null;
+  const actorUserUuid: string | null = typeof data?.actorUserUuid === "string" ? data.actorUserUuid : null;
   const canCompanyFormAction = useCallback((action: CompanyFormPermission) =>
     hasCompanyFormPermission(data?.companyFormGrants, data?.roleCategory, action), [data]);
 
@@ -195,7 +205,10 @@ export function PermissionsProvider({ children }: { children: React.ReactNode })
     canViewRoute,
     canCompanyFormAction,
     getVesselIds,
-  }), [permissions, myVessels, roleName, roleId, userId, userType, manningAgent, isLoading, accessControlManagement, canView, canCreate, canEdit, canDelete, canViewRoute, canCompanyFormAction, getVesselIds]);
+    promotionSections,
+    promotionChecklist,
+    actorUserUuid,
+  }), [permissions, myVessels, roleName, roleId, userId, userType, manningAgent, isLoading, accessControlManagement, canView, canCreate, canEdit, canDelete, canViewRoute, canCompanyFormAction, getVesselIds, promotionSections, promotionChecklist, actorUserUuid]);
 
   return (
     <PermissionsContext.Provider value={value}>

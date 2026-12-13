@@ -2,6 +2,123 @@ import type { Request } from "express";
 import { sql } from "drizzle-orm";
 import { resolveRequestRole, type ResolvedRole } from "../auth/roleResolutionService";
 import { resolveTrustedVesselScope } from "../company-forms/trustedPrincipalService";
+import {
+  PROMOTION_CHECKLIST_AREAS,
+  PROMOTION_REVIEW_PARTS,
+  effectivePromotionChecklistRights,
+  effectivePromotionReviewSectionRights,
+  noPromotionSectionRights,
+  type PromotionChecklistAccessMap,
+  type PromotionReviewSectionAccessMap,
+  type PromotionSectionDenial,
+} from "../../../shared/promotion-section-permissions";
+
+export interface RolePromotionSectionState {
+  reviewSource: {
+    view: boolean;
+    create: boolean;
+    edit: boolean;
+    delete: boolean;
+  };
+  checklistSource: {
+    view: boolean;
+  };
+  denies: PromotionSectionDenial[];
+}
+
+export async function rolePromotionSectionPermissions(
+  tx: any,
+  roleId: string,
+): Promise<RolePromotionSectionState> {
+  const menuRows = (await tx.execute(sql`
+    SELECT
+      lower(btrim(COALESCE(m.route, ''))) AS route,
+      a.canview,
+      a.cancreate,
+      a.canedit,
+      a.candelete
+    FROM adm_roleaccess_ac a
+    JOIN adm_menumaster_ac m
+      ON m.muid = a.menu_id
+      AND m.is_active = true
+      AND COALESCE(m.is_deleted, false) = false
+    WHERE a.role_id = ${roleId}
+      AND COALESCE(a.is_deleted, false) = false
+      AND lower(btrim(COALESCE(m.route, ''))) IN ('/promotions', '/promotions/all')
+  `)).rows as Array<{
+    route: string;
+    canview: boolean;
+    cancreate: boolean;
+    canedit: boolean;
+    candelete: boolean;
+  }>;
+
+  const singleByRoute = (route: string) => {
+    const matched = menuRows.filter((r) => r.route === route);
+    return matched.length === 1 ? matched[0] : null;
+  };
+
+  const modRow = singleByRoute("/promotions");
+  const allRow = singleByRoute("/promotions/all");
+  const moduleView = modRow?.canview === true;
+
+  let denies: PromotionSectionDenial[] = [];
+  try {
+    denies = (await tx.execute(sql`
+      SELECT resource_key AS resource, action
+      FROM adm_promotion_section_overrides
+      WHERE role_id = ${roleId}
+      ORDER BY resource_key, action
+    `)).rows;
+  } catch (err: any) {
+    if (err?.code !== "42P01") throw err;
+    denies = [];
+  }
+
+  return {
+    reviewSource: {
+      view: moduleView,
+      create: moduleView && allRow?.cancreate === true,
+      edit: moduleView && allRow?.canedit === true,
+      delete: moduleView && allRow?.candelete === true,
+    },
+    checklistSource: {
+      view: moduleView,
+    },
+    denies,
+  };
+}
+
+export async function resolveEffectivePromotionPermissionsForRole(
+  tx: any,
+  roleId: string,
+  isShipUser: boolean,
+): Promise<{
+  sections: PromotionReviewSectionAccessMap;
+  checklist: PromotionChecklistAccessMap;
+  denies: PromotionSectionDenial[];
+}> {
+  const { reviewSource, checklistSource, denies } = await rolePromotionSectionPermissions(tx, roleId);
+  const sections = {} as PromotionReviewSectionAccessMap;
+  for (const part of PROMOTION_REVIEW_PARTS) {
+    sections[part] = effectivePromotionReviewSectionRights(
+      {
+        moduleView: reviewSource.view,
+        allCreate: reviewSource.create,
+        allEdit: reviewSource.edit,
+        allDelete: reviewSource.delete,
+      },
+      denies,
+      part,
+      { isShipUser },
+    );
+  }
+  const checklist = {} as PromotionChecklistAccessMap;
+  for (const area of PROMOTION_CHECKLIST_AREAS) {
+    checklist[area] = effectivePromotionChecklistRights(checklistSource.view, denies, area);
+  }
+  return { sections, checklist, denies };
+}
 
 export class PromotionsAccessError extends Error {
   public readonly status: number;

@@ -212,6 +212,7 @@ router.get("/access-control/roles/:ruid/medical-sections", requireTrustedAccessC
 router.get("/access-control/roles/:ruid/briefing-section", requireTrustedAccessControlAdmin(), accessControlController.getBriefingSection);
 router.get("/access-control/roles/:ruid/personal-section", requireTrustedAccessControlAdmin(), accessControlController.getPersonalSection);
 router.get("/access-control/roles/:ruid/appraisal-sections", requireTrustedAccessControlAdmin(), accessControlController.getAppraisalSections);
+router.get("/access-control/roles/:ruid/promotion-sections", requireTrustedAccessControlAdmin(), accessControlController.getPromotionSections);
 router.put("/access-control/roles/:ruid/permissions", requireTrustedAccessControlAdmin(), accessControlController.savePermissions);
 router.put("/access-control/roles/:ruid/combined-permissions", requireTrustedAccessControlAdmin(), accessControlController.saveCombinedPermissions);
 router.get("/access-control/roles/:ruid/action-permissions", requireTrustedAccessControlAdmin(), actionPermissionsController.get);

@@ -542,7 +542,7 @@ export const adminApiV2 = {
 
   async saveCombinedAccessControlPermissions(
     ruid: string,
-    payload: { permissions: any[]; companyFormGrants: CompanyFormGrants; trainingComplianceAllowed: boolean; kpiTargetsAllowed?: boolean; recruitmentSectionDenials?: import("@shared/recruitment-section-permissions").SectionDenial[]; medicalSectionDenials?: MedicalDenial[]; briefingSectionDenials?: import("@shared/crew-briefing-permissions").BriefingDenial[]; personalSectionDenials?: PersonalDenial[]; appraisalSectionDenials?: import("@shared/appraisal-section-permissions").AppraisalSectionDenial[] },
+    payload: { permissions: any[]; companyFormGrants: CompanyFormGrants; trainingComplianceAllowed: boolean; kpiTargetsAllowed?: boolean; recruitmentSectionDenials?: import("@shared/recruitment-section-permissions").SectionDenial[]; medicalSectionDenials?: MedicalDenial[]; briefingSectionDenials?: import("@shared/crew-briefing-permissions").BriefingDenial[]; personalSectionDenials?: PersonalDenial[]; appraisalSectionDenials?: import("@shared/appraisal-section-permissions").AppraisalSectionDenial[]; promotionSectionDenials?: import("@shared/promotion-section-permissions").PromotionSectionDenial[] },
   ): Promise<{ permissions: unknown[]; companyFormGrants: CompanyFormGrants; trainingComplianceAllowed: boolean; kpiTargetsAllowed?: boolean }> {
     const res = await apiRequest(
       'PUT',
@@ -598,6 +598,18 @@ export const adminApiV2 = {
     const data = await response.json();
     if (!data?.source || !Array.isArray(data.denies)) {
       throw new Error("Appraisal section permissions could not be loaded.");
+    }
+    return data;
+  },
+  async getPromotionSections(ruid: string): Promise<{
+    reviewSource: import("@shared/promotion-section-permissions").PromotionSectionRights;
+    checklistSource: { view: boolean };
+    denies: import("@shared/promotion-section-permissions").PromotionSectionDenial[];
+  }> {
+    const response = await apiRequest("GET", `${V2_BASE}/access-control/roles/${encodeURIComponent(ruid)}/promotion-sections`);
+    const data = await response.json();
+    if (!data?.reviewSource || !data?.checklistSource || !Array.isArray(data.denies)) {
+      throw new Error("Promotion section permissions could not be loaded.");
     }
     return data;
   },
