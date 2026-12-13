@@ -1,5 +1,7 @@
 import { AccessControlRepository } from "../repositories/accessControlRepository";
 import { readCompanyFormGrants } from "./actionPermissionsService";
+import { getDb } from "../../db";
+import { resolveEffectivePromotionPermissionsForRole } from "../../promotions/accessControl";
 import { applyAuditUser } from "../utils/auditUser";
 import type { AdmMenuMasterAc, InsertAdmMenuMasterAc, AdmRoleMasterAc, InsertAdmRoleMasterAc, AdmRoleAccessAc } from "../../../../shared/v2/admin/types";
 
@@ -64,8 +66,22 @@ export const accessControlService = {
 
   async getMyPermissions(roleId: string, roleName: string, roleCategory: string = "") {
     const permissions = await accessControlRepo.findPermissionsWithMenusByRoleUuid(roleId);
-    return { permissions, roleName, roleId, roleCategory,
-      companyFormGrants: await readCompanyFormGrants(roleId) };
+    const roleTypeLower = roleCategory.trim().toLowerCase();
+    const isShipUser = roleTypeLower === "ship" || roleTypeLower === "vessel";
+    const promotionEffective = await resolveEffectivePromotionPermissionsForRole(
+      getDb(),
+      roleId,
+      isShipUser,
+    );
+    return {
+      permissions,
+      roleName,
+      roleId,
+      roleCategory,
+      companyFormGrants: await readCompanyFormGrants(roleId),
+      promotionSections: promotionEffective.sections,
+      promotionChecklist: promotionEffective.checklist,
+    };
   },
 
   async savePermissions(roleUuid: string, permissions: Array<{ menuId: string; canview: boolean; cancreate: boolean; canedit: boolean; candelete: boolean }>, auditUserUuid: string | null = null): Promise<AdmRoleAccessAc[]> {

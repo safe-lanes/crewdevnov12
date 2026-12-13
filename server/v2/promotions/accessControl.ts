@@ -32,6 +32,7 @@ export async function rolePromotionSectionPermissions(
 ): Promise<RolePromotionSectionState> {
   const menuRows = (await tx.execute(sql`
     SELECT
+      lower(btrim(m.name)) AS name,
       lower(btrim(COALESCE(m.route, ''))) AS route,
       a.canview,
       a.cancreate,
@@ -44,8 +45,12 @@ export async function rolePromotionSectionPermissions(
       AND COALESCE(m.is_deleted, false) = false
     WHERE a.role_id = ${roleId}
       AND COALESCE(a.is_deleted, false) = false
-      AND lower(btrim(COALESCE(m.route, ''))) IN ('/promotions', '/promotions/all')
+      AND (
+        lower(btrim(COALESCE(m.route, ''))) IN ('/promotions', '/promotions/all')
+        OR lower(btrim(m.name)) IN ('promotions', 'promotions all')
+      )
   `)).rows as Array<{
+    name: string;
     route: string;
     canview: boolean;
     cancreate: boolean;
@@ -53,13 +58,16 @@ export async function rolePromotionSectionPermissions(
     candelete: boolean;
   }>;
 
-  const singleByRoute = (route: string) => {
-    const matched = menuRows.filter((r) => r.route === route);
-    return matched.length === 1 ? matched[0] : null;
+  const singleByRouteOrName = (route: string, fallbackName: string) => {
+    const byRoute = menuRows.filter((r) => r.route === route);
+    if (byRoute.length === 1) return byRoute[0];
+    if (byRoute.length > 1) return null;
+    const byName = menuRows.filter((r) => r.name === fallbackName);
+    return byName.length === 1 ? byName[0] : null;
   };
 
-  const modRow = singleByRoute("/promotions");
-  const allRow = singleByRoute("/promotions/all");
+  const modRow = singleByRouteOrName("/promotions", "promotions");
+  const allRow = singleByRouteOrName("/promotions/all", "promotions all");
   const moduleView = modRow?.canview === true;
 
   let denies: PromotionSectionDenial[] = [];

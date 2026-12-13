@@ -22,7 +22,7 @@ export function accessControlHandler(fn: (req: Request) => Promise<unknown>) {
 }
 import {rolePersonalPermissions} from "../../crew-pool/personalPermissions";
 import { roleAppraisalSectionPermissions } from "../../appraisals/sectionPermissions";
-import { rolePromotionSectionPermissions, resolveEffectivePromotionPermissionsForRole } from "../../promotions/accessControl";
+import { rolePromotionSectionPermissions } from "../../promotions/accessControl";
 export const accessControlController = {
   getPromotionSections: accessControlHandler(req => rolePromotionSectionPermissions(getDb(), req.params.ruid)),
   getAppraisalSections: accessControlHandler(req => roleAppraisalSectionPermissions(getDb(), req.params.ruid)),
@@ -43,28 +43,9 @@ export const accessControlController = {
       const resolution = await resolveRequestRole(req);
       if (!resolution.ok) return res.status(403).json({ error: "forbidden", message: "Unable to resolve permissions for this user." });
       const result = await accessControlService.getMyPermissions(resolution.role.roleId, resolution.role.roleName, resolution.role.roleType);
-      const db = getDb();
-      const roleTypeLower = String(resolution.role.roleType ?? "").trim().toLowerCase();
-      const masterUserTypeLower = String(resolution.role.masterUserType ?? "").trim().toLowerCase();
-      const isShipUser =
-        roleTypeLower === "ship" ||
-        roleTypeLower === "vessel" ||
-        masterUserTypeLower === "ship" ||
-        masterUserTypeLower === "vessel";
-      const promoEffective = await resolveEffectivePromotionPermissionsForRole(db, resolution.role.roleId, isShipUser);
-      const userRows = (await db.execute(sql`
-        SELECT user_uuid AS "userUuid"
-        FROM master_users
-        WHERE id = ${resolution.role.masterUserId}
-        LIMIT 1
-      `)).rows as Array<{ userUuid: string | null }>;
-      const actorUserUuid = userRows[0]?.userUuid?.trim() || (req.user?.id != null ? String(req.user.id) : null);
       res.json({
         ...result,
         accessControlManagement: (await accessControlAuthority(req)).allowed,
-        promotionSections: promoEffective.sections,
-        promotionChecklist: promoEffective.checklist,
-        actorUserUuid,
       });
     } catch (error) {
       console.error("[AccessControl] permissions lookup failed", error);

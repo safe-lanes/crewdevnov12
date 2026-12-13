@@ -38,6 +38,7 @@ vi.mock("@/modules/admin/api/adminApiV2", () => ({
       effective:{view:false,create:false,edit:false,delete:false},denies:[]}),
     getRecruitmentSections:async()=>({denies:mocks.recruitmentDenials}),
     getAppraisalSections:async()=>({denies:mocks.appraisalDenials}),
+    getPromotionSections:async()=>({denies:[]}),
     getMedicalSections:async()=>({
       source:{view:false,create:false,edit:false,delete:false},
       fitness:{view:false,create:false,edit:false,delete:false},
@@ -394,6 +395,7 @@ describe("Access Control configure-once panels", () => {
       briefingSectionDenials:[],
       personalSectionDenials:[],
       appraisalSectionDenials:[],
+      promotionSectionDenials:[],
     }));
     expect(mocks.refetchForms).toHaveBeenCalled();
     expect(mocks.refetchMenus).toHaveBeenCalled();
