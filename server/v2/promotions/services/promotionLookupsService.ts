@@ -4,10 +4,12 @@ import { getDb } from "../../db";
 import {
   crewMembersV2,
   crewSeaService,
+} from "../../../../shared/v2/crew-pool/schema";
+import {
   masterNationalities,
   masterVessels,
   masterVesselTypes,
-} from "../../../../shared/v2/crew-pool/schema";
+} from "../../../../shared/schema";
 import { vesselPlanningV2 } from "../../../../shared/v2/vessel/schema";
 import { dashboardService } from "../../crew-pool/services/dashboardService";
 import {
@@ -52,6 +54,7 @@ export interface PromotionRankGroupConfigResponse {
     a2Config: Record<string, any> | null;
   }>;
   pinnedA2Config: Record<string, any> | null;
+  isLockForm: boolean;
 }
 
 export interface PromotionCandidateContextResponse {
@@ -310,6 +313,7 @@ export const promotionLookupsService = {
       checklistConfigByRank: {},
       rankGroups: [],
       pinnedA2Config: null,
+      isLockForm: false,
     };
 
     const allForms = await formsService.getAll(false);
@@ -404,6 +408,7 @@ export const promotionLookupsService = {
       checklistConfigByRank,
       rankGroups,
       pinnedA2Config,
+      isLockForm: Boolean((promotionReviewForm as any)?.isLockForm),
     };
   },
 
@@ -436,8 +441,8 @@ export const promotionLookupsService = {
     const crew = crewRows[0];
     if (!crew) return null;
 
-    const canViewA1 = actor.sections.a1.view;
-    const canViewA2 = actor.sections.a2.view;
+    const canViewA1 = actor.sections.A1.view;
+    const canViewA2 = actor.sections.A2.view;
     const canViewChecklist = actor.checklist.checklist.view;
 
     const dashboard =

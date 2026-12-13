@@ -345,6 +345,7 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
     checklistConfigByRank: Record<string, { minChecklistVerifications: number; minChecklistCompletionPercent: number }>;
     rankGroups: Array<{ rankGroupId: number; ranks: string[]; a2Config: PromotionA2Config | null }>;
     pinnedA2Config: PromotionA2Config | null;
+    isLockForm?: boolean;
   }>({
     queryKey: [rankGroupConfigUrl],
   });
@@ -1745,9 +1746,8 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
   // review reaches "submitted" we use the snapshot persisted on the review so later
   // admin toggles do not retroactively change already-submitted reviews.
   const promotionFormLockLive = useMemo(() => {
-    const promotionReviewForm = formsData?.find(f => f.name === 'Promotion Review Form');
-    return !!(promotionReviewForm as any)?.isLockForm;
-  }, [formsData]);
+    return !!promotionRankGroupConfig?.isLockForm;
+  }, [promotionRankGroupConfig]);
 
   const lockState = useMemo(() => {
     const statusNorm = ((existingReviewData as any)?.status || 'draft').toString().trim().toLowerCase();
