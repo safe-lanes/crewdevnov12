@@ -19,6 +19,7 @@ export {
   parseChecklistDataWithProgress,
   calculateChecklistProgressFromJson,
   type OnboardMatchStatus,
+  type OnboardVerifierHolder,
   type ChecklistVerificationRecord,
   type VerifierContext,
   type DuplicateCandidate,

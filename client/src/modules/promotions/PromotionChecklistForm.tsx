@@ -7,6 +7,13 @@ import { getCrewUserId } from '@/lib/crewUser';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
@@ -33,6 +40,7 @@ import {
   isDuplicateVerification,
   isLegacyVerification,
   type ChecklistVerificationRecord,
+  type OnboardVerifierHolder,
   type VerifierContext,
 } from './checklistProgressUtils';
 import { extractPromotionErrorMessage } from './promotionErrorUtils';
@@ -200,21 +208,47 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
 
   const storedDesignation = sessionStorage.getItem('crewDesignation');
   const [userName, setUserName] = React.useState<string>('');
-  const [hasEditedShipName, setHasEditedShipName] = React.useState<boolean>(false);
-  const [showNameMismatchConfirm, setShowNameMismatchConfirm] = React.useState<boolean>(false);
+  const [selectedHolderAssignUuid, setSelectedHolderAssignUuid] = React.useState<string>('');
+
+  const onboardHolders = React.useMemo<OnboardVerifierHolder[]>(() => {
+    if (!verifierContext || verifierContext.userType !== 'Ship') return [];
+    if (Array.isArray(verifierContext.onboardHolders)) {
+      return verifierContext.onboardHolders;
+    }
+    if (verifierContext.onboardMatchStatus === 'matched' && verifierContext.verifierAssignmentUuid) {
+      return [
+        {
+          assignUuid: verifierContext.verifierAssignmentUuid,
+          crewUuid: verifierContext.verifierCrewUuid || '',
+          fullName: verifierContext.onboardVerifierName || '',
+        },
+      ];
+    }
+    return [];
+  }, [verifierContext]);
 
   React.useEffect(() => {
-    if (!verifierContext || hasEditedShipName) return;
+    if (!verifierContext) return;
     if (verifierContext.userType === 'Ship') {
-      if (verifierContext.onboardMatchStatus === 'matched' && verifierContext.onboardVerifierName) {
-        setUserName(verifierContext.onboardVerifierName);
+      if (onboardHolders.length === 1) {
+        setSelectedHolderAssignUuid(onboardHolders[0].assignUuid);
+      } else if (onboardHolders.length >= 2) {
+        setSelectedHolderAssignUuid((prev) =>
+          onboardHolders.some((h) => h.assignUuid === prev) ? prev : '',
+        );
       } else {
-        setUserName('');
+        setSelectedHolderAssignUuid('');
       }
     } else if (verifierContext.officeName) {
+      setSelectedHolderAssignUuid('');
       setUserName(verifierContext.officeName);
     }
-  }, [verifierContext, hasEditedShipName]);
+  }, [verifierContext, onboardHolders]);
+
+  const selectedHolder = React.useMemo<OnboardVerifierHolder | null>(
+    () => onboardHolders.find((h) => h.assignUuid === selectedHolderAssignUuid) ?? null,
+    [onboardHolders, selectedHolderAssignUuid],
+  );
 
   const showNameInput = isShipVerifier && canVerify;
 
@@ -222,8 +256,11 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
     if (isOfficeVerifier) {
       return (verifierContext?.officeName || '').trim();
     }
+    if (isShipVerifier && onboardHolders.length > 0) {
+      return (selectedHolder?.fullName || '').trim();
+    }
     return userName.trim();
-  }, [isOfficeVerifier, verifierContext?.officeName, userName]);
+  }, [isOfficeVerifier, isShipVerifier, onboardHolders.length, selectedHolder?.fullName, verifierContext?.officeName, userName]);
 
   const hasValidName = Boolean(effectiveVerifierName);
 
@@ -243,20 +280,52 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
 
   const currentUser = getCurrentUser();
 
+  const effectiveTenureKey = React.useMemo(() => {
+    if (!verifierContext) return null;
+    if (verifierContext.userType === 'Ship') {
+      if (onboardHolders.length > 0) {
+        return selectedHolder ? selectedHolder.assignUuid : null;
+      }
+      return verifierContext.verifierTenureKey;
+    }
+    return verifierContext.verifierTenureKey;
+  }, [verifierContext, onboardHolders.length, selectedHolder]);
+
+  const effectiveMatchStatus = React.useMemo(() => {
+    if (!verifierContext) return null;
+    if (verifierContext.userType === 'Ship') {
+      return onboardHolders.length > 0 ? 'matched' : 'no_match';
+    }
+    return 'office';
+  }, [verifierContext, onboardHolders.length]);
+
   const currentVerifyCandidate = React.useMemo(() => {
     if (!verifierContext) return null;
+    if (verifierContext.userType === 'Ship' && onboardHolders.length > 0 && !selectedHolder) {
+      return null;
+    }
+    return {
+      verifierUserUuid: verifierContext.verifierUserUuid,
+      verifierTenureKey: effectiveTenureKey,
+      seafarerAssignmentUuid: verifierContext.seafarerAssignmentUuid,
+      onboardMatchStatus: effectiveMatchStatus,
+    };
+  }, [verifierContext, onboardHolders.length, selectedHolder, effectiveTenureKey, effectiveMatchStatus]);
+
+  const cancelActorContext = React.useMemo(() => {
+    if (!verifierContext) return null;
+    if (verifierContext.userType === 'Ship' && onboardHolders.length > 0) {
+      if (!selectedHolder) return null;
+      return {
+        verifierUserUuid: verifierContext.verifierUserUuid,
+        verifierTenureKey: selectedHolder.assignUuid,
+      };
+    }
     return {
       verifierUserUuid: verifierContext.verifierUserUuid,
       verifierTenureKey: verifierContext.verifierTenureKey,
-      seafarerAssignmentUuid: verifierContext.seafarerAssignmentUuid,
-      onboardMatchStatus: verifierContext.onboardMatchStatus,
     };
-  }, [verifierContext]);
-
-  const handleNameChange = (newName: string) => {
-    setHasEditedShipName(true);
-    setUserName(newName);
-  };
+  }, [verifierContext, onboardHolders.length, selectedHolder]);
 
   const parsedExistingData = React.useMemo((): ChecklistSection[] | null => {
     if (!existingChecklistData) return null;
@@ -274,35 +343,39 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
     }
   }, [existingChecklistData]);
 
-  const initializeSectionsFromConfig = React.useCallback((): ChecklistSection[] => {
-    if (checklistConfig?.checklistSections?.length) {
-      return checklistConfig.checklistSections.map((configSection) => {
-        const savedSection = parsedExistingData?.find(s => s.id === configSection.id);
-        
-        return {
-          id: configSection.id,
-          number: configSection.id,
-          title: configSection.title,
-          assessmentPoints: configSection.assessmentPoints.map((configPoint) => {
-            const savedPoint = savedSection?.assessmentPoints?.find(p => p.id === configPoint.id);
-            const verifications = savedPoint?.verifications ?? [];
-            const comments = savedPoint?.comments ?? [];
+  const buildSectionsFromData = React.useCallback(
+    (savedSections: ChecklistSection[] | null): ChecklistSection[] => {
+      if (checklistConfig?.checklistSections?.length) {
+        return checklistConfig.checklistSections.map((configSection) => {
+          const savedSection = savedSections?.find(s => s.id === configSection.id);
+          return {
+            id: configSection.id,
+            number: configSection.id,
+            title: configSection.title,
+            assessmentPoints: configSection.assessmentPoints.map((configPoint) => {
+              const savedPoint = savedSection?.assessmentPoints?.find(p => p.id === configPoint.id);
+              return {
+                id: configPoint.id,
+                number: configPoint.id,
+                text: configPoint.text,
+                completed: savedPoint?.completed ?? false,
+                verifications: savedPoint?.verifications ?? [],
+                comments: savedPoint?.comments ?? [],
+                attachments: savedPoint?.attachments ?? [],
+              };
+            }),
+          };
+        });
+      }
+      return [];
+    },
+    [checklistConfig],
+  );
 
-            return {
-              id: configPoint.id,
-              number: configPoint.id,
-              text: configPoint.text,
-              completed: savedPoint?.completed ?? false,
-              verifications,
-              comments,
-              attachments: savedPoint?.attachments ?? [],
-            };
-          }),
-        };
-      });
-    }
-    return [];
-  }, [checklistConfig, parsedExistingData]);
+  const initializeSectionsFromConfig = React.useCallback(
+    (): ChecklistSection[] => buildSectionsFromData(parsedExistingData),
+    [buildSectionsFromData, parsedExistingData],
+  );
 
   const [checklistSections, setChecklistSections] = React.useState<ChecklistSection[]>(initializeSectionsFromConfig);
 
@@ -346,43 +419,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
   const [editingCommentId, setEditingCommentId] = React.useState<string | null>(null);
   const [editCommentText, setEditCommentText] = React.useState<string>('');
 
-  const savedVerificationIds = React.useMemo(() => {
-    const ids = new Set<string>();
-    for (const sec of parsedExistingData ?? []) {
-      for (const pt of sec.assessmentPoints ?? []) {
-        for (const v of pt.verifications ?? []) {
-          if (v?.id) ids.add(v.id);
-        }
-      }
-    }
-    return ids;
-  }, [parsedExistingData]);
-
-  const pendingMismatchTypedName = React.useMemo(() => {
-    if (
-      !verifierContext ||
-      verifierContext.userType !== 'Ship' ||
-      verifierContext.onboardMatchStatus !== 'matched' ||
-      !verifierContext.onboardVerifierName
-    ) {
-      return null;
-    }
-    const onboardLower = verifierContext.onboardVerifierName.trim().toLowerCase();
-    for (const sec of checklistSections) {
-      for (const pt of sec.assessmentPoints) {
-        for (const v of pt.verifications) {
-          if (savedVerificationIds.has(v.id)) continue;
-          const typed = (v.typedVerifierName ?? v.verifierName ?? '').trim();
-          if (typed && typed.toLowerCase() !== onboardLower) {
-            return typed;
-          }
-        }
-      }
-    }
-    return null;
-  }, [checklistSections, savedVerificationIds, verifierContext]);
-
-  const performSave = async () => {
+  const handleSave = async () => {
     if (isLocked) return;
     const reviewIdentifier = promotionReviewUuid || promotionReviewId;
     if (!reviewIdentifier) {
@@ -436,18 +473,37 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
         if (typeof updatedReview.checklistVersion === 'string') {
           loadedChecklistVersionRef.current = updatedReview.checklistVersion;
         }
+        if (typeof updatedReview.checklistProgressData === 'string') {
+          try {
+            const parsedSaved = JSON.parse(updatedReview.checklistProgressData);
+            const savedSections = Array.isArray(parsedSaved?.sections)
+              ? parsedSaved.sections
+              : Array.isArray(parsedSaved)
+              ? parsedSaved
+              : null;
+            if (savedSections) {
+              existingDataRef.current = updatedReview.checklistProgressData;
+              setChecklistSections(buildSectionsFromData(savedSections));
+            }
+          } catch {
+            // Keep current local sections if response JSON cannot be parsed.
+          }
+        }
       }
       
       queryClient.invalidateQueries({ queryKey: ['/api/v2/promotions/reviews'] });
       queryClient.invalidateQueries({ queryKey: reviewQueryKey });
+      if (promotionReviewUuid) {
+        queryClient.invalidateQueries({
+          queryKey: [`/api/v2/promotions/verifier-context/${promotionReviewUuid}`],
+        });
+      }
       setHasUnsavedChanges(false);
       
       toast({
-        title: 'Saved successfully',
+        title: 'Saved',
         description: 'Promotion checklist progress has been saved.',
       });
-      
-      onClose();
     } catch (error) {
       console.error('Failed to save checklist progress:', error);
       toast({
@@ -458,15 +514,6 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
     } finally {
       setIsSaving(false);
     }
-  };
-
-  const handleSave = async () => {
-    if (isLocked) return;
-    if (pendingMismatchTypedName) {
-      setShowNameMismatchConfirm(true);
-      return;
-    }
-    await performSave();
   };
 
   const handleToggleComplete = (sectionId: string, pointId: string) => {
@@ -655,15 +702,9 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
 
     const verificationId = `verify-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const isShip = verifierContext?.userType === 'Ship';
-    const onboardName = isShip ? (verifierContext?.onboardVerifierName ?? null) : null;
-    const typedName = isShip ? effectiveVerifierName : null;
-    const nameDiffers = Boolean(
-      isShip &&
-      verifierContext?.onboardMatchStatus === 'matched' &&
-      onboardName &&
-      typedName &&
-      typedName.toLowerCase() !== onboardName.trim().toLowerCase(),
-    );
+    const hasHolders = isShip && onboardHolders.length > 0;
+    const onboardName = hasHolders ? (selectedHolder?.fullName ?? null) : null;
+    const typedName = isShip && !hasHolders ? effectiveVerifierName : null;
 
     const newVerification: ChecklistVerification = {
       id: verificationId,
@@ -680,13 +721,13 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
       vesselName: isShip ? (verifierContext?.vesselName ?? null) : null,
       seafarerAssignmentUuid: verifierContext?.seafarerAssignmentUuid ?? null,
       verifiedAt: now.toISOString(),
-      verifierAssignmentUuid: isShip ? (verifierContext?.verifierAssignmentUuid ?? null) : null,
-      verifierCrewUuid: isShip ? (verifierContext?.verifierCrewUuid ?? null) : null,
+      verifierAssignmentUuid: hasHolders ? (selectedHolder?.assignUuid ?? null) : null,
+      verifierCrewUuid: hasHolders ? (selectedHolder?.crewUuid ?? null) : null,
       onboardVerifierName: onboardName,
       typedVerifierName: typedName,
-      onboardMatchStatus: verifierContext?.onboardMatchStatus ?? null,
-      nameDiffersFromOnboard: nameDiffers,
-      verifierTenureKey: verifierContext?.verifierTenureKey ?? null,
+      onboardMatchStatus: effectiveMatchStatus,
+      nameDiffersFromOnboard: false,
+      verifierTenureKey: effectiveTenureKey,
     };
 
     const verificationComment: ChecklistComment = {
@@ -735,7 +776,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
       return;
     }
 
-    if (!canCancelVerification(verification, verifierContext)) {
+    if (!canCancelVerification(verification, cancelActorContext)) {
       toast({
         title: 'Cannot cancel',
         description: 'You can only cancel your own verifications from your current tenure.',
@@ -913,19 +954,43 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
                     </button>
                   </TooltipTrigger>
                   <TooltipContent className="max-w-xs z-[240]">
-                    {verifierContext?.onboardMatchStatus === 'matched'
-                      ? `Pre-filled from onboard crew records for ${effectivePosition} on ${verifierContext.vesselName || 'this vessel'}. If you amend it, you will be asked to confirm and both names will be recorded.`
-                      : `No crew member found signed on as ${effectivePosition} on ${verifierContext?.vesselName || 'this vessel'}. Enter your name; this verification will be recorded without an onboard match.`}
+                    {onboardHolders.length === 1
+                      ? `Selected from crew currently signed on as ${effectivePosition} on ${verifierContext?.vesselName || 'this vessel'}.`
+                      : onboardHolders.length >= 2
+                      ? `Multiple crew members are currently signed on as ${effectivePosition} on ${verifierContext?.vesselName || 'this vessel'}. Select your name from the list.`
+                      : `No crew member is currently signed on as ${effectivePosition} on ${verifierContext?.vesselName || 'this vessel'}. Enter your name; this verification will be recorded as no onboard match.`}
                   </TooltipContent>
                 </Tooltip>
               </Label>
-              <Input
-                value={userName}
-                onChange={(e) => handleNameChange(e.target.value)}
-                placeholder="Enter your name"
-                className="mt-1"
-                data-testid="input-verifier-name"
-              />
+              {onboardHolders.length > 0 ? (
+                <Select
+                  value={selectedHolderAssignUuid}
+                  onValueChange={setSelectedHolderAssignUuid}
+                >
+                  <SelectTrigger className="mt-1" data-testid="select-verifier-name">
+                    <SelectValue placeholder="Select your name" />
+                  </SelectTrigger>
+                  <SelectContent className="z-[240]">
+                    {onboardHolders.map((holder) => (
+                      <SelectItem
+                        key={holder.assignUuid}
+                        value={holder.assignUuid}
+                        data-testid={`option-verifier-${holder.assignUuid}`}
+                      >
+                        {holder.fullName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  value={userName}
+                  onChange={(e) => setUserName(e.target.value)}
+                  placeholder="Enter your name"
+                  className="mt-1"
+                  data-testid="input-verifier-name"
+                />
+              )}
             </div>
             <div>
               <Label className="text-xs text-gray-500">Position / Rank</Label>
@@ -996,7 +1061,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
                               associatedVerification &&
                               !isLegacyVer &&
                               canCancelVerify &&
-                              canCancelVerification(associatedVerification, verifierContext),
+                              canCancelVerification(associatedVerification, cancelActorContext),
                           );
                           // Own-author check for regular comments: strictly matches authenticated actorUserUuid;
                           // pre-Stage-2 comments without authorUserUuid are read-only for everyone.
@@ -1094,21 +1159,22 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
                                         </TooltipContent>
                                       </Tooltip>
                                     )}
+                                    {associatedVerification && canCancel && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCancelVerification(section.id, point.id, associatedVerification.id)}
+                                        className="text-gray-400 hover:text-red-600 not-italic inline-flex items-center"
+                                        aria-label="Cancel your verification"
+                                        title="Cancel your verification"
+                                        data-testid={`button-cancel-verification-${associatedVerification.id}`}
+                                      >
+                                        <X className="h-3.5 w-3.5" />
+                                      </button>
+                                    )}
                                   </span>
                                 )}
                               </div>
-                              {isVerificationComment && associatedVerification ? (
-                                canCancel ? (
-                                  <button
-                                    onClick={() => handleCancelVerification(section.id, point.id, associatedVerification.id)}
-                                    className="text-gray-400 hover:text-red-600"
-                                    title="Cancel your verification"
-                                    data-testid={`button-cancel-verification-${associatedVerification.id}`}
-                                  >
-                                    <X className="h-3 w-3" />
-                                  </button>
-                                ) : null
-                              ) : !isEditing && (canEditThisComment || canDeleteThisComment) && (
+                              {!isVerificationComment && !isEditing && (canEditThisComment || canDeleteThisComment) && (
                                 <div className="flex items-start gap-1">
                                   {canEditThisComment && (
                                     <button
@@ -1259,7 +1325,9 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
                                   : alreadyVerified
                                   ? 'Already verified for this assignment'
                                   : !hasValidName
-                                  ? 'Enter your name first'
+                                  ? onboardHolders.length > 0
+                                    ? 'Select your name first'
+                                    : 'Enter your name first'
                                   : canViewCompleted && !point.completed
                                   ? 'Mark as completed first'
                                   : 'Verify this point'}
@@ -1416,31 +1484,6 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
           />
         );
       })()}
-
-      <AlertDialog open={showNameMismatchConfirm} onOpenChange={setShowNameMismatchConfirm}>
-        <AlertDialogContent className="z-[230]" data-testid="checklist-name-mismatch-dialog">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Confirm verifier name</AlertDialogTitle>
-            <AlertDialogDescription>
-              The name you entered (&quot;{pendingMismatchTypedName}&quot;) differs from the onboard record
-              (&quot;{verifierContext?.onboardVerifierName}&quot;) for {effectivePosition} on{' '}
-              {verifierContext?.vesselName || 'this vessel'}. Both names will be recorded on your verifications.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel data-testid="button-cancel-name-mismatch">Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              data-testid="button-confirm-name-mismatch"
-              onClick={() => {
-                setShowNameMismatchConfirm(false);
-                void performSave();
-              }}
-            >
-              Confirm &amp; Save
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
 
       <AlertDialog open={showUnsavedCloseDialog} onOpenChange={setShowUnsavedCloseDialog}>
         <AlertDialogContent className="z-[230]" data-testid="checklist-unsaved-close-dialog">
