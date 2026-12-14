@@ -81,7 +81,10 @@ it("enforces F2 independently from F1 Clinical details in both Office screens", 
     await page.getByTestId("tab-onboard-medical").click();
     await browserExpect(page.getByTestId("onboard-medical-restricted")).toHaveText("Restricted");
     await browserExpect(page.getByText("TEST ONLY Office visit",{exact:true})).toHaveCount(0);
-    await page.goto(`${api()}/crew-pool?crew=${crew}&section=F2`,{waitUntil:"domcontentloaded"});
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith(`/crew/${crew}/profile`) && response.status() === 200),
+      page.goto(`${api()}/crew-pool?crew=${crew}&section=F2`,{waitUntil:"domcontentloaded"}),
+    ]);
     await browserExpect(page.getByTestId("doctor-visits-restricted")).toContainText("Restricted");
     await browserExpect(page.locator('input[value="TEST ONLY Office visit"]')).toHaveCount(0);
   } finally {
@@ -160,7 +163,10 @@ it("uses the developer user switcher for onboard recording and shows the same ve
     await browserExpect(page.getByTestId("button-onboard-add-visit")).toHaveCount(0);
     await browserExpect(page.getByTestId(`button-onboard-edit-${row.visit_uuid}`)).toHaveCount(0);
     await browserExpect(page.getByTestId(`button-onboard-delete-${row.visit_uuid}`)).toHaveCount(0);
-    await page.goto(`${api()}/crew-pool?crew=${crew}&section=F2`, { waitUntil: "domcontentloaded" });
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith(`/crew/${crew}/profile`) && response.status() === 200),
+      page.goto(`${api()}/crew-pool?crew=${crew}&section=F2`, { waitUntil: "domcontentloaded" }),
+    ]);
     await browserExpect(page.getByText("Recorded on board by TEST ONLY Onboard Recorder, Master", { exact: false })).toBeVisible();
     const visitToggle = page.locator("tr").filter({
       has: page.locator('input[value="TEST ONLY Browser changed visit"]'),
