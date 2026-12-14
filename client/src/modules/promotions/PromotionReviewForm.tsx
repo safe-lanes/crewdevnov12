@@ -624,7 +624,7 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
               const prog = calculateChecklistProgressFromJson(
                 existingReviewData.checklistProgressData,
                 a2Config?.minChecklistVerifications ?? 1,
-                a2Config?.minChecklistCompletionPercent ?? 85
+                a2Config?.minChecklistCompletionPercent ?? 100
               );
               if (prog.totalRequired > 0) return `${prog.percentage}%`;
             } catch {}
@@ -1426,7 +1426,7 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
           const progressResult = calculateChecklistProgressFromJson(
             existingReviewData.checklistProgressData,
             a2Config?.minChecklistVerifications ?? 1,
-            a2Config?.minChecklistCompletionPercent ?? 85
+            a2Config?.minChecklistCompletionPercent ?? 100
           );
           if (progressResult.totalRequired > 0) {
             return progressResult.meetsThreshold ? 'yes' : 'pending';
