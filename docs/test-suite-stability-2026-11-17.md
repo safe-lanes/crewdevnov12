@@ -86,6 +86,35 @@ timeouts:
   `tests/integration/crew-write-browser.test.ts`. No other timeout, retry, or
   serialization change is permitted.
 
+### Approved timeout exception — 14-Dec-2026 (`onboard-medical-browser.test.ts`)
+
+Retroactively user-approved exception to the standing rule against lengthening
+test timeouts (going forward, any timeout, retry, or serialization change must
+be proposed and approved before it is made):
+
+- **File and change:** `tests/integration/onboard-medical-browser.test.ts` —
+  two multi-navigation Playwright tests given an explicit 60,000 ms Vitest test
+  timeout in commit `92a8ff432` (after commit `1ddb2fea7` added an explicit
+  wait for the crew profile response before F2 assertions):
+  1. `uses the developer user switcher for onboard recording and shows the same verified record in Office Part F`
+  2. `shows Part F read-only for an Office user who only has Medical View`
+- **Reason:** Cumulative multi-navigation latency against a growing
+  `TEST_DATABASE_URL` (`crew_members_v2` reached **2,831** active rows, more
+  than double the 1,339 rows recorded on 10-Dec-2026) exceeded Vitest's default
+  30,000 ms per-test budget across multiple persona switches and page reloads.
+- **Evidence:** Retained failure bundle
+  `generated-artifacts/browser-failures/2026-12-14T04-31-47-165Z-09bede7f/onboard-medical-browser-test-ts--uses-the-developer-user-switcher-for-onboard-recording-and-shows-the-same-verified-record-in-Office-Part-F/context-0.json`
+  recorded slow responses during the multi-navigation flow:
+  - `GET /api/v2/crew-pool/crew/details`: 8,343 ms, 6,933 ms, 6,309 ms, 5,589 ms
+  - `GET /api/v2/vessel/.../planning`: 7,942 ms
+  - `POST /api/v2/vessel/.../onboard-medical/.../attachments`: 5,676 ms
+  - `GET /api/dev/personas`: 3,164 ms, 2,390 ms
+  - `GET /api/v2/vessel/crew-counts`: 2,789 ms, 2,544 ms
+  - `GET /api/v2/masters/ports`: 2,789 ms, 2,540 ms
+- **Scope:** Strictly limited to those two multi-navigation tests in
+  `tests/integration/onboard-medical-browser.test.ts`. No other timeout, retry,
+  or serialization change is permitted without prior user approval.
+
 ## Five-run results (original diagnosis)
 
 All times are UTC on 17-Nov-2026. Every run executed the entire existing
