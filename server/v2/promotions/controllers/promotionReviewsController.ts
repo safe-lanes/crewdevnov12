@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { PromotionReviewsService } from "../services";
 import { promotionLookupsService } from "../services/promotionLookupsService";
-import { promotionReviewWritableSchema, PromotionGuardError } from "../services/promotionReviewsService";
+import { promotionReviewWritableSchema, PromotionGuardError, PromotionConflictError } from "../services/promotionReviewsService";
 import { getDb } from "../../db.js";
 import {
   promoChecklistAttachmentsV2,
@@ -285,19 +285,51 @@ export class PromotionReviewsController {
       }
 
       // Actor is always derived from the authenticated login; never trust req.body.auditUserUuid.
-      const { auditUserUuid: _ignored, ...cleanPayload } = parsed.data as Record<string, unknown>;
-      const safePayload = enforceAndMergePromotionWrite(existing, cleanPayload, actor);
-      if (Object.keys(safePayload).length === 0) {
-        return res.json(redactPromotionReviewForActor(existing, actor));
-      }
-      const review = await service.updateReview(reviewUuid, {
-        ...safePayload,
-        auditUserUuid: actor.actorUuid,
-      });
-      if (!review) return res.status(404).json({ error: "Promotion review not found" });
-      console.log(`[Promotions V2] Updated review ${reviewUuid}`);
-      res.json(redactPromotionReviewForActor(review, actor));
+      const {
+        auditUserUuid: _ignored,
+        expectedChecklistVersion,
+        ...cleanPayload
+      } = parsed.data as Record<string, unknown>;
+
+      const applyUpdate = async (currentExisting: Record<string, any>) => {
+        if (
+          cleanPayload.checklistProgressData !== undefined &&
+          typeof expectedChecklistVersion === "string" &&
+          expectedChecklistVersion.length > 0 &&
+          currentExisting.checklistVersion !== expectedChecklistVersion
+        ) {
+          throw new PromotionConflictError(
+            "This checklist was changed by someone else — please reload.",
+          );
+        }
+        const safePayload = enforceAndMergePromotionWrite(currentExisting, cleanPayload, actor);
+        if (Object.keys(safePayload).length === 0) {
+          return redactPromotionReviewForActor(currentExisting, actor);
+        }
+        const updated = await service.updateReview(reviewUuid, {
+          ...safePayload,
+          auditUserUuid: actor.actorUuid,
+        });
+        if (!updated) return null;
+        console.log(`[Promotions V2] Updated review ${reviewUuid}`);
+        return redactPromotionReviewForActor(updated, actor);
+      };
+
+      const result =
+        cleanPayload.checklistProgressData !== undefined
+          ? await service.withChecklistLock(reviewUuid, async () => {
+              const freshExisting = await service.getReviewByUuid(reviewUuid);
+              if (!freshExisting) return null;
+              return applyUpdate(freshExisting);
+            })
+          : await applyUpdate(existing);
+
+      if (!result) return res.status(404).json({ error: "Promotion review not found" });
+      res.json(result);
     } catch (error) {
+      if (error instanceof PromotionConflictError) {
+        return res.status(409).json({ error: "conflict", message: error.message });
+      }
       if (error instanceof PromotionsAccessError) {
         return res.status(error.status).json({ error: "forbidden", message: error.message });
       }

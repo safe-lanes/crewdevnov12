@@ -12,6 +12,16 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { usePermissions } from '@/contexts/PermissionsContext';
 import { z } from 'zod';
@@ -103,6 +113,37 @@ interface PromotionChecklistFormProps {
   promotionReviewId?: number | null;
   promotionReviewUuid?: string | null;
   existingChecklistData?: string | null;
+  existingChecklistVersion?: string | null;
+  isLocked?: boolean;
+}
+
+function extractChecklistSaveErrorMessage(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error ?? '');
+  const jsonStart = raw.indexOf('{');
+  if (jsonStart >= 0) {
+    try {
+      const parsed = JSON.parse(raw.slice(jsonStart));
+      if (typeof parsed?.message === 'string' && parsed.message.trim()) {
+        return parsed.message.trim();
+      }
+      if (typeof parsed?.error === 'string' && parsed.error.trim()) {
+        return parsed.error.trim();
+      }
+    } catch {
+      // fall through to raw message
+    }
+  }
+  const stripped = raw.replace(/^\d{3}:\s*/, '').trim();
+  return stripped || 'Failed to save checklist progress. Please try again.';
+}
+
+function matchesVerificationPlaceholder(comment: ChecklistComment, verificationId: string): boolean {
+  if (comment.verificationId === verificationId) return true;
+  if ((comment.text ?? '') !== '' || comment.verificationId) return false;
+  return (
+    comment.id === `vcomment-${verificationId}` ||
+    comment.id === `vcomment-${verificationId.replace(/^verify-/, '')}`
+  );
 }
 
 export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
@@ -112,24 +153,29 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
   promotionReviewId,
   promotionReviewUuid,
   existingChecklistData,
+  existingChecklistVersion,
+  isLocked = false,
 }) => {
   const { toast } = useToast();
   const { promotionChecklist, actorUserUuid } = usePermissions();
   const [isSaving, setIsSaving] = React.useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = React.useState(false);
+  const [showUnsavedCloseDialog, setShowUnsavedCloseDialog] = React.useState(false);
 
   const canViewChecklist = promotionChecklist ? promotionChecklist.checklist.view : true;
   const canViewCompleted = promotionChecklist ? promotionChecklist.completed.view : true;
-  const canUploadAttachment = promotionChecklist ? promotionChecklist.completed.create : true;
-  const canEditCompleted = promotionChecklist ? promotionChecklist.completed.edit : true;
-  const canDeleteAttachment = promotionChecklist ? promotionChecklist.completed.delete : true;
+  const canUploadAttachment = !isLocked && (promotionChecklist ? promotionChecklist.completed.create : true);
+  const canEditCompleted = !isLocked && (promotionChecklist ? promotionChecklist.completed.edit : true);
+  const canDeleteAttachment = !isLocked && (promotionChecklist ? promotionChecklist.completed.delete : true);
   const canViewComments = promotionChecklist ? promotionChecklist.comments.view : true;
-  const canAddComment = promotionChecklist ? promotionChecklist.comments.create : true;
-  const canEditComment = promotionChecklist ? promotionChecklist.comments.edit : true;
-  const canDeleteComment = promotionChecklist ? promotionChecklist.comments.delete : true;
+  const canAddComment = !isLocked && (promotionChecklist ? promotionChecklist.comments.create : true);
+  const canEditComment = !isLocked && (promotionChecklist ? promotionChecklist.comments.edit : true);
+  const canDeleteComment = !isLocked && (promotionChecklist ? promotionChecklist.comments.delete : true);
   const canViewVerify = promotionChecklist ? promotionChecklist.verify.view : true;
-  const canVerify = promotionChecklist ? promotionChecklist.verify.create : true;
-  const canCancelVerify = promotionChecklist ? promotionChecklist.verify.delete : true;
+  const canVerify = !isLocked && (promotionChecklist ? promotionChecklist.verify.create : true);
+  const canCancelVerify = !isLocked && (promotionChecklist ? promotionChecklist.verify.delete : true);
   const canSaveChecklist =
+    !isLocked &&
     canViewChecklist &&
     (canEditCompleted ||
       canUploadAttachment ||
@@ -219,16 +265,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
           assessmentPoints: configSection.assessmentPoints.map((configPoint) => {
             const savedPoint = savedSection?.assessmentPoints?.find(p => p.id === configPoint.id);
             const verifications = savedPoint?.verifications ?? [];
-            const savedComments = savedPoint?.comments ?? [];
-
-            let verifIdx = 0;
-            const comments = savedComments.map((c) => {
-              const isVerificationComment = (c.text ?? '') === '';
-              if (!isVerificationComment) return c;
-              if (c.verificationId) return c;
-              const linked = verifications[verifIdx++];
-              return linked ? { ...c, verificationId: linked.id } : c;
-            });
+            const comments = savedPoint?.comments ?? [];
 
             return {
               id: configPoint.id,
@@ -278,6 +315,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
 
   const configIdRef = React.useRef<string | null>(null);
   const existingDataRef = React.useRef<string | null>(null);
+  const loadedChecklistVersionRef = React.useRef<string | null>(existingChecklistVersion ?? null);
   const currentConfigId = checklistConfig?.checklistSections?.map(s => s.id).join(',') ?? null;
   const currentExistingData = existingChecklistData ?? null;
 
@@ -288,10 +326,20 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
     if (configChanged || existingDataChanged) {
       configIdRef.current = currentConfigId;
       existingDataRef.current = currentExistingData;
+      loadedChecklistVersionRef.current = existingChecklistVersion ?? null;
       const newSections = initializeSectionsFromConfig();
       setChecklistSections(newSections);
+      setHasUnsavedChanges(false);
     }
-  }, [currentConfigId, currentExistingData, initializeSectionsFromConfig]);
+  }, [currentConfigId, currentExistingData, existingChecklistVersion, initializeSectionsFromConfig]);
+
+  const handleRequestClose = React.useCallback(() => {
+    if (hasUnsavedChanges && !isLocked) {
+      setShowUnsavedCloseDialog(true);
+      return;
+    }
+    onClose();
+  }, [hasUnsavedChanges, isLocked, onClose]);
 
   const [activeCommentBox, setActiveCommentBox] = React.useState<string | null>(null);
   const [commentText, setCommentText] = React.useState<string>('');
@@ -300,6 +348,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
   const [editCommentText, setEditCommentText] = React.useState<string>('');
 
   const handleSave = async () => {
+    if (isLocked) return;
     const reviewIdentifier = promotionReviewUuid || promotionReviewId;
     if (!reviewIdentifier) {
       toast({
@@ -327,13 +376,36 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
           requiredPerPoint: minVerifications,
         }
       });
-      
-      await apiRequest('PATCH', `/api/v2/promotions/reviews/${reviewIdentifier}`, { checklistProgressData, auditUserUuid: getCrewUserId() });
+
+      const expectedChecklistVersion = loadedChecklistVersionRef.current ?? existingChecklistVersion ?? undefined;
+      const res = await apiRequest('PATCH', `/api/v2/promotions/reviews/${reviewIdentifier}`, {
+        checklistProgressData,
+        ...(expectedChecklistVersion ? { expectedChecklistVersion } : {}),
+        auditUserUuid: getCrewUserId(),
+      });
+      const updatedReview = await res.json().catch(() => null);
+      const reviewQueryKey = [
+        `/api/v2/promotions/reviews/crew/${promotionData.crewMemberId}/rank/${encodeURIComponent(promotionData.promotionToRank)}`,
+      ];
+      if (updatedReview && typeof updatedReview === 'object') {
+        queryClient.setQueryData(reviewQueryKey, updatedReview);
+        queryClient.setQueryData(['/api/v2/promotions/reviews'], (prev: any) => {
+          if (!Array.isArray(prev)) return prev;
+          return prev.map((r: any) =>
+            (updatedReview.reviewUuid && r?.reviewUuid === updatedReview.reviewUuid) ||
+            (updatedReview.id != null && r?.id === updatedReview.id)
+              ? { ...r, ...updatedReview }
+              : r
+          );
+        });
+        if (typeof updatedReview.checklistVersion === 'string') {
+          loadedChecklistVersionRef.current = updatedReview.checklistVersion;
+        }
+      }
       
       queryClient.invalidateQueries({ queryKey: ['/api/v2/promotions/reviews'] });
-      queryClient.invalidateQueries({ 
-        queryKey: [`/api/v2/promotions/reviews/crew/${promotionData.crewMemberId}/rank/${encodeURIComponent(promotionData.promotionToRank)}`] 
-      });
+      queryClient.invalidateQueries({ queryKey: reviewQueryKey });
+      setHasUnsavedChanges(false);
       
       toast({
         title: 'Saved successfully',
@@ -345,7 +417,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
       console.error('Failed to save checklist progress:', error);
       toast({
         title: 'Save failed',
-        description: 'Failed to save checklist progress. Please try again.',
+        description: extractChecklistSaveErrorMessage(error),
         variant: 'destructive',
       });
     } finally {
@@ -379,6 +451,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
           }
         : section
     ));
+    setHasUnsavedChanges(true);
   };
 
   const toFileAttachment = (att: ChecklistAttachment): FileAttachment => ({
@@ -425,6 +498,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
           }
         : section
     ));
+    setHasUnsavedChanges(true);
   };
 
   const handleSaveEditedComment = (sectionId: string, pointId: string, commentId: string) => {
@@ -451,6 +525,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
           }
         : section
     ));
+    setHasUnsavedChanges(true);
     setEditingCommentId(null);
     setEditCommentText('');
   };
@@ -490,6 +565,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
           }
         : section
     ));
+    setHasUnsavedChanges(true);
 
     setCommentText('');
     setActiveCommentBox(null);
@@ -554,9 +630,11 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
           }
         : section
     ));
+    setHasUnsavedChanges(true);
   };
   
   const handleCancelVerification = (sectionId: string, pointId: string, verificationId: string) => {
+    if (!canCancelVerify) return;
     const section = checklistSections.find(s => s.id === sectionId);
     const point = section?.assessmentPoints.find(p => p.id === pointId);
     const verification = point?.verifications.find(v => v.id === verificationId);
@@ -584,13 +662,14 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
                 ? {
                     ...p,
                     verifications: p.verifications.filter(v => v.id !== verificationId),
-                    comments: p.comments.filter(c => c.verificationId !== verificationId)
+                    comments: p.comments.filter(c => !matchesVerificationPlaceholder(c, verificationId))
                   }
                 : p
             )
           }
         : section
     ));
+    setHasUnsavedChanges(true);
     
     toast({
       title: 'Verification cancelled',
@@ -599,6 +678,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
   };
 
   const handleDeleteComment = (sectionId: string, pointId: string, commentId: string) => {
+    if (!canDeleteComment) return;
     setChecklistSections(prev => prev.map(section =>
       section.id === sectionId
         ? {
@@ -611,6 +691,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
           }
         : section
     ));
+    setHasUnsavedChanges(true);
   };
 
   const renderPartA = () => (
@@ -796,8 +877,8 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
                           const isVerificationComment = comment.text === '';
                           if (isVerificationComment && !canViewVerify) return null;
                           if (!isVerificationComment && !canViewComments) return null;
-                          const associatedVerification = isVerificationComment && comment.verificationId
-                            ? point.verifications.find(v => v.id === comment.verificationId)
+                          const associatedVerification = isVerificationComment
+                            ? point.verifications.find(v => matchesVerificationPlaceholder(comment, v.id)) ?? null
                             : null;
                           const isVerificationAuthor =
                             currentUser.name.trim().toLowerCase() === comment.userName.trim().toLowerCase();
@@ -1098,7 +1179,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
               </Button>
             )}
             <button
-              onClick={onClose}
+              onClick={handleRequestClose}
               className="text-gray-400 hover:text-gray-600 transition-colors"
               data-testid="button-close-checklist"
             >
@@ -1108,6 +1189,14 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 bg-[#f9fafb] space-y-6">
+          {isLocked && canViewChecklist && (
+            <div
+              className="bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-4 py-3 text-sm"
+              data-testid="checklist-locked-banner"
+            >
+              This promotion review is locked. The checklist is read-only.
+            </div>
+          )}
           {!canViewChecklist ? (
             <div className="bg-white border border-gray-200 rounded-lg p-6 text-center text-sm text-gray-500 italic" data-testid="checklist-restricted-banner">
               Restricted
@@ -1164,6 +1253,29 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
           />
         );
       })()}
+
+      <AlertDialog open={showUnsavedCloseDialog} onOpenChange={setShowUnsavedCloseDialog}>
+        <AlertDialogContent className="z-[230]" data-testid="checklist-unsaved-close-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Unsaved checklist changes</AlertDialogTitle>
+            <AlertDialogDescription>
+              You have unsaved checklist changes. Are you sure you want to close without saving?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-stay-checklist">Stay</AlertDialogCancel>
+            <AlertDialogAction
+              data-testid="button-discard-close-checklist"
+              onClick={() => {
+                setShowUnsavedCloseDialog(false);
+                onClose();
+              }}
+            >
+              Close without saving
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

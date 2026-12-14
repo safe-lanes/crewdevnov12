@@ -2166,6 +2166,8 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
           promotionReviewId={savedReviewId ?? existingReviewData?.id ?? null}
           promotionReviewUuid={effectiveReviewUuid}
           existingChecklistData={existingReviewData?.checklistProgressData}
+          existingChecklistVersion={(existingReviewData as any)?.checklistVersion ?? null}
+          isLocked={lockState.lockPartA}
         />
       )}
 

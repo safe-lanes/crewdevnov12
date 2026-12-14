@@ -172,6 +172,30 @@ function attachmentKey(a: Record<string, any>): string {
   return normStr(a?.attUuid || a?.id);
 }
 
+function isReviewChecklistLocked(existing: Record<string, any> | null): boolean {
+  if (!existing || !existing.isLockForm) return false;
+  const st = normStatus(existing.status);
+  return st === "submitted" || st === "approved" || st === "completed";
+}
+
+function isLegacyEmptyPlaceholderForRemovedVerification(
+  prevC: Record<string, any>,
+  removedVerificationIds: Set<string>,
+): boolean {
+  if (normStr(prevC?.text) !== "") return false;
+  const linkedVerId = normStr(prevC?.verificationId);
+  if (linkedVerId && removedVerificationIds.has(linkedVerId)) return true;
+  if (!linkedVerId) {
+    const cid = normStr(prevC?.id);
+    for (const vid of removedVerificationIds) {
+      if (cid === `vcomment-${vid}` || cid === `vcomment-${vid.replace(/^verify-/, "")}`) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /**
  * Redacts View-denied review sections and checklist areas from a promotion review response,
  * attaching sectionView and checklistView status maps ("Allowed" | "Restricted").
@@ -702,6 +726,12 @@ export function enforceAndMergePromotionWrite(
         incChecklist?.progress ?? storedChecklist?.progress,
         actor,
       );
+      if (mergedChecklist.changed && !isCreate && isReviewChecklistLocked(existing)) {
+        throw new PromotionsAccessError(
+          403,
+          "This promotion review is locked and its checklist cannot be edited.",
+        );
+      }
       if (mergedChecklist.changed || (isCreate && incSections.length > 0)) {
         merged.checklistProgressData = JSON.stringify(mergedChecklist.payload);
       }
@@ -986,10 +1016,16 @@ function mergeAndEnforceChecklistPointByPoint(
             });
             commentsChanged = true;
           } else {
-            const modified = !canonicalEq(
-              normalizeChecklistCommentComparable(prevC),
-              normalizeChecklistCommentComparable(incC),
-            );
+            const isLegacyEmptyPlaceholderLinkOnly =
+              normStr(prevC?.text) === "" &&
+              normStr(incC?.text) === "" &&
+              !normStr(prevC?.verificationId);
+            const modified =
+              !isLegacyEmptyPlaceholderLinkOnly &&
+              !canonicalEq(
+                normalizeChecklistCommentComparable(prevC),
+                normalizeChecklistCommentComparable(incC),
+              );
             if (modified) {
               if (!actor.checklist.comments.edit) {
                 throw new PromotionsAccessError(
@@ -1026,9 +1062,7 @@ function mergeAndEnforceChecklistPointByPoint(
         for (const [cid, prevC] of storedCommentMap.entries()) {
           if (!incCommentMap.has(cid)) {
             const isRemovedEmptyVerificationPlaceholder =
-              Boolean(normStr(prevC?.verificationId)) &&
-              removedVerificationIds.has(normStr(prevC?.verificationId)) &&
-              !normStr(prevC?.text);
+              isLegacyEmptyPlaceholderForRemovedVerification(prevC, removedVerificationIds);
             if (!isRemovedEmptyVerificationPlaceholder) {
               if (!actor.checklist.comments.delete) {
                 throw new PromotionsAccessError(

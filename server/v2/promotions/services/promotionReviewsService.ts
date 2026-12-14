@@ -24,6 +24,7 @@ import { z } from "zod";
 import { fileStorageService } from "../../shared/fileStorageService.js";
 import { decodeStoredFile } from "../../shared/serveAttachmentHelper.js";
 import { v4 as uuidv4 } from "uuid";
+import { createHash } from "node:crypto";
 import { getBaseRank } from "../../../../shared/crew-mapping";
 
 export const promotionReviewWritableSchema = z.object({
@@ -40,6 +41,7 @@ export const promotionReviewWritableSchema = z.object({
   approvalData: z.string().optional(),
   selectedApproversForSubmission: z.string().optional(),
   checklistProgressData: z.string().optional(),
+  expectedChecklistVersion: z.string().optional(),
   promotionConfirmed: z.string().nullable().optional(),
   vesselAssigned: z.string().nullable().optional(),
   promotionDate: z.string().nullable().optional(),
@@ -76,6 +78,50 @@ export class PromotionGuardError extends Error {
     super(message);
     this.name = "PromotionGuardError";
   }
+}
+
+export class PromotionConflictError extends Error {
+  readonly status = 409;
+  constructor(message: string) {
+    super(message);
+    this.name = "PromotionConflictError";
+  }
+}
+
+export function computeChecklistVersion(
+  checklistProgress: any[],
+  attachmentsList: any[],
+): string {
+  if (checklistProgress.length === 0 && attachmentsList.length === 0) {
+    return "empty";
+  }
+  const normalizedPoints = [...checklistProgress]
+    .sort((a, b) =>
+      `${a.sectionId ?? ""}:${a.assessmentPointId ?? ""}:${a.cpUuid ?? ""}`.localeCompare(
+        `${b.sectionId ?? ""}:${b.assessmentPointId ?? ""}:${b.cpUuid ?? ""}`,
+      ),
+    )
+    .map((cp) => ({
+      cpUuid: cp.cpUuid ?? "",
+      sectionId: cp.sectionId ?? "",
+      pointId: cp.assessmentPointId ?? "",
+      completed: Boolean(cp.completed),
+      verificationsData: cp.verificationsData ?? null,
+      commentsData: cp.commentsData ?? null,
+      updatedAt: cp.updatedAt instanceof Date ? cp.updatedAt.toISOString() : String(cp.updatedAt ?? ""),
+    }));
+  const normalizedAtts = [...attachmentsList]
+    .sort((a, b) => String(a.attUuid ?? "").localeCompare(String(b.attUuid ?? "")))
+    .map((att) => ({
+      attUuid: att.attUuid ?? "",
+      cpUuid: att.checklistProgressUuid ?? "",
+      fileName: att.fileName ?? "",
+      updatedAt: att.updatedAt instanceof Date ? att.updatedAt.toISOString() : String(att.updatedAt ?? ""),
+    }));
+  return createHash("sha256")
+    .update(JSON.stringify({ points: normalizedPoints, attachments: normalizedAtts }))
+    .digest("hex")
+    .slice(0, 16);
 }
 
 // Ordered workflow stages. Higher number = further along the workflow.
@@ -395,6 +441,7 @@ function assembleV1Response(
     partBNotes: review.partBNotes || null,
     partCNotes: review.partCNotes || null,
     checklistProgressData: JSON.stringify(checklistProgressDataObj),
+    checklistVersion: computeChecklistVersion(checklistProgress, attachmentsList),
     b2VesselTypes: Array.isArray(suitability?.vesselTypes) ? suitability!.vesselTypes : [],
     b2FleetGroups: Array.isArray(suitability?.fleetGroups) ? suitability!.fleetGroups : [],
     status: review.status,
@@ -1962,6 +2009,16 @@ export class PromotionReviewsService {
     }
 
     return persistReview(null);
+  }
+
+  async withChecklistLock<T>(reviewUuid: string, fn: () => Promise<T>): Promise<T> {
+    const db = getDb();
+    return db.transaction(async (tx: typeof db) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext('promo_checklist'), hashtext(${reviewUuid}))`,
+      );
+      return await fn();
+    });
   }
 
   async deleteReview(reviewUuid: string, auditUserUuid: string | null = null): Promise<boolean> {
