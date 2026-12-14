@@ -40,6 +40,7 @@ import {
   isDuplicateVerification,
   isLegacyVerification,
   type ChecklistVerificationRecord,
+  type OnboardMatchStatus,
   type OnboardVerifierHolder,
   type VerifierContext,
 } from './checklistProgressUtils';
@@ -291,7 +292,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
     return verifierContext.verifierTenureKey;
   }, [verifierContext, onboardHolders.length, selectedHolder]);
 
-  const effectiveMatchStatus = React.useMemo(() => {
+  const effectiveMatchStatus = React.useMemo<OnboardMatchStatus | null>(() => {
     if (!verifierContext) return null;
     if (verifierContext.userType === 'Ship') {
       return onboardHolders.length > 0 ? 'matched' : 'no_match';
