@@ -341,7 +341,7 @@ export const PartACriteriaTable = memo(function PartACriteriaTable({
             {criteriaData.map((row) => {
               if (row.id === 'a2.5a') {
                 const progressBarColor = checklistProgress.meetsThreshold ? 'bg-green-500' : 'bg-[#EAB308]';
-                const canOpenChecklist = !disabled && canViewChecklist;
+                const canOpenChecklist = canViewChecklist;
                 return (
                   <React.Fragment key={row.id}>
                     <TableRow 

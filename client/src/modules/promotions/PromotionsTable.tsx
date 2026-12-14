@@ -113,7 +113,7 @@ const StatusIndicatorRenderer = (params: ICellRendererParams) => {
   );
 };
 
-const ProgressBarRenderer = (params: ICellRendererParams & { onEdit?: (data: any) => void; canActOnRank?: (rank: string | null | undefined) => boolean; canViewChecklist?: boolean }) => {
+export const ProgressBarRenderer = (params: ICellRendererParams & { onEdit?: (data: any) => void; canViewChecklist?: boolean }) => {
   if (params.canViewChecklist === false) {
     return (
       <div
@@ -127,13 +127,10 @@ const ProgressBarRenderer = (params: ICellRendererParams & { onEdit?: (data: any
   const progressData = params.data?.checklistProgressData;
   const meetsThreshold = progressData?.meetsThreshold ?? false;
   const percentage = progressData?.percentage ?? 0;
-  
+
   const barColor = meetsThreshold ? 'bg-green-500' : 'bg-[#EAB308]';
-  const canAct = params.canActOnRank ? params.canActOnRank(params.data?.presentRankForScope) : true;
-  const isLocked = !!params.data?.checklistLocked || !canAct;
 
   const handleClick = () => {
-    if (isLocked) return;
     if (params.onEdit) {
       params.onEdit({ ...params.data, initialSection: 'checklist' });
     }
@@ -142,10 +139,10 @@ const ProgressBarRenderer = (params: ICellRendererParams & { onEdit?: (data: any
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <div 
-          className={`flex items-center justify-center h-full px-2 ${isLocked ? 'cursor-default opacity-60' : 'cursor-pointer'}`}
+        <div
+          className="flex items-center justify-center h-full px-2 cursor-pointer"
           data-testid={`progress-bar-tooltip-${params.data?.crewId}`}
-          onClick={isLocked ? undefined : handleClick}
+          onClick={handleClick}
         >
           <div className="w-full bg-gray-200 rounded-full h-2">
             <div
@@ -793,7 +790,6 @@ export const PromotionsTable: React.FC<PromotionsTableProps> = ({
       cellRenderer: ProgressBarRenderer,
       cellRendererParams: {
         onEdit: handleEditPromotion,
-        canActOnRank,
         canViewChecklist: promotionChecklist ? promotionChecklist.checklist.view : true,
       },
       sortable: true,
@@ -853,7 +849,7 @@ export const PromotionsTable: React.FC<PromotionsTableProps> = ({
       sortable: false,
       resizable: false
     }] : [])
-  ], [handleEditPromotion, permissions, canEditPerm, canActOnRank]);
+  ], [handleEditPromotion, permissions, canEditPerm, canActOnRank, promotionChecklist]);
 
   const handleGridReady = (event: GridReadyEvent) => {
     setGridApi(event.api);
