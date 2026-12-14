@@ -54,10 +54,10 @@ export interface VerifierContext {
 }
 
 export interface DuplicateCandidate {
-  verifierUserUuid: string | null | undefined;
-  verifierTenureKey: string | null | undefined;
-  seafarerAssignmentUuid: string | null | undefined;
-  onboardMatchStatus?: OnboardMatchStatus | null | undefined;
+  verifierUserUuid?: string | null;
+  verifierTenureKey?: string | null;
+  seafarerAssignmentUuid?: string | null;
+  onboardMatchStatus?: OnboardMatchStatus | null;
 }
 
 export interface ChecklistProgressResult {

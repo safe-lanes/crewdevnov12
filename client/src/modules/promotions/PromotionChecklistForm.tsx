@@ -191,7 +191,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
   }, [dashboardData]);
 
   const { data: verifierContext } = useQuery<VerifierContext>({
-    queryKey: [`/api/v2/promotions/reviews/${promotionReviewUuid}/verifier-context`],
+    queryKey: [`/api/v2/promotions/verifier-context/${promotionReviewUuid}`],
     enabled: Boolean(promotionReviewUuid && canViewChecklist),
   });
 
