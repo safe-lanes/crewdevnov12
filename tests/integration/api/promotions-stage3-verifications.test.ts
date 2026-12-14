@@ -408,13 +408,20 @@ describe("Promotions Stage 3 login-tied checklist verifications (integration)", 
     const master = asUser(masterLoginId, "Ship", [vesselUuid]);
     const office = asUser(officeLoginId, "Office");
 
-    // 1. Ship verifier-context auto-matches the single onboard Master
+    // 1. Ship verifier-context auto-matches the single onboard Master and lists onboardHolders
     const shipCtxRes = await master.get(`/api/v2/promotions/verifier-context/${reviewUuid}`);
     expect(shipCtxRes.status).toBe(200);
     expect(shipCtxRes.body.userType).toBe("Ship");
     expect(shipCtxRes.body.onboardMatchStatus).toBe("matched");
     expect(shipCtxRes.body.onboardVerifierName).toBe("Rajesh Sharma");
     expect(shipCtxRes.body.verifierAssignmentUuid).toBe(masterAssign1Uuid);
+    expect(shipCtxRes.body.onboardHolders).toEqual([
+      {
+        assignUuid: masterAssign1Uuid,
+        crewUuid: masterCrew1Uuid,
+        fullName: "Rajesh Sharma",
+      },
+    ]);
     expect(shipCtxRes.body.vesselName).toBe("MT Horizon 4");
     expect(shipCtxRes.body.seafarerAssignmentUuid).toBe(seafarerAssign1Uuid);
 
@@ -423,8 +430,9 @@ describe("Promotions Stage 3 login-tied checklist verifications (integration)", 
     expect(officeCtxRes.status).toBe(200);
     expect(officeCtxRes.body.userType).toBe("Office");
     expect(officeCtxRes.body.officeName).toBe("Priya Menon");
+    expect(officeCtxRes.body.onboardHolders).toEqual([]);
 
-    // 3. Master verifies pt-2 with an amended typed name + spoofed body fields; server records both names and ignores spoofed fields
+    // 3. Master verifies pt-2 with spoofed body fields + different typed name; server uses authoritative onboard holder name and ignores spoofed fields
     const before = await master.get(`/api/v2/promotions/reviews/by-uuid/${reviewUuid}`);
     const parsedBefore = JSON.parse(before.body.checklistProgressData);
     parsedBefore.sections[0].assessmentPoints[1].verifications.push({
@@ -434,6 +442,7 @@ describe("Promotions Stage 3 login-tied checklist verifications (integration)", 
       date: "01-Jan-1999",
       verifierUserUuid: "spoofed-uuid",
       seafarerAssignmentUuid: "spoofed-assign",
+      verifierAssignmentUuid: masterAssign1Uuid,
     });
 
     const save1 = await master.patch(
@@ -449,17 +458,19 @@ describe("Promotions Stage 3 login-tied checklist verifications (integration)", 
     expect(savedV1.vesselName).toBe("MT Horizon 4");
     expect(savedV1.seafarerAssignmentUuid).toBe(seafarerAssign1Uuid);
     expect(savedV1.verifierAssignmentUuid).toBe(masterAssign1Uuid);
+    expect(savedV1.verifierName).toBe("Rajesh Sharma");
     expect(savedV1.onboardVerifierName).toBe("Rajesh Sharma");
-    expect(savedV1.typedVerifierName).toBe("R. Sharma");
-    expect(savedV1.nameDiffersFromOnboard).toBe(true);
+    expect(savedV1.typedVerifierName).toBeNull();
+    expect(savedV1.nameDiffersFromOnboard).toBe(false);
     expect(savedV1.onboardMatchStatus).toBe("matched");
 
-    // 4. Same Master verifying pt-2 again (even with a different typed name) is refused with 409 plain message
+    // 4. Same Master login + same selected holder verifying pt-2 again is refused with 409 plain message
     parsed1.sections[0].assessmentPoints[1].verifications.push({
       id: "v-m1-pt2-dup",
       verifierName: "Completely Different Name",
       rank: "MASTER",
       date: "14-Dec-2026",
+      verifierAssignmentUuid: masterAssign1Uuid,
     });
     const dupRes = await master.patch(
       `/api/v2/promotions/reviews/${reviewUuid}`,
@@ -471,11 +482,11 @@ describe("Promotions Stage 3 login-tied checklist verifications (integration)", 
     );
   });
 
-  it("blocks the no-match loophole during Master handover overlap (>1 onboard Master), then accepts new Master after handover, Chief Engineer, and later contract", async () => {
+  it("handles two onboard holders during handover overlap separately, falls back to strict no_match when zero holders onboard, and accepts Chief Engineer and later contract", async () => {
     const master = asUser(masterLoginId, "Ship", [vesselUuid]);
     const ce = asUser(ceLoginId, "Ship", [vesselUuid]);
 
-    // 1. Handover overlap: sign on Master #2 while Master #1 is still onboard -> 2 Masters onboard -> no_match
+    // 1. Handover overlap: sign on Master #2 while Master #1 is still onboard -> 2 Masters in onboardHolders
     await insert("crew_assignments", {
       assign_uuid: masterAssign2Uuid,
       crew_uuid: masterCrew2Uuid,
@@ -489,26 +500,64 @@ describe("Promotions Stage 3 login-tied checklist verifications (integration)", 
 
     const overlapCtx = await master.get(`/api/v2/promotions/verifier-context/${reviewUuid}`);
     expect(overlapCtx.status).toBe(200);
-    expect(overlapCtx.body.onboardMatchStatus).toBe("no_match");
+    expect(overlapCtx.body.onboardMatchStatus).toBe("matched");
     expect(overlapCtx.body.verifierAssignmentUuid).toBeNull();
+    expect(overlapCtx.body.onboardHolders).toEqual([
+      { assignUuid: masterAssign1Uuid, crewUuid: masterCrew1Uuid, fullName: "Rajesh Sharma" },
+      { assignUuid: masterAssign2Uuid, crewUuid: masterCrew2Uuid, fullName: "Vikram Nair" },
+    ]);
 
-    // No-match loophole guard: same Master login trying to verify pt-2 again during overlap MUST be refused 409
+    // Verifying during overlap without selecting a holder is refused with 400
     const currentRes = await master.get(`/api/v2/promotions/reviews/by-uuid/${reviewUuid}`);
-    const parsed = JSON.parse(currentRes.body.checklistProgressData);
-    parsed.sections[0].assessmentPoints[1].verifications.push({
-      id: "v-m-overlap",
+    const parsedNoSelect = JSON.parse(currentRes.body.checklistProgressData);
+    parsedNoSelect.sections[0].assessmentPoints[1].verifications.push({
+      id: "v-m-no-select",
       verifierName: "Capt. Overlap",
       rank: "MASTER",
       date: "14-Dec-2026",
     });
-    const overlapAttempt = await master.patch(
+    const noSelectRes = await master.patch(
       `/api/v2/promotions/reviews/${reviewUuid}`,
-      buildChecklistPayload(parsed.sections),
+      buildChecklistPayload(parsedNoSelect.sections),
     );
-    expect(overlapAttempt.status).toBe(409);
-    expect(overlapAttempt.body.message).toBe(
-      "You have already verified this assessment point for the seafarer's current assignment.",
+    expect(noSelectRes.status).toBe(400);
+
+    // Selecting Master #1 again during overlap is refused with 409 (duplicate for same login + same holder)
+    const parsedDupM1 = JSON.parse(currentRes.body.checklistProgressData);
+    parsedDupM1.sections[0].assessmentPoints[1].verifications.push({
+      id: "v-m1-overlap-dup",
+      verifierName: "Rajesh Sharma",
+      rank: "MASTER",
+      date: "14-Dec-2026",
+      verifierAssignmentUuid: masterAssign1Uuid,
+    });
+    const dupM1Overlap = await master.patch(
+      `/api/v2/promotions/reviews/${reviewUuid}`,
+      buildChecklistPayload(parsedDupM1.sections),
     );
+    expect(dupM1Overlap.status).toBe(409);
+
+    // Selecting Master #2 during handover overlap IS accepted with Master #2's assignment and counted separately!
+    const parsedForM2Overlap = JSON.parse(currentRes.body.checklistProgressData);
+    parsedForM2Overlap.sections[0].assessmentPoints[1].verifications.push({
+      id: "v-m2-pt2",
+      verifierName: "Vikram Nair",
+      rank: "MASTER",
+      date: "14-Dec-2026",
+      verifierAssignmentUuid: masterAssign2Uuid,
+    });
+    const m2Save = await master.patch(
+      `/api/v2/promotions/reviews/${reviewUuid}`,
+      buildChecklistPayload(parsedForM2Overlap.sections),
+    );
+    expect(m2Save.status).toBe(200);
+    const parsedAfterM2 = JSON.parse(m2Save.body.checklistProgressData);
+    expect(parsedAfterM2.sections[0].assessmentPoints[1].verifications).toHaveLength(2);
+    const savedV2 = parsedAfterM2.sections[0].assessmentPoints[1].verifications[1];
+    expect(savedV2.verifierAssignmentUuid).toBe(masterAssign2Uuid);
+    expect(savedV2.verifierTenureKey).toBe(masterAssign2Uuid);
+    expect(savedV2.verifierName).toBe("Vikram Nair");
+    expect(savedV2.onboardMatchStatus).toBe("matched");
 
     // 2. Complete handover: Master #1 signs off, leaving ONLY Master #2 onboard -> matched to masterAssign2Uuid
     await pool.query(
@@ -522,9 +571,9 @@ describe("Promotions Stage 3 login-tied checklist verifications (integration)", 
     expect(handoverCtx.body.onboardVerifierName).toBe("Vikram Nair");
 
     // Master #2 cannot cancel Master #1's verification (different tenure)
-    const beforeHandover = await master.get(`/api/v2/promotions/reviews/by-uuid/${reviewUuid}`);
-    const parsedForCancel = JSON.parse(beforeHandover.body.checklistProgressData);
-    parsedForCancel.sections[0].assessmentPoints[1].verifications = [];
+    const parsedForCancel = JSON.parse(m2Save.body.checklistProgressData);
+    parsedForCancel.sections[0].assessmentPoints[1].verifications =
+      parsedForCancel.sections[0].assessmentPoints[1].verifications.filter((v: any) => v.id !== "v-m1-pt2");
     const badCancel = await master.patch(
       `/api/v2/promotions/reviews/${reviewUuid}`,
       buildChecklistPayload(parsedForCancel.sections),
@@ -532,23 +581,7 @@ describe("Promotions Stage 3 login-tied checklist verifications (integration)", 
     expect(badCancel.status).toBe(403);
     expect(badCancel.body.message).toBe("You can only cancel your own verifications from your current tenure.");
 
-    // Master #2 verifying pt-2 IS accepted
-    const parsedForM2 = JSON.parse(beforeHandover.body.checklistProgressData);
-    parsedForM2.sections[0].assessmentPoints[1].verifications.push({
-      id: "v-m2-pt2",
-      verifierName: "Vikram Nair",
-      rank: "MASTER",
-      date: "14-Dec-2026",
-    });
-    const m2Save = await master.patch(
-      `/api/v2/promotions/reviews/${reviewUuid}`,
-      buildChecklistPayload(parsedForM2.sections),
-    );
-    expect(m2Save.status).toBe(200);
-    const parsedAfterM2 = JSON.parse(m2Save.body.checklistProgressData);
-    expect(parsedAfterM2.sections[0].assessmentPoints[1].verifications).toHaveLength(2);
-
-    // Master #2 CAN cancel his own verification (same login + same tenure), then re-add it
+    // Master #2 CAN cancel his own verification (same login + same tenure)
     const cancelOwnSections = JSON.parse(m2Save.body.checklistProgressData).sections;
     cancelOwnSections[0].assessmentPoints[1].verifications =
       cancelOwnSections[0].assessmentPoints[1].verifications.filter((v: any) => v.id !== "v-m2-pt2");
@@ -558,6 +591,35 @@ describe("Promotions Stage 3 login-tied checklist verifications (integration)", 
     );
     expect(ownCancelRes.status).toBe(200);
     expect(JSON.parse(ownCancelRes.body.checklistProgressData).sections[0].assessmentPoints[1].verifications).toHaveLength(1);
+
+    // 3. Zero onboard holders fallback: temporarily sign off Master #2 so 0 Masters are onboard -> free text recorded as no_match, strict no-match duplicate rule blocks same login on pt-2
+    await pool.query(
+      `UPDATE crew_assignments SET is_current = false, sign_off_date = '2026-06-03' WHERE assign_uuid = $1`,
+      [masterAssign2Uuid],
+    );
+    const noHolderCtx = await master.get(`/api/v2/promotions/verifier-context/${reviewUuid}`);
+    expect(noHolderCtx.status).toBe(200);
+    expect(noHolderCtx.body.onboardMatchStatus).toBe("no_match");
+    expect(noHolderCtx.body.onboardHolders).toEqual([]);
+
+    const noHolderDupSections = JSON.parse(ownCancelRes.body.checklistProgressData).sections;
+    noHolderDupSections[0].assessmentPoints[1].verifications.push({
+      id: "v-m-no-match-dup",
+      verifierName: "Relief Master",
+      rank: "MASTER",
+      date: "14-Dec-2026",
+    });
+    const noHolderDupRes = await master.patch(
+      `/api/v2/promotions/reviews/${reviewUuid}`,
+      buildChecklistPayload(noHolderDupSections),
+    );
+    expect(noHolderDupRes.status).toBe(409);
+
+    // Restore Master #2 onboard for subsequent checks
+    await pool.query(
+      `UPDATE crew_assignments SET is_current = true, sign_off_date = NULL WHERE assign_uuid = $1`,
+      [masterAssign2Uuid],
+    );
 
     // Legacy verification on pt-1 CANNOT be cancelled
     const cancelLegacySections = JSON.parse(ownCancelRes.body.checklistProgressData).sections;

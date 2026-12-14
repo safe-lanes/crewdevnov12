@@ -112,7 +112,11 @@ describe("PromotionChecklistForm save error surfacing, cache update, dirty close
     queryClient.clear();
     queryClient.setQueryData(["/api/v2/promotions/verifier-context/review-uuid-1"], {
       userType: "Ship",
-      userUuid: "user-master-1",
+      rawUserType: "Ship",
+      verifierUserUuid: "user-master-1",
+      verifierLogin: "master@vessel.local",
+      roleId: "role-master",
+      roleName: "Vessel Master",
       designation: "MASTER",
       officeName: null,
       vesselUuid: "vessel-uuid-1",
@@ -123,6 +127,13 @@ describe("PromotionChecklistForm save error surfacing, cache update, dirty close
       verifierCrewUuid: "master-crew-1",
       onboardVerifierName: "Capt. Vikram Master",
       verifierTenureKey: "master-assign-1",
+      onboardHolders: [
+        {
+          assignUuid: "master-assign-1",
+          crewUuid: "master-crew-1",
+          fullName: "Capt. Vikram Master",
+        },
+      ],
     });
     sessionStorage.setItem("crewUserName", "Capt. Vikram Master");
     sessionStorage.setItem("crewDesignation", "MASTER");
@@ -172,7 +183,7 @@ describe("PromotionChecklistForm save error surfacing, cache update, dirty close
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("sends expectedChecklistVersion without mutating legacy comments and updates React Query cache before closing on 200", async () => {
+  it("sends expectedChecklistVersion without mutating legacy comments, refreshes from server, shows Saved toast, and stays open on 200", async () => {
     const updatedReview = {
       id: 67,
       reviewUuid: "review-uuid-1",
@@ -195,8 +206,14 @@ describe("PromotionChecklistForm save error surfacing, cache update, dirty close
     fireEvent.click(screen.getByTestId("button-save-checklist"));
 
     await waitFor(() => {
-      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Saved",
+        }),
+      );
     });
+    // Save keeps the checklist open; closing is via X
+    expect(onClose).not.toHaveBeenCalled();
 
     expect(mockedApiRequest).toHaveBeenCalledTimes(1);
     const [, url, body] = mockedApiRequest.mock.calls[0] as [string, string, any];
@@ -213,8 +230,12 @@ describe("PromotionChecklistForm save error surfacing, cache update, dirty close
       date: "10 Apr 26",
     });
 
-    // React Query cache updated immediately from save response before closing
+    // React Query cache updated immediately from save response
     expect(queryClient.getQueryData(reviewKey)).toEqual(updatedReview);
+
+    // Closing via X after a clean save closes immediately without unsaved-changes dialog
+    fireEvent.click(screen.getByTestId("button-close-checklist"));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("warns via an in-app confirmation dialog before closing when there are unsaved checklist changes", async () => {
@@ -243,5 +264,114 @@ describe("PromotionChecklistForm save error surfacing, cache update, dirty close
     expect((screen.getByTestId("button-comment-B1.1") as HTMLButtonElement).disabled).toBe(true);
     const checkbox = screen.getByTestId("checkbox-completed-B1.1") as HTMLButtonElement;
     expect(checkbox.disabled).toBe(true);
+  });
+
+  it("pre-selects single onboard holder in A4 dropdown and renders cancel × inline on the same verification line", async () => {
+    renderChecklist();
+
+    // Dropdown shown (not free-text input) and pre-selected with single holder
+    const trigger = screen.getByTestId("select-verifier-name");
+    expect(trigger.textContent).toContain("Capt. Vikram Master");
+    expect(screen.queryByTestId("input-verifier-name")).toBeNull();
+
+    // Verify B1.1 -> verification line contains cancel × directly inline inside verification-line-*
+    fireEvent.click(screen.getByTestId("button-verify-B1.1"));
+    const cancelBtn = await screen.findByLabelText("Cancel your verification");
+    const verLine = cancelBtn.closest('[data-testid^="verification-line-"]');
+    expect(verLine).not.toBeNull();
+    expect(verLine!.textContent).toContain("Verified by: Capt. Vikram Master, MASTER, MV Test");
+    expect(screen.getByTestId("badge-verified-B1.1").textContent).toBe("2");
+  });
+
+  it("supports two onboard holders during handover overlap (counted separately) and free-text no_match fallback when none onboard", async () => {
+    // 1. Handover overlap: 2 Masters onboard -> Verify disabled until one is chosen
+    queryClient.setQueryData(["/api/v2/promotions/verifier-context/review-uuid-1"], {
+      userType: "Ship",
+      rawUserType: "Ship",
+      verifierUserUuid: "user-master-1",
+      verifierLogin: "master@vessel.local",
+      roleId: "role-master",
+      roleName: "Vessel Master",
+      designation: "MASTER",
+      officeName: null,
+      vesselUuid: "vessel-uuid-1",
+      vesselName: "MV Test",
+      seafarerAssignmentUuid: "seafarer-assign-1",
+      onboardMatchStatus: "matched",
+      verifierAssignmentUuid: null,
+      verifierCrewUuid: null,
+      onboardVerifierName: null,
+      verifierTenureKey: null,
+      onboardHolders: [
+        { assignUuid: "master-assign-1", crewUuid: "master-crew-1", fullName: "Rajesh Sharma" },
+        { assignUuid: "master-assign-2", crewUuid: "master-crew-2", fullName: "Vikram Nair" },
+      ],
+    });
+
+    const { unmount } = renderChecklist();
+    expect((screen.getByTestId("button-verify-B1.1") as HTMLButtonElement).disabled).toBe(true);
+
+    const openSelect = (el: HTMLElement) => {
+      if (!(el as any).hasPointerCapture) (el as any).hasPointerCapture = () => false;
+      if (!(el as any).setPointerCapture) (el as any).setPointerCapture = () => {};
+      if (!(el as any).releasePointerCapture) (el as any).releasePointerCapture = () => {};
+      if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
+      el.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          ctrlKey: false,
+          pointerType: "mouse",
+        }),
+      );
+    };
+
+    // Select holder 1
+    openSelect(screen.getByTestId("select-verifier-name"));
+    fireEvent.click(await screen.findByTestId("option-verifier-master-assign-1"));
+    expect((screen.getByTestId("button-verify-B1.1") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByTestId("button-verify-B1.1"));
+    expect(screen.getByTestId("badge-verified-B1.1").textContent).toBe("2");
+    // Same holder cannot verify again
+    expect((screen.getByTestId("button-verify-B1.1") as HTMLButtonElement).disabled).toBe(true);
+
+    // Switch dropdown to holder 2 -> enabled and counted separately
+    openSelect(screen.getByTestId("select-verifier-name"));
+    fireEvent.click(await screen.findByTestId("option-verifier-master-assign-2"));
+    expect((screen.getByTestId("button-verify-B1.1") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByTestId("button-verify-B1.1"));
+    expect(screen.getByTestId("badge-verified-B1.1").textContent).toBe("3");
+    unmount();
+
+    // 2. No holder onboard -> falls back to free-text input recorded as no_match
+    queryClient.setQueryData(["/api/v2/promotions/verifier-context/review-uuid-1"], {
+      userType: "Ship",
+      rawUserType: "Ship",
+      verifierUserUuid: "user-master-1",
+      verifierLogin: "master@vessel.local",
+      roleId: "role-master",
+      roleName: "Vessel Master",
+      designation: "MASTER",
+      officeName: null,
+      vesselUuid: "vessel-uuid-1",
+      vesselName: "MV Test",
+      seafarerAssignmentUuid: "seafarer-assign-1",
+      onboardMatchStatus: "no_match",
+      verifierAssignmentUuid: null,
+      verifierCrewUuid: null,
+      onboardVerifierName: null,
+      verifierTenureKey: "ship-no-match:vessel-uuid-1",
+      onboardHolders: [],
+    });
+
+    renderChecklist();
+    expect(screen.queryByTestId("select-verifier-name")).toBeNull();
+    const input = screen.getByTestId("input-verifier-name") as HTMLInputElement;
+    expect((screen.getByTestId("button-verify-B1.1") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(input, { target: { value: "Relief Master" } });
+    expect((screen.getByTestId("button-verify-B1.1") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByTestId("button-verify-B1.1"));
+    expect(screen.getByTestId("badge-verified-B1.1").textContent).toBe("2");
   });
 });
