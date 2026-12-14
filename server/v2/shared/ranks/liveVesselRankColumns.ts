@@ -47,7 +47,7 @@ export const liveRotationArchiveColumns = {
  */
 export const liveOilMajorRuleColumns = {
   ...getTableColumns(oilMajorRules),
-  rules: sql<string>`rank_rules_current(${oilMajorRules.rules})`,
+  rules: sql<string>`rank_rules_current(${oilMajorRules.rules}::text)`,
 };
 
 /** Live rank name expressions for explicit field lists. */
