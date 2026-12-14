@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Info, Plus, Edit, Trash2, ChevronDown } from 'lucide-react';
 import { z } from 'zod';
 import { PromotionChecklistForm } from './PromotionChecklistForm';
+import { extractPromotionErrorMessage } from './promotionErrorUtils';
 import { TrainingCourseSelectionDialog } from '@/modules/crew-pool/TrainingCourseSelectionDialog';
 import type { TrainingCourseTemplate } from '@/utils/data/trainingCourseTemplates';
 import type { Form, RankGroup, CrewDashboardSummary, PromotionReview } from '@shared/schema';
@@ -307,7 +308,10 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
       const isSubmit = variables.action === 'submit-b' || variables.action === 'submit-c';
       toast({
         title: isSubmit ? "Submit Failed" : "Save Failed",
-        description: error.message || (isSubmit ? "Failed to submit" : "Failed to save draft"),
+        description: extractPromotionErrorMessage(
+          error,
+          isSubmit ? "Failed to submit" : "Failed to save draft",
+        ),
         variant: "destructive",
       });
     },
@@ -1114,34 +1118,70 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
     const shouldDowngradeFromInProgress = existingStatusNormalized === 'in_progress';
     const sendStatusAsDraft = !isExistingReview || shouldDowngradeFromInProgress;
 
+    const canWriteA2 =
+      !isExistingReview ||
+      sectionRights.A2.create ||
+      sectionRights.A2.edit ||
+      sectionRights.A2.delete;
+    const canWriteA3 =
+      !isExistingReview ||
+      sectionRights.A3.create ||
+      sectionRights.A3.edit ||
+      sectionRights.A3.delete;
+    const canWriteA4 =
+      !isExistingReview ||
+      sectionRights.A4.create ||
+      sectionRights.A4.edit ||
+      sectionRights.A4.delete;
+    const canWriteB =
+      !isShipUser &&
+      (!isExistingReview ||
+        sectionRights.B.create ||
+        sectionRights.B.edit ||
+        sectionRights.B.delete);
+    const canWriteC = !isShipUser && (!isExistingReview || sectionRights.C.edit);
+
+    const sendA2 = includeA && canWriteA2;
+    const sendA3 = includeA && canWriteA3;
+    const sendA4 = includeA && canWriteA4;
+    const sendAnyAComments = includeA && (canWriteA2 || canWriteA3 || canWriteA4);
+    const sendB = includeB && canWriteB;
+    const sendC = includeC && canWriteC;
+
     return {
       crewMemberId: promotionData?.crewMemberId,
       promotionToRank: promotionData?.promotionToRank,
       ...(sendStatusAsDraft ? { status: 'draft' } : {}),
-      selectedVesselTypeForA2_3b: includeA ? (selectedVesselTypeForA2_3b || null) : undefined,
-      criteriaVerifiedStatus: includeA ? JSON.stringify(criteriaVerifiedStatus) : undefined,
-      criteriaMeetsStatus: includeA ? JSON.stringify(criteriaMeetsStatus) : undefined,
-      cesTestsData: includeA ? JSON.stringify(cesTests) : undefined,
-      criteriaComments: includeA ? JSON.stringify({ ...criteriaComments, a3: trainingComments, a4: commentsRef.current.filter(c => c.text?.trim()) }) : undefined,
-      trainingNeeds: includeA ? JSON.stringify(trainingNeeds) : undefined,
-      partANotes: includeA ? (formData.partANotes || null) : undefined,
-      approvalData: includeB ? JSON.stringify(approvers) : undefined as string | undefined,
-      selectedApproversForSubmission: includeB ? JSON.stringify(selectedApproversForSubmission) : undefined as string | undefined,
-      b2VesselTypes: includeB ? vesselTypes : undefined,
-      b2FleetGroups: includeB ? vesselClasses : undefined,
-      partBNotes: includeB ? (formData.partBNotes || null) : undefined,
-      promotionConfirmed: includeB ? promotionConfirmed : undefined,
-      promotionTiming: includeB ? promotionTiming : undefined,
-      selectedPosition: includeC
+      selectedVesselTypeForA2_3b: sendA2 ? (selectedVesselTypeForA2_3b || null) : undefined,
+      criteriaVerifiedStatus: sendA2 ? JSON.stringify(criteriaVerifiedStatus) : undefined,
+      criteriaMeetsStatus: sendA2 ? JSON.stringify(criteriaMeetsStatus) : undefined,
+      cesTestsData: sendA2 ? JSON.stringify(cesTests) : undefined,
+      criteriaComments: sendAnyAComments
+        ? JSON.stringify({
+            ...criteriaComments,
+            a3: trainingComments,
+            a4: commentsRef.current.filter(c => c.text?.trim()),
+          })
+        : undefined,
+      trainingNeeds: sendA3 ? JSON.stringify(trainingNeeds) : undefined,
+      partANotes: sendA4 ? (formData.partANotes || null) : undefined,
+      approvalData: sendB ? JSON.stringify(approvers) : undefined as string | undefined,
+      selectedApproversForSubmission: sendB ? JSON.stringify(selectedApproversForSubmission) : undefined as string | undefined,
+      b2VesselTypes: sendB ? vesselTypes : undefined,
+      b2FleetGroups: sendB ? vesselClasses : undefined,
+      partBNotes: sendB ? (formData.partBNotes || null) : undefined,
+      promotionConfirmed: sendB ? promotionConfirmed : undefined,
+      promotionTiming: sendB ? promotionTiming : undefined,
+      selectedPosition: sendC
         ? (isOnboardPromotion && selectedPosition
           ? selectedPosition
           : null)
         : undefined,
-      vesselAssigned: includeC ? vesselAssigned : undefined,
-      promotionDate: includeC ? promotionDate : undefined,
-      partCNotes: includeC ? (formData.partCNotes || null) : undefined,
+      vesselAssigned: sendC ? vesselAssigned : undefined,
+      promotionDate: sendC ? promotionDate : undefined,
+      partCNotes: sendC ? (formData.partCNotes || null) : undefined,
     };
-  }, [criteriaData, cesTests, criteriaComments, trainingComments, trainingNeeds, approvers, promotionConfirmed, vesselAssigned, promotionDate, promotionTiming, selectedPosition, isOnboardPromotion, selectedVesselTypeForA2_3b, promotionData, selectedApproversForSubmission, existingReviewData, vesselTypes, vesselClasses, effectiveReviewUuid]);
+  }, [criteriaData, cesTests, criteriaComments, trainingComments, trainingNeeds, approvers, promotionConfirmed, vesselAssigned, promotionDate, promotionTiming, selectedPosition, isOnboardPromotion, selectedVesselTypeForA2_3b, promotionData, selectedApproversForSubmission, existingReviewData, vesselTypes, vesselClasses, effectiveReviewUuid, sectionRights, isShipUser]);
 
   const validateTrainingNames = useCallback(() => {
     const hasBlankTrainingName = trainingNeeds.some(t => !t.training?.trim());
@@ -1161,38 +1201,42 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
       return;
     }
     const reviewData = collectFormData({
-      partANotes: '',
-      partBNotes: '',
-      partCNotes: '',
+      partANotes: existingReviewData?.partANotes ?? '',
+      partBNotes: existingReviewData?.partBNotes ?? '',
+      partCNotes: existingReviewData?.partCNotes ?? '',
     }, 'a');
     const approversToPersist = approvers.filter(a => a.approver?.trim());
-    if (approversToPersist.length > 0 || selectedApproversForSubmission.length > 0) {
+    if (
+      !isShipUser &&
+      (sectionRights.B.create || sectionRights.B.edit || sectionRights.B.delete || sectionRights.A4.edit) &&
+      (approversToPersist.length > 0 || selectedApproversForSubmission.length > 0)
+    ) {
       reviewData.approvalData = JSON.stringify(approversToPersist);
       reviewData.selectedApproversForSubmission = JSON.stringify(selectedApproversForSubmission);
     }
     if (!validateDatePayload(reviewData)) return;
     saveMutation.mutate({ data: reviewData, action: 'draft' });
-  }, [validateDatePayload, collectFormData, saveMutation, validateTrainingNames, approvers, selectedApproversForSubmission]);
+  }, [validateDatePayload, collectFormData, saveMutation, validateTrainingNames, approvers, selectedApproversForSubmission, existingReviewData, isShipUser, sectionRights]);
 
   const handleSaveDraftB = useCallback(() => {
     const reviewData = collectFormData({
-      partANotes: '',
-      partBNotes: '',
-      partCNotes: '',
+      partANotes: existingReviewData?.partANotes ?? '',
+      partBNotes: existingReviewData?.partBNotes ?? '',
+      partCNotes: existingReviewData?.partCNotes ?? '',
     }, 'b');
     if (!validateDatePayload(reviewData)) return;
     saveMutation.mutate({ data: reviewData, action: 'draft' });
-  }, [validateDatePayload, collectFormData, saveMutation]);
+  }, [validateDatePayload, collectFormData, saveMutation, existingReviewData]);
 
   const handleSaveDraftC = useCallback(() => {
     const reviewData = collectFormData({
-      partANotes: '',
-      partBNotes: '',
-      partCNotes: '',
+      partANotes: existingReviewData?.partANotes ?? '',
+      partBNotes: existingReviewData?.partBNotes ?? '',
+      partCNotes: existingReviewData?.partCNotes ?? '',
     }, 'c');
     if (!validateDatePayload(reviewData)) return;
     saveMutation.mutate({ data: reviewData, action: 'draft' });
-  }, [validateDatePayload, collectFormData, saveMutation]);
+  }, [validateDatePayload, collectFormData, saveMutation, existingReviewData]);
 
   const handleSubmitPartB = useCallback(() => {
     const partAStatusNorm = ((existingReviewData as any)?.status || 'draft').toString().trim().toLowerCase();
@@ -1231,9 +1275,9 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
       return;
     }
     const reviewData = collectFormData({
-      partANotes: '',
-      partBNotes: '',
-      partCNotes: '',
+      partANotes: existingReviewData?.partANotes ?? '',
+      partBNotes: existingReviewData?.partBNotes ?? '',
+      partCNotes: existingReviewData?.partCNotes ?? '',
     }, 'b');
     reviewData.status = 'approved';
     if (!validateDatePayload(reviewData)) return;
@@ -1296,9 +1340,9 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
       return;
     }
     const reviewData = collectFormData({
-      partANotes: '',
-      partBNotes: '',
-      partCNotes: '',
+      partANotes: existingReviewData?.partANotes ?? '',
+      partBNotes: existingReviewData?.partBNotes ?? '',
+      partCNotes: existingReviewData?.partCNotes ?? '',
     }, 'c');
     reviewData.status = 'completed';
     if (!validateDatePayload(reviewData)) return;
@@ -1669,9 +1713,9 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
     const mergedApprovers: Approver[] = [...newApprovers, ...preservedNonPartA];
 
     const reviewData = collectFormData({
-      partANotes: '',
-      partBNotes: '',
-      partCNotes: '',
+      partANotes: existingReviewData?.partANotes ?? '',
+      partBNotes: existingReviewData?.partBNotes ?? '',
+      partCNotes: existingReviewData?.partCNotes ?? '',
     }, 'a');
     
     reviewData.approvalData = JSON.stringify(mergedApprovers);
@@ -1711,7 +1755,7 @@ export const PromotionReviewForm: React.FC<PromotionReviewFormProps> = ({
       .catch((error: any) => {
         toast({
           title: "Submission Failed",
-          description: error.message || "Failed to submit for approval",
+          description: extractPromotionErrorMessage(error, "Failed to submit for approval"),
           variant: "destructive",
         });
       })

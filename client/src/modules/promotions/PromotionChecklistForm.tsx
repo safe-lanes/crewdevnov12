@@ -27,6 +27,7 @@ import { usePermissions } from '@/contexts/PermissionsContext';
 import { z } from 'zod';
 import type { PromotionA2Config } from '@shared/schema';
 import { calculateChecklistProgress } from './checklistProgressUtils';
+import { extractPromotionErrorMessage } from './promotionErrorUtils';
 
 interface PromotionData {
   crewMemberId: string;
@@ -115,26 +116,6 @@ interface PromotionChecklistFormProps {
   existingChecklistData?: string | null;
   existingChecklistVersion?: string | null;
   isLocked?: boolean;
-}
-
-function extractChecklistSaveErrorMessage(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error ?? '');
-  const jsonStart = raw.indexOf('{');
-  if (jsonStart >= 0) {
-    try {
-      const parsed = JSON.parse(raw.slice(jsonStart));
-      if (typeof parsed?.message === 'string' && parsed.message.trim()) {
-        return parsed.message.trim();
-      }
-      if (typeof parsed?.error === 'string' && parsed.error.trim()) {
-        return parsed.error.trim();
-      }
-    } catch {
-      // fall through to raw message
-    }
-  }
-  const stripped = raw.replace(/^\d{3}:\s*/, '').trim();
-  return stripped || 'Failed to save checklist progress. Please try again.';
 }
 
 function matchesVerificationPlaceholder(comment: ChecklistComment, verificationId: string): boolean {
@@ -417,7 +398,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
       console.error('Failed to save checklist progress:', error);
       toast({
         title: 'Save failed',
-        description: extractChecklistSaveErrorMessage(error),
+        description: extractPromotionErrorMessage(error, 'Failed to save checklist progress. Please try again.'),
         variant: 'destructive',
       });
     } finally {

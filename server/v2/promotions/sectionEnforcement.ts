@@ -168,6 +168,17 @@ function normalizeChecklistCommentComparable(c: Record<string, any>) {
   };
 }
 
+function normalizeCriteriaVerifiedMap(obj: Record<string, any>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(obj || {})) {
+    const val = normStr(v);
+    if (val !== "") {
+      out[k] = val;
+    }
+  }
+  return out;
+}
+
 function attachmentKey(a: Record<string, any>): string {
   return normStr(a?.attUuid || a?.id);
 }
@@ -367,16 +378,39 @@ export function enforceAndMergePromotionWrite(
     }
   }
 
-  for (const field of ["criteriaVerifiedStatus", "criteriaMeetsStatus"] as const) {
-    if (incoming[field] !== undefined) {
-      const storedObj = parseJsonSafe<Record<string, any>>(existing?.[field], {});
-      const incObj = parseJsonSafe<Record<string, any>>(incoming[field], {});
+  if (incoming.criteriaVerifiedStatus !== undefined) {
+    const storedObj = parseJsonSafe<Record<string, any>>(existing?.criteriaVerifiedStatus, {});
+    const incObj = parseJsonSafe<Record<string, any>>(incoming.criteriaVerifiedStatus, {});
+    const isRedactedEcho = !isCreate && !actor.sections.A2.view && Object.keys(incObj).length === 0;
+    if (
+      !isRedactedEcho &&
+      !canonicalEq(normalizeCriteriaVerifiedMap(storedObj), normalizeCriteriaVerifiedMap(incObj))
+    ) {
+      if (!(actor.sections.A2.edit || (isCreate && actor.sections.A2.create))) {
+        throw new PromotionsAccessError(403, "You do not have permission to edit A2 Minimum Promotion Criteria.");
+      }
+      merged.criteriaVerifiedStatus =
+        typeof incoming.criteriaVerifiedStatus === "string"
+          ? incoming.criteriaVerifiedStatus
+          : JSON.stringify(incObj);
+    }
+  }
+
+  // criteriaMeetsStatus is browser-derived from live DB checks (age, sea service, appraisals,
+  // checklist %, and parent-row rollups) rather than a user-editable control. Only persist it
+  // when the actor is authorized to write A2; for A2 View-only actors, preserve the stored value
+  // untouched so shifted calculated values never trigger a false 403 on A3/A4 saves.
+  if (incoming.criteriaMeetsStatus !== undefined) {
+    const canWriteA2 = actor.sections.A2.edit || (isCreate && actor.sections.A2.create);
+    if (canWriteA2) {
+      const storedObj = parseJsonSafe<Record<string, any>>(existing?.criteriaMeetsStatus, {});
+      const incObj = parseJsonSafe<Record<string, any>>(incoming.criteriaMeetsStatus, {});
       const isRedactedEcho = !isCreate && !actor.sections.A2.view && Object.keys(incObj).length === 0;
       if (!isRedactedEcho && !canonicalEq(storedObj, incObj)) {
-        if (!(actor.sections.A2.edit || (isCreate && actor.sections.A2.create))) {
-          throw new PromotionsAccessError(403, "You do not have permission to edit A2 Minimum Promotion Criteria.");
-        }
-        merged[field] = typeof incoming[field] === "string" ? incoming[field] : JSON.stringify(incObj);
+        merged.criteriaMeetsStatus =
+          typeof incoming.criteriaMeetsStatus === "string"
+            ? incoming.criteriaMeetsStatus
+            : JSON.stringify(incObj);
       }
     }
   }
