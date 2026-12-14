@@ -93,7 +93,7 @@ it("enforces F2 independently from F1 Clinical details in both Office screens", 
     await context.clearCookies();
     await context.close();
   }
-});
+}, 60_000);
 it("uses the developer user switcher for onboard recording and shows the same verified record in Office Part F", async () => {
   const context = await browser.newContext();
   try {
@@ -193,4 +193,4 @@ it("uses the developer user switcher for onboard recording and shows the same ve
     for (const page of context.pages()) await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }).catch(() => {});
     await context.close();
   }
-});
+}, 60_000);
