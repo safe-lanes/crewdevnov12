@@ -110,6 +110,20 @@ describe("PromotionChecklistForm save error surfacing, cache update, dirty close
   beforeEach(() => {
     vi.clearAllMocks();
     queryClient.clear();
+    queryClient.setQueryData(["/api/v2/promotions/verifier-context/review-uuid-1"], {
+      userType: "Ship",
+      userUuid: "user-master-1",
+      designation: "MASTER",
+      officeName: null,
+      vesselUuid: "vessel-uuid-1",
+      vesselName: "MV Test",
+      seafarerAssignmentUuid: "seafarer-assign-1",
+      onboardMatchStatus: "matched",
+      verifierAssignmentUuid: "master-assign-1",
+      verifierCrewUuid: "master-crew-1",
+      onboardVerifierName: "Capt. Vikram Master",
+      verifierTenureKey: "master-assign-1",
+    });
     sessionStorage.setItem("crewUserName", "Capt. Vikram Master");
     sessionStorage.setItem("crewDesignation", "MASTER");
   });

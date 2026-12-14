@@ -265,6 +265,19 @@ beforeAll(async () => {
     sort_order: 0,
     is_deleted: false,
   });
+  await insert("promo_checklist_progress_v2", {
+    cp_uuid: randomUUID(),
+    review_uuid: reviewUuid,
+    section_id: "B1",
+    assessment_point_id: "B1.2",
+    section_title: "Leadership & Crew Management",
+    assessment_point_text: "Demonstrates safe bridge watchkeeping supervision",
+    completed: false,
+    verifications_data: JSON.stringify([]),
+    comments_data: JSON.stringify([]),
+    sort_order: 1,
+    is_deleted: false,
+  });
 
   // Review 2: Locked submitted review (is_lock_form = true)
   await insert("promotion_reviews_v2", {
@@ -376,15 +389,15 @@ describe("Promotions checklist save safety, concurrency, and lock enforcement", 
     expect(suptLoad.status).toBe(200);
     expect(masterLoad.body.checklistVersion).toBe(suptLoad.body.checklistVersion);
 
-    // Master saves a new verification + comment first
+    // Master saves a new verification + comment on B1.2 first (Master already verified B1.1 in the previous test)
     const masterPayload = JSON.parse(masterLoad.body.checklistProgressData);
-    masterPayload.sections[0].assessmentPoints[0].verifications.push({
+    masterPayload.sections[0].assessmentPoints[1].verifications.push({
       id: "verify-master-2",
       verifierName: "Capt. Vikram Master",
       rank: "MASTER",
       date: "14 Dec 26",
     });
-    masterPayload.sections[0].assessmentPoints[0].comments.push({
+    masterPayload.sections[0].assessmentPoints[1].comments.push({
       id: "comment-master-2",
       userName: "Capt. Vikram Master",
       rank: "MASTER",
@@ -400,7 +413,7 @@ describe("Promotions checklist save safety, concurrency, and lock enforcement", 
 
     // Superintendent (who has Verify Delete + Completed Edit) saves from stale snapshot -> must be refused with 409
     const stalePayload = JSON.parse(suptLoad.body.checklistProgressData);
-    stalePayload.sections[0].assessmentPoints[0].comments.push({
+    stalePayload.sections[0].assessmentPoints[1].comments.push({
       id: "comment-supt-stale",
       userName: "Capt. Rohan Superintendent",
       rank: "Marine Superintendent",
@@ -417,7 +430,7 @@ describe("Promotions checklist save safety, concurrency, and lock enforcement", 
 
     // Verify Master's verification & comment remain untouched in DB
     const verifyLoad = await master.get(`/api/v2/promotions/reviews/by-uuid/${reviewUuid}`);
-    const latestPoint = JSON.parse(verifyLoad.body.checklistProgressData).sections[0].assessmentPoints[0];
+    const latestPoint = JSON.parse(verifyLoad.body.checklistProgressData).sections[0].assessmentPoints[1];
     expect(latestPoint.verifications.some((v: any) => v.id === "verify-master-2")).toBe(true);
     expect(latestPoint.comments.some((c: any) => c.id === "comment-master-2")).toBe(true);
     expect(latestPoint.comments.some((c: any) => c.id === "comment-supt-stale")).toBe(false);
@@ -443,11 +456,11 @@ describe("Promotions checklist save safety, concurrency, and lock enforcement", 
     const afterA2 = await master.get(`/api/v2/promotions/reviews/by-uuid/${reviewUuid}`);
     expect(afterA2.status).toBe(200);
     expect(JSON.parse(afterA2.body.criteriaVerifiedStatus)).toMatchObject({ "a2.1": "yes" });
-    const pt = JSON.parse(afterA2.body.checklistProgressData).sections[0].assessmentPoints[0];
-    expect(pt.verifications.some((v: any) => v.id === "verify-master-1")).toBe(true);
-    expect(pt.verifications.some((v: any) => v.id === "verify-master-2")).toBe(true);
-    expect(pt.comments.some((c: any) => c.id === "comment-master-1")).toBe(true);
-    expect(pt.comments.some((c: any) => c.id === "comment-master-2")).toBe(true);
+    const pts = JSON.parse(afterA2.body.checklistProgressData).sections[0].assessmentPoints;
+    expect(pts[0].verifications.some((v: any) => v.id === "verify-master-1")).toBe(true);
+    expect(pts[1].verifications.some((v: any) => v.id === "verify-master-2")).toBe(true);
+    expect(pts[0].comments.some((c: any) => c.id === "comment-master-1")).toBe(true);
+    expect(pts[1].comments.some((c: any) => c.id === "comment-master-2")).toBe(true);
   });
 
   it("refuses checklist edits with 403 when the review is locked (isLockForm=true on submitted/approved/completed)", async () => {
