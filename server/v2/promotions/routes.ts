@@ -50,6 +50,7 @@ router.get("/company-trainings", requirePromotionsView, (req, res) => controller
 router.get("/vessel-ranks/:vesselUuid", requirePromotionsView, (req, res) => controller.getVesselRanks(req, res));
 router.get("/reviews", requirePromotionsOrDashboardView, (req, res) => controller.getAllReviews(req, res));
 router.get("/reviews/by-uuid/:reviewUuid", requirePromotionsView, (req, res) => controller.getReviewByUuid(req, res));
+router.get("/reviews/:reviewUuid/verifier-context", requirePromotionsView, (req, res) => controller.getVerifierContext(req, res));
 router.get("/reviews/by-id/:id", requirePromotionsView, (req, res) => controller.getReviewById(req, res));
 router.get("/reviews/crew/:crewMemberId", requirePromotionsView, (req, res) => controller.getReviewsByCrewMember(req, res));
 router.get("/reviews/crew/:crewMemberId/rank/:promotionToRank", requirePromotionsView, (req, res) => controller.getReviewByCrewAndRank(req, res));

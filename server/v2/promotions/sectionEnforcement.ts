@@ -3,11 +3,30 @@ import type {
   PromotionReviewSectionViewStatus,
 } from "../../../shared/promotion-section-permissions";
 import {
+  canCancelVerification,
+  isDuplicateVerification,
+  isLegacyVerification,
+  type ChecklistVerificationRecord,
+  type VerifierContext,
+} from "../../../shared/v2/promotions/verificationUtils";
+import {
   PromotionsAccessError,
   assertNoShipPartBOrPartCWrites,
   isApprovalDataPartAOnlyChange,
   type PromotionsActorPermissions,
 } from "./accessControl";
+
+const MONTH_SHORT = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+function formatVerificationDateUtc(d: Date): string {
+  const dd = String(d.getUTCDate()).padStart(2, "0");
+  const mmm = MONTH_SHORT[d.getUTCMonth()];
+  const yyyy = d.getUTCFullYear();
+  return `${dd}-${mmm}-${yyyy}`;
+}
 
 function parseJsonSafe<T>(raw: unknown, fallback: T): T {
   if (raw === undefined || raw === null || raw === "") return fallback;
@@ -328,6 +347,7 @@ export function enforceAndMergePromotionWrite(
   existing: Record<string, any> | null,
   incoming: Record<string, any>,
   actor: PromotionsActorPermissions,
+  verifierContext?: VerifierContext | null,
 ): Record<string, any> {
   const isCreate = existing === null;
   if (actor.isShipUser) {
@@ -759,6 +779,7 @@ export function enforceAndMergePromotionWrite(
         incSections,
         incChecklist?.progress ?? storedChecklist?.progress,
         actor,
+        verifierContext ?? null,
       );
       if (mergedChecklist.changed && !isCreate && isReviewChecklistLocked(existing)) {
         throw new PromotionsAccessError(
@@ -780,6 +801,7 @@ function mergeAndEnforceChecklistPointByPoint(
   incSections: Array<Record<string, any>>,
   progressMeta: any,
   actor: PromotionsActorPermissions,
+  verifierContext: VerifierContext | null,
 ): { changed: boolean; payload: Record<string, any> } {
   // Index stored sections and points so untouched stored points are NEVER dropped.
   const sectionOrder: string[] = [];
@@ -926,6 +948,7 @@ function mergeAndEnforceChecklistPointByPoint(
       let mergedVerifications = storedVers;
       const addedVerificationIds = new Set<string>();
       const removedVerificationIds = new Set<string>();
+      const stampedAddedVerifications = new Map<string, ChecklistVerificationRecord>();
 
       if (!actor.checklist.verify.view) {
         if (incVers.length > 0) {
@@ -938,25 +961,8 @@ function mergeAndEnforceChecklistPointByPoint(
         const storedVerMap = new Map(storedVers.map((v) => [normStr(v?.id), v]));
         const incVerMap = new Map(incVers.map((v) => [normStr(v?.id), v]));
 
-        for (const [vid, incV] of incVerMap.entries()) {
-          const prevV = storedVerMap.get(vid);
-          if (!prevV) {
-            if (!actor.checklist.verify.create) {
-              throw new PromotionsAccessError(
-                403,
-                "You do not have permission to verify checklist points.",
-              );
-            }
-            if (vid) addedVerificationIds.add(vid);
-            anyChanged = true;
-          } else if (!canonicalEq(normalizeVerification(prevV), normalizeVerification(incV))) {
-            throw new PromotionsAccessError(
-              403,
-              "Checklist verifications cannot be edited in place.",
-            );
-          }
-        }
-        for (const vid of storedVerMap.keys()) {
+        // Validate removals first so cancel checks run cleanly.
+        for (const [vid, prevV] of storedVerMap.entries()) {
           if (!incVerMap.has(vid)) {
             if (!actor.checklist.verify.delete) {
               throw new PromotionsAccessError(
@@ -964,12 +970,162 @@ function mergeAndEnforceChecklistPointByPoint(
                 "You do not have permission to cancel checklist verifications.",
               );
             }
+            if (isLegacyVerification(prevV)) {
+              throw new PromotionsAccessError(
+                403,
+                "Legacy verifications recorded before login tracking cannot be cancelled.",
+              );
+            }
+            const cancelAllowed = verifierContext
+              ? canCancelVerification(prevV, verifierContext)
+              : Boolean(
+                  actor.actorUuid &&
+                    normStr(prevV?.verifierUserUuid) === normStr(actor.actorUuid),
+                );
+            if (!cancelAllowed) {
+              throw new PromotionsAccessError(
+                403,
+                "You can only cancel your own verifications from your current tenure.",
+              );
+            }
             if (vid) removedVerificationIds.add(vid);
             anyChanged = true;
           }
         }
+
+        // Start with surviving stored verifications (preserving stored provenance verbatim).
+        const nextVerifications: Array<Record<string, any>> = [];
+        for (const incV of incVers) {
+          const vid = normStr(incV?.id);
+          const prevV = storedVerMap.get(vid);
+          if (prevV) {
+            if (!canonicalEq(normalizeVerification(prevV), normalizeVerification(incV))) {
+              throw new PromotionsAccessError(
+                403,
+                "Checklist verifications cannot be edited in place.",
+              );
+            }
+            nextVerifications.push(prevV);
+          }
+        }
+
+        // Process newly added verifications: stamp authoritative provenance from session, refuse duplicates.
+        for (const incV of incVers) {
+          const vid = normStr(incV?.id);
+          if (storedVerMap.has(vid)) continue;
+          if (!actor.checklist.verify.create) {
+            throw new PromotionsAccessError(
+              403,
+              "You do not have permission to verify checklist points.",
+            );
+          }
+
+          const now = new Date();
+          const verifiedAt = now.toISOString();
+          const formattedDate = formatVerificationDateUtc(now);
+          let stamped: ChecklistVerificationRecord;
+
+          if (verifierContext) {
+            const isShip = verifierContext.userType === "Ship";
+            const positionLabel =
+              normStr(verifierContext.designation) ||
+              normStr(verifierContext.roleName) ||
+              "Unknown Position";
+
+            let displayName: string;
+            let typedName: string | null = null;
+            let onboardName: string | null = null;
+            let nameDiffers = false;
+
+            if (isShip) {
+              const incomingTyped = normStr(incV?.typedVerifierName ?? incV?.verifierName);
+              onboardName = normStr(verifierContext.onboardVerifierName) || null;
+              typedName = incomingTyped || onboardName;
+              if (!typedName) {
+                throw new PromotionsAccessError(
+                  400,
+                  "Please enter your name in Verifier Information before verifying.",
+                );
+              }
+              displayName = typedName;
+              nameDiffers =
+                verifierContext.onboardMatchStatus === "matched" &&
+                Boolean(onboardName) &&
+                typedName.toLowerCase() !== onboardName!.toLowerCase();
+            } else {
+              displayName =
+                normStr(verifierContext.officeName) ||
+                normStr(verifierContext.verifierLogin) ||
+                "Office User";
+            }
+
+            stamped = {
+              id: vid || `verify-${now.getTime()}`,
+              verifierName: displayName,
+              rank: positionLabel,
+              date: formattedDate,
+              verifierUserUuid: verifierContext.verifierUserUuid,
+              verifierLogin: verifierContext.verifierLogin,
+              verifierUserType: verifierContext.rawUserType,
+              verifierRoleId: verifierContext.roleId,
+              verifierRoleName: verifierContext.roleName,
+              verifierDesignation: verifierContext.designation,
+              vesselUuid: isShip ? verifierContext.vesselUuid : null,
+              vesselName: isShip ? verifierContext.vesselName : null,
+              seafarerAssignmentUuid: verifierContext.seafarerAssignmentUuid,
+              verifiedAt,
+              verifierAssignmentUuid: isShip ? verifierContext.verifierAssignmentUuid : null,
+              verifierCrewUuid: isShip ? verifierContext.verifierCrewUuid : null,
+              onboardVerifierName: isShip ? onboardName : null,
+              typedVerifierName: isShip ? typedName : null,
+              onboardMatchStatus: verifierContext.onboardMatchStatus,
+              nameDiffersFromOnboard: nameDiffers,
+              verifierTenureKey: verifierContext.verifierTenureKey,
+            };
+          } else {
+            // Minimal fallback when called directly in unit tests without DB verifierContext.
+            stamped = {
+              id: vid || `verify-${now.getTime()}`,
+              verifierName: normStr(incV?.verifierName) || "Unknown User",
+              rank: normStr(incV?.rank) || normStr(actor.roleName) || "Unknown Position",
+              date: formattedDate,
+              verifierUserUuid: actor.actorUuid,
+              verifierLogin: actor.actorLogin,
+              verifierUserType: actor.isShipUser ? "Ship" : "Office",
+              verifierRoleId: actor.roleId,
+              verifierRoleName: actor.roleName,
+              verifierDesignation: actor.roleName,
+              vesselUuid: null,
+              vesselName: null,
+              seafarerAssignmentUuid: "between_contracts",
+              verifiedAt,
+              verifierAssignmentUuid: null,
+              verifierCrewUuid: null,
+              onboardVerifierName: null,
+              typedVerifierName: actor.isShipUser ? normStr(incV?.verifierName) || null : null,
+              onboardMatchStatus: actor.isShipUser ? "no_match" : "office",
+              nameDiffersFromOnboard: false,
+              verifierTenureKey: actor.actorUuid,
+            };
+          }
+
+          if (isDuplicateVerification(nextVerifications, stamped)) {
+            throw new PromotionsAccessError(
+              409,
+              "You have already verified this assessment point for the seafarer's current assignment.",
+            );
+          }
+
+          nextVerifications.push(stamped);
+          if (vid) {
+            addedVerificationIds.add(vid);
+            stampedAddedVerifications.set(vid, stamped);
+          }
+          anyChanged = true;
+        }
+
         if (addedVerificationIds.size > 0 || removedVerificationIds.size > 0) {
-          mergedVerifications = incVers;
+          mergedVerifications = nextVerifications;
         }
       }
 
@@ -1010,13 +1166,22 @@ function mergeAndEnforceChecklistPointByPoint(
           );
         }
         for (const c of incComments) {
+          const linkedVid = normStr(c?.verificationId);
           if (
-            normStr(c?.verificationId) &&
-            addedVerificationIds.has(normStr(c?.verificationId)) &&
+            linkedVid &&
+            addedVerificationIds.has(linkedVid) &&
             !normStr(c?.text)
           ) {
+            const stampedVer = stampedAddedVerifications.get(linkedVid);
             mergedComments.push({
               ...c,
+              ...(stampedVer
+                ? {
+                    userName: stampedVer.verifierName,
+                    rank: stampedVer.rank,
+                    date: stampedVer.date,
+                  }
+                : {}),
               authorUserUuid: actor.actorUuid,
               authorLogin: actor.actorLogin,
             });
@@ -1032,9 +1197,10 @@ function mergeAndEnforceChecklistPointByPoint(
           const cid = normStr(incC?.id);
           const prevC = storedCommentMap.get(cid);
           if (!prevC) {
+            const linkedVid = normStr(incC?.verificationId);
             const isEmptyVerificationPlaceholder =
-              Boolean(normStr(incC?.verificationId)) &&
-              addedVerificationIds.has(normStr(incC?.verificationId)) &&
+              Boolean(linkedVid) &&
+              addedVerificationIds.has(linkedVid) &&
               !normStr(incC?.text);
             if (!isEmptyVerificationPlaceholder && !actor.checklist.comments.create) {
               throw new PromotionsAccessError(
@@ -1042,9 +1208,19 @@ function mergeAndEnforceChecklistPointByPoint(
                 "You do not have permission to add checklist comments.",
               );
             }
+            const stampedVer = isEmptyVerificationPlaceholder
+              ? stampedAddedVerifications.get(linkedVid)
+              : undefined;
             // Server always stamps author identity from authenticated login.
             nextComments.push({
               ...incC,
+              ...(stampedVer
+                ? {
+                    userName: stampedVer.verifierName,
+                    rank: stampedVer.rank,
+                    date: stampedVer.date,
+                  }
+                : {}),
               authorUserUuid: actor.actorUuid,
               authorLogin: actor.actorLogin,
             });

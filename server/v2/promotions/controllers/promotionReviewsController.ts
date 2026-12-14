@@ -21,6 +21,7 @@ import {
   enforceAndMergePromotionWrite,
   redactPromotionReviewForActor,
 } from "../sectionEnforcement";
+import { resolveVerifierContext } from "../verifierContextService";
 
 const service = new PromotionReviewsService();
 
@@ -249,19 +250,42 @@ export class PromotionReviewsController {
       await assertShipCrewOnboard(actor, parsed.data.crewMemberId);
       // Actor is always derived from the authenticated login; never trust req.body.auditUserUuid.
       const { auditUserUuid: _ignored, ...cleanPayload } = parsed.data as Record<string, unknown>;
-      const safePayload = enforceAndMergePromotionWrite(null, cleanPayload, actor);
+      const verifierContext =
+        cleanPayload.checklistProgressData !== undefined && typeof cleanPayload.crewMemberId === "string"
+          ? await resolveVerifierContext(getDb(), actor, cleanPayload.crewMemberId)
+          : null;
+      const safePayload = enforceAndMergePromotionWrite(null, cleanPayload, actor, verifierContext);
       const review = await service.createReview({ ...safePayload, auditUserUuid: actor.actorUuid });
       console.log(`[Promotions V2] Created review ${review?.reviewUuid} for crew ${review?.crewMemberId}`);
       res.status(201).json(review ? redactPromotionReviewForActor(review, actor) : review);
     } catch (error) {
       if (error instanceof PromotionsAccessError) {
-        return res.status(error.status).json({ error: "forbidden", message: error.message });
+        const code = error.status === 409 ? "conflict" : error.status === 400 ? "validation_error" : "forbidden";
+        return res.status(error.status).json({ error: code, message: error.message });
       }
       if (error instanceof PromotionGuardError) {
         return res.status(400).json({ error: error.message });
       }
       console.error("[Promotions V2] Failed to create review:", error);
       res.status(500).json({ error: "Failed to create promotion review" });
+    }
+  }
+
+  async getVerifierContext(req: Request, res: Response) {
+    try {
+      const actor = await getActor(req);
+      const { reviewUuid } = req.params;
+      const existing = await service.getReviewByUuid(reviewUuid);
+      if (!existing) return res.status(404).json({ error: "Promotion review not found" });
+      await assertShipCrewOnboard(actor, existing.crewMemberId);
+      const context = await resolveVerifierContext(getDb(), actor, existing.crewMemberId);
+      res.json(context);
+    } catch (error) {
+      if (error instanceof PromotionsAccessError) {
+        return res.status(error.status).json({ error: "forbidden", message: error.message });
+      }
+      console.error("[Promotions V2] Failed to resolve verifier context:", error);
+      res.status(500).json({ error: "Failed to resolve verifier context" });
     }
   }
 
@@ -302,7 +326,16 @@ export class PromotionReviewsController {
             "This checklist was changed by someone else — please reload.",
           );
         }
-        const safePayload = enforceAndMergePromotionWrite(currentExisting, cleanPayload, actor);
+        const verifierContext =
+          cleanPayload.checklistProgressData !== undefined
+            ? await resolveVerifierContext(getDb(), actor, currentExisting.crewMemberId)
+            : null;
+        const safePayload = enforceAndMergePromotionWrite(
+          currentExisting,
+          cleanPayload,
+          actor,
+          verifierContext,
+        );
         if (Object.keys(safePayload).length === 0) {
           return redactPromotionReviewForActor(currentExisting, actor);
         }
@@ -331,7 +364,8 @@ export class PromotionReviewsController {
         return res.status(409).json({ error: "conflict", message: error.message });
       }
       if (error instanceof PromotionsAccessError) {
-        return res.status(error.status).json({ error: "forbidden", message: error.message });
+        const code = error.status === 409 ? "conflict" : error.status === 400 ? "validation_error" : "forbidden";
+        return res.status(error.status).json({ error: code, message: error.message });
       }
       if (error instanceof PromotionGuardError) {
         return res.status(400).json({ error: error.message });

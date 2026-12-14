@@ -139,6 +139,7 @@ export class PromotionsAccessError extends Error {
 
 export interface PromotionsActorPermissions {
   ok: boolean;
+  masterUserId: number | null;
   roleId: string | null;
   roleName: string;
   roleType: string;
@@ -263,6 +264,7 @@ export async function resolvePromotionsActorPermissions(
   if (!resolution.ok) {
     return {
       ok: false,
+      masterUserId: null,
       roleId: null,
       roleName: "",
       roleType: "",
@@ -363,6 +365,7 @@ export async function resolvePromotionsActorPermissions(
 
   return {
     ok: true,
+    masterUserId: role.masterUserId,
     roleId: role.roleId,
     roleName: role.roleName,
     roleType: role.roleType,

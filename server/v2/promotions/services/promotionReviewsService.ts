@@ -26,6 +26,8 @@ import { decodeStoredFile } from "../../shared/serveAttachmentHelper.js";
 import { v4 as uuidv4 } from "uuid";
 import { createHash } from "node:crypto";
 import { getBaseRank } from "../../../../shared/crew-mapping";
+import { calculateChecklistProgress } from "../../../../shared/v2/promotions/verificationUtils";
+import { promotionLookupsService } from "./promotionLookupsService";
 
 export const promotionReviewWritableSchema = z.object({
   crewMemberId: z.string().optional(),
@@ -260,6 +262,85 @@ function groupBy<T>(items: T[], key: (item: T) => string): Record<string, T[]> {
   return result;
 }
 
+interface ChecklistThresholdConfig {
+  minChecklistVerifications: number;
+  minChecklistCompletionPercent: number;
+}
+
+const DEFAULT_CHECKLIST_THRESHOLDS: ChecklistThresholdConfig = {
+  minChecklistVerifications: 1,
+  minChecklistCompletionPercent: 100,
+};
+
+function extractThresholdsFromA2Config(
+  a2Config: Record<string, any> | null | undefined,
+): ChecklistThresholdConfig | null {
+  if (!a2Config || typeof a2Config !== "object") return null;
+  const minVer = Number(a2Config.minChecklistVerifications);
+  const minPct = Number(a2Config.minChecklistCompletionPercent);
+  const hasMinVer = Number.isFinite(minVer) && minVer > 0;
+  const hasMinPct = Number.isFinite(minPct) && minPct > 0;
+  if (!hasMinVer && !hasMinPct) return null;
+  return {
+    minChecklistVerifications: hasMinVer ? minVer : 1,
+    minChecklistCompletionPercent: hasMinPct ? minPct : 100,
+  };
+}
+
+async function resolveChecklistThresholdsForReviews(
+  reviews: PromotionReviewV2[],
+): Promise<Map<string, ChecklistThresholdConfig>> {
+  const result = new Map<string, ChecklistThresholdConfig>();
+  if (reviews.length === 0) return result;
+
+  let baseConfig: Awaited<ReturnType<typeof promotionLookupsService.getRankGroupConfig>> | null = null;
+  try {
+    baseConfig = await promotionLookupsService.getRankGroupConfig();
+  } catch {
+    baseConfig = null;
+  }
+
+  const byRankLower = new Map<string, ChecklistThresholdConfig>();
+  if (baseConfig?.checklistConfigByRank) {
+    for (const [rank, cfg] of Object.entries(baseConfig.checklistConfigByRank)) {
+      byRankLower.set(rank.trim().toLowerCase(), cfg);
+    }
+  }
+
+  const pinnedCache = new Map<number, ChecklistThresholdConfig | null>();
+
+  for (const review of reviews) {
+    let resolved: ChecklistThresholdConfig | null = null;
+    const pinnedVersionId = (review as any).formVersionId;
+    if (typeof pinnedVersionId === "number" && Number.isFinite(pinnedVersionId)) {
+      if (!pinnedCache.has(pinnedVersionId)) {
+        try {
+          const pinnedResp = await promotionLookupsService.getRankGroupConfig(pinnedVersionId);
+          pinnedCache.set(
+            pinnedVersionId,
+            extractThresholdsFromA2Config(pinnedResp?.pinnedA2Config),
+          );
+        } catch {
+          pinnedCache.set(pinnedVersionId, null);
+        }
+      }
+      resolved = pinnedCache.get(pinnedVersionId) ?? null;
+    }
+
+    if (!resolved && review.promotionToRank) {
+      const rankKey = review.promotionToRank.trim();
+      resolved =
+        baseConfig?.checklistConfigByRank?.[rankKey] ??
+        byRankLower.get(rankKey.toLowerCase()) ??
+        null;
+    }
+
+    result.set(review.reviewUuid, resolved ?? DEFAULT_CHECKLIST_THRESHOLDS);
+  }
+
+  return result;
+}
+
 function assembleV1Response(
   review: PromotionReviewV2,
   criteriaStatuses: any[],
@@ -271,6 +352,7 @@ function assembleV1Response(
   checklistProgress: any[],
   suitability: PromoSuitabilityV2 | null = null,
   attachmentsList: any[] = [],
+  checklistThresholds: ChecklistThresholdConfig = DEFAULT_CHECKLIST_THRESHOLDS,
 ) {
   const criteriaVerifiedStatus: Record<string, string> = {};
   const criteriaMeetsStatus: Record<string, string> = {};
@@ -396,26 +478,23 @@ function assembleV1Response(
   }
   const reconstructedSections = Array.from(sectionsMap.values());
 
-  let completedVerifications = 0;
-  let totalPoints = 0;
-  for (const section of reconstructedSections) {
-    for (const point of section.assessmentPoints) {
-      totalPoints++;
-      completedVerifications += Math.min(point.verifications?.length ?? 0, 1);
-    }
-  }
-  const totalRequired = totalPoints;
-  const percentage = totalRequired > 0 ? Math.round((completedVerifications / totalRequired) * 100) : 0;
+  const requiredPerPoint = checklistThresholds.minChecklistVerifications;
+  const thresholdPercent = checklistThresholds.minChecklistCompletionPercent;
+  const progressResult = calculateChecklistProgress(
+    reconstructedSections,
+    requiredPerPoint,
+    thresholdPercent,
+  );
 
   const checklistProgressDataObj = {
     sections: reconstructedSections,
     progress: {
-      percentage,
-      meetsThreshold: percentage >= 100,
-      completedVerifications,
-      totalRequired,
-      thresholdPercent: 100,
-      requiredPerPoint: 1,
+      percentage: progressResult.percentage,
+      meetsThreshold: progressResult.meetsThreshold,
+      completedVerifications: progressResult.completedVerifications,
+      totalRequired: progressResult.totalRequired,
+      thresholdPercent: progressResult.thresholdPercent,
+      requiredPerPoint,
     }
   };
 
@@ -724,6 +803,8 @@ export class PromotionReviewsService {
         );
     }
 
+    const thresholdsByReview = await resolveChecklistThresholdsForReviews(reviews);
+
     return reviews.map(review => assembleV1Response(
       review,
       csMap[review.reviewUuid] || [],
@@ -735,6 +816,7 @@ export class PromotionReviewsService {
       cpMap[review.reviewUuid] || [],
       suitByReview.get(review.reviewUuid) ?? null,
       attachmentsList,
+      thresholdsByReview.get(review.reviewUuid) ?? DEFAULT_CHECKLIST_THRESHOLDS,
     ));
   }
 
@@ -768,7 +850,21 @@ export class PromotionReviewsService {
         );
     }
 
-    return assembleV1Response(review, cs, ct, cc, tc, tn, ap, cp, suit, attachmentsList);
+    const thresholdsByReview = await resolveChecklistThresholdsForReviews([review]);
+
+    return assembleV1Response(
+      review,
+      cs,
+      ct,
+      cc,
+      tc,
+      tn,
+      ap,
+      cp,
+      suit,
+      attachmentsList,
+      thresholdsByReview.get(review.reviewUuid) ?? DEFAULT_CHECKLIST_THRESHOLDS,
+    );
   }
 
   async getReviewById(id: number) {
@@ -817,6 +913,8 @@ export class PromotionReviewsService {
         );
     }
 
+    const thresholdsByReview = await resolveChecklistThresholdsForReviews(reviews);
+
     return reviews.map(review => assembleV1Response(
       review,
       csMap[review.reviewUuid] || [],
@@ -828,6 +926,7 @@ export class PromotionReviewsService {
       cpMap[review.reviewUuid] || [],
       suitByReview.get(review.reviewUuid) ?? null,
       attachmentsList,
+      thresholdsByReview.get(review.reviewUuid) ?? DEFAULT_CHECKLIST_THRESHOLDS,
     ));
   }
 
