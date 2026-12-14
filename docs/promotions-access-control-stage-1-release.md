@@ -24,3 +24,8 @@ Stage 1 closes all unchecked server doors on `/api/v2/promotions/*` without addi
 
 ## Production Preflight Check
 - Extended `scripts/crew-database-production-access-check.mjs` with `scripts/promotions-access-report.mjs` (read-only) to list every role affected by Stage 1 before deployment.
+
+## Incident Note — Legacy Completed Review Execution on Non-Completion Save (2026-12-14)
+- **What happened:** On 2026-12-14T03:24:19.391Z, an ordinary browser `PATCH /api/v2/promotions/reviews/c8c8df5b-9ca7-4fed-af3b-1cc18c5f6ce5` by Office User 1 (`ba5efaf6-71f8-4df7-801f-74d486770fc8`, Crewing Executive) on Review 67 (A100078, VIKRAM REDDY, Chief Officer — a legacy April 2026 review already at `status = 'completed'` with no row in `promo_execution_ledger_v2`) triggered `runCompletionHook` and `applyPromotedRank`. That retroactively promoted A100078 from `2nd Officer` to `Chief Officer`, closed company sea-service row 214 at `2026-04-09`, inserted company sea-service row 1077 from `2026-04-10`, inserted ledger row 55, and caused the next `GET /api/v2/promotions/reviews` sync at 03:24:20.022Z to auto-create Review 286 (`Master`, `In Progress`).
+- **Fix:** `PromotionReviewsService.updateReview` and `runCompletionHook` now run rank propagation only when a save transitions the review's status to `completed` in that request (`statusRank(previousStatus) < statusRank("completed") && statusRank(review.status) >= statusRank("completed")`). Later edits to A2, A3, A4, or the checklist on an already-completed review (including legacy reviews with no ledger row) never execute promotion propagation.
+- **Development data:** A100078's development records were intentionally left untouched as test data.

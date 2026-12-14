@@ -1413,16 +1413,17 @@ export class PromotionReviewsService {
     }
   }
 
-  // Fired after a review is persisted. When the review has reached "completed"
-  // the rank propagation engine executes the promotion (idempotently). For
-  // on-board promotions the promotee is additionally placed as a Secondary on
-  // their current vessel to drive the takeover flow.
+  // Fired after a review is persisted. Runs ONLY when the save moves the review's
+  // status to "completed" in that request (never on later saves of an already-
+  // completed review, including legacy completed reviews with no ledger row).
   private async runCompletionHook(
     review: PromotionReviewV2 | null,
     actorUuid?: string | null,
     onboardContext?: OnboardPromotionExecutionContext | null,
+    previousStatus?: string | null,
   ) {
     if (!review) return;
+    if (statusRank(previousStatus) >= statusRank("completed")) return;
     if (statusRank(review.status) < statusRank("completed")) return;
 
     // Split/effective date by promotion timing (Phase 3 requirement):
@@ -1937,11 +1938,14 @@ export class PromotionReviewsService {
         b2VesselTypes, b2FleetGroups,
       }, coreFields.updatedByUuid ?? null);
 
-      await this.runCompletionHook(
-        review,
-        coreFields.updatedByUuid ?? null,
-        executionContext,
-      );
+      if (!isAlreadyCompleted && statusRank(review.status) >= statusRank("completed")) {
+        await this.runCompletionHook(
+          review,
+          coreFields.updatedByUuid ?? null,
+          executionContext,
+          existingStatusRaw,
+        );
+      }
 
       return this.getReviewByUuid(reviewUuid);
     };
