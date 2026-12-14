@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   BETWEEN_CONTRACTS_ASSIGNMENT_KEY,
   SHIP_NO_MATCH_TENURE_PREFIX,
+  type OnboardVerifierHolder,
   type VerifierContext,
 } from "../../../shared/v2/promotions/verificationUtils";
 import type { PromotionsActorPermissions } from "./accessControl";
@@ -133,7 +134,8 @@ async function resolveShipOnboardVerifierMatch(
   verifierAssignmentUuid: string | null;
   verifierCrewUuid: string | null;
   onboardVerifierName: string | null;
-  verifierTenureKey: string;
+  verifierTenureKey: string | null;
+  onboardHolders: OnboardVerifierHolder[];
 }> {
   const noMatchTenure = `${SHIP_NO_MATCH_TENURE_PREFIX}${vesselUuid || "unknown"}`;
   if (!vesselUuid || !norm(designation)) {
@@ -143,6 +145,7 @@ async function resolveShipOnboardVerifierMatch(
       verifierCrewUuid: null,
       onboardVerifierName: null,
       verifierTenureKey: noMatchTenure,
+      onboardHolders: [],
     };
   }
 
@@ -154,6 +157,7 @@ async function resolveShipOnboardVerifierMatch(
       verifierCrewUuid: null,
       onboardVerifierName: null,
       verifierTenureKey: noMatchTenure,
+      onboardHolders: [],
     };
   }
 
@@ -184,30 +188,50 @@ async function resolveShipOnboardVerifierMatch(
     presentRank: string | null;
   }>;
 
-  const matched = onboardRows.filter((row) => {
-    const rankLower = norm(row.presentRank).toLowerCase();
-    return rankLower.length > 0 && aliases.has(rankLower);
-  });
+  const matchedHolders: OnboardVerifierHolder[] = onboardRows
+    .filter((row) => {
+      const rankLower = norm(row.presentRank).toLowerCase();
+      return rankLower.length > 0 && aliases.has(rankLower);
+    })
+    .map((row) => ({
+      assignUuid: norm(row.assignUuid),
+      crewUuid: norm(row.crewUuid),
+      fullName: formatFullName([row.firstName, row.middleName, row.familyName]) || norm(row.crewUuid),
+    }))
+    .filter((h) => Boolean(h.assignUuid))
+    .sort((a, b) => a.fullName.localeCompare(b.fullName) || a.assignUuid.localeCompare(b.assignUuid));
 
-  // Auto-match ONLY when exactly one crew member holds that designation onboard that vessel.
-  if (matched.length !== 1) {
+  if (matchedHolders.length === 0) {
     return {
       onboardMatchStatus: "no_match",
       verifierAssignmentUuid: null,
       verifierCrewUuid: null,
       onboardVerifierName: null,
       verifierTenureKey: noMatchTenure,
+      onboardHolders: [],
     };
   }
 
-  const sole = matched[0];
-  const fullName = formatFullName([sole.firstName, sole.middleName, sole.familyName]);
+  if (matchedHolders.length === 1) {
+    const sole = matchedHolders[0];
+    return {
+      onboardMatchStatus: "matched",
+      verifierAssignmentUuid: sole.assignUuid,
+      verifierCrewUuid: sole.crewUuid,
+      onboardVerifierName: sole.fullName,
+      verifierTenureKey: sole.assignUuid,
+      onboardHolders: matchedHolders,
+    };
+  }
+
+  // Handover overlap (2+ holders onboard in this position): return all holders for explicit selection.
   return {
     onboardMatchStatus: "matched",
-    verifierAssignmentUuid: norm(sole.assignUuid),
-    verifierCrewUuid: norm(sole.crewUuid),
-    onboardVerifierName: fullName || null,
-    verifierTenureKey: norm(sole.assignUuid),
+    verifierAssignmentUuid: null,
+    verifierCrewUuid: null,
+    onboardVerifierName: null,
+    verifierTenureKey: null,
+    onboardHolders: matchedHolders,
   };
 }
 
@@ -294,6 +318,7 @@ export async function resolveVerifierContext(
       verifierCrewUuid: onboardMatch.verifierCrewUuid,
       onboardVerifierName: onboardMatch.onboardVerifierName,
       verifierTenureKey: onboardMatch.verifierTenureKey,
+      onboardHolders: onboardMatch.onboardHolders,
     };
   }
 
@@ -321,5 +346,6 @@ export async function resolveVerifierContext(
     verifierCrewUuid: null,
     onboardVerifierName: null,
     verifierTenureKey: verifierUserUuid,
+    onboardHolders: [],
   };
 }

@@ -1035,28 +1035,71 @@ function mergeAndEnforceChecklistPointByPoint(
             let displayName: string;
             let typedName: string | null = null;
             let onboardName: string | null = null;
-            let nameDiffers = false;
+            let resolvedAssignUuid: string | null = null;
+            let resolvedCrewUuid: string | null = null;
+            let resolvedMatchStatus = verifierContext.onboardMatchStatus;
+            let resolvedTenureKey = verifierContext.verifierTenureKey;
 
             if (isShip) {
-              const incomingTyped = normStr(incV?.typedVerifierName ?? incV?.verifierName);
-              onboardName = normStr(verifierContext.onboardVerifierName) || null;
-              typedName = incomingTyped || onboardName;
-              if (!typedName) {
-                throw new PromotionsAccessError(
-                  400,
-                  "Please enter your name in Verifier Information before verifying.",
-                );
+              const holders = Array.isArray(verifierContext.onboardHolders)
+                ? verifierContext.onboardHolders
+                : verifierContext.onboardMatchStatus === "matched" && verifierContext.verifierAssignmentUuid
+                  ? [
+                      {
+                        assignUuid: verifierContext.verifierAssignmentUuid,
+                        crewUuid: verifierContext.verifierCrewUuid ?? "",
+                        fullName: verifierContext.onboardVerifierName ?? "",
+                      },
+                    ]
+                  : [];
+
+              if (holders.length > 0) {
+                const requestedAssignUuid = normStr(incV?.verifierAssignmentUuid);
+                const selectedHolder = requestedAssignUuid
+                  ? holders.find((h) => normStr(h.assignUuid) === requestedAssignUuid)
+                  : holders.length === 1
+                    ? holders[0]
+                    : undefined;
+
+                if (!selectedHolder) {
+                  throw new PromotionsAccessError(
+                    400,
+                    requestedAssignUuid
+                      ? "Selected verifier is not currently signed on in this position on this vessel."
+                      : "Please select your name from the onboard crew list before verifying.",
+                  );
+                }
+
+                resolvedAssignUuid = normStr(selectedHolder.assignUuid);
+                resolvedCrewUuid = normStr(selectedHolder.crewUuid) || null;
+                onboardName = normStr(selectedHolder.fullName) || null;
+                displayName = onboardName || "Unknown User";
+                typedName = null;
+                resolvedMatchStatus = "matched";
+                resolvedTenureKey = resolvedAssignUuid;
+              } else {
+                const incomingTyped = normStr(incV?.typedVerifierName ?? incV?.verifierName);
+                if (!incomingTyped) {
+                  throw new PromotionsAccessError(
+                    400,
+                    "Please enter your name in Verifier Information before verifying.",
+                  );
+                }
+                displayName = incomingTyped;
+                typedName = incomingTyped;
+                onboardName = null;
+                resolvedAssignUuid = null;
+                resolvedCrewUuid = null;
+                resolvedMatchStatus = "no_match";
+                resolvedTenureKey = verifierContext.verifierTenureKey;
               }
-              displayName = typedName;
-              nameDiffers =
-                verifierContext.onboardMatchStatus === "matched" &&
-                Boolean(onboardName) &&
-                typedName.toLowerCase() !== onboardName!.toLowerCase();
             } else {
               displayName =
                 normStr(verifierContext.officeName) ||
                 normStr(verifierContext.verifierLogin) ||
                 "Office User";
+              resolvedMatchStatus = "office";
+              resolvedTenureKey = verifierContext.verifierTenureKey;
             }
 
             stamped = {
@@ -1074,13 +1117,13 @@ function mergeAndEnforceChecklistPointByPoint(
               vesselName: isShip ? verifierContext.vesselName : null,
               seafarerAssignmentUuid: verifierContext.seafarerAssignmentUuid,
               verifiedAt,
-              verifierAssignmentUuid: isShip ? verifierContext.verifierAssignmentUuid : null,
-              verifierCrewUuid: isShip ? verifierContext.verifierCrewUuid : null,
+              verifierAssignmentUuid: isShip ? resolvedAssignUuid : null,
+              verifierCrewUuid: isShip ? resolvedCrewUuid : null,
               onboardVerifierName: isShip ? onboardName : null,
               typedVerifierName: isShip ? typedName : null,
-              onboardMatchStatus: verifierContext.onboardMatchStatus,
-              nameDiffersFromOnboard: nameDiffers,
-              verifierTenureKey: verifierContext.verifierTenureKey,
+              onboardMatchStatus: resolvedMatchStatus,
+              nameDiffersFromOnboard: false,
+              verifierTenureKey: resolvedTenureKey,
             };
           } else {
             // Minimal fallback when called directly in unit tests without DB verifierContext.

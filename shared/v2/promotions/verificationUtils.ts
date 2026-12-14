@@ -34,6 +34,12 @@ export interface ChecklistVerificationRecord {
   verifierTenureKey?: string | null;
 }
 
+export interface OnboardVerifierHolder {
+  assignUuid: string;
+  crewUuid: string;
+  fullName: string;
+}
+
 export interface VerifierContext {
   userType: "Ship" | "Office";
   rawUserType: string;
@@ -51,6 +57,7 @@ export interface VerifierContext {
   verifierCrewUuid: string | null;
   onboardVerifierName: string | null;
   verifierTenureKey: string | null;
+  onboardHolders?: OnboardVerifierHolder[];
 }
 
 export interface DuplicateCandidate {
@@ -168,17 +175,31 @@ export function isDuplicateVerification(
  */
 export function canCancelVerification(
   verification: Partial<ChecklistVerificationRecord> | null | undefined,
-  actorContext: Pick<VerifierContext, "verifierUserUuid" | "verifierTenureKey"> | null | undefined,
+  actorContext:
+    | Pick<VerifierContext, "verifierUserUuid" | "verifierTenureKey" | "onboardHolders">
+    | null
+    | undefined,
 ): boolean {
   if (!verification || !actorContext) return false;
   if (isLegacyVerification(verification)) return false;
   const actorUuid = normStr(actorContext.verifierUserUuid);
+  if (!actorUuid) return false;
+  if (normStr(verification.verifierUserUuid) !== actorUuid) return false;
+
+  const verTenure = getVerificationTenureKey(verification);
+  if (!verTenure) return false;
+
   const actorTenure = normStr(actorContext.verifierTenureKey);
-  if (!actorUuid || !actorTenure) return false;
-  return (
-    normStr(verification.verifierUserUuid) === actorUuid &&
-    getVerificationTenureKey(verification) === actorTenure
-  );
+  if (actorTenure) {
+    return verTenure === actorTenure;
+  }
+
+  // During a handover overlap on the server, verifierTenureKey is null and onboardHolders lists all current holders.
+  if (Array.isArray(actorContext.onboardHolders) && actorContext.onboardHolders.length > 0) {
+    return actorContext.onboardHolders.some((h) => normStr(h.assignUuid) === verTenure);
+  }
+
+  return false;
 }
 
 /**
