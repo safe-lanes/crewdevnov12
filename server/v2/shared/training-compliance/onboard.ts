@@ -49,7 +49,7 @@ export async function readOnboardAssignments(db: ReturnType<typeof getDb>, vesse
         AND NOT p.is_deleted AND NOT p.is_archived) p ON TRUE
     WHERE a.vessel_uuid=${vesselUuid} AND NOT a.is_deleted
       AND a.assignment_type='OnBoard' AND a.sign_off_date IS NULL
-    ORDER BY a.id`)).rows as OnboardAssignment[];
+    ORDER BY r.sort_order ASC NULLS LAST, r.id ASC NULLS LAST, a.id ASC`)).rows as OnboardAssignment[];
 }
 
 /** Same engine as the reliever. Only its server-owned reference dates differ. */
