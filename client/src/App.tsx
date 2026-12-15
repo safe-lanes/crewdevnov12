@@ -195,7 +195,8 @@ function AuthenticatedApp() {
 
 function App() {
   // First-time setup of a blank ship: no users exist yet, so no login and no app shell.
-  if (window.location.pathname === "/ship-setup") {
+  // The production build is served under /crewing, so the page is at /crewing/ship-setup there (and /ship-setup in dev).
+  if (/^(\/crewing)?\/ship-setup\/?$/.test(window.location.pathname)) {
     return <Suspense fallback={<TenantLoader />}><ShipSetupPage /></Suspense>;
   }
   if (isAuthRequired() && !getAuthToken()) {

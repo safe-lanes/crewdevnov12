@@ -1,12 +1,14 @@
 import express, { type Express } from "express";
 import fs from "fs";
 import path from "path";
-import { createServer as createViteServer, createLogger } from "vite";
 import { type Server } from "http";
-import viteConfig from "../vite.config";
-import { nanoid } from "nanoid";
 
-const viteLogger = createLogger();
+// `vite` and `vite.config` are development-only packages. They are loaded inside setupVite(), not at the top of
+// this file, so the production bundle (npm run build -> dist/index.js) starts on a machine that installed only
+// the production dependencies (the ship kit uses `npm install --omit=dev`).
+
+// The client is built for this base path (vite.config.ts `base`, client/src/main.tsx wouter `base`).
+export const CLIENT_BASE_PATH = "/crewing";
 
 export function log(message: string, source = "express") {
   const formattedTime = new Date().toLocaleTimeString("en-US", {
@@ -25,6 +27,14 @@ export async function setupVite(app: Express, server: Server) {
     hmr: { server },
     allowedHosts: true,
   } as any;
+
+  const { createServer: createViteServer, createLogger } = await import("vite");
+  // A variable specifier keeps esbuild from pulling vite.config (and its dev-only plugins) into the
+  // production bundle. Development runs from source through tsx, which resolves the .ts file.
+  const viteConfigPath = "../vite.config";
+  const viteConfig = (await import(viteConfigPath)).default;
+  const viteLogger = createLogger();
+  const { nanoid } = await import("nanoid");
 
   const vite = await createViteServer({
     ...viteConfig,
@@ -85,6 +95,10 @@ export function serveStatic(app: Express) {
     res.status(404).type("text/plain").send("Not found");
   });
 
+  // The built page asks for its files under CLIENT_BASE_PATH (/crewing/assets/...), so serve them there, and
+  // send a bare "/" to the app instead of an index.html whose routes do not match "/".
+  app.get("/", (_req, res) => res.redirect(302, `${CLIENT_BASE_PATH}/`));
+  app.use(CLIENT_BASE_PATH, express.static(distPath));
   app.use(express.static(distPath));
 
   // fall through to index.html if the file doesn't exist

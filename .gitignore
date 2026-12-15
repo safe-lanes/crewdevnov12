@@ -34,3 +34,6 @@ replit.md
 .private/
 
 logs/
+# Ship kit output (npm run build:ship)
+ship-deploy/
+ship-deploy-*.zip
