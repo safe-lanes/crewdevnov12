@@ -1,3 +1,4 @@
+import { useFormSectionHighlight } from '@/hooks/useFormSectionHighlight';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { hasCertificateDatabaseId } from './certificateBinding';
 import { RecruitmentSectionHistory } from './components/RecruitmentSectionHistory';
@@ -199,8 +200,8 @@ import { LICENSE_DCE_TEMPLATES } from '@/utils/data/licenseDceTemplates';
 import type { TrainingCourseTemplate } from '@/utils/data/trainingCourseTemplates';
 import type { TravelDocumentTemplate } from '@/utils/data/travelDocumentTemplates';
 import type { VisaCountryTemplate } from '@/utils/data/visaCountryTemplates';
-import { resolveCountryUuidToName } from '@/utils/data/visaCountryTemplates';
 import { masterLabel, masterReference, recruitmentDisplayData, type DisplayCatalogs } from './masterLabels';
+import { recruitmentVisaCountryKeys, recruitmentVisaCountryLabel } from './visaCountryMatching';
 import { VesselSearchDialog, type VesselSearchResult } from './VesselSearchDialog';
 import InterviewLiveSubmissionHost, { interviewCreationErrorMessage, isPersistedInterviewItemUuid, openOrCreateInterview, reconcileSavedInterviewItem } from './components/InterviewLiveSubmissionHost';
 
@@ -1054,10 +1055,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
     vesselTypes: ((externalVesselTypesData as any)?.vesseltypes || (externalVesselTypesData as any)?.vesselTypes || externalVesselTypesData || []).map((v: any) => ({ id: v.vtUuid || v.uuid, label: v.vesselType || v.name })),
   };
   const visaCountryLabel = (visa: LocalFormData['visas'][number]) => {
-    const legacyName = resolveCountryUuidToName(visa.issuingCountry, masterDataEntries);
-    return masterLabel(visa.issuingCountry, displayCatalogs.countries, 'country',
-      visa.issuingCountry === visa.countryId && visa.countryName ? visa.countryName :
-        legacyName !== visa.issuingCountry ? legacyName : undefined);
+    return recruitmentVisaCountryLabel(visa, displayCatalogs.countries, masterDataEntries);
   };
   const displayFormData = recruitmentDisplayData(formData, displayCatalogs);
   displayFormData.visas = formData.visas.map(visa => ({ ...visa, issuingCountry: visaCountryLabel(visa) }));
@@ -1145,43 +1143,20 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
     return options;
   }, [externalVesselsData, externalFleetGroupsData]);
 
-  useEffect(() => {
-    const observerOptions = {
-      root: null,
-      rootMargin: '-20% 0px -60% 0px',
-      threshold: 0
-    };
+  const continuousSections = useMemo(() => [
+    { id: 'A1', ref: a1Ref },
+    { id: 'A2', ref: a2Ref },
+    { id: 'A3', ref: a3Ref },
+    { id: 'A4', ref: a4Ref },
+    { id: 'A5', ref: a5Ref },
+  ] as const, []);
 
-    const observerCallback = (entries: IntersectionObserverEntry[]) => {
-      let topmostId: SectionType | null = null;
-      let topmostTop = Infinity;
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          const sectionId = entry.target.getAttribute('data-section-id') as SectionType;
-          if (sectionId && ['A1', 'A2', 'A3', 'A4', 'A5'].includes(sectionId)) {
-            const top = entry.boundingClientRect.top;
-            if (top < topmostTop) {
-              topmostId = sectionId;
-              topmostTop = top;
-            }
-          }
-        }
-      });
-      if (topmostId) {
-        setActiveContinuousSection(topmostId);
-      }
-    };
-
-    const observer = new IntersectionObserver(observerCallback, observerOptions);
-
-    [a1Ref, a2Ref, a3Ref, a4Ref, a5Ref].forEach(ref => {
-      if (ref.current) {
-        observer.observe(ref.current);
-      }
-    });
-
-    return () => observer.disconnect();
-  }, []);
+  useFormSectionHighlight(
+    contentAreaRef,
+    continuousSections,
+    setActiveContinuousSection,
+    ['A1', 'A2', 'A3', 'A4', 'A5'].includes(activeSection) && !activeInterviewSubmissionUuid,
+  );
 
   useEffect(() => {
     if (candidateData&&partAAccess.data?.view===true) {
@@ -1460,7 +1435,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
             : approval.approverUuid || '',
           status: approval.status || '',
           approval: approval.approvalResult || '',
-          comments: approval.comments || '',
+          comments: approval.comments?.trim() || '',
         })) : getInitialFormData().c1Approvers,
       }));
     }
@@ -7313,6 +7288,19 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                                     <ClipboardPenLine className="h-4 w-4" />
                                   </Button></span>;
                                 })()}
+                                {interview.interviewer && (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-10 w-8 p-0 text-gray-400 hover:text-blue-600"
+                                    onClick={() => setEditingB6InterviewComment(interview.id)}
+                                    title="Add or edit comment"
+                                    data-testid={`button-b6-interview-comment-${index}`}
+                                  >
+                                    <MessageSquare className="h-4 w-4" />
+                                  </Button>
+                                )}
                                 {index === formData.b6Interviews.length - 1 && (
                                   <Button
                                     type="button"
@@ -7366,8 +7354,8 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                               </div>
                             </div>
                             
-                            {/* Individual interview comment - only show when interviewer is selected */}
-                            {interview.interviewer && (
+                            {/* Individual interview comment - only show when a comment exists or is being added/edited */}
+                            {interview.interviewer && (Boolean(interview.comments?.trim()) || editingB6InterviewComment === interview.id) && (
                               <div className="ml-4">
                                 <div className="text-blue-600 italic text-[13px] mb-2">
                                   {interview.interviewer}:
@@ -7385,7 +7373,17 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                                         )
                                       }));
                                     }}
-                                    onBlur={() => setEditingB6InterviewComment(null)}
+                                    onBlur={() => {
+                                      if (!(interview.comments || '').trim()) {
+                                        setFormData(prev => ({
+                                          ...prev,
+                                          b6Interviews: prev.b6Interviews.map(int =>
+                                            int.id === interview.id ? { ...int, comments: '' } : int
+                                          )
+                                        }));
+                                      }
+                                      setEditingB6InterviewComment(null);
+                                    }}
                                     placeholder="Comment: Add your observations here..."
                                     className="text-blue-600 italic border-blue-200 text-[13px] mb-2"
                                     rows={2}
@@ -7398,7 +7396,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
                                     onClick={() => setEditingB6InterviewComment(interview.id)}
                                     data-testid={`text-b6-interview-comment-${index}`}
                                   >
-                                    {interview.comments || "Click to add comment..."}
+                                    {interview.comments}
                                   </div>
                                 )}
                               </div>
@@ -8545,7 +8543,7 @@ export const RecruitmentApplicationFormV2: React.FC<RecruitmentApplicationFormV2
         open={isVisaDialogOpen}
         onClose={() => setIsVisaDialogOpen(false)}
         onConfirm={addVisasFromDatabase}
-        existingCountryIds={formData.visas.flatMap(v => [v.countryId, v.issuingCountry]).filter((id): id is string => Boolean(id))}
+        existingCountryIds={recruitmentVisaCountryKeys(formData.visas, displayCatalogs.countries, masterDataEntries)}
       />
       
       <FileAttachmentDialog

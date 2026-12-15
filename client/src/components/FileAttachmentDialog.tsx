@@ -32,6 +32,7 @@ interface FileAttachmentDialogProps {
   attachments: FileAttachment[];
   onAttachmentsChange: (attachments: FileAttachment[]) => void;
   onDeleteAttachment?: (id: number, attUuid: string) => Promise<void>;
+  commitOnDone?: boolean;
   title?: string;
   itemName?: string;
   contentClassName?: string;
@@ -49,6 +50,7 @@ export function FileAttachmentDialog({
   attachments,
   onAttachmentsChange,
   onDeleteAttachment,
+  commitOnDone = false,
   title = 'Manage Attachments',
   itemName,
   contentClassName,
@@ -62,6 +64,24 @@ export function FileAttachmentDialog({
   // tenant-protected raw endpoint (a plain <img src=viewUrl> sends no auth
   // headers, so we fetch through window.fetch and render the resulting blob).
   const [thumbUrls, setThumbUrls] = useState<Record<string, string>>({});
+  const [draftAttachments, setDraftAttachments] = useState<FileAttachment[]>(attachments);
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (open && !wasOpenRef.current && commitOnDone) {
+      setDraftAttachments(attachments);
+    }
+    wasOpenRef.current = open;
+  }, [open, commitOnDone, attachments]);
+
+  const activeAttachments = commitOnDone ? draftAttachments : attachments;
+  const setActiveAttachments = (next: FileAttachment[]) => {
+    if (commitOnDone) {
+      setDraftAttachments(next);
+    } else {
+      onAttachmentsChange(next);
+    }
+  };
 
   const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
     if (readOnly||!canAdd) return;
@@ -110,7 +130,7 @@ export function FileAttachmentDialog({
     const newAttachments = results.filter((a): a is FileAttachment => a !== null);
 
     if (newAttachments.length > 0) {
-      onAttachmentsChange([...attachments, ...newAttachments]);
+      setActiveAttachments([...activeAttachments, ...newAttachments]);
       toast({
         title: newAttachments.length === 1 ? 'File Uploaded' : 'Files Uploaded',
         description:
@@ -134,8 +154,8 @@ export function FileAttachmentDialog({
   };
 
   const handleRemoveAttachment = async (id: string) => {
-    if (readOnly||!canDelete) return;
-    const attachment = attachments.find((a) => a.id === id);
+    if (readOnly || !canDelete) return;
+    const attachment = activeAttachments.find((a) => a.id === id);
     
     if (attachment) {
       const fileName = attachment.name || (attachment as any).fileName || 'file';
@@ -144,7 +164,7 @@ export function FileAttachmentDialog({
       if (attachment.attUuid && onDeleteAttachment && !isNaN(numericId)) {
         try {
           await onDeleteAttachment(numericId, attachment.attUuid);
-          onAttachmentsChange(attachments.filter((a) => a.id !== id));
+          setActiveAttachments(activeAttachments.filter((a) => a.id !== id));
           toast({
             title: 'File Deleted',
             description: `${fileName} has been deleted.`,
@@ -157,8 +177,8 @@ export function FileAttachmentDialog({
           });
         }
       } else if (attachment.attUuid) {
-        onAttachmentsChange(
-          attachments.map((a) => 
+        setActiveAttachments(
+          activeAttachments.map((a) => 
             a.id === id ? { ...a, isDeleted: true } : a
           )
         );
@@ -167,7 +187,7 @@ export function FileAttachmentDialog({
           description: `${fileName} will be removed when you save.`,
         });
       } else {
-        onAttachmentsChange(attachments.filter((a) => a.id !== id));
+        setActiveAttachments(activeAttachments.filter((a) => a.id !== id));
         toast({
           title: 'File Removed',
           description: `${fileName} has been removed.`,
@@ -233,7 +253,7 @@ export function FileAttachmentDialog({
     const created: string[] = [];
     (async () => {
       const next: Record<string, string> = {};
-      for (const att of attachments) {
+      for (const att of activeAttachments) {
         const type = (att.type ||
           (att as any).fileType ||
           (att as any).mimeType ||
@@ -256,7 +276,7 @@ export function FileAttachmentDialog({
       active = false;
       created.forEach((u) => URL.revokeObjectURL(u));
     };
-  }, [attachments]);
+  }, [activeAttachments]);
 
   // View a file. Saved attachments expose a same-origin server URL that the
   // browser can render natively in a new tab (PDFs/images). Unsaved uploads only
@@ -408,10 +428,10 @@ export function FileAttachmentDialog({
           </Button>
           </>}
 
-          {attachments.filter(a => !a.isDeleted).length > 0 && (
+          {activeAttachments.filter(a => !a.isDeleted).length > 0 && (
             <ScrollArea className="h-[200px] border rounded-md p-2">
               <div className="space-y-2">
-                {attachments.filter(a => !a.isDeleted).map((attachment) => (
+                {activeAttachments.filter(a => !a.isDeleted).map((attachment) => (
                   <div
                     key={attachment.id}
                     className="flex items-center gap-3 p-2 border rounded-md bg-gray-50 hover:bg-gray-100"
@@ -495,7 +515,7 @@ export function FileAttachmentDialog({
             </ScrollArea>
           )}
 
-          {attachments.filter(a => !a.isDeleted).length === 0 && (
+          {activeAttachments.filter(a => !a.isDeleted).length === 0 && (
             <div className="text-center py-6 text-gray-500">
               <FileText className="h-10 w-10 mx-auto mb-2 text-gray-300" />
               <p className="text-sm">No attachments yet</p>
@@ -506,11 +526,16 @@ export function FileAttachmentDialog({
         <DialogFooter>
           <div className="flex justify-between w-full items-center">
             <span className="text-sm text-gray-500">
-              {attachments.filter(a => !a.isDeleted).length} file{attachments.filter(a => !a.isDeleted).length !== 1 ? 's' : ''} attached
+              {activeAttachments.filter(a => !a.isDeleted).length} file{activeAttachments.filter(a => !a.isDeleted).length !== 1 ? 's' : ''} attached
             </span>
             <Button
               type="button"
-              onClick={() => onOpenChange(false)}
+              onClick={() => {
+                if (commitOnDone) {
+                  onAttachmentsChange(draftAttachments);
+                }
+                onOpenChange(false);
+              }}
               data-testid="button-close-attachment-dialog"
             >
               Done

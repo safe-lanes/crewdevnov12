@@ -9,6 +9,7 @@ import type {
   InsertAccAdvanceV2,
 } from "../../../../shared/v2/accounts/types";
 import { v4 as uuidv4 } from "uuid";
+import { liveAdvanceColumns } from "../../shared/ranks/liveTrainingAccountsRankColumns";
 
 export interface AdvanceRecoveryLine {
   sourceUuid: string | null;
@@ -31,7 +32,7 @@ export class AdvancesRepository {
       conditions.push(eq(accAdvancesV2.status, filters.status));
     }
     return db
-      .select()
+      .select(liveAdvanceColumns)
       .from(accAdvancesV2)
       .where(and(...conditions))
       .orderBy(desc(accAdvancesV2.createdAt));
@@ -40,7 +41,7 @@ export class AdvancesRepository {
   async findByUuid(advanceUuid: string): Promise<AccAdvanceV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select()
+      .select(liveAdvanceColumns)
       .from(accAdvancesV2)
       .where(
         and(
@@ -58,7 +59,7 @@ export class AdvancesRepository {
     const results = await db
       .insert(accAdvancesV2)
       .values({ ...data, advanceUuid: uuidv4() })
-      .returning();
+      .returning(liveAdvanceColumns);
     return results[0];
   }
 
@@ -71,7 +72,7 @@ export class AdvancesRepository {
       .update(accAdvancesV2)
       .set({ ...data, updatedAt: new Date() })
       .where(eq(accAdvancesV2.advanceUuid, advanceUuid))
-      .returning();
+      .returning(liveAdvanceColumns);
     return results[0];
   }
 

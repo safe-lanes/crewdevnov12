@@ -23,6 +23,7 @@ import { eq, and, isNull, isNotNull } from "drizzle-orm";
 import { sendEmail, logEmailEvent } from "../../shared/emailService";
 import { buildAppraisalReviewEmail } from "../templates/appraisalReviewNotificationTemplate";
 import { apprOfficeReviewsV2 } from "../../../../shared/v2/appraisals/schema";
+import { keepSavedSeafarersRank } from "../../shared/ranks/liveAppraisalPromotionRankColumns";
 import {
   getCurrentlyOnboardCrewIdentifiers,
   isCrewCurrentlyOnboardInVessels,
@@ -665,6 +666,10 @@ export class AppraisalResultsService {
     if (appraisalData) {
       if (actor) {
         Object.assign(updateFields, checkPartAUpdate(actor, existing, appraisalData));
+        // Re-saving the rank shown now keeps it exactly as saved (Rank ID conversion).
+        if (updateFields.seafarersRank !== undefined) {
+          updateFields.seafarersRank = keepSavedSeafarersRank(updateFields.seafarersRank || null, existing) || null;
+        }
         const existingChildren = await fetchChildDataForUuids([existing.appraisalUuid]);
         const uuid = existing.appraisalUuid;
 
@@ -692,7 +697,7 @@ export class AppraisalResultsService {
       } else {
         // Legacy internal callers without actor: preserve omitted/Restricted fields and arrays.
         if (appraisalData.seafarersName !== undefined && appraisalData.seafarersName !== "Restricted") updateFields.seafarersName = appraisalData.seafarersName || null;
-        if (appraisalData.seafarersRank !== undefined && appraisalData.seafarersRank !== "Restricted") updateFields.seafarersRank = appraisalData.seafarersRank || null;
+        if (appraisalData.seafarersRank !== undefined && appraisalData.seafarersRank !== "Restricted") updateFields.seafarersRank = keepSavedSeafarersRank(appraisalData.seafarersRank || null, existing) || null;
         if (appraisalData.nationality !== undefined && appraisalData.nationality !== "Restricted") updateFields.nationality = appraisalData.nationality || null;
         if (appraisalData.vessel !== undefined && appraisalData.vessel !== "Restricted") updateFields.vessel = appraisalData.vessel || null;
         if (appraisalData.signOn !== undefined && appraisalData.signOn !== "Restricted") updateFields.signOn = appraisalData.signOn || null;
@@ -938,7 +943,7 @@ export class AppraisalResultsService {
       stageUpdate.stage1SubmittedAt = new Date().toISOString();
       stageUpdate.stage1SubmittedBy = submittedBy;
       stageUpdate.seafarersName = data.seafarersName;
-      stageUpdate.seafarersRank = data.seafarersRank;
+      stageUpdate.seafarersRank = keepSavedSeafarersRank(data.seafarersRank, appraisal);
       stageUpdate.nationality = data.nationality;
       stageUpdate.vessel = data.vessel;
       stageUpdate.signOn = data.signOn;

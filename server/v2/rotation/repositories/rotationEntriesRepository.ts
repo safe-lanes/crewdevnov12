@@ -9,13 +9,16 @@ import type {
   InsertRotationArchiveV2
 } from "../../../../shared/v2/rotation/schema";
 import { v4 as uuidv4 } from "uuid";
+import { getTableColumns } from "drizzle-orm";
+import { liveRotationArchiveColumns, liveRotationEntryColumns, liveVesselRankText, rankNameIs } from "../../shared/ranks/liveVesselRankColumns";
 
 export class RotationEntriesRepository {
   async findByDraftUuid(draftUuid: string): Promise<any[]> {
     const db = getDb();
     const results = await db
       .select({
-        entry: rotationEntriesV2,
+        // Rank ID conversion, Stage 4: rank name as shown now.
+        entry: liveRotationEntryColumns,
         crewFirstName: crewMembersV2.firstName,
         crewFamilyName: crewMembersV2.familyName,
         crewEmpNo: crewMembersV2.empNo,
@@ -59,7 +62,7 @@ export class RotationEntriesRepository {
       .where(
         and(
           eq(rotationEntriesV2.vesselUuid, vesselUuid),
-          eq(rotationEntriesV2.rank, rank),
+          rankNameIs(rotationEntriesV2.rank, rotationEntriesV2.rankCode, rank),
           eq(rotationEntriesV2.draftUuid, draftUuid),
           eq(rotationEntriesV2.isDeleted, false)
         )
@@ -118,7 +121,8 @@ export class RotationEntriesRepository {
     }
     const results = await db
       .select({
-        entry: rotationEntriesV2,
+        // Names exactly as saved (used to match saved entries); liveRank = name as shown now.
+        entry: { ...getTableColumns(rotationEntriesV2), liveRank: liveVesselRankText.entryRank },
         crewFirstName: crewMembersV2.firstName,
         crewFamilyName: crewMembersV2.familyName,
         crewEmpNo: crewMembersV2.empNo,
@@ -164,7 +168,7 @@ export class RotationArchiveRepository {
     }
 
     return db
-      .select()
+      .select(liveRotationArchiveColumns)
       .from(rotationArchiveV2)
       .where(and(...conditions))
       .orderBy(desc(rotationArchiveV2.archivedDate));

@@ -1,3 +1,4 @@
+import { useFormSectionHighlight } from '@/hooks/useFormSectionHighlight';
 import React, {
   useState,
   useCallback,
@@ -36,11 +37,16 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest, queryClient } from '@/lib/queryClient';
 import { toStorageCrew } from '@shared/crew-mapping';
+import { validateCrewProfile, validateCrewDob, validateProfileEmail, validateRecruitmentDate, withoutRestrictedPlaceholders, type ProfileSection } from '@shared/v2/crew-pool/profileValidation';
+import { saveProfileDependents, confirmedProfileRejection } from './saveProfileDependents';
 import type { CrewDashboardSummary } from '@shared/schema';
 import { getReportingDate, formatDateToISO, calculatePeriodMonths } from '@shared/dateUtils';
 import { useCompanyRanks } from '@/hooks/useCompanyRanks';
 import { seaServiceRankLabel, type SeaServiceRankMaster } from "./seaServicePresentation";
 import { CrewCompanyFormsHistory } from './components/CrewCompanyFormsHistory';
+import { crewCompanyFormStatusLabel } from './components/CrewCompanyFormsHome';
+import { sailDate, sailUtcTimestamp } from '@shared/v2/forms-engine/displayFormatting';
+import type { CompanyFormSubmissionHome } from '@shared/v2/forms-engine/submissionRenderContract';
 import CrewInternalRecords from './components/CrewInternalRecords';
 import { useRankNormalization } from '@/hooks/useRankNormalization';
 import { DEFAULT_DROPDOWN_VESSEL_TYPES } from '@/utils/data/vesselTypes';
@@ -87,6 +93,8 @@ import type { CrewMedicalProjection } from './hooks/useMyMedicalPermissions';
 import {useMyBriefingPermissions} from "./hooks/useMyBriefingPermissions";
 import { fetchMyPersonalPermissions, useMyPersonalPermissions } from "./hooks/useMyPersonalPermissions";
 import { PERSONAL_CORE_FIELDS, PERSONAL_DETAIL_FIELDS, PERSONAL_LEGACY_FIELDS } from "@shared/crew-personal-permissions";
+import { visaCountryForSave } from '@shared/v2/crew-pool/visaCountry';
+import { VisaCountryField } from './components/VisaCountryField';
 import { 
   useCreateCrewV2, 
   useUpdateCrewV2, 
@@ -343,6 +351,7 @@ interface FormData {
 }
 
 interface ChildInfo {
+  id?: string; // Stable local identity until create returns childUuid.
   childUuid?: string;
   firstName: string;
   middleName: string;
@@ -367,6 +376,8 @@ interface Visa {
   visaUuid?: string;
   countryId: string;  // Template ID (e.g., USA, SCHENGEN) - empty for manual entries
   issuingCountry: string;
+  country?: string;
+  countryUnavailable?: boolean;
   serialNo: string;
   issued: string;
   expiry: string;
@@ -723,13 +734,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     return { dotColor, issueCount: issues.length, issues };
   };
 
-  const validateEmail = (value: string): string => {
-    if (!value) return '';
-    if (/\s/.test(value)) return 'Email must not contain spaces.';
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailPattern.test(value)) return 'Please enter a valid email address (e.g., user@domain.com).';
-    return '';
-  };
+  const validateEmail = validateProfileEmail;
 
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
 
@@ -745,16 +750,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     return '';
   };
 
-  const validateDob = (dateStr: string): string => {
-    if (!dateStr) return '';
-    const dobDate = new Date(dateStr);
-    const today = new Date();
-    if (dobDate > today) return 'Date of birth cannot be a future date.';
-    const minDob = new Date();
-    minDob.setFullYear(minDob.getFullYear() - 18);
-    if (dobDate > minDob) return 'Crew member must be at least 18 years old.';
-    return '';
-  };
+  const validateDob = validateCrewDob;
 
   // State for issues popup dialog
   const [issuesDialogOpen, setIssuesDialogOpen] = useState(false);
@@ -1035,6 +1031,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   const [isNextAvailabilityDraftValid, setIsNextAvailabilityDraftValid] = useState(false);
   const [isRecruitmentDateEditOpen, setIsRecruitmentDateEditOpen] = useState(false);
   const [tempRecruitmentDate, setTempRecruitmentDate] = useState<string>('');
+  const [isRecruitmentDateDraftValid, setIsRecruitmentDateDraftValid] = useState(false);
+  const [isSavingRecruitmentDate, setIsSavingRecruitmentDate] = useState(false);
+  const recruitmentDateSavingRef = useRef(false);
   const [isLicenseDialogOpen, setIsLicenseDialogOpen] = useState(false);
   const [isTrainingDialogOpen, setIsTrainingDialogOpen] = useState(false);
   const [isTravelDocDialogOpen, setIsTravelDocDialogOpen] = useState(false);
@@ -1083,6 +1082,37 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   const [trainingSortDirection, setTrainingSortDirection] = useState<TrainingSortDirection>('asc');
   const [seaServiceRequiredErrors, setSeaServiceRequiredErrors] = useState<Record<string, Record<string, string>>>({});
   const [deletedChildUuids, setDeletedChildUuids] = useState<string[]>([]);
+  type PendingDeletesState = {
+    documents: string[];
+    visas: string[];
+    education: string[];
+    licenses: string[];
+    trainingCourses: string[];
+    seaService: string[];
+    preJoiningMedicals: string[];
+    doctorVisits: string[];
+    briefings: string[];
+    debriefings: string[];
+  };
+  const EMPTY_PENDING_DELETES: PendingDeletesState = {
+    documents: [],
+    visas: [],
+    education: [],
+    licenses: [],
+    trainingCourses: [],
+    seaService: [],
+    preJoiningMedicals: [],
+    doctorVisits: [],
+    briefings: [],
+    debriefings: [],
+  };
+  const [pendingDeletes, setPendingDeletes] = useState<PendingDeletesState>(EMPTY_PENDING_DELETES);
+  const queuePendingDelete = (section: keyof PendingDeletesState, uuid?: string) => {
+    if (!uuid) return;
+    setPendingDeletes(prev =>
+      prev[section].includes(uuid) ? prev : { ...prev, [section]: [...prev[section], uuid] }
+    );
+  };
   
   const dropdownButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -1281,6 +1311,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   );
 
   // Refs for scroll detection
+  const sectionScrollContainerRef = useRef<HTMLDivElement>(null);
   const sectionARef = useRef<HTMLDivElement>(null);
   const sectionBRef = useRef<HTMLDivElement>(null);
   const sectionCRef = useRef<HTMLDivElement>(null);
@@ -1374,6 +1405,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     setD3Resume(null);
     setD3HandoffError(null);
     setD3PendingDeleteCount(0);
+    setPendingDeletes(EMPTY_PENDING_DELETES);
+    setDeletedChildUuids([]);
+    if (!isOpen) {
+      setEditingSections({ B1: false, B2: false, B3: false });
+    }
 
     if (d3HandoffNeededRef.current) {
       createdCrewIdRef.current = null;
@@ -1666,6 +1702,24 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     return newErrors;
   }, [formData.currentCompanySeaService, formData.externalSeaService]);
 
+  const profileSaveRef = useRef(false);
+  const profileCreateUncertainRef = useRef<D3Session | null>(null);
+  const profileDependentsRef = useRef({ session: null as D3Session | null, uncertain: new Set<string>() });
+  const profileLatestRef = useRef(formData);
+  profileLatestRef.current = formData;
+
+  // Ignore identity acknowledgments when detecting edits made during an async save.
+  const profileEditKey = (data: FormData) => JSON.stringify([
+    ...(['firstName','middleName','familyName','recruitmentDate','dateOfBirth','gender','nationality','presentRank',
+      'heightCm','weightKg','bmi','placeOfBirthCity','placeOfBirthCountry','nativeLanguage','foreignLanguages',
+      'englishProficiency','manningAgent','crewPool','countryOfResidence','nearestAirport','residentialAddressLine1',
+      'residentialAddressLine2','contactLandline','mobile','email','maritalStatus','numberOfDependentChildren',
+      'fatherName','motherName','spouseFirstName','spouseMiddleName','spouseFamilyName','spouseDateOfBirth',
+      'nokFirstName','nokMiddleName','nokFamilyName','nokRelationship','nokTelephone','nokEmail','nokAddress'] as (keyof FormData)[])
+      .map(key => data[key]),
+    data.vesselType, data.children.map(({ childUuid, ...child }: any) => child),
+  ]);
+
   // E1 Company's Vessel Type is locked to master_vessels (vesselCode is only ever
   // set by the Company vessel dropdown) — a blank value with a vessel already
   // selected means the vessel's master data doesn't resolve, not that nothing was
@@ -1840,6 +1894,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         clearDeletingForCrew();
       }
       setDeletedChildUuids([]);
+      setPendingDeletes(EMPTY_PENDING_DELETES);
       setFormData(prev => {
         if (d3SessionRef.current !== session || !session.open) {
           return prev;
@@ -1870,6 +1925,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         const localOnlyDoctorVisits = preserveLocalRows ? prev.doctorVisits.filter((v: any) => !v.visitUuid) : [];
         const localOnlyBriefings = preserveLocalRows ? prev.briefings.filter((b: any) => !b.briefingUuid) : [];
         const localOnlyDebriefings = preserveLocalRows ? prev.debriefings.filter((d: any) => !d.debriefingUuid) : [];
+        const keepOnScreen = (serverRows: any[], prevRows: any[], uuidKey: string) =>
+          preserveLocalRows
+            ? serverRows.map((s: any) => {
+                const p = s?.[uuidKey] ? (prevRows || []).find((r: any) => r?.[uuidKey] === s[uuidKey]) : undefined;
+                return p ? { ...s, ...p } : s;
+              })
+            : serverRows;
 
         const withViewUrl = (items: any[], basePath: string) =>
           (items || []).map((it: any) => ({
@@ -2138,25 +2200,29 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           nokRelationship: detailedCrewData.nokRelationship || '',
           
           // Complex data arrays - merge server data with local-only rows during deletes
-          documents: [...withViewUrl(serverDocs, '/api/v2/crew-pool/documents/attachments'), ...localOnlyDocs],
-          visas: [...withViewUrl(serverVisas, '/api/v2/crew-pool/visas/attachments'), ...localOnlyVisas],
-          education: [...withViewUrl(serverEdu, '/api/v2/crew-pool/education/attachments'), ...localOnlyEdu],
-          licenses: [...withViewUrl(serverLicenses, '/api/v2/crew-pool/licenses/attachments'), ...localOnlyLicenses],
+          documents: [...keepOnScreen(withViewUrl(serverDocs, '/api/v2/crew-pool/documents/attachments'), prev.documents, 'docUuid'), ...localOnlyDocs],
+          visas: [...keepOnScreen(withViewUrl(serverVisas, '/api/v2/crew-pool/visas/attachments'), prev.visas, 'visaUuid'), ...localOnlyVisas],
+          education: [...keepOnScreen(withViewUrl(serverEdu, '/api/v2/crew-pool/education/attachments'), prev.education, 'eduUuid'), ...localOnlyEdu],
+          licenses: [...keepOnScreen(withViewUrl(serverLicenses, '/api/v2/crew-pool/licenses/attachments'), prev.licenses, 'licUuid'), ...localOnlyLicenses],
           trainingCourses: mergeD3LocalRows(
-            withViewUrl(
-              serverTraining,
-              '/api/v2/crew-pool/training/attachments',
+            keepOnScreen(
+              withViewUrl(
+                serverTraining,
+                '/api/v2/crew-pool/training/attachments',
+              ),
+              prev.trainingCourses,
+              'trainUuid',
             ),
             localOnlyTraining,
             d3IdentityMasters,
             session.deletedUuids,
           ),
-          currentCompanySeaService: [...withViewUrl(serverCurrentSS, '/api/v2/crew-pool/sea-service/attachments'), ...localOnlyCurrentSS],
-          externalSeaService: [...withViewUrl(serverExternalSS, '/api/v2/crew-pool/sea-service/attachments'), ...localOnlyExternalSS],
-          preJoiningMedicals: [...withViewUrl(serverMedicals, '/api/v2/crew-pool/medical/attachments'), ...localOnlyMedicals],
-          doctorVisits: [...withViewUrl(serverDoctorVisits, '/api/v2/crew-pool/doctor-visits/attachments'), ...localOnlyDoctorVisits],
-          briefings: [...serverBriefings, ...localOnlyBriefings],
-          debriefings: [...serverDebriefings, ...localOnlyDebriefings],
+          currentCompanySeaService: [...keepOnScreen(withViewUrl(serverCurrentSS, '/api/v2/crew-pool/sea-service/attachments'), prev.currentCompanySeaService, 'seaUuid'), ...localOnlyCurrentSS],
+          externalSeaService: [...keepOnScreen(withViewUrl(serverExternalSS, '/api/v2/crew-pool/sea-service/attachments'), prev.externalSeaService, 'seaUuid'), ...localOnlyExternalSS],
+          preJoiningMedicals: [...keepOnScreen(withViewUrl(serverMedicals, '/api/v2/crew-pool/medical/attachments'), prev.preJoiningMedicals, 'medUuid'), ...localOnlyMedicals],
+          doctorVisits: [...keepOnScreen(withViewUrl(serverDoctorVisits, '/api/v2/crew-pool/doctor-visits/attachments'), prev.doctorVisits, 'visitUuid'), ...localOnlyDoctorVisits],
+          briefings: [...keepOnScreen(serverBriefings, prev.briefings, 'briefingUuid'), ...localOnlyBriefings],
+          debriefings: [...keepOnScreen(serverDebriefings, prev.debriefings, 'debriefingUuid'), ...localOnlyDebriefings],
         };
       });
       
@@ -2164,6 +2230,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       setUploadedPhoto(detailedCrewData.uploadedPhoto || null);
     }
   }, [
+    isOpen,
     detailedCrewData,
     medicalProfileProjectionQuery.data,
     crewMember?.crewUuid,
@@ -2428,97 +2495,6 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     d3PendingDeleteCount,
   ]);
 
-  // Click-outside detection for B1/B2/B3: auto-save and close editing section
-  useEffect(() => {
-    const isInsidePortal = (el: Element | null): boolean => {
-      while (el) {
-        if (
-          el.hasAttribute?.('data-radix-popper-content-wrapper') ||
-          el.hasAttribute?.('data-radix-portal') ||
-          el.getAttribute?.('role') === 'listbox' ||
-          el.getAttribute?.('role') === 'dialog' ||
-          el.classList?.contains('rdp') ||
-          el.hasAttribute?.('data-radix-select-viewport') ||
-          el.closest?.('[data-radix-popper-content-wrapper]') ||
-          el.closest?.('[data-radix-portal]')
-        ) {
-          return true;
-        }
-        el = el.parentElement;
-      }
-      return false;
-    };
-
-    const handleClickOutside = async (e: MouseEvent) => {
-      const target = e.target as Element;
-      if (isInsidePortal(target)) return;
-
-      const sectionRefs: Record<string, React.RefObject<HTMLDivElement>> = {
-        'B1': sectionB1Ref,
-        'B2': sectionB2Ref,
-        'B3': sectionB3Ref,
-      };
-
-      for (const [sectionId, isEditing] of Object.entries(editingSections)) {
-        if (!isEditing) continue;
-        const ref = sectionRefs[sectionId];
-        if (ref?.current && !ref.current.contains(target)) {
-          let crewUuid = getEffectiveCrewUuid();
-          if (!crewUuid && sectionId === 'B1') {
-            const trimmedFirstName = (formData.firstName || '').trim();
-            if (trimmedFirstName) {
-              if ((formData.recruitmentDate || '').trim()) {
-                crewUuid = await ensureCrewExists();
-              } else {
-                setRecruitmentDateError('Date of Recruitment is required.');
-                toast({
-                  title: "Validation Error",
-                  description: "Set the Date of Recruitment to create the crew record.",
-                  variant: "destructive",
-                });
-              }
-            } else {
-              const hasB1Data = !!(
-                (formData.familyName || '').trim() ||
-                (formData.middleName || '').trim() ||
-                formData.presentRank ||
-                formData.dateOfBirth ||
-                formData.nationality ||
-                formData.gender ||
-                formData.heightCm ||
-                formData.weightKg ||
-                formData.bmi ||
-                (formData.placeOfBirthCity || '').trim() ||
-                (formData.placeOfBirthCountry || '').trim() ||
-                (formData.nativeLanguage || '').trim() ||
-                (formData.foreignLanguages || '').trim() ||
-                (formData.englishProficiency || '').trim() ||
-                (formData.manningAgent || '').trim() ||
-                (formData.crewPool || '').trim() ||
-                (Array.isArray(formData.vesselType) && formData.vesselType.length > 0)
-              );
-              if (hasB1Data) {
-                setFirstNameError('First name is required.');
-                continue;
-              }
-            }
-          }
-          if (crewUuid) {
-            handleSectionAutoSave(sectionId, crewUuid);
-          }
-          setEditingSections(prev => ({ ...prev, [sectionId]: false }));
-        }
-      }
-    };
-
-    const hasEditingSection = Object.values(editingSections).some(Boolean);
-    if (hasEditingSection) {
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => document.removeEventListener('mousedown', handleClickOutside);
-    }
-  }, [editingSections, formData]);
-
-
   // Helper function to calculate age from date of birth
   const calculateAge = (dateOfBirth: string) => {
     if (dateOfBirth === "Restricted") return "Restricted";
@@ -2614,6 +2590,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   // Child management functions
   const addChild = () => {
     const newChild: ChildInfo = {
+      id: crypto.randomUUID(),
       firstName: '',
       middleName: '',
       familyName: '',
@@ -2695,34 +2672,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
   const removeDocument = (id: string) => {
     const doc = formData.documents.find(d => d.id === id);
-    const docUuid = (doc as any)?.docUuid;
-    const crewIdentifier = crewMember?.crewUuid || crewMember?.id;
-    
-    if (docUuid && crewIdentifier) {
-      markDeletingForCrew(crewIdentifier);
-      deleteDocumentMutationV2.mutate(
-        { crewUuid: crewIdentifier, docUuid },
-        {
-          onSuccess: () => {
-            setFormData(prev => ({
-              ...prev,
-              documents: prev.documents.filter(d => d.id !== id)
-            }));
-            invalidateCrewDashboard(crewIdentifier);
-          },
-          onError: (error) => {
-            clearDeletingForCrew();
-            console.error('Failed to delete document:', error);
-            toast({ title: 'Failed to delete document', variant: 'destructive' });
-          }
-        }
-      );
-    } else {
-      setFormData(prev => ({
-        ...prev,
-        documents: prev.documents.filter(d => d.id !== id)
-      }));
-    }
+    queuePendingDelete('documents', (doc as any)?.docUuid);
+    setFormData(prev => ({
+      ...prev,
+      documents: prev.documents.filter(d => d.id !== id)
+    }));
   };
 
   // Visa management
@@ -2745,41 +2699,20 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     setFormData(prev => ({
       ...prev,
       visas: prev.visas.map(visa => 
-        visa.id === id ? { ...visa, [field]: value } : visa
+        visa.id === id ? { ...visa, [field]: value,
+          ...(field === 'issuingCountry' ? { country: value, countryUnavailable: false } : {}),
+        } : visa
       )
     }));
   };
 
   const removeVisa = (id: string) => {
     const visa = formData.visas.find(v => v.id === id);
-    const visaUuid = (visa as any)?.visaUuid;
-    const crewIdentifier = crewMember?.crewUuid || crewMember?.id;
-    
-    if (visaUuid && crewIdentifier) {
-      markDeletingForCrew(crewIdentifier);
-      deleteVisaMutationV2.mutate(
-        { crewUuid: crewIdentifier, visaUuid },
-        {
-          onSuccess: () => {
-            setFormData(prev => ({
-              ...prev,
-              visas: prev.visas.filter(v => v.id !== id)
-            }));
-            invalidateCrewDashboard(crewIdentifier);
-          },
-          onError: (error) => {
-            clearDeletingForCrew();
-            console.error('Failed to delete visa:', error);
-            toast({ title: 'Failed to delete visa', variant: 'destructive' });
-          }
-        }
-      );
-    } else {
-      setFormData(prev => ({
-        ...prev,
-        visas: prev.visas.filter(v => v.id !== id)
-      }));
-    }
+    queuePendingDelete('visas', (visa as any)?.visaUuid);
+    setFormData(prev => ({
+      ...prev,
+      visas: prev.visas.filter(v => v.id !== id)
+    }));
   };
 
   // Education management
@@ -2807,34 +2740,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
   const removeEducation = (id: string) => {
     const edu = formData.education.find(e => e.id === id);
-    const eduUuid = (edu as any)?.eduUuid;
-    const crewIdentifier = crewMember?.crewUuid || crewMember?.id;
-    
-    if (eduUuid && crewIdentifier) {
-      markDeletingForCrew(crewIdentifier);
-      deleteEducationMutationV2.mutate(
-        { crewUuid: crewIdentifier, eduUuid },
-        {
-          onSuccess: () => {
-            setFormData(prev => ({
-              ...prev,
-              education: prev.education.filter(e => e.id !== id)
-            }));
-            invalidateCrewDashboard(crewIdentifier);
-          },
-          onError: (error) => {
-            clearDeletingForCrew();
-            console.error('Failed to delete education:', error);
-            toast({ title: 'Failed to delete education', variant: 'destructive' });
-          }
-        }
-      );
-    } else {
-      setFormData(prev => ({
-        ...prev,
-        education: prev.education.filter(e => e.id !== id)
-      }));
-    }
+    queuePendingDelete('education', (edu as any)?.eduUuid);
+    setFormData(prev => ({
+      ...prev,
+      education: prev.education.filter(e => e.id !== id)
+    }));
   };
 
   // License management
@@ -3027,34 +2937,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
   const removeLicense = (id: string) => {
     const license = formData.licenses.find(l => l.id === id);
-    const licUuid = (license as any)?.licUuid;
-    const crewIdentifier = crewMember?.crewUuid || crewMember?.id;
-    
-    if (licUuid && crewIdentifier) {
-      markDeletingForCrew(crewIdentifier);
-      deleteLicenseMutationV2.mutate(
-        { crewUuid: crewIdentifier, licUuid },
-        {
-          onSuccess: () => {
-            setFormData(prev => ({
-              ...prev,
-              licenses: prev.licenses.filter(l => l.id !== id)
-            }));
-            invalidateCrewDashboard(crewIdentifier);
-          },
-          onError: (error) => {
-            clearDeletingForCrew();
-            console.error('Failed to delete license:', error);
-            toast({ title: 'Failed to delete license', variant: 'destructive' });
-          }
-        }
-      );
-    } else {
-      setFormData(prev => ({
-        ...prev,
-        licenses: prev.licenses.filter(l => l.id !== id)
-      }));
-    }
+    queuePendingDelete('licenses', (license as any)?.licUuid);
+    setFormData(prev => ({
+      ...prev,
+      licenses: prev.licenses.filter(l => l.id !== id)
+    }));
   };
 
   // Training course management
@@ -3115,75 +3002,23 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     if (!session?.open) return;
 
     const key = d3CourseKey(course, d3IdentityMasters);
-    const crewIdentifier = getEffectiveCrewUuid();
-
-    const removeLocally = () => {
-      if (d3SessionRef.current !== session || !session.open) return;
-
-      if (key) session.suppressed.add(key);
-      if (course.trainUuid) session.deletedUuids.add(course.trainUuid);
-
-      setFormData(previous =>
-        d3SessionRef.current === session && session.open
-          ? {
-              ...previous,
-              trainingCourses: previous.trainingCourses.filter(row =>
-                row.id !== id &&
-                (!course.trainUuid || row.trainUuid !== course.trainUuid),
-              ),
-            }
-          : previous,
-      );
-    };
-
-    if (!course.trainUuid) {
-      removeLocally();
-      return;
+    if (key) session.suppressed.add(key);
+    if (course.trainUuid) {
+      session.deletedUuids.add(course.trainUuid);
+      queuePendingDelete('trainingCourses', course.trainUuid);
     }
 
-    if (!crewIdentifier) {
-      toast({
-        title: 'Could not identify the crew member. Please reopen the form.',
-        variant: 'destructive',
-      });
-      return;
-    }
-
-    const trainUuid = course.trainUuid;
-
-    if (session.pendingDeletes.has(trainUuid)) return;
-
-    session.pendingDeletes.add(trainUuid);
-    setD3PendingDeleteCount(session.pendingDeletes.size);
-    markDeletingForCrew(crewIdentifier);
-
-    void (async () => {
-      try {
-        await deleteTrainingCourseMutationV2.mutateAsync({
-          crewUuid: crewIdentifier,
-          trainUuid,
-        });
-
-        removeLocally();
-        invalidateCrewDashboard(crewIdentifier);
-      } catch (error) {
-        console.error('Failed to delete training course:', error);
-
-        if (d3SessionRef.current === session && session.open) {
-          clearDeletingForCrew();
-          toast({
-            title: 'Failed to delete training course',
-            variant: 'destructive',
-          });
-        }
-      } finally {
-        session.pendingDeletes.delete(trainUuid);
-
-        if (d3SessionRef.current === session && session.open) {
-          setD3PendingDeleteCount(session.pendingDeletes.size);
-        }
-      }
-    })();
+    setFormData(previous =>
+      d3SessionRef.current === session && session.open
+        ? {
+            ...previous,
+            trainingCourses: previous.trainingCourses.filter(row =>
+              row.id !== id &&
+              (!course.trainUuid || row.trainUuid !== course.trainUuid),
+            ),
+          }
+        : previous,
+    );
   };
 
   const calculatePeriodMonths = (fromDate: string, toDate: string): string => {
@@ -3243,34 +3078,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
   const removeCurrentCompanySeaService = (id: string) => {
     const service = formData.currentCompanySeaService.find(s => s.id === id);
-    const seaUuid = (service as any)?.seaUuid;
-    const crewIdentifier = crewMember?.crewUuid || crewMember?.id;
-    
-    if (seaUuid && crewIdentifier) {
-      markDeletingForCrew(crewIdentifier);
-      deleteSeaServiceMutationV2.mutate(
-        { crewUuid: crewIdentifier, seaUuid },
-        {
-          onSuccess: () => {
-            setFormData(prev => ({
-              ...prev,
-              currentCompanySeaService: prev.currentCompanySeaService.filter(s => s.id !== id)
-            }));
-            invalidateCrewDashboard(crewIdentifier);
-          },
-          onError: (error) => {
-            clearDeletingForCrew();
-            console.error('Failed to delete sea service:', error);
-            toast({ title: 'Failed to delete sea service', variant: 'destructive' });
-          }
-        }
-      );
-    } else {
-      setFormData(prev => ({
-        ...prev,
-        currentCompanySeaService: prev.currentCompanySeaService.filter(s => s.id !== id)
-      }));
-    }
+    queuePendingDelete('seaService', (service as any)?.seaUuid);
+    setFormData(prev => ({
+      ...prev,
+      currentCompanySeaService: prev.currentCompanySeaService.filter(s => s.id !== id)
+    }));
   };
 
   // Sea service management - External
@@ -3340,34 +3152,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
   const removeExternalSeaService = (id: string) => {
     const service = formData.externalSeaService.find(s => s.id === id);
-    const seaUuid = (service as any)?.seaUuid;
-    const crewIdentifier = crewMember?.crewUuid || crewMember?.id;
-    
-    if (seaUuid && crewIdentifier) {
-      markDeletingForCrew(crewIdentifier);
-      deleteSeaServiceMutationV2.mutate(
-        { crewUuid: crewIdentifier, seaUuid },
-        {
-          onSuccess: () => {
-            setFormData(prev => ({
-              ...prev,
-              externalSeaService: prev.externalSeaService.filter(s => s.id !== id)
-            }));
-            invalidateCrewDashboard(crewIdentifier);
-          },
-          onError: (error) => {
-            clearDeletingForCrew();
-            console.error('Failed to delete sea service:', error);
-            toast({ title: 'Failed to delete sea service', variant: 'destructive' });
-          }
-        }
-      );
-    } else {
-      setFormData(prev => ({
-        ...prev,
-        externalSeaService: prev.externalSeaService.filter(s => s.id !== id)
-      }));
-    }
+    queuePendingDelete('seaService', (service as any)?.seaUuid);
+    setFormData(prev => ({
+      ...prev,
+      externalSeaService: prev.externalSeaService.filter(s => s.id !== id)
+    }));
   };
 
   // Pre-joining medical management
@@ -3416,35 +3205,12 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       if (!canMedicalAction('fitness', 'delete') || !canMedicalAction('clinical', 'delete')) return;
     } else if (!canMedicalAction('fitness', 'create') && !canMedicalAction('clinical', 'create')) return;
     delete medicalDirtyGroupsRef.current[id];
-    const medUuid = medical?.medUuid || medical?.clinicalRef;
-    const crewIdentifier = crewMember?.crewUuid || crewMember?.id;
-    
-    if (medUuid && crewIdentifier) {
-      markDeletingForCrew(crewIdentifier);
-      deleteMedicalMutationV2.mutate(
-        { crewUuid: crewIdentifier, medUuid },
-        {
-          onSuccess: () => {
-            setFormData(prev => ({
-              ...prev,
-              preJoiningMedicals: prev.preJoiningMedicals.filter(m => m.id !== id)
-            }));
-            invalidateMedicalProjection(crewIdentifier);
-            invalidateCrewDashboard(crewIdentifier);
-          },
-          onError: (error) => {
-            clearDeletingForCrew();
-            console.error('Failed to delete medical record:', error);
-            toast({ title: 'Failed to delete medical record', variant: 'destructive' });
-          }
-        }
-      );
-    } else {
-      setFormData(prev => ({
-        ...prev,
-        preJoiningMedicals: prev.preJoiningMedicals.filter(m => m.id !== id)
-      }));
-    }
+    // Deleted on Save with the rest of the profile (clinical-only rows delete by their clinical ref).
+    queuePendingDelete('preJoiningMedicals', (medical as any)?.medUuid || (medical as any)?.clinicalRef);
+    setFormData(prev => ({
+      ...prev,
+      preJoiningMedicals: prev.preJoiningMedicals.filter(m => m.id !== id)
+    }));
   };
 
   // Doctor visit management
@@ -3483,35 +3249,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     const visit = formData.doctorVisits.find(v => v.id === id);
     if (visit?.visitUuid ? !canMedicalAction('doctorVisits', 'delete') : !canMedicalAction('doctorVisits', 'create')) return;
     doctorVisitDirtyRef.current.delete(id);
-    const visitUuid = (visit as any)?.visitUuid;
-    const crewIdentifier = crewMember?.crewUuid || crewMember?.id;
-    
-    if (visitUuid && crewIdentifier) {
-      markDeletingForCrew(crewIdentifier);
-      deleteDoctorVisitMutationV2.mutate(
-        { crewUuid: crewIdentifier, visitUuid },
-        {
-          onSuccess: () => {
-            setFormData(prev => ({
-              ...prev,
-              doctorVisits: prev.doctorVisits.filter(v => v.id !== id)
-            }));
-            invalidateMedicalProjection(crewIdentifier);
-            invalidateCrewDashboard(crewIdentifier);
-          },
-          onError: (error) => {
-            clearDeletingForCrew();
-            console.error('Failed to delete doctor visit:', error);
-            toast({ title: 'Failed to delete doctor visit', variant: 'destructive' });
-          }
-        }
-      );
-    } else {
-      setFormData(prev => ({
-        ...prev,
-        doctorVisits: prev.doctorVisits.filter(v => v.id !== id)
-      }));
-    }
+    queuePendingDelete('doctorVisits', (visit as any)?.visitUuid);
+    setFormData(prev => ({
+      ...prev,
+      doctorVisits: prev.doctorVisits.filter(v => v.id !== id)
+    }));
   };
 
   // G1. Briefing management
@@ -3539,34 +3281,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
   const removeBriefing = (id: string) => {
     const briefing = formData.briefings.find(b => b.id === id);
-    const briefingUuid = (briefing as any)?.briefingUuid;
-    const crewIdentifier = crewMember?.crewUuid || crewMember?.id;
-
-    if (briefingUuid && crewIdentifier) {
-      markDeletingForCrew(crewIdentifier);
-      deleteBriefingMutationV2.mutate(
-        { crewUuid: crewIdentifier, briefingUuid },
-        {
-          onSuccess: () => {
-            setFormData(prev => ({
-              ...prev,
-              briefings: prev.briefings.filter(b => b.id !== id)
-            }));
-            invalidateCrewDashboard(crewIdentifier);
-          },
-          onError: (error) => {
-            clearDeletingForCrew();
-            console.error('Failed to delete briefing record:', error);
-            toast({ title: 'Failed to delete briefing record', variant: 'destructive' });
-          }
-        }
-      );
-    } else {
-      setFormData(prev => ({
-        ...prev,
-        briefings: prev.briefings.filter(b => b.id !== id)
-      }));
-    }
+    queuePendingDelete('briefings', (briefing as any)?.briefingUuid);
+    setFormData(prev => ({
+      ...prev,
+      briefings: prev.briefings.filter(b => b.id !== id)
+    }));
   };
 
   // G2. De briefing management
@@ -3596,34 +3315,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
   const removeDebriefing = (id: string) => {
     const debriefing = formData.debriefings.find(d => d.id === id);
-    const debriefingUuid = (debriefing as any)?.debriefingUuid;
-    const crewIdentifier = crewMember?.crewUuid || crewMember?.id;
-
-    if (debriefingUuid && crewIdentifier) {
-      markDeletingForCrew(crewIdentifier);
-      deleteDebriefingMutationV2.mutate(
-        { crewUuid: crewIdentifier, debriefingUuid },
-        {
-          onSuccess: () => {
-            setFormData(prev => ({
-              ...prev,
-              debriefings: prev.debriefings.filter(d => d.id !== id)
-            }));
-            invalidateCrewDashboard(crewIdentifier);
-          },
-          onError: (error) => {
-            clearDeletingForCrew();
-            console.error('Failed to delete debriefing record:', error);
-            toast({ title: 'Failed to delete debriefing record', variant: 'destructive' });
-          }
-        }
-      );
-    } else {
-      setFormData(prev => ({
-        ...prev,
-        debriefings: prev.debriefings.filter(d => d.id !== id)
-      }));
-    }
+    queuePendingDelete('debriefings', (debriefing as any)?.debriefingUuid);
+    setFormData(prev => ({
+      ...prev,
+      debriefings: prev.debriefings.filter(d => d.id !== id)
+    }));
   };
 
   // File attachment management functions
@@ -4562,6 +4258,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           <Button
             variant="ghost"
             size="sm"
+            onMouseDown={e => e.stopPropagation()}
             onClick={() => toggleEditSection('B1')}
             className="text-gray-500 hover:text-gray-700"
             data-testid="button-edit-b1"
@@ -5002,6 +4699,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           <Button
             variant="ghost"
             size="sm"
+            onMouseDown={e => e.stopPropagation()}
             onClick={() => toggleEditSection('B2')}
             className="text-gray-500 hover:text-gray-700"
             data-testid="button-edit-b2"
@@ -5139,6 +4837,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           <Button
             variant="ghost"
             size="sm"
+            onMouseDown={e => e.stopPropagation()}
             onClick={() => toggleEditSection('B3')}
             className="text-gray-500 hover:text-gray-700"
             data-testid="button-edit-b3"
@@ -5671,16 +5370,14 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             {formData.visas.map((visa) => (
               <TableRow key={visa.id} data-visa-uuid={(visa as any).visaUuid || undefined} className="border-b border-gray-200">
                 <TableCell className="p-3">
-                  {visa.countryId ? (
-                    <span className="text-[#4f5863] text-[13px]">{visa.issuingCountry}</span>
-                  ) : (
-                    <Input
+                    <VisaCountryField
                       value={visa.issuingCountry}
-                      onChange={(e) => { updateVisa(visa.id, 'issuingCountry', e.target.value); if (visaRequiredErrors[visa.id]?.issuingCountry) setVisaRequiredErrors(prev => { const n = {...prev}; if (n[visa.id]) { delete n[visa.id].issuingCountry; if (!n[visa.id].visaType) delete n[visa.id]; } return n; }); }}
-                      onBlur={() => { if (!(visa.issuingCountry || '').trim()) setVisaRequiredErrors(prev => ({...prev, [visa.id]: {...(prev[visa.id] || {}), issuingCountry: 'Issuing country is required.'}})); else setVisaRequiredErrors(prev => { const n = {...prev}; if (n[visa.id]) { delete n[visa.id].issuingCountry; if (!n[visa.id].visaType) delete n[visa.id]; } return n; }); }}
-                      className={`text-[#4f5863] text-[13px] border ${visaRequiredErrors[visa.id]?.issuingCountry ? 'border-red-500' : 'border-[#EAEBEF]'} shadow-none p-0 h-auto`}
+                      countryId={visa.countryId}
+                      unavailable={visa.countryUnavailable}
+                      invalid={!!visaRequiredErrors[visa.id]?.issuingCountry}
+                      onChange={(value) => { updateVisa(visa.id, 'issuingCountry', value); if (visaRequiredErrors[visa.id]?.issuingCountry) setVisaRequiredErrors(prev => { const n = {...prev}; if (n[visa.id]) { delete n[visa.id].issuingCountry; if (!n[visa.id].visaType) delete n[visa.id]; } return n; }); }}
+                      onBlur={() => { if (!visaCountryForSave(visa).trim()) setVisaRequiredErrors(prev => ({...prev, [visa.id]: {...(prev[visa.id] || {}), issuingCountry: 'Issuing country is required.'}})); else setVisaRequiredErrors(prev => { const n = {...prev}; if (n[visa.id]) { delete n[visa.id].issuingCountry; if (!n[visa.id].visaType) delete n[visa.id]; } return n; }); }}
                     />
-                  )}
                   {visaRequiredErrors[visa.id]?.issuingCountry && <p className="text-xs text-red-500 mt-1">{visaRequiredErrors[visa.id].issuingCountry}</p>}
                 </TableCell>
                 <TableCell className="p-3">
@@ -7625,10 +7322,75 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     );
   };
 
+  const persistProfileDependents = async (crewUuid: string, data: FormData) => {
+    const session = d3SessionRef.current;
+    if (profileDependentsRef.current.session !== session)
+      profileDependentsRef.current = { session, uncertain: new Set<string>() };
+    await saveProfileDependents({
+      crewUuid, data, deleted: deletedChildUuids, api: crewPoolApiV2,
+      // Part B actions (crew_sahil): skip writes the server would refuse.
+      allow: {
+        nextOfKin: canWriteNok && personalProfileAllowed,
+        create: personalCanCreate && personalProfileAllowed,
+        edit: personalCanEdit && personalProfileAllowed,
+        delete: personalCanDelete,
+      },
+      uncertainCreates: profileDependentsRef.current.uncertain,
+      acknowledgeChild: (id, childUuid) => {
+        if (d3SessionRef.current === session && session?.open)
+          setFormData(prev => ({ ...prev, children: prev.children.map(c => c.id === id ? { ...c, childUuid } : c) }));
+      },
+      acknowledgeDelete: uuid => {
+        if (d3SessionRef.current === session && session?.open) {
+          setDeletedChildUuids(prev => prev.filter(id => id !== uuid));
+          setFormData(prev => ({ ...prev, children: prev.children.map(c =>
+            c.childUuid === uuid ? { ...c, childUuid: undefined } : c) }));
+        }
+      },
+    });
+  };
+
+  const validateProfileBeforeSave = (
+    sections: ProfileSection[], snapshot = profileLatestRef.current,
+    showToast = true,
+  ): boolean => {
+    const errors = validateCrewProfile(withoutRestrictedPlaceholders(snapshot), sections, {
+      requireRecruitmentDate: canEditSection('B'),
+      mobileValidator: validateMobileNumber,
+    });
+    if (sections.includes('B1')) {
+      setFirstNameError(errors.firstName || '');
+      setRecruitmentDateError(errors.recruitmentDate || '');
+      setDobError(errors.dateOfBirth || '');
+    }
+    if (sections.includes('B2')) {
+      setMobileError(errors.mobile || '');
+      setEmailError(errors.email || '');
+    }
+    if (sections.includes('B3')) {
+      setNokEmailError(errors.nokEmail || '');
+      setSpouseFirstNameError(errors.spouseFirstName || '');
+      setSpouseFamilyNameError(errors.spouseFamilyName || '');
+      setSpouseDobError(errors.spouseDateOfBirth || '');
+      setSpouseValidationError('');
+    }
+    if (!Object.keys(errors).length) return true;
+    const invalidSections: ProfileSection[] = [];
+    if (errors.firstName || errors.recruitmentDate || errors.dateOfBirth) invalidSections.push('B1');
+    if (errors.mobile || errors.email) invalidSections.push('B2');
+    if (errors.nokEmail || errors.spouseFirstName || errors.spouseFamilyName || errors.spouseDateOfBirth) invalidSections.push('B3');
+    setEditingSections(prev => ({ ...prev, ...Object.fromEntries(invalidSections.map(s => [s, true])) }));
+    if (showToast) toast({
+      title: 'Validation Error', description: 'Please fix the highlighted errors before saving.',
+      variant: 'destructive',
+    });
+    return false;
+  };
+
   // Save Draft functionality
   const handleSaveDraft = () => {
     if (isCrewTerminated || isD3Blocked()) return;
-    if (isBatchSavingRef.current) return;
+    if (isBatchSavingRef.current || profileSaveRef.current || isCreatingCrewRef.current) return;
 
     if (d3SessionRef.current?.pendingDeletes.size) {
       toast({
@@ -7648,62 +7410,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       canSaveD3Defaults,
     );
 
-    let hasErrors = false;
-
-    // B1: First Name
-    const trimmedFirstName = (formData.firstName || '').trim();
-    if (!trimmedFirstName) {
-      setFirstNameError('First name is required.');
-      hasErrors = true;
-    } else {
-      setFirstNameError('');
-    }
-
-    // B header: Date of Recruitment (required, mirrors First Name)
-    if (canEditSection('B') && !(formData.recruitmentDate || '').trim()) {
-      setRecruitmentDateError('Date of Recruitment is required.');
-      hasErrors = true;
-    } else {
-      setRecruitmentDateError('');
-    }
-
-    // B1: DOB
-    if (formData.dateOfBirth) {
-      const dErr = validateDob(formData.dateOfBirth);
-      if (dErr) { setDobError(dErr); hasErrors = true; } else { setDobError(''); }
-    } else { setDobError(''); }
-
-    // B2: Mobile
-    const trimmedMobile = (formData.mobile || '').trim();
-    if (trimmedMobile && formData.countryOfResidence) {
-      const mobileErr = validateMobileNumber(formData.countryOfResidence, trimmedMobile);
-      if (mobileErr) { setMobileError(mobileErr); hasErrors = true; } else { setMobileError(''); }
-    } else { setMobileError(''); }
-
-    // B2: Email
-    const trimmedEmail = (formData.email || '').trim();
-    if (trimmedEmail) {
-      const emailErr = validateEmail(trimmedEmail);
-      if (emailErr) { setEmailError(emailErr); hasErrors = true; } else { setEmailError(''); }
-    } else { setEmailError(''); }
-
-    // B3: NOK Email
-    const trimmedNokEmail = (formData.nokEmail || '').trim();
-    if (trimmedNokEmail) {
-      const nokErr = validateEmail(trimmedNokEmail);
-      if (nokErr) { setNokEmailError(nokErr); hasErrors = true; } else { setNokEmailError(''); }
-    } else { setNokEmailError(''); }
-
-    // B3: Spouse validation
-    if (formData.maritalStatus === 'Married') {
-      if (!(formData.spouseFirstName || '').trim()) { setSpouseFirstNameError('Spouse first name is required.'); hasErrors = true; } else { setSpouseFirstNameError(''); }
-      if (!(formData.spouseFamilyName || '').trim()) { setSpouseFamilyNameError('Spouse family name is required.'); hasErrors = true; } else { setSpouseFamilyNameError(''); }
-      if (formData.spouseDateOfBirth && formData.spouseDateOfBirth > todayStr) { setSpouseDobError('Spouse date of birth cannot be a future date.'); hasErrors = true; }
-      else { setSpouseDobError(''); }
-    } else {
-      setSpouseFirstNameError(''); setSpouseFamilyNameError(''); setSpouseDobError('');
-    }
-    setSpouseValidationError('');
+    let hasErrors = !validateProfileBeforeSave(['B1', 'B2', 'B3'], profileLatestRef.current, false);
 
     // Row blank detection helpers
     const hasAttachments = (atts: any) => Array.isArray(atts) && atts.filter((a: any) => !a.isDeleted).length > 0;
@@ -7735,7 +7442,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     formData.visas.forEach((visa) => {
       if (!isVisaBlank(visa)) {
         const vReq: { issuingCountry?: string; visaType?: string } = {};
-        if (!(visa.issuingCountry || '').trim()) { vReq.issuingCountry = 'Issuing country is required.'; hasErrors = true; }
+        if (!visaCountryForSave(visa).trim()) { vReq.issuingCountry = 'Issuing country is required.'; hasErrors = true; }
         if (!(visa.visaType || '').trim()) { vReq.visaType = 'Visa type is required.'; hasErrors = true; }
         if (vReq.issuingCountry || vReq.visaType) newVisaReqErrors[visa.id] = vReq;
         const ie = validateIssuedDate(visa.issued); if (ie) { newVisaDateErrors[visa.id] = {...(newVisaDateErrors[visa.id] || {}), issued: ie}; hasErrors = true; }
@@ -7897,11 +7604,15 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     // but createdCrewId holds the UUID of the just-created record
     const crewIdentifier = getEffectiveCrewUuid();
     if (crewIdentifier) {
+      const profileSession = d3SessionRef.current;
+      const profileKey = profileEditKey(profileLatestRef.current);
+      const isCurrentProfile = () => d3SessionRef.current === profileSession && profileSession?.open;
       isBatchSavingRef.current = true;
       setIsBatchSaving(true);
       (async () => {
         const batchErrors: string[] = [];
         const uuidUpdates: { section: string; localId: string; uuid: string; replaceLocalId?: boolean }[] = [];
+        const attachmentUpdates: { section: string; localId: string; attId: string; attUuid?: string; removed?: boolean }[] = [];
         try {
 
           const nonBatchOps: (() => Promise<any>)[] = [];
@@ -7983,77 +7694,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           });
 
           const miscOps: (() => Promise<any>)[] = [];
-          if (personalCanDelete && deletedChildUuids.length > 0) {
-            for (const childUuid of deletedChildUuids) {
-              miscOps.push(async () => {
-                try { await crewPoolApiV2.deleteChild(crewIdentifier, childUuid); } catch (e) { /* ignore */ }
-              });
-            }
-            setDeletedChildUuids([]);
-          }
-          // Keep only rows with at least one filled field (drops ALL blank rows from save + UI).
-          const nonBlankChildren = personalProfileAllowed ? (formData.children ?? []).filter((c: any) =>
-            (c.firstName ?? '').trim() || (c.middleName ?? '').trim() ||
-            (c.familyName ?? '').trim() || (c.dateOfBirth ?? '').trim() ||
-            (c.gender ?? '').trim()
-          ) : [];
-          // Already-saved blank rows (blank but have a childUuid) -> delete from DB so they don't return on reload.
-          const blankSavedChildUuids = (formData.children ?? [])
-            .filter((c: any) => c.childUuid && !deletedChildUuids.includes(c.childUuid) &&
-              !(c.firstName ?? '').trim() && !(c.middleName ?? '').trim() &&
-              !(c.familyName ?? '').trim() && !(c.dateOfBirth ?? '').trim() && !(c.gender ?? '').trim())
-            .map((c: any) => c.childUuid as string);
-          for (const childUuid of personalCanDelete ? blankSavedChildUuids : []) {
-            miscOps.push(async () => {
-              try { await crewPoolApiV2.deleteChild(crewIdentifier, childUuid); } catch (e) { /* ignore */ }
-            });
-          }
-          // Reflect removal of all blank rows in live state (no refresh; also cleans the PDF source).
-          if (nonBlankChildren.length !== (formData.children?.length ?? 0)) {
-            setFormData(prev => ({ ...prev, children: nonBlankChildren }));
-          }
-          if (nonBlankChildren.length > 0) {
-            nonBlankChildren.forEach((child: any, index: number) => {
-              const childData = {
-                firstName: child.firstName,
-                middleName: child.middleName,
-                familyName: child.familyName,
-                dob: child.dateOfBirth,
-                gender: child.gender,
-                sortOrder: index,
-              };
-              miscOps.push(async () => {
-                if (child.childUuid) {
-                  if (!personalCanEdit || !personalProfileAllowed) return;
-                  await crewPoolApiV2.updateChild(crewIdentifier, child.childUuid, childData);
-                } else {
-                  if (!personalCanCreate || !personalProfileAllowed) return;
-                  const created = await crewPoolApiV2.createChild(crewIdentifier, childData);
-                  if (created?.childUuid) {
-                    setFormData(prev => ({
-                      ...prev,
-                      children: prev.children.map((c, i) =>
-                        i === index ? { ...c, childUuid: created.childUuid } : c
-                      )
-                    }));
-                  }
-                }
-              });
-            });
-          }
-
-          const nokData = {
-            firstName: formData.nokFirstName,
-            middleName: formData.nokMiddleName,
-            familyName: formData.nokFamilyName,
-            relationship: formData.nokRelationship,
-            telephone: formData.nokTelephone,
-            email: formData.nokEmail,
-            address: formData.nokAddress,
-          };
+          // Next of kin and children: one permission-aware writer (Part B actions are
+          // checked inside persistProfileDependents; Restricted profiles write nothing).
           miscOps.push(async () => {
-            if (!canWriteNok || !personalProfileAllowed) return;
-            await crewPoolApiV2.saveNextOfKin(crewIdentifier, nokData);
+            if (!personalProfileAllowed) return;
+            await persistProfileDependents(crewIdentifier, formData);
           });
 
           if (formData.vesselType && Array.isArray(formData.vesselType)) {
@@ -8068,6 +7713,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             miscResults.forEach((result, idx) => {
               if (result.status === 'rejected') {
                 console.error(`V2 Error in misc op ${idx + 1}:`, result.reason);
+                batchErrors.push(`Profile: ${result.reason?.message || String(result.reason)}`);
               }
             });
           }
@@ -8087,6 +7733,43 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               });
             }
           };
+
+          const deletesSnapshot = pendingDeletes;
+          const succeededDeletes: { section: keyof PendingDeletesState; uuid: string }[] = [];
+          const deleteOperations: (() => Promise<any>)[] = [];
+          const enqueueDeletes = (
+            section: keyof PendingDeletesState,
+            uuids: string[],
+            deleteFn: (crewUuid: string, entityUuid: string) => Promise<any>,
+          ) => {
+            uuids.forEach((uuid) => {
+              deleteOperations.push(async () => {
+                await deleteFn(crewIdentifier, uuid);
+                succeededDeletes.push({ section, uuid });
+              });
+            });
+          };
+          enqueueDeletes('documents', deletesSnapshot.documents, crewPoolApiV2.deleteDocument);
+          enqueueDeletes('visas', deletesSnapshot.visas, crewPoolApiV2.deleteVisa);
+          enqueueDeletes('education', deletesSnapshot.education, crewPoolApiV2.deleteEducation);
+          enqueueDeletes('licenses', deletesSnapshot.licenses, crewPoolApiV2.deleteLicense);
+          enqueueDeletes('trainingCourses', deletesSnapshot.trainingCourses, crewPoolApiV2.deleteTrainingCourse);
+          enqueueDeletes('seaService', deletesSnapshot.seaService, crewPoolApiV2.deleteSeaService);
+          enqueueDeletes('preJoiningMedicals', deletesSnapshot.preJoiningMedicals, crewPoolApiV2.deleteMedical);
+          enqueueDeletes('doctorVisits', deletesSnapshot.doctorVisits, crewPoolApiV2.deleteDoctorVisit);
+          enqueueDeletes('briefings', deletesSnapshot.briefings, crewPoolApiV2.deleteBriefing);
+          enqueueDeletes('debriefings', deletesSnapshot.debriefings, crewPoolApiV2.deleteDebriefing);
+
+          await processBatch('Batch 0: Deletes', deleteOperations);
+          if (succeededDeletes.length > 0 && isCurrentProfile()) {
+            setPendingDeletes(prev => {
+              const next = { ...prev };
+              for (const { section, uuid } of succeededDeletes) {
+                next[section] = next[section].filter(id => id !== uuid);
+              }
+              return next;
+            });
+          }
 
           const batch1Operations: (() => Promise<any>)[] = [];
           const batch2Operations: (() => Promise<any>)[] = [];
@@ -8129,9 +7812,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
                 for (const att of capturedDeletedAttachments) {
                   await crewPoolApiV2.removeDocumentAttachment(crewIdentifier, savedDocUuid, att.attUuid);
+                  attachmentUpdates.push({ section: 'documents', localId: capturedLocalId, attId: att.id, removed: true });
                 }
                 for (const att of capturedNewAttachments) {
-                  await crewPoolApiV2.addDocumentAttachment(crewIdentifier, savedDocUuid, { fileName: att.name, fileUrl: att.data, fileSize: String(att.size || 0), mimeType: att.type });
+                  const savedAtt = await crewPoolApiV2.addDocumentAttachment(crewIdentifier, savedDocUuid, { fileName: att.name, fileUrl: att.data, fileSize: String(att.size || 0), mimeType: att.type });
+                  if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'documents', localId: capturedLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                 }
                 return savedDoc;
               });
@@ -8147,7 +7832,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               const visaData = {
                 visaUuid: visa.visaUuid,
                 countryId: visa.countryId || '',
-                country: visa.issuingCountry || visa.country || '',
+                country: visaCountryForSave(visa),
                 serialNo: visa.serialNo ?? visa.serialNumber ?? '',
                 issued: visa.issued || '',
                 expiry: visa.expiry || '',
@@ -8173,9 +7858,11 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
                 for (const att of capturedDeletedAttachments) {
                   await crewPoolApiV2.removeVisaAttachment(crewIdentifier, savedVisaUuid, att.attUuid);
+                  attachmentUpdates.push({ section: 'visas', localId: capturedVisaLocalId, attId: att.id, removed: true });
                 }
                 for (const att of capturedNewAttachments) {
-                  await crewPoolApiV2.addVisaAttachment(crewIdentifier, savedVisaUuid, { fileName: att.name, fileUrl: att.data, fileSize: String(att.size || 0), mimeType: att.type });
+                  const savedAtt = await crewPoolApiV2.addVisaAttachment(crewIdentifier, savedVisaUuid, { fileName: att.name, fileUrl: att.data, fileSize: String(att.size || 0), mimeType: att.type });
+                  if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'visas', localId: capturedVisaLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                 }
                 return savedVisa;
               });
@@ -8186,6 +7873,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             cleanedFormData.education.forEach((edu: any, index: number) => {
               const eduAttachments = edu.attachments || [];
               const capturedNewAttachments = [...eduAttachments.filter((att: any) => !att.attUuid || att.isNew)].map((att: any) => ({
+                id: att.id,
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
                 fileName: att.name || att.fileName || '',
@@ -8210,6 +7898,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 if (edu.eduUuid) {
                   for (const att of capturedDeletedAttachments) {
                     await crewPoolApiV2.removeEducationAttachment(crewIdentifier, edu.eduUuid, att.attUuid);
+                    attachmentUpdates.push({ section: 'education', localId: capturedEduLocalId, attId: att.id, removed: true });
                   }
                 }
 
@@ -8232,12 +7921,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 const newAtts = capturedNewAttachments.filter(att => !att.attUuid || att.isNew);
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
-                    await crewPoolApiV2.addEducationAttachment(crewIdentifier, entityUuid, {
+                    const savedAtt = await crewPoolApiV2.addEducationAttachment(crewIdentifier, entityUuid, {
                       fileName: att.fileName,
                       fileUrl: att.fileData,
                       fileSize: att.fileSize,
                       mimeType: att.fileType,
                     });
+                    if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'education', localId: capturedEduLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                   }
                 }
                 return savedEdu;
@@ -8249,6 +7939,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             cleanedFormData.licenses.forEach((lic: any, index: number) => {
               const licAttachments = lic.attachments || [];
               const capturedNewAttachments = [...licAttachments.filter((att: any) => !att.attUuid || att.isNew)].map((att: any) => ({
+                id: att.id,
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
                 fileName: att.name || att.fileName || '',
@@ -8279,6 +7970,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 if (lic.licUuid) {
                   for (const att of capturedDeletedAttachments) {
                     await crewPoolApiV2.removeLicenseAttachment(crewIdentifier, lic.licUuid, att.attUuid);
+                    attachmentUpdates.push({ section: 'licenses', localId: capturedLicLocalId, attId: att.id, removed: true });
                   }
                 }
 
@@ -8301,12 +7993,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 const newAtts = capturedNewAttachments.filter(att => !att.attUuid || att.isNew);
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
-                    await crewPoolApiV2.addLicenseAttachment(crewIdentifier, entityUuid, {
+                    const savedAtt = await crewPoolApiV2.addLicenseAttachment(crewIdentifier, entityUuid, {
                       fileName: att.fileName,
                       fileUrl: att.fileData,
                       fileSize: att.fileSize,
                       mimeType: att.fileType,
                     });
+                    if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'licenses', localId: capturedLicLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                   }
                 }
                 return savedLic;
@@ -8320,6 +8013,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             cleanedFormData.trainingCourses.forEach((train: any, index: number) => {
               const trainAttachments = train.attachments || [];
               const capturedNewAttachments = [...trainAttachments.filter((att: any) => !att.attUuid || att.isNew)].map((att: any) => ({
+                id: att.id,
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
                 fileName: att.name || att.fileName || '',
@@ -8354,6 +8048,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 if (train.trainUuid) {
                   for (const att of capturedDeletedAttachments) {
                     await crewPoolApiV2.removeTrainingAttachment(crewIdentifier, train.trainUuid, att.attUuid);
+                    attachmentUpdates.push({ section: 'trainingCourses', localId: capturedTrainLocalId, attId: att.id, removed: true });
                   }
                 }
 
@@ -8376,12 +8071,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 const newAtts = capturedNewAttachments.filter(att => !att.attUuid || att.isNew);
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
-                    await crewPoolApiV2.addTrainingAttachment(crewIdentifier, entityUuid, {
+                    const savedAtt = await crewPoolApiV2.addTrainingAttachment(crewIdentifier, entityUuid, {
                       fileName: att.fileName,
                       fileUrl: att.fileData,
                       fileSize: att.fileSize,
                       mimeType: att.fileType,
                     });
+                    if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'trainingCourses', localId: capturedTrainLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                   }
                 }
                 return savedTrain;
@@ -8393,6 +8089,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             cleanedFormData.currentCompanySeaService.forEach((sea: any, index: number) => {
               const seaAttachments = sea.attachments || [];
               const capturedNewAttachments = [...seaAttachments.filter((att: any) => !att.attUuid || att.isNew)].map((att: any) => ({
+                id: att.id,
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
                 fileName: att.name || att.fileName || '',
@@ -8428,6 +8125,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 if (sea.seaUuid) {
                   for (const att of capturedDeletedAttachments) {
                     await crewPoolApiV2.removeSeaServiceAttachment(crewIdentifier, sea.seaUuid, att.attUuid);
+                    attachmentUpdates.push({ section: 'currentCompanySeaService', localId: capturedCompanySeaLocalId, attId: att.id, removed: true });
                   }
                 }
 
@@ -8459,12 +8157,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 const newAtts = capturedNewAttachments.filter(att => !att.attUuid || att.isNew);
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
-                    await crewPoolApiV2.addSeaServiceAttachment(crewIdentifier, entityUuid, {
+                    const savedAtt = await crewPoolApiV2.addSeaServiceAttachment(crewIdentifier, entityUuid, {
                       fileName: att.fileName,
                       fileUrl: att.fileData,
                       fileSize: att.fileSize,
                       mimeType: att.fileType,
                     });
+                    if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'currentCompanySeaService', localId: capturedCompanySeaLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                   }
                 }
                 return savedSea;
@@ -8476,6 +8175,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             cleanedFormData.externalSeaService.forEach((sea: any, index: number) => {
               const seaAttachments = sea.attachments || [];
               const capturedNewAttachments = [...seaAttachments.filter((att: any) => !att.attUuid || att.isNew)].map((att: any) => ({
+                id: att.id,
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
                 fileName: att.name || att.fileName || '',
@@ -8511,6 +8211,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 if (sea.seaUuid) {
                   for (const att of capturedDeletedAttachments) {
                     await crewPoolApiV2.removeSeaServiceAttachment(crewIdentifier, sea.seaUuid, att.attUuid);
+                    attachmentUpdates.push({ section: 'externalSeaService', localId: capturedExtSeaLocalId, attId: att.id, removed: true });
                   }
                 }
 
@@ -8533,12 +8234,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 const newAtts = capturedNewAttachments.filter(att => !att.attUuid || att.isNew);
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
-                    await crewPoolApiV2.addSeaServiceAttachment(crewIdentifier, entityUuid, {
+                    const savedAtt = await crewPoolApiV2.addSeaServiceAttachment(crewIdentifier, entityUuid, {
                       fileName: att.fileName,
                       fileUrl: att.fileData,
                       fileSize: att.fileSize,
                       mimeType: att.fileType,
                     });
+                    if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'externalSeaService', localId: capturedExtSeaLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                   }
                 }
                 return savedSea;
@@ -8566,6 +8268,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               const capturedNewAttachments = clinicalAttachments
                 .filter((att: any) => (!att.attUuid || att.isNew) && canMedicalAction("clinical", "create"))
                 .map((att: any) => ({
+                  id: att.id,
                   attUuid: att.attUuid,
                   isNew: att.isNew || !att.attUuid,
                   fileName: att.name || att.fileName || "",
@@ -8597,8 +8300,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 let savedMed: any = med;
                 let entityUuid = entityHandle as string | undefined;
                 if (entityUuid) {
-                  for (const attachment of capturedDeletedAttachments) {
-                    await crewPoolApiV2.removeMedicalAttachment(crewIdentifier, entityUuid, attachment.attUuid);
+                  for (const att of capturedDeletedAttachments) {
+                    await crewPoolApiV2.removeMedicalAttachment(crewIdentifier, entityUuid, att.attUuid);
+                    attachmentUpdates.push({ section: 'preJoiningMedicals', localId: capturedMedLocalId, attId: att.id, removed: true });
                   }
                   savedMed = await crewPoolApiV2.updateMedical(
                     crewIdentifier,
@@ -8618,14 +8322,15 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                   });
                 }
                 if (entityUuid) {
-                  for (const attachment of capturedNewAttachments) {
-                    if (!attachment.fileName || !attachment.fileData) continue;
-                    await crewPoolApiV2.addMedicalAttachment(crewIdentifier, entityUuid, {
-                      fileName: attachment.fileName,
-                      fileUrl: attachment.fileData,
-                      fileSize: attachment.fileSize,
-                      mimeType: attachment.fileType,
+                  for (const att of capturedNewAttachments) {
+                    if (!att.fileName || !att.fileData) continue;
+                    const savedAtt = await crewPoolApiV2.addMedicalAttachment(crewIdentifier, entityUuid, {
+                      fileName: att.fileName,
+                      fileUrl: att.fileData,
+                      fileSize: att.fileSize,
+                      mimeType: att.fileType,
                     });
+                    if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'preJoiningMedicals', localId: capturedMedLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                   }
                 }
                 return savedMed;
@@ -8647,6 +8352,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               const capturedNewAttachments = [...visitAttachments.filter((att: any) =>
                 (!att.attUuid || att.isNew) && canMedicalAction('doctorVisits', 'create')
               )].map((att: any) => ({
+                id: att.id,
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
                 fileName: att.name || att.fileName || '',
@@ -8679,6 +8385,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 if (visit.visitUuid) {
                   for (const att of capturedDeletedAttachments) {
                     await crewPoolApiV2.removeDoctorVisitAttachment(crewIdentifier, visit.visitUuid, att.attUuid);
+                    attachmentUpdates.push({ section: 'doctorVisits', localId: capturedVisitLocalId, attId: att.id, removed: true });
                   }
                 }
 
@@ -8701,12 +8408,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 );
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
-                    await crewPoolApiV2.addDoctorVisitAttachment(crewIdentifier, entityUuid, {
+                    const savedAtt = await crewPoolApiV2.addDoctorVisitAttachment(crewIdentifier, entityUuid, {
                       fileName: att.fileName,
                       fileUrl: att.fileData,
                       fileSize: att.fileSize,
                       mimeType: att.fileType,
                     });
+                    if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'doctorVisits', localId: capturedVisitLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                   }
                 }
                 return savedVisit;
@@ -8723,6 +8431,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             nonEmptyBriefings.forEach((briefing: any, index: number) => {
               const briefingAttachments = briefing.attachments || [];
               const capturedNewAttachments = [...briefingAttachments.filter((att: any) => !att.attUuid || att.isNew)].map((att: any) => ({
+                id: att.id,
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
                 fileName: att.name || att.fileName || '',
@@ -8747,6 +8456,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 if (briefing.briefingUuid) {
                   for (const att of capturedDeletedAttachments) {
                     await crewPoolApiV2.removeBriefingAttachment(crewIdentifier, briefing.briefingUuid, att.attUuid);
+                    attachmentUpdates.push({ section: 'briefings', localId: capturedBriefingLocalId, attId: att.id, removed: true });
                   }
                 }
 
@@ -8769,12 +8479,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 const newAtts = capturedNewAttachments.filter(att => !att.attUuid || att.isNew);
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
-                    await crewPoolApiV2.addBriefingAttachment(crewIdentifier, entityUuid, {
+                    const savedAtt = await crewPoolApiV2.addBriefingAttachment(crewIdentifier, entityUuid, {
                       fileName: att.fileName,
                       fileUrl: att.fileData,
                       fileSize: att.fileSize,
                       mimeType: att.fileType,
                     });
+                    if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'briefings', localId: capturedBriefingLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                   }
                 }
                 return savedBriefing;
@@ -8791,6 +8502,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             nonEmptyDebriefings.forEach((debriefing: any, index: number) => {
               const debriefingAttachments = debriefing.attachments || [];
               const capturedNewAttachments = [...debriefingAttachments.filter((att: any) => !att.attUuid || att.isNew)].map((att: any) => ({
+                id: att.id,
                 attUuid: att.attUuid,
                 isNew: att.isNew || !att.attUuid,
                 fileName: att.name || att.fileName || '',
@@ -8817,6 +8529,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 if (debriefing.debriefingUuid) {
                   for (const att of capturedDeletedAttachments) {
                     await crewPoolApiV2.removeDebriefingAttachment(crewIdentifier, debriefing.debriefingUuid, att.attUuid);
+                    attachmentUpdates.push({ section: 'debriefings', localId: capturedDebriefingLocalId, attId: att.id, removed: true });
                   }
                 }
 
@@ -8839,12 +8552,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
                 const newAtts = capturedNewAttachments.filter(att => !att.attUuid || att.isNew);
                 for (const att of newAtts) {
                   if (att.fileName && (att.fileData)) {
-                    await crewPoolApiV2.addDebriefingAttachment(crewIdentifier, entityUuid, {
+                    const savedAtt = await crewPoolApiV2.addDebriefingAttachment(crewIdentifier, entityUuid, {
                       fileName: att.fileName,
                       fileUrl: att.fileData,
                       fileSize: att.fileSize,
                       mimeType: att.fileType,
                     });
+                    if (savedAtt?.attUuid) attachmentUpdates.push({ section: 'debriefings', localId: capturedDebriefingLocalId, attId: att.id, attUuid: savedAtt.attUuid });
                   }
                 }
                 return savedDebriefing;
@@ -8857,7 +8571,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           await processBatch('Batch 3: Training + Sea Service', batch3Operations);
           await processBatch('Batch 4: Medicals + Doctor Visits + Briefings + De-briefings', batch4Operations);
 
-          if (uuidUpdates.length > 0) {
+          if (uuidUpdates.length > 0 && isCurrentProfile()) {
             const uuidKeyMap: Record<string, string> = {
               documents: 'docUuid',
               visas: 'visaUuid',
@@ -8892,7 +8606,32 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             });
           }
 
-          if (batchErrors.length > 0) {
+          if (attachmentUpdates.length > 0 && isCurrentProfile()) {
+            // Clinical-only medicals get their local id replaced by the clinical ref above;
+            // follow that replacement so saved files are not re-uploaded on the next Save.
+            const replacedIds = new Map(uuidUpdates
+              .filter(update => update.replaceLocalId)
+              .map(update => [`${update.section}:${update.localId}`, update.uuid]));
+            setFormData(prev => {
+              const updated = { ...prev };
+              for (const { section, localId, attId, attUuid, removed } of attachmentUpdates) {
+                const currentId = replacedIds.get(`${section}:${localId}`) ?? localId;
+                (updated as any)[section] = (updated as any)[section].map((item: any) =>
+                  (item.id === localId || item.id === currentId) && Array.isArray(item.attachments)
+                    ? {
+                        ...item,
+                        attachments: removed
+                          ? item.attachments.filter((a: any) => a.id !== attId)
+                          : item.attachments.map((a: any) => a.id === attId ? { ...a, attUuid, isNew: false } : a),
+                      }
+                    : item
+                );
+              }
+              return updated;
+            });
+          }
+
+          if (batchErrors.length > 0 && isCurrentProfile()) {
             console.error('V2: Batch execution completed with errors:', batchErrors);
             toast({
               title: "Partially Saved",
@@ -8900,7 +8639,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               variant: "destructive",
               duration: 6000,
             });
-          } else {
+          } else if (!batchErrors.length && isCurrentProfile() && profileKey === profileEditKey(profileLatestRef.current)) {
             medicalDirtyGroupsRef.current = {};
             doctorVisitDirtyRef.current.clear();
             toast({
@@ -8912,14 +8651,17 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             });
           }
 
-          queryClient.invalidateQueries({ queryKey: [V2_QUERY_KEY, 'crew'] });
-          invalidateCrewData(crewIdentifier);
-          invalidateMedicalProjection(crewIdentifier);
-          await queryClient.refetchQueries({ queryKey: [V2_QUERY_KEY, 'crew', crewIdentifier, 'full-profile'] });
-          await queryClient.refetchQueries({ queryKey: ['/api/v2/crew-pool/crew', crewIdentifier, 'medical-projection'] });
+          if (!batchErrors.length && isCurrentProfile() && profileKey === profileEditKey(profileLatestRef.current)) {
+            setEditingSections({ B1: false, B2: false, B3: false });
+            queryClient.invalidateQueries({ queryKey: [V2_QUERY_KEY, 'crew'] });
+            invalidateCrewData(crewIdentifier);
+            invalidateMedicalProjection(crewIdentifier);
+            await queryClient.refetchQueries({ queryKey: [V2_QUERY_KEY, 'crew', crewIdentifier, 'full-profile'] });
+            await queryClient.refetchQueries({ queryKey: ['/api/v2/crew-pool/crew', crewIdentifier, 'medical-projection'] });
+          }
         } catch (error) {
           console.error('V2: Error during batch execution:', error);
-          toast({
+          if (isCurrentProfile()) toast({
             title: "Save Error",
             description: "Some records failed to save. Please try again.",
             variant: "destructive",
@@ -8943,6 +8685,72 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     try {
       const crewName = `${formData.firstName || 'Unknown'} ${formData.familyName || 'Crew'}`;
       
+      let companyForms: NonNullable<CrewInfoFormData['companyForms']> = [];
+      let companyFormsLoadFailed = false;
+      if (crewUuid) {
+        try {
+          const home = await Promise.race([
+            (async () => {
+              const response = await apiRequest('GET', `/api/v2/company-form-submissions/subjects/crew_assignment/home/${encodeURIComponent(crewUuid)}/submissions`);
+              return (await response.json()) as CompanyFormSubmissionHome;
+            })(),
+            new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Timed out loading company forms')), 15000)),
+          ]);
+          const assignments = (crewAssignmentsData ?? []) as Array<{ assignUuid: string; signOnDate?: string | null; signOffDate?: string | null; assignmentType?: string }>;
+          const assignmentOrder = new Map(assignments.map((a, index) => [a.assignUuid, index]));
+          const groups = [...(home.groups ?? [])].sort((a, b) => {
+            const aOrder = assignmentOrder.get(a.subjectRef);
+            const bOrder = assignmentOrder.get(b.subjectRef);
+            if (aOrder !== undefined && bOrder !== undefined) return aOrder - bOrder;
+            if (aOrder !== undefined) return -1;
+            if (bOrder !== undefined) return 1;
+            return 0;
+          });
+          for (const group of groups) {
+            const assignment = assignments.find(a => a.assignUuid === group.subjectRef);
+            const heading = group.display?.label?.trim()
+              || (assignment ? (assignment.assignmentType?.trim() || 'Crew assignment') : 'Historical assignment');
+            const assignmentText = assignment
+              ? `${heading} · Sign-on ${sailDate(assignment.signOnDate)} · Sign-off ${sailDate(assignment.signOffDate)}`
+              : heading;
+            if (group.submissions.length === 0) {
+              companyForms.push({ assignment: assignmentText, formName: 'No saved forms for this assignment', version: '', stage: '', type: '', status: '', dateRecorded: '', remarks: '' });
+              continue;
+            }
+            for (const submission of group.submissions) {
+              const remarks: string[] = [];
+              if (submission.status === 'voided') {
+                remarks.push(`Voided by ${submission.voidedByName?.trim() || 'Unavailable'}${submission.voidedByDesignation ? ` · ${submission.voidedByDesignation}` : ''}${submission.voidedAt ? ` · ${sailDate(submission.voidedAt)}` : ' · void date unavailable'}`);
+                const handovers = submission.handovers ?? [];
+                const originalHandover = handovers.find(h => (h.copyKind ?? 'original') === 'original');
+                const currentNoticeHandover = handovers.find(h => h.copyKind === 'void_notice' && h.currentNotice === true);
+                if (originalHandover && !currentNoticeHandover) {
+                  remarks.push(`A copy was handed to the seafarer on ${sailDate(originalHandover.recordedAt)}. The void notice has not been handed over.`);
+                }
+              }
+              for (const handover of submission.handovers ?? []) {
+                remarks.push(`${handover.copyKind === 'void_notice' ? 'Void notice copy' : 'Original copy'} handed to seafarer by ${handover.actorName || 'A user'} · ${sailUtcTimestamp(handover.recordedAt)}${handover.copyKind === 'void_notice' && handover.currentNotice ? ' · Current notice' : ''}`);
+              }
+              companyForms.push({
+                assignment: assignmentText,
+                formName: submission.formName || '',
+                version: submission.versionNo || '',
+                stage: submission.stageLabel || '',
+                type: submission.origin === 'REQUIRED' ? 'Required' : submission.origin === 'MANUAL' ? 'Manual' : '',
+                status: crewCompanyFormStatusLabel(submission.status) || '',
+                dateRecorded: submission.systemSnapshotAt
+                  ? sailDate(submission.systemSnapshotAt)
+                  : `Unavailable · Created ${sailDate(submission.createdAt)}`,
+                remarks: remarks.join('; '),
+              });
+            }
+          }
+        } catch (error) {
+          console.error('Failed to load company forms for PDF:', error);
+          companyForms = [];
+          companyFormsLoadFailed = true;
+        }
+      }
       const pdfFormData: CrewInfoFormData = {
         firstName: formData.firstName,
         middleName: formData.middleName,
@@ -9034,7 +8842,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           archivedAt: l.archivedAt,
           archivedReason: l.archivedReason,
         })),
-        trainingCourses: formData.trainingCourses.map(t => ({
+        trainingCourses: sortedTrainingCourses.map(t => ({
           id: t.id,
           courseId: t.courseId,
           companyId: t.companyId,
@@ -9096,6 +8904,22 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           complaint: v.complaint,
           doctorComments: v.doctorComments,
         })),
+        briefings: formData.briefings.map(b => ({
+          id: b.id,
+          vessel: b.vessel,
+          joiningRank: b.joiningRank,
+          dateSignOn: b.dateSignOn,
+        })),
+        debriefings: formData.debriefings.map(d => ({
+          id: d.id,
+          vessel: d.vessel,
+          rankServed: d.rankServed,
+          dateSignOn: d.dateSignOn,
+          dateSignedOff: d.dateSignedOff,
+          reasonForSignOff: d.reasonForSignOff,
+        })),
+        companyForms,
+        companyFormsLoadFailed,
       };
 
       const exportCrewUuid = getEffectiveCrewUuid();
@@ -9247,14 +9071,23 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
 
   // Auto-save functionality — saves the specific section's data to the backend
   const handleSectionAutoSave = async (sectionId: string, crewUuidOverride?: string) => {
-    if (isCrewTerminated || isD3Blocked()) return;
-    if (isBatchSavingRef.current) return;
-    if (sectionId === "B2" && (!canWriteAddress || !personalProfileAllowed)) return;
+    if (isCrewTerminated || isD3Blocked()) return false;
+    if (isBatchSavingRef.current || profileSaveRef.current) return false;
+    if (sectionId === "B2" && (!canWriteAddress || !personalProfileAllowed)) return false;
     if (sectionId === "B3" && (!personalProfileAllowed ||
-      !(canWriteFamily || canWriteNok || personalCanCreate || personalCanDelete))) return;
+      !(canWriteFamily || canWriteNok || personalCanCreate || personalCanDelete))) return false;
+    const formData = profileLatestRef.current;
+    if (!validateProfileBeforeSave([sectionId as ProfileSection], formData)) return false;
     const crewUuid = crewUuidOverride || getEffectiveCrewUuid();
-    if (!crewUuid) return;
+    if (!crewUuid) return false;
+    const session = d3SessionRef.current;
+    const savedKey = profileEditKey(profileLatestRef.current);
+    const isCurrent = () => d3SessionRef.current === session && session?.open;
+    profileSaveRef.current = true;
+    isBatchSavingRef.current = true;
+    setIsBatchSaving(true);
 
+    try {
     if (sectionId === 'B1') {
       const operationalData = {
         firstName: formData.firstName,
@@ -9272,7 +9105,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         nextAvailability: formData.nextAvailability,
         uploadedPhoto: uploadedPhoto || null,
       };
-      if (canEditCrewDatabase) updateCrewMutation.mutate({ id: crewUuid, data: operationalData });
+      if (canEditCrewDatabase) await updateCrewMutationV2.mutateAsync({ crewUuid, data: operationalData as any });
       if (canWritePersonal && personalProfileAllowed) {
         const personalDetailsData = {
           height: formData.heightCm,
@@ -9287,14 +9120,14 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           foreignLanguages: formData.foreignLanguages,
           englishProficiency: formData.englishProficiency,
         };
-        savePersonalDetailsMutationV2.mutate({ crewUuid, data: personalDetailsData });
+        await savePersonalDetailsMutationV2.mutateAsync({ crewUuid, data: personalDetailsData });
       } else if(canEditCrewDatabase) {
-        savePersonalDetailsMutationV2.mutate({crewUuid,data:{
+        await savePersonalDetailsMutationV2.mutateAsync({crewUuid,data:{
           manningAgent:formData.manningAgent,crewPool:formData.crewPool,nextAvailability:formData.nextAvailability,
         }});
       }
       if (canEditCrewDatabase && formData.vesselType && Array.isArray(formData.vesselType) && formData.vesselType.length > 0) {
-        saveVesselTypesMutationV2.mutate({ crewUuid, vesselTypeUuids: formData.vesselType });
+        await saveVesselTypesMutationV2.mutateAsync({ crewUuid, vesselTypeUuids: formData.vesselType });
       }
     } else if (sectionId === 'B2') {
       const addressData = {
@@ -9306,9 +9139,8 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         mobile: formData.mobile,
         email: formData.email,
       };
-      saveAddressMutationV2.mutate({ crewUuid, data: addressData });
+      await saveAddressMutationV2.mutateAsync({ crewUuid, data: addressData });
     } else if (sectionId === 'B3') {
-      let b3HasErrors = false;
       const familyInfoData = {
         maritalStatus: formData.maritalStatus,
         numberOfDependentChildren: formData.numberOfDependentChildren,
@@ -9319,113 +9151,29 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         spouseFamilyName: formData.spouseFamilyName,
         spouseDateOfBirth: formData.spouseDateOfBirth,
       };
-      try {
-        if (canWriteFamily) await crewPoolApiV2.saveFamilyInfo(crewUuid, mapLegacyFamilyInfoToV2(familyInfoData));
-      } catch (e) {
-        console.error('[V2] Failed to save family info:', e);
-        b3HasErrors = true;
-      }
-      const nokData = {
-        firstName: formData.nokFirstName,
-        middleName: formData.nokMiddleName,
-        familyName: formData.nokFamilyName,
-        relationship: formData.nokRelationship,
-        telephone: formData.nokTelephone,
-        email: formData.nokEmail,
-        address: formData.nokAddress,
-      };
-      if (canWriteNok && (nokData.firstName || nokData.familyName || nokData.telephone || nokData.email)) {
-        try {
-          await crewPoolApiV2.saveNextOfKin(crewUuid, nokData);
-        } catch (e) {
-          console.error('[V2] Failed to save next of kin:', e);
-          b3HasErrors = true;
-        }
-      }
-      if (deletedChildUuids.length > 0) {
-        const successfulDeletes: string[] = [];
-        for (const childUuid of deletedChildUuids) {
-          try {
-            await crewPoolApiV2.deleteChild(crewUuid, childUuid);
-            successfulDeletes.push(childUuid);
-          } catch (e) {
-            console.error(`[V2] Failed to delete child ${childUuid}:`, e);
-            b3HasErrors = true;
-          }
-        }
-        setDeletedChildUuids(prev => prev.filter(id => !successfulDeletes.includes(id)));
-      }
-      // Keep only rows with at least one filled field (drops ALL blank rows from save + UI).
-      const nonBlankChildren = (formData.children ?? []).filter((c: any) =>
-        (c.firstName ?? '').trim() || (c.middleName ?? '').trim() ||
-        (c.familyName ?? '').trim() || (c.dateOfBirth ?? '').trim() ||
-        (c.gender ?? '').trim()
-      );
-      // Already-saved blank rows (blank but have a childUuid) -> delete from DB so they don't return on reload.
-      const blankSavedChildUuids = (formData.children ?? [])
-        .filter((c: any) => c.childUuid && !deletedChildUuids.includes(c.childUuid) &&
-          !(c.firstName ?? '').trim() && !(c.middleName ?? '').trim() &&
-          !(c.familyName ?? '').trim() && !(c.dateOfBirth ?? '').trim() && !(c.gender ?? '').trim())
-        .map((c: any) => c.childUuid as string);
-      for (const childUuid of personalCanDelete ? blankSavedChildUuids : []) {
-        try {
-          await crewPoolApiV2.deleteChild(crewUuid, childUuid);
-        } catch (e) {
-          console.error(`[V2] Failed to delete blank child ${childUuid}:`, e);
-          b3HasErrors = true;
-        }
-      }
-      // Reflect removal of all blank rows in live state (no refresh; also cleans the PDF source).
-      if (nonBlankChildren.length !== (formData.children?.length ?? 0)) {
-        setFormData(prev => ({ ...prev, children: nonBlankChildren }));
-      }
-      if (nonBlankChildren.length > 0) {
-        for (let index = 0; index < nonBlankChildren.length; index++) {
-          const child = nonBlankChildren[index] as any;
-          const childData = {
-            firstName: child.firstName, middleName: child.middleName,
-            familyName: child.familyName, dob: child.dateOfBirth,
-            gender: child.gender, sortOrder: index,
-          };
-          try {
-            if (child.childUuid) {
-              if (!personalCanEdit) continue;
-              await crewPoolApiV2.updateChild(crewUuid, child.childUuid, childData);
-            } else {
-              if (!personalCanCreate) continue;
-              const created = await crewPoolApiV2.createChild(crewUuid, childData);
-              if (created?.childUuid) {
-                setFormData(prev => ({
-                  ...prev,
-                  children: prev.children.map((c, i) =>
-                    i === index ? { ...c, childUuid: created.childUuid } : c
-                  )
-                }));
-              }
-            }
-          } catch (e) {
-            console.error(`[V2] Failed to save child ${child.firstName}:`, e);
-            b3HasErrors = true;
-          }
-        }
-      }
+      if (canWriteFamily) await crewPoolApiV2.saveFamilyInfo(crewUuid, mapLegacyFamilyInfoToV2(familyInfoData));
+      if (personalProfileAllowed) await persistProfileDependents(crewUuid, formData);
       invalidateCrewData(crewUuid);
-      if (b3HasErrors) {
-        toast({
-          title: "Partial save",
-          description: "Some items in Section B3 could not be saved. Please try again.",
-          variant: "destructive",
-          duration: 3000,
-        });
-        return;
-      }
     }
 
-    toast({
+    if (isCurrent() && profileEditKey(profileLatestRef.current) === savedKey) toast({
       title: "Auto-saved",
       description: `Section ${sectionId} has been saved.`,
       duration: 1500,
     });
+    return isCurrent() && profileEditKey(profileLatestRef.current) === savedKey;
+    } catch (error: any) {
+      if (isCurrent()) toast({
+        title: 'Save not completed',
+        description: `Some changes may have been saved. Review this section before retrying. ${error.message || ''}`,
+        variant: 'destructive',
+      });
+      return false;
+    } finally {
+      profileSaveRef.current = false;
+      isBatchSavingRef.current = false;
+      setIsBatchSaving(false);
+    }
   };
 
   // Crew member selection handler
@@ -9488,18 +9236,34 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   // Ensure crew record exists before allowing section edits
   // This implements the "save-before-edit" pattern for new crew records
   const ensureCrewExists = async (recruitmentDateOverride?: string): Promise<string | null> => {
-    if (isD3Blocked() || firstCreateOwnerRef.current) return null;
+    if (isD3Blocked() || firstCreateOwnerRef.current || isBatchSavingRef.current || profileSaveRef.current) return null;
 
     const existingUuid = getEffectiveCrewUuid();
     if (existingUuid) {
       return existingUuid;
     }
+    if (profileCreateUncertainRef.current === d3SessionRef.current) {
+      toast({ title: 'Creation not confirmed', description: 'Check the crew list and reopen the record before retrying.', variant: 'destructive' });
+      return null;
+    }
 
     if (isCreatingCrewRef.current) {
       return null;
     }
+    const formData = {
+      ...profileLatestRef.current,
+      recruitmentDate: recruitmentDateOverride || profileLatestRef.current.recruitmentDate,
+    };
+    if (!validateProfileBeforeSave(['B1', 'B2', 'B3'], formData)) return null;
+    const session = d3SessionRef.current;
+    if (!session) return null;
+    const operation = { session, ticket: d3FirstCreates.begin() };
+    firstCreateOwnerRef.current = operation;
 
     isCreatingCrewRef.current = true;
+    profileSaveRef.current = true;
+    isBatchSavingRef.current = true;
+    setIsBatchSaving(true);
     setIsCreatingCrew(true);
     try {
       // Create crew record with current form data using V2 mapping pipeline
@@ -9519,10 +9283,13 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
       const mappedCrewData = mapLegacyCrewToV2(legacyCrewData);
       const v2Data = personalCanCreate ? mappedCrewData : withoutPrivateCrewFields(mappedCrewData);
       
+      profileCreateUncertainRef.current = session;
       const result = await crewPoolApiV2.createCrew(v2Data);
       const newCrewUuid = result?.crewUuid;
       
       if (newCrewUuid) {
+        profileCreateUncertainRef.current = null;
+        if (d3SessionRef.current !== session) return null;
         createdCrewIdOwnerRef.current = d3SessionRef.current;
         createdCrewIdRef.current = newCrewUuid;
         setCreatedCrewId(newCrewUuid);
@@ -9546,11 +9313,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           manningAgent: formData.manningAgent,
           crewPool: formData.crewPool,
         };
-        crewPoolApiV2.savePersonalDetails(newCrewUuid, mapLegacyPersonalDetailsToV2(personalCanCreate?personalDetailsData:{
-          manningAgent:formData.manningAgent,crewPool:formData.crewPool,nextAvailability:formData.nextAvailability,
-        })).catch(
-          (err) => console.error('[V2] Personal Details auto-save error:', err)
-        );
+        await crewPoolApiV2.savePersonalDetails(newCrewUuid, mapLegacyPersonalDetailsToV2(personalCanCreate ? personalDetailsData : {
+          manningAgent: formData.manningAgent, crewPool: formData.crewPool, nextAvailability: formData.nextAvailability,
+        } as any));
         
         const addressData = {
           countryOfResidence: formData.countryOfResidence,
@@ -9561,9 +9326,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           mobile: formData.mobile,
           email: formData.email,
         };
-        if (personalCanCreate) crewPoolApiV2.saveAddress(newCrewUuid, mapLegacyAddressToV2(addressData)).catch(
-          (err) => console.error('[V2] Address auto-save error:', err)
-        );
+        if (personalCanCreate) await crewPoolApiV2.saveAddress(newCrewUuid, mapLegacyAddressToV2(addressData));
         
         const familyInfoData = {
           maritalStatus: formData.maritalStatus,
@@ -9575,91 +9338,60 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           spouseFamilyName: formData.spouseFamilyName,
           spouseDateOfBirth: formData.spouseDateOfBirth,
         };
-        if (personalCanCreate) crewPoolApiV2.saveFamilyInfo(newCrewUuid, mapLegacyFamilyInfoToV2(familyInfoData)).catch(
-          (err) => console.error('[V2] Family Info auto-save error:', err)
-        );
+        if (personalCanCreate) {
+          await crewPoolApiV2.saveFamilyInfo(newCrewUuid, mapLegacyFamilyInfoToV2(familyInfoData));
+          await persistProfileDependents(newCrewUuid, formData);
+        }
 
         if (Array.isArray(formData.vesselType) && formData.vesselType.length > 0) {
-          crewPoolApiV2.saveVesselTypesApplied(newCrewUuid, formData.vesselType).catch(
-            (err) => console.error('[V2] Vessel Types auto-save error:', err)
-          );
+          await crewPoolApiV2.saveVesselTypesApplied(newCrewUuid, formData.vesselType);
         }
         
         await queryClient.refetchQueries({ queryKey: ['/api/v2/crew-pool', 'crew', 'list'] });
 
-        if (onCrewMemberChange && result) {
-          onCrewMemberChange(result);
-        }
-        
-        toast({
+        if (d3SessionRef.current === session) toast({
           title: "Record Created",
           description: "Crew record saved. You can now edit sections.",
           duration: 2000,
         });
         
-        return newCrewUuid;
+        return d3SessionRef.current === session ? newCrewUuid : null;
       }
       
       throw new Error('No crewUuid returned from create');
     } catch (error: any) {
+      if (confirmedProfileRejection(error)) profileCreateUncertainRef.current = null;
       console.error('[V2] Failed to auto-create crew:', error);
-      toast({
+      if (d3SessionRef.current === session) toast({
         title: "Error",
-        description: `Failed to create crew record: ${error.message}`,
+        description: createdCrewIdRef.current
+          ? `Crew record was created, but saving did not finish. Review and save again without creating another record. ${error.message}`
+          : `Crew creation was not confirmed. Check the crew list before retrying. ${error.message}`,
         variant: "destructive",
         duration: 5000,
       });
       return null;
     } finally {
+      if (firstCreateOwnerRef.current === operation) firstCreateOwnerRef.current = null;
       isCreatingCrewRef.current = false;
+      profileSaveRef.current = false;
+      isBatchSavingRef.current = false;
+      setIsBatchSaving(false);
       setIsCreatingCrew(false);
+      operation.ticket.finish();
     }
   };
 
-  // Toggle edit section with auto-save and ensure crew exists (B2/B3 only)
-  const toggleEditSection = async (sectionId: 'B1' | 'B2' | 'B3') => {
-    if (isCrewTerminated) return;
-    if (sectionId === "B1" && !canEditCrewDatabase && !personalCanEdit && !( !crewUuid && personalCanCreate)) return;
-    if (sectionId === "B2" && !canWriteAddress) return;
-    if (sectionId === "B3" && !(canWriteFamily || canWriteNok || personalCanCreate || personalCanDelete)) return;
-    const isCurrentlyEditing = editingSections[sectionId];
-    
-    // For B2 and B3, validate mandatory fields before allowing edit on new crew
-    if (!isCurrentlyEditing && sectionId !== 'B1') {
-      if (!(formData.firstName || '').trim()) {
-        toast({
-          title: "Missing Required Field",
-          description: "Please fill in 'First Name' in Section B1 (General Particulars) before editing this section.",
-          variant: "destructive",
-        });
-        return;
-      }
-      if (!getEffectiveCrewUuid() && !(formData.recruitmentDate || '').trim()) {
-        setRecruitmentDateError('Date of Recruitment is required.');
-        toast({
-          title: "Validation Error",
-          description: "Set the Date of Recruitment to create the crew record.",
-          variant: "destructive",
-        });
-        return;
-      }
-      const crewUuidResult = await ensureCrewExists();
-      if (!crewUuidResult) {
-        return;
-      }
+  // Toggle edit section locally; changes are saved only when clicking Save.
+  // Opening a section still requires the matching crew / Part B permission.
+  const toggleEditSection = (sectionId: 'B1' | 'B2' | 'B3') => {
+    if (isCrewTerminated || profileSaveRef.current || isBatchSavingRef.current) return;
+    if (!editingSections[sectionId]) {
+      if (sectionId === "B1" && !canEditCrewDatabase && !personalCanEdit && !( !crewUuid && personalCanCreate)) return;
+      if (sectionId === "B2" && !canWriteAddress) return;
+      if (sectionId === "B3" && !(canWriteFamily || canWriteNok || personalCanCreate || personalCanDelete)) return;
     }
-    
-    // If another section is being edited, auto-save it before switching
-    const currentlyEditing = Object.keys(editingSections).find(key => editingSections[key]);
-    if (currentlyEditing && currentlyEditing !== sectionId && editingSections[currentlyEditing]) {
-      handleSectionAutoSave(currentlyEditing);
-      setEditingSections(prev => ({ ...prev, [currentlyEditing]: false }));
-    }
-    
-    setEditingSections(prev => ({
-      ...prev,
-      [sectionId]: !prev[sectionId]
-    }));
+    setEditingSections(prev => ({ ...prev, [sectionId]: !prev[sectionId] }));
   };
 
   const queryClient = useQueryClient();
@@ -9718,10 +9450,16 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
   // After parent record is created, chain saves for personal details, address, and family
   const createCrewMutation = {
     mutate: (data: any, defaultsPendingAtSave = false) => {
-      if (isD3Blocked() || isBatchSavingRef.current) return;
+      if (isD3Blocked() || isBatchSavingRef.current || profileSaveRef.current) return;
+      if (!validateProfileBeforeSave(['B1', 'B2', 'B3'], data)) return;
 
       const session = d3SessionRef.current;
       if (!session?.open) return;
+      const submittedProfileKey = profileEditKey(data);
+      if (profileCreateUncertainRef.current === session) {
+        toast({ title: 'Creation not confirmed', description: 'Check the crew list and reopen the record before retrying.', variant: 'destructive' });
+        return;
+      }
 
       const isCurrentSession = () =>
         d3SessionRef.current === session && session.open;
@@ -9731,10 +9469,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         canSaveD3Defaults,
       ).filter(course => course.matrixDefault && !course.trainUuid);
 
-      const operation: D3FirstCreateOperation | null =
-        pendingDefaults.length
-          ? { session, ticket: d3FirstCreates.begin() }
-          : null;
+      const operation: D3FirstCreateOperation = { session, ticket: d3FirstCreates.begin() };
 
       if (operation) {
         firstCreateOwnerRef.current = operation;
@@ -9747,12 +9482,14 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         let createdUuid: string | null = null;
 
         try {
+          profileCreateUncertainRef.current = session;
           const responseData: any =
             await createCrewMutationV2.mutateAsync(data);
 
-          parentCreated = true;
-
           const crewUuid = responseData?.crewUuid;
+          if (!crewUuid) throw new Error('Crew creation was not confirmed. Check the crew list before retrying.');
+          parentCreated = true;
+          profileCreateUncertainRef.current = null;
           createdUuid = crewUuid || null;
 
           const generatedEmpNo =
@@ -9795,10 +9532,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               manningAgent: data.manningAgent || formData.manningAgent,
               crewPool: data.crewPool || formData.crewPool,
             };
-            savePersonalDetailsMutationV2.mutate({ crewUuid, data: personalDetailsData }, {
-              onError: (err) => console.error('[V2] Personal Details chain save error:', err),
-              onSuccess: () => {},
-            });
+            await savePersonalDetailsMutationV2.mutateAsync({ crewUuid, data: personalDetailsData });
             
             // Address (A1.2 fields)
             const addressData = {
@@ -9810,10 +9544,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               mobile: data.mobile || formData.mobile,
               email: data.email || formData.email,
             };
-            saveAddressMutationV2.mutate({ crewUuid, data: addressData }, {
-              onError: (err) => console.error('[V2] Address chain save error:', err),
-              onSuccess: () => {},
-            });
+            await saveAddressMutationV2.mutateAsync({ crewUuid, data: addressData });
             
             // Family Info (A1.3 fields)
             const familyInfoData = {
@@ -9826,17 +9557,12 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               spouseFamilyName: data.spouseFamilyName || formData.spouseFamilyName,
               spouseDateOfBirth: data.spouseDateOfBirth || formData.spouseDateOfBirth,
             };
-            saveFamilyInfoMutationV2.mutate({ crewUuid, data: familyInfoData }, {
-              onError: (err) => console.error('[V2] Family Info chain save error:', err),
-              onSuccess: () => {},
-            });
+            await saveFamilyInfoMutationV2.mutateAsync({ crewUuid, data: familyInfoData });
+            await persistProfileDependents(crewUuid, data);
 
             const vesselTypes = data.vesselType || formData.vesselType;
             if (Array.isArray(vesselTypes) && vesselTypes.length > 0) {
-              saveVesselTypesMutationV2.mutate({ crewUuid, vesselTypeUuids: vesselTypes }, {
-                onError: (err) => console.error('[V2] Vessel Types chain save error:', err),
-                onSuccess: () => {},
-              });
+              await saveVesselTypesMutationV2.mutateAsync({ crewUuid, vesselTypeUuids: vesselTypes });
             }
           }
           let failedDefaults = 0;
@@ -9881,7 +9607,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             }
           }
 
-          if (isCurrentSession()) {
+          if (isCurrentSession() && submittedProfileKey === profileEditKey(profileLatestRef.current)) {
             toast({
               title: failedDefaults ? 'Partially Saved' : 'Saved',
               description: failedDefaults
@@ -9894,6 +9620,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
             });
           }
         } catch (error: any) {
+          if (confirmedProfileRejection(error)) profileCreateUncertainRef.current = null;
           console.error('[V2] Crew Save failed:', error);
 
           if (isCurrentSession()) {
@@ -9901,7 +9628,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               title: 'Error',
               description: parentCreated
                 ? 'Crew member was created, but saving did not finish. Please review and retry Save.'
-                : `Failed to create crew member: ${error.message}`,
+                : `Crew creation was not confirmed. Check the crew list before retrying. ${error.message}`,
               variant: 'destructive',
               duration: 5000,
             });
@@ -9931,29 +9658,6 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     isPending: createCrewMutationV2.isPending,
   };
 
-  // Wrapper for update mutation with UI feedback
-  const updateCrewMutation = {
-    mutate: ({ id, data }: { id: string; data: any }) => {
-      updateCrewMutationV2.mutate({ crewUuid: id, data }, {
-        onSuccess: () => {
-          toast({
-            title: "Saved", 
-            description: "Crew member updated successfully. You can continue editing.",
-            duration: 3000,
-          });
-        },
-        onError: (error: any) => {
-          toast({
-            title: "Error",
-            description: `Failed to update crew member: ${error.message}`,
-            variant: "destructive",
-            duration: 5000,
-          });
-        },
-      });
-    },
-    isPending: updateCrewMutationV2.isPending,
-  };
 
   // V2: Status update mutation (for isActive toggle and nextAvailability)
   const statusUpdateMutation = useMutation({
@@ -10065,206 +9769,103 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     setTempNextAvailability('');
   };
 
-  // Handle updating date of recruitment (mirrors Next Availability pattern)
+  // Validate the visible draft AND accepted value before any write.
   const handleUpdateRecruitmentDate = async () => {
-    if (!tempRecruitmentDate) return;
-    // V2: Use crewUuid as the primary identifier. For manually added crew that
-    // have not been persisted yet, hold the date locally; create the crew only
-    // when both First Name and Date of Recruitment are present.
-    let crewId = crewMember?.crewUuid || crewMember?.id || createdCrewId;
-    if (!crewId) {
-      // New unsaved crew: keep the date in the form (header now shows it)
-      updateFormData('recruitmentDate', tempRecruitmentDate);
-      setRecruitmentDateError('');
-      if ((formData.firstName || '').trim()) {
-        await ensureCrewExists(tempRecruitmentDate);
-      } else {
-        setFirstNameError('First name is required.');
-        toast({
-          title: "Validation Error",
-          description: "Fill the First Name to create the crew record.",
-          variant: "destructive",
-        });
-      }
-      setIsRecruitmentDateEditOpen(false);
-      setTempRecruitmentDate('');
+    if (recruitmentDateSavingRef.current || profileSaveRef.current ||
+        isBatchSavingRef.current || isCreatingCrewRef.current ||
+        isD3Blocked() || firstCreateOwnerRef.current) return;
+    const error = !tempRecruitmentDate ? 'Date of Recruitment is required.' :
+      validateRecruitmentDate(tempRecruitmentDate);
+    if (error || !isRecruitmentDateDraftValid) {
+      if (error) setRecruitmentDateError(error);
       return;
     }
-    // Existing saved crew: save the date to the server, but WITHOUT triggering
-    // the full-profile refetch that would overwrite unsaved local edits.
-    updateFormData('recruitmentDate', tempRecruitmentDate);   // date visible in header + validation passes
-    setRecruitmentDateError('');
-    try {
-      const response = await apiRequest('PATCH', `/api/v2/crew-pool/crew/${crewId}`, { recruitmentDate: tempRecruitmentDate });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    const session = d3SessionRef.current;
+    const submittedDate = tempRecruitmentDate;
+    let crewId = getEffectiveCrewUuid();
+    const existingCrew = Boolean(crewId);
+    if (!existingCrew) {
+      if (profileCreateUncertainRef.current === session) {
+        toast({ title: 'Creation not confirmed', description: 'Check the crew list and reopen the record before retrying.', variant: 'destructive' });
+        return;
       }
+      const readinessErrors = validateCrewProfile(withoutRestrictedPlaceholders({
+        ...profileLatestRef.current, recruitmentDate: submittedDate,
+      }), ['B1', 'B2', 'B3'], {
+        requireRecruitmentDate: canEditSection('B'),
+        mobileValidator: validateMobileNumber,
+      });
+      if (Object.keys(readinessErrors).length) {
+        // Selecting a date in an incomplete new form is a local edit, not a
+        // failed database save. Do not run creation or clear unrelated errors.
+        updateFormData('recruitmentDate', submittedDate);
+        setRecruitmentDateError('');
+        setIsRecruitmentDateEditOpen(false);
+        setTempRecruitmentDate('');
+        return;
+      }
+    }
+    recruitmentDateSavingRef.current = true;
+    setIsSavingRecruitmentDate(true);
+    // Creation manages its own profile lock. Existing-crew PATCH shares that
+    // lock with profile saves so neither can overwrite the other's date.
+    if (existingCrew) profileSaveRef.current = true;
+    try {
+      if (!crewId) {
+        crewId = await ensureCrewExists(submittedDate);
+        if (!crewId) return;
+      } else {
+        const response = await apiRequest('PATCH', `/api/v2/crew-pool/crew/${crewId}`, { recruitmentDate: submittedDate });
+        if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      }
+      if (d3SessionRef.current !== session) return;
+      updateFormData('recruitmentDate', submittedDate);
+      setRecruitmentDateError('');
+      setIsRecruitmentDateEditOpen(false);
+      setTempRecruitmentDate('');
+      toast({ title: "Saved", description: "Date of Recruitment updated successfully.", duration: 3000 });
       // Refresh the crew list grid (safe — doesn't touch the open form)
-      queryClient.invalidateQueries({ queryKey: ['/api/v2/crew-pool', 'crew', 'list'] });
+      // Refresh failures must not turn a confirmed write into a failed save.
+      void queryClient.invalidateQueries({ queryKey: ['/api/v2/crew-pool', 'crew', 'list'] }).catch(console.error);
       // Mark the profile cache stale WITHOUT refetching now — fresh data loads
       // next time the form is opened; no reload = no wipe of unsaved edits
-      queryClient.invalidateQueries({ queryKey: ['/api/v2/crew-pool', 'crew', crewId, 'full-profile'], refetchType: 'none' });
+      void queryClient.invalidateQueries({ queryKey: ['/api/v2/crew-pool', 'crew', crewId, 'full-profile'], refetchType: 'none' }).catch(console.error);
       // Also mark the crew's broader caches (single crew, documents, visas, etc.)
       // stale without refetching now — same coverage as the old broad invalidation
-      queryClient.invalidateQueries({ queryKey: ['/api/v2/crew-pool', 'crew', crewId], refetchType: 'none' });
-      queryClient.invalidateQueries({ queryKey: ['/api/v2/crew-pool/crew', crewId, 'dashboard'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/v2/crew-pool/crew', crewId, 'assignments'] });
-      toast({
-        title: "Status Updated",
-        description: "Crew member status has been updated.",
-        duration: 3000,
-      });
+      void queryClient.invalidateQueries({ queryKey: ['/api/v2/crew-pool', 'crew', crewId], refetchType: 'none' }).catch(console.error);
+      void queryClient.invalidateQueries({ queryKey: ['/api/v2/crew-pool/crew', crewId, 'dashboard'] }).catch(console.error);
+      void queryClient.invalidateQueries({ queryKey: ['/api/v2/crew-pool/crew', crewId, 'assignments'] }).catch(console.error);
     } catch (error: any) {
+      if (d3SessionRef.current !== session) return;
       toast({
         title: "Error",
-        description: `Failed to update status: ${error.message}`,
+        description: `Date of Recruitment save was not confirmed. ${error.message}`,
         variant: "destructive",
         duration: 5000,
       });
-    }
-    setIsRecruitmentDateEditOpen(false);
-    setTempRecruitmentDate('');
-  };
-
-  const handleSave = () => {
-    if (isD3Blocked() || isBatchSavingRef.current) return;
-
-    // Include the uploaded photo in the data to be saved
-    const dataWithPhoto = { ...formData, uploadedPhoto: uploadedPhoto || null };
-    
-    // V2 uses crewUuid, fallback to id for compatibility
-    const existingUuid = getEffectiveCrewUuid();
-    
-    if (existingUuid) {
-      // Keep private particulars out of the operational update request.
-      if (canEditCrewDatabase) {
-        updateCrewMutation.mutate({ id: existingUuid, data: {
-          firstName: formData.firstName,
-          middleName: formData.middleName,
-          familyName: formData.familyName,
-          presentRank: formData.presentRank,
-          nationality: formData.nationality,
-          rankAppliedFor: formData.rankAppliedFor,
-          vesselType: formData.vesselType,
-          manningAgent: formData.manningAgent,
-          crewPool: formData.crewPool,
-          employeeId: formData.employeeId,
-          empNo: (formData as any).empNo,
-          recruitmentDate: formData.recruitmentDate,
-          nextAvailability: formData.nextAvailability,
-          uploadedPhoto: uploadedPhoto || null,
-        } });
-      }
-      
-      // V2: Also save section data to their respective tables
-      // Personal Details (A1.1 fields like height, weight, DOB, languages, etc.)
-      const personalDetailsData = {
-        height: formData.heightCm,
-        weight: formData.weightKg,
-        bmi: formData.bmi,
-        dob: formData.dateOfBirth,
-        ageInYears: formData.ageInYears,
-        placeOfBirthCity: formData.placeOfBirthCity,
-        placeOfBirthCountry: formData.placeOfBirthCountry,
-        nativeLanguage: formData.nativeLanguage,
-        foreignLanguages: formData.foreignLanguages,
-        englishProficiency: formData.englishProficiency,
-        manningAgent: formData.manningAgent,
-        crewPool: formData.crewPool,
-      };
-      if (canEditCrewDatabase || (canWritePersonal && personalProfileAllowed)) savePersonalDetailsMutationV2.mutate({ crewUuid: existingUuid,
-        data: canWritePersonal && personalProfileAllowed ? personalDetailsData : {
-          manningAgent:formData.manningAgent,crewPool:formData.crewPool,nextAvailability:formData.nextAvailability,
-        } }, {
-        onError: (err) => console.error('Personal Details Save Error:', err),
-        onSuccess: () => {},
-      });
-      
-      // Address (A1.2 fields)
-      const addressData = {
-        countryOfResidence: formData.countryOfResidence,
-        nearestAirport: formData.nearestAirport,
-        residentialAddressLine1: formData.residentialAddressLine1,
-        residentialAddressLine2: formData.residentialAddressLine2,
-        contactLandline: formData.contactLandline,
-        mobile: formData.mobile,
-        email: formData.email,
-      };
-      if (canWriteAddress && personalProfileAllowed) saveAddressMutationV2.mutate({ crewUuid: existingUuid, data: addressData });
-      
-      // Family Info (A1.3 fields)
-      const familyInfoData = {
-        maritalStatus: formData.maritalStatus,
-        numberOfDependentChildren: formData.numberOfDependentChildren,
-        fatherName: formData.fatherName,
-        motherName: formData.motherName,
-        spouseFirstName: formData.spouseFirstName,
-        spouseMiddleName: formData.spouseMiddleName,
-        spouseFamilyName: formData.spouseFamilyName,
-        spouseDateOfBirth: formData.spouseDateOfBirth,
-      };
-      if (canWriteFamily && personalProfileAllowed) saveFamilyInfoMutationV2.mutate({ crewUuid: existingUuid, data: familyInfoData });
-    } else {
-      // Create new crew member via V2 API
-      createCrewMutation.mutate(personalCanCreate ? dataWithPhoto : withoutPrivateCrewFields(dataWithPhoto));
+    } finally {
+      if (existingCrew) profileSaveRef.current = false;
+      recruitmentDateSavingRef.current = false;
+      setIsSavingRecruitmentDate(false);
     }
   };
 
-  const isSaving = isBatchSaving || isCreatingCrew || createCrewMutation.isPending || updateCrewMutation.isPending || 
+  const isSaving = isSavingRecruitmentDate || isBatchSaving || isCreatingCrew || createCrewMutation.isPending || updateCrewMutationV2.isPending ||
     savePersonalDetailsMutationV2.isPending || saveAddressMutationV2.isPending || saveFamilyInfoMutationV2.isPending;
 
   const handleCancel = () => {
     handleD3Close();
   };
 
-  // Enhanced scroll detection for continuous scroll layout
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const observerOptions = {
-      root: null,
-      rootMargin: '-10% 0px -60% 0px', // More sensitive detection
-      threshold: [0.1, 0.3, 0.5, 0.7] // Multiple thresholds for better detection
-    };
-
-    const observerCallback = (entries: IntersectionObserverEntry[]) => {
-      // Find the section with the highest intersection ratio
-      let maxRatio = 0;
-      let mostVisibleSection = '';
-      
-      entries.forEach((entry) => {
-        if (entry.isIntersecting && entry.intersectionRatio > maxRatio) {
-          maxRatio = entry.intersectionRatio;
-          const targetId = entry.target.getAttribute('data-section');
-          if (targetId) {
-            mostVisibleSection = targetId;
-          }
-        }
-      });
-      
-      // Update active section only if we found a more visible section
-      if (mostVisibleSection && mostVisibleSection !== activeSection) {
-        setActiveSection(mostVisibleSection);
-      }
-    };
-
-    const observer = new IntersectionObserver(observerCallback, observerOptions);
-
-    const sectionRefMap: Record<string, React.RefObject<HTMLDivElement | null>> = {
+  const scrollSections = useMemo(() => {
+    const sectionRefMap: Record<string, React.RefObject<HTMLDivElement>> = {
       A: sectionARef, B: sectionBRef, C: sectionCRef,
       D: sectionDRef, E: sectionERef, F: sectionFRef, G: sectionGRef, H: sectionHRef,
     };
-    sections.forEach((s) => {
-      const ref = sectionRefMap[s.id];
-      if (ref?.current) {
-        observer.observe(ref.current);
-      }
-    });
+    return sections.map(section => ({ id: section.id, ref: sectionRefMap[section.id] }));
+  }, [sections]);
 
-    return () => {
-      observer.disconnect();
-    };
-  }, [isOpen, activeSection, sections]);
+  useFormSectionHighlight(sectionScrollContainerRef, scrollSections, setActiveSection, isOpen && !briefingSubmissionUuid && !debriefingSubmissionUuid && !isD3Blocked());
 
   // Scroll to section functionality
   const scrollToSection = (sectionId: string) => {
@@ -10303,6 +9904,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
     }
     
     if (targetRef.current) {
+      setActiveSection(sectionId);
       targetRef.current.scrollIntoView({
         behavior: 'smooth',
         block: 'start'
@@ -10690,7 +10292,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
           </aside>
           
           {/* Main Content Area - Continuous Scroll */}
-          <div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-2 sm:p-3 lg:p-4 bg-[#f9fafb]">
+          <div ref={sectionScrollContainerRef} className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-2 sm:p-3 lg:p-4 bg-[#f9fafb]">
             <div className="space-y-6">
             {/* A - Dashboard */}
             {canViewSection('A') && !dashboardServerRestricted ? (
@@ -11170,7 +10772,9 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         </DialogContent>
       </Dialog>
 
-      <Dialog open={isRecruitmentDateEditOpen} onOpenChange={setIsRecruitmentDateEditOpen}>
+      <Dialog open={isRecruitmentDateEditOpen} onOpenChange={(open) => {
+        if (!recruitmentDateSavingRef.current) setIsRecruitmentDateEditOpen(open);
+      }}>
         <DialogContent className="sm:max-w-[350px]">
           <DialogHeader>
             <DialogTitle>Set Date of Recruitment</DialogTitle>
@@ -11181,15 +10785,18 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
               value={tempRecruitmentDate}
               onChange={(e) => setTempRecruitmentDate(e.target.value)}
               className="mt-1"
-              max={todayStr}
+              disableFutureDates
+              maxDateErrorMessage="Date of Recruitment cannot be a future date."
+              onDraftValidityChange={setIsRecruitmentDateDraftValid}
+              disabled={isSavingRecruitmentDate}
               data-testid="input-recruitment-date"
             />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsRecruitmentDateEditOpen(false)}>
+            <Button variant="outline" disabled={isSavingRecruitmentDate} onClick={() => setIsRecruitmentDateEditOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleUpdateRecruitmentDate} disabled={!tempRecruitmentDate}>
+            <Button onClick={handleUpdateRecruitmentDate} disabled={!tempRecruitmentDate || !isRecruitmentDateDraftValid || isSavingRecruitmentDate || isSaving}>
               Save
             </Button>
           </DialogFooter>
@@ -11243,6 +10850,7 @@ export const CrewInfoForm_v2: React.FC<CrewInfoFormProps> = ({ isOpen, onClose, 
         onOpenChange={(open) => setAttachmentDialog(prev => ({ ...prev, open }))}
         attachments={getAttachmentsForItem()}
         onAttachmentsChange={updateAttachments}
+        commitOnDone
         title="Attachments"
         canAdd={attachmentDialog.section === 'preJoiningMedical' || attachmentDialog.section === 'doctorVisit'
           ? canMedicalAction(attachmentDialog.section === 'doctorVisit' ? 'doctorVisits' : 'clinical', 'create') && !isBatchSaving

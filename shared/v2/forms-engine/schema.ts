@@ -274,6 +274,9 @@ export const frmSectionStates = pgTable(
     submittedByUuid: text("submitted_by_uuid"),
     submittedByName: text("submitted_by_name"),
     submittedAt: timestamp("submitted_at"),
+    lastDraftSavedAt: timestamp("last_draft_saved_at"),
+    lastDraftSavedByUuid: text("last_draft_saved_by_uuid"),
+    lastDraftSavedByName: text("last_draft_saved_by_name"),
     ...auditColumns,
   },
   (table) => ({
@@ -329,10 +332,14 @@ export const frmSectionSignatures = pgTable(
       .references(() => frmSignatureAttachments.sigAttUuid, { onDelete: "restrict", onUpdate: "cascade" }),
     signerName: text("signer_name").notNull(),
     signerRank: text("signer_rank"),
+    // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+    signerRankCode: text("signer_rank_code"),
     witnessName: text("witness_name"),
     signerRoleUuid: text("signer_role_uuid").references(() => admRoleMasterAc.ruid, { onDelete: "restrict" }),
     witnessUserId: integer("witness_user_id"),
     witnessRank: text("witness_rank"),
+    // Rank Master code for the rank text beside it; kept by a database trigger (Rank ID conversion).
+    witnessRankCode: text("witness_rank_code"),
     subjectProvenance: jsonb("subject_provenance"),
     signedAt: timestamp("signed_at").notNull(),
     signedByUuid: text("signed_by_uuid").notNull(),

@@ -185,7 +185,7 @@ export function C1Approvals({
   const saveDecision = useMutation({
     mutationFn: ({ id, decision }: { id: Approval["id"]; decision: Decision }) =>
       requestJson<Approval>("PATCH", `/api/v2/recruitment/approvals/${encodeURIComponent(String(id))}/decision`, {
-        approvalResult: decision.approvalResult || null, comments: decision.comments || null,
+        approvalResult: decision.approvalResult || null, comments: decision.comments?.trim() || null,
       }),
     onSuccess: async (_row, variables) => {
       setError("");
@@ -198,7 +198,7 @@ export function C1Approvals({
   });
   const saveFallbackDecision = useMutation({
     mutationFn: (decision: Decision) => requestJson<Approval>("POST", `${base(candidate)}/no-assignee-decision`, {
-      approvalResult: decision.approvalResult || null, comments: decision.comments || null,
+      approvalResult: decision.approvalResult || null, comments: decision.comments?.trim() || null,
     }),
     onSuccess: async () => {
       setFallbackDraft(blankDecision());

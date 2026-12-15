@@ -11,7 +11,11 @@ import {
 } from "../../../../shared/v2/accounts/schema";
 import { crewAssignments, crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
 import { admCompanyRanksV2, admAvailableRanksV2 } from "../../../../shared/v2/admin/schema";
-import { masterVessels, masterVesselTypes } from "../../../../shared/schema";
+import {
+  masterVessels,
+  masterVesselTypes,
+  masterAdditionalGroups,
+} from "../../../../shared/schema";
 import type {
   AccEngagementV2,
   InsertAccEngagementV2,
@@ -247,7 +251,9 @@ export class EngagementsRepository {
     const db = getDb();
     return db
       .select({
-        rank: admCompanyRanksV2.rank,
+        // Rank ID conversion, Stage 9: earlier labels read as the current label, as the
+        // removed rename step would have saved them (unchanged when no rank was renamed).
+        rank: sql<string>`rank_text_current(${admCompanyRanksV2.rank})`,
         rankId: admCompanyRanksV2.rankId,
       })
       .from(admCompanyRanksV2)
@@ -282,6 +288,29 @@ export class EngagementsRepository {
     return rows[0]?.vesselType ?? null;
   }
 
+  /**
+   * The vessel's name plus every SAIL Additional Group row, for wage-scale
+   * scope matching (group membership is parsed in the service).
+   */
+  async findVesselScopeContext(vesselUuid: string): Promise<{
+    vesselName: string | null;
+    groups: Array<{ agUuid: string | null; name: string | null; vessels: string | null }>;
+  }> {
+    const db = getDb();
+    const vesselRows = await db
+      .select({ vessel: masterVessels.vessel })
+      .from(masterVessels)
+      .where(eq(masterVessels.vesselUuid, vesselUuid));
+    const groups = await db
+      .select({
+        agUuid: masterAdditionalGroups.agUuid,
+        name: masterAdditionalGroups.name,
+        vessels: masterAdditionalGroups.vessels,
+      })
+      .from(masterAdditionalGroups);
+    return { vesselName: vesselRows[0]?.vessel ?? null, groups };
+  }
+
   /** Live vessel-type master rows (vt_uuid + display name) for canonical resolution. */
   async findVesselTypeMaster(): Promise<
     Array<{ vtUuid: string | null; vesselType: string | null }>
@@ -311,11 +340,16 @@ export class EngagementsRepository {
 
   // ---- Review screen inputs ---------------------------------------------
 
-  /** crew_uuid -> display name + present rank. */
+  /**
+   * crew_uuid -> display name + present rank. presentRank is the current Rank Master name
+   * (for display); savedPresentRank is the rank as saved on the crew record (earlier labels
+   * read as the current label), used when working out a new engagement's rank so that
+   * result is unchanged.
+   */
   async findCrewInfo(
     crewUuids: string[],
-  ): Promise<Map<string, { name: string; presentRank: string | null }>> {
-    const map = new Map<string, { name: string; presentRank: string | null }>();
+  ): Promise<Map<string, { name: string; presentRank: string | null; savedPresentRank: string | null }>> {
+    const map = new Map<string, { name: string; presentRank: string | null; savedPresentRank: string | null }>();
     if (crewUuids.length === 0) return map;
     const db = getDb();
     const rows = await db
@@ -324,7 +358,10 @@ export class EngagementsRepository {
         firstName: crewMembersV2.firstName,
         middleName: crewMembersV2.middleName,
         familyName: crewMembersV2.familyName,
-        presentRank: crewMembersV2.presentRank,
+        presentRank: sql<string | null>`rank_live_text(${crewMembersV2.presentRank}, ${crewMembersV2.presentRankId})`,
+        // Stage 9: as the removed rename step would have saved it (unchanged when no rank
+        // was renamed), so it matches the Company Ranks names above.
+        savedPresentRank: sql<string | null>`rank_text_current(${crewMembersV2.presentRank})`,
       })
       .from(crewMembersV2)
       .where(inArray(crewMembersV2.crewUuid, crewUuids));
@@ -332,7 +369,11 @@ export class EngagementsRepository {
       const name = [r.firstName, r.middleName, r.familyName]
         .filter(Boolean)
         .join(" ");
-      map.set(r.crewUuid, { name, presentRank: r.presentRank ?? null });
+      map.set(r.crewUuid, {
+        name,
+        presentRank: r.presentRank ?? null,
+        savedPresentRank: r.savedPresentRank ?? null,
+      });
     }
     return map;
   }

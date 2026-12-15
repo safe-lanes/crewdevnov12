@@ -1872,7 +1872,7 @@ export default function VesselPortagePage() {
       {dialog}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-[#0f172a]">
+          <h1 className="text-2xl font-bold text-black">
             Vessel Portage — Monthly Submission
           </h1>
           <p className="text-sm text-muted-foreground">

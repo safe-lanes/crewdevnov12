@@ -251,7 +251,8 @@ export const vesselPlanningController = {
         contractPeriod: crewAssignments.contractPeriod,
         portOfJoiningUuid: crewAssignments.portOfJoiningUuid,
         contractRankUuid: sql<string | null>`(SELECT contract_rank_uuid FROM crew_assignment_rule_context WHERE assign_uuid=${crewAssignments.assignUuid})`,
-        contractRankLabel: sql<string | null>`(SELECT contract_rank_label FROM crew_assignment_rule_context WHERE assign_uuid=${crewAssignments.assignUuid})`,
+        contractRankLabel: sql<string | null>`(SELECT rank_live_text(contract_rank_label,CASE WHEN contract_rank_label<>''
+          THEN resolve_rank_code(contract_rank_uuid) END) FROM crew_assignment_rule_context WHERE assign_uuid=${crewAssignments.assignUuid})`,
         plannedJoiningDate: vesselPlanningV2.relieverSignOnDate,
         contractRangeEndMonths: vesselPlanningV2.relieverContractEndRangeEndMonths,
       }).from(vesselPlanningV2)
@@ -563,6 +564,9 @@ export const vesselPlanningController = {
         return res.status(400).json({ error: error.message });
       }
       console.error("Error signing on reliever:", error);
+      if (error.code === "SIGN_ON_VALIDATION") {
+        return res.status(400).json({ error: error.message });
+      }
       res.status(500).json({ error: "Failed to sign on reliever" });
     }
   },
@@ -616,6 +620,9 @@ export const vesselPlanningController = {
         return res.status(404).json({ error: error.message });
       }
       console.error("Error updating reliever status:", error);
+      if (error.code === "SIGN_ON_VALIDATION") {
+        return res.status(400).json({ error: error.message });
+      }
       res.status(500).json({ error: "Failed to update reliever status" });
     }
   },

@@ -1,8 +1,10 @@
 import { authorizeStandardSignature } from "../shared/standardSignatureAccess";
+import { draftSaveMetadata, draftSaveReceipt } from "../shared/draftSave";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { v4 as uuid } from "uuid";
 import type { Request } from "express";
 import { getDb } from "../db";
+import { liveCandidateColumns } from "../shared/ranks/liveCrewRankColumns";
 import { formsService } from "../admin/services/formsService";
 import { masterNationalities, masterUsers } from "../../../shared/schema";
 import { crewInterviewSubmissions, frmAnswers, frmSectionStates, frmSignatureAttachments, frmSectionSignatures, frmSections } from "../../../shared/v2/forms-engine/schema";
@@ -51,6 +53,7 @@ export async function resolveInterviewCreationTarget(rankAppliedFor: string | nu
   if (!rank) throw new InterviewError("The recruitment candidate has no rank applied for. Set rank applied for before creating a Crew Interview submission.");
   const found = await formsService.getFormForRank(rank, "interview");
   if (!found?.rankGroupName || !found?.formUuid) throw new InterviewError(`No Crew Interview Rank Group assigned from Admin Module for rank ${rank}. Please configure rank groups in Admin > Forms Configuration.`, 404);
+  if (found.structureError) throw new InterviewError(found.structureError, 409);
   if (found.noReleasedVersion || !Number.isInteger(found.formVersionId) || !found.formVersionUuid) throw new InterviewError(`No released Crew Interview form version exists for rank group ${found.rankGroupName} (rank ${rank}). Please release a version in Admin > Forms Configuration.`, 404);
   return { formUuid: found.formUuid, formVersionUuid: found.formVersionUuid, formVersionId: found.formVersionId, rank, rankGroupName: found.rankGroupName };
 }
@@ -97,7 +100,7 @@ export const interviewService = {
       const parent = (await tx.select().from(screeningB6Interviews).where(and(eq(screeningB6Interviews.b6Uuid, item.b6Uuid), eq(screeningB6Interviews.isDeleted, false))).limit(1))[0];
       if (!parent) throw new InterviewError("Active B6 interview item not found", 404);
       await tx.execute(sql`SELECT 1 FROM recruitment_candidates_v2 WHERE rec_can_uuid=${parent.recCanUuid} AND COALESCE(is_deleted,false)=false FOR UPDATE`);
-      const candidate = (await tx.select().from(recruitmentCandidatesV2).where(and(eq(recruitmentCandidatesV2.recCanUuid, parent.recCanUuid), eq(recruitmentCandidatesV2.isDeleted, false))).limit(1))[0];
+      const candidate = (await tx.select(liveCandidateColumns).from(recruitmentCandidatesV2).where(and(eq(recruitmentCandidatesV2.recCanUuid, parent.recCanUuid), eq(recruitmentCandidatesV2.isDeleted, false))).limit(1))[0];
       if (!candidate) throw new InterviewError("Active B6 interview item not found", 404);
       const exists = (await tx.select({ id: crewInterviewSubmissions.id }).from(crewInterviewSubmissions).where(eq(crewInterviewSubmissions.interviewItemUuid, input.interviewItemUuid)).limit(1))[0];
       if (exists) throw new InterviewError("This B6 interview item already has a Crew Interview submission", 409);
@@ -150,7 +153,7 @@ export const interviewService = {
         office_reviewed_at: submission.officeReviewedAt,
       },
       parts: serializeInterviewFormParts(parts), structure: serializeInterviewStructure(tree, roleNames),
-      section_states: data.states.map((state:any) => ({ section_state_uuid:state.sectionStateUuid, section_uuid:state.sectionUuid, status:state.status, section_comment:state.sectionComment, submitted_by_uuid:state.submittedByUuid, submitted_by_name:state.submittedByName, submitted_at:state.submittedAt })),
+      section_states: data.states.map((state:any) => ({ section_state_uuid:state.sectionStateUuid, section_uuid:state.sectionUuid, status:state.status, section_comment:state.sectionComment, submitted_by_uuid:state.submittedByUuid, submitted_by_name:state.submittedByName, submitted_at:state.submittedAt, last_draft_saved_at:state.lastDraftSavedAt, last_draft_saved_by_uuid:state.lastDraftSavedByUuid,last_draft_saved_by_name:state.lastDraftSavedByName })),
       answers: data.answers.map((answer:any) => ({ answer_uuid:answer.answerUuid, question_uuid:answer.questionUuid, answer_value:answer.answerValue, answer_comment:answer.answerComment })),
       seafarer_default: { signer_name:candidateName, signer_rank:candidate?.rankAppliedFor ?? null },
       officer_default: { signer_name: officer?.fullname ?? officer?.displayName ?? (`${officer?.firstname ?? ""} ${officer?.lastname ?? ""}`.trim() || null), signer_rank: officer?.designation ?? null },
@@ -177,12 +180,18 @@ export const interviewService = {
     const reviewedAt = new Date();
     const reviewerUuid = user.userUuid ?? String(user.id);
     await getDb().transaction(async (tx: any) => {
-      await writable(tx, uuid);
+      await tx.execute(sql`SELECT 1 FROM crew_interview_submissions WHERE interview_submission_uuid=${uuid} AND COALESCE(is_deleted,false)=false FOR UPDATE`);
+      const s = (await tx.select().from(crewInterviewSubmissions).where(and(eq(crewInterviewSubmissions.interviewSubmissionUuid, uuid), eq(crewInterviewSubmissions.isDeleted, false))).limit(1))[0];
+      if (!s) throw new InterviewError("Crew Interview submission not found", 404);
+      if (s.officeReviewedAt) throw new InterviewError("Office review has already been completed and is read-only", 409);
+      const states = await tx.select({ status: frmSectionStates.status }).from(frmSectionStates).where(and(eq(frmSectionStates.submissionUuid, uuid), eq(frmSectionStates.isDeleted, false)));
+      const allSectionsDone = states.every((x: { status: string }) => x.status === "submitted");
       await tx.update(crewInterviewSubmissions).set({
         interviewerComments: input.interviewerComments,
         officeReviewedByUuid: reviewerUuid,
         officeReviewedByName: reviewerName,
         officeReviewedAt: reviewedAt,
+        ...(allSectionsDone ? { status: "completed", completedAt: s.completedAt ?? reviewedAt } : {}),
         updatedByUuid: String(req.user!.id),
         updatedAt: reviewedAt,
       }).where(eq(crewInterviewSubmissions.interviewSubmissionUuid, uuid));
@@ -194,13 +203,13 @@ export const interviewService = {
       office_reviewed_at: reviewedAt,
     };
   },
-  async saveAnswers(submissionUuid: string, sectionUuid: string, answers: any[], sectionComment: string|null|undefined, req: Request) {
+  async saveAnswers(submissionUuid: string, sectionUuid: string, answers: any[], sectionComment: string|null|undefined, req: Request, explicitDraftSave = false) {
     await authorizeInterviewRead(req);
     const s = await interviewRepository.submission(submissionUuid); if (!s) throw new InterviewError("Crew Interview submission not found", 404);
     const tree: any = await interviewRepository.structure(s.formVersionUuid);
     const section = tree.sections.find((q: any) => q.sectionUuid === sectionUuid);
     if (!section) throw new InterviewError("Section not found", 404);
-    await assertOwner(req, section);
+    const actor = await assertOwner(req, section);
     for (const a of answers) {
       const question = tree.questions.find((q: any) => q.questionUuid === a.questionUuid && q.sectionUuid === sectionUuid);
       if (!question) throw new InterviewError("Question does not belong to this pinned section");
@@ -221,7 +230,19 @@ export const interviewService = {
       }
       if (!question.commentEnabled && valueIsPresent(a.comment ?? null)) throw new InterviewError("Comments are not enabled for this question");
     }
-    await getDb().transaction(async (tx: any) => { await writable(tx, submissionUuid, sectionUuid); for (const a of answers) await tx.insert(frmAnswers).values({ answerUuid: uuid(), submissionUuid, questionUuid: a.questionUuid, answerValue: a.value === null ? null : Array.isArray(a.value) ? JSON.stringify(a.value) : String(a.value), answerComment: a.comment ?? null, createdByUuid: String(req.user!.id), isSync:false }).onConflictDoUpdate({ target:[frmAnswers.submissionUuid, frmAnswers.questionUuid], set:{ answerValue:a.value === null ? null : Array.isArray(a.value) ? JSON.stringify(a.value) : String(a.value), answerComment:a.comment ?? null } }); if(sectionComment !== undefined) await tx.update(frmSectionStates).set({sectionComment}).where(and(eq(frmSectionStates.submissionUuid,submissionUuid),eq(frmSectionStates.sectionUuid,sectionUuid))); });
+    return getDb().transaction(async (tx: any) => {
+      const locked = await writable(tx, submissionUuid, sectionUuid);
+      if (explicitDraftSave && (locked.s.status !== "in_progress" || locked.state?.status === "not_applicable")) {
+        throw new InterviewError("This section is read-only", 409);
+      }
+      for (const a of answers) await tx.insert(frmAnswers).values({ answerUuid: uuid(), submissionUuid, questionUuid: a.questionUuid, answerValue: a.value === null ? null : Array.isArray(a.value) ? JSON.stringify(a.value) : String(a.value), answerComment: a.comment ?? null, createdByUuid: String(req.user!.id), isSync:false }).onConflictDoUpdate({ target:[frmAnswers.submissionUuid, frmAnswers.questionUuid], set:{ answerValue:a.value === null ? null : Array.isArray(a.value) ? JSON.stringify(a.value) : String(a.value), answerComment:a.comment ?? null } });
+      if(sectionComment !== undefined) await tx.update(frmSectionStates).set({sectionComment}).where(and(eq(frmSectionStates.submissionUuid,submissionUuid),eq(frmSectionStates.sectionUuid,sectionUuid)));
+      if (explicitDraftSave) {
+        const metadata = draftSaveMetadata(actor);
+        await tx.update(frmSectionStates).set(metadata).where(eq(frmSectionStates.sectionStateUuid, locked.state.sectionStateUuid));
+        return draftSaveReceipt(metadata);
+      }
+    });
   },
   async submit(submissionUuid: string, sectionUuid: string, comment: string|null|undefined, req: Request) {
     await authorizeInterviewRead(req); const s=await interviewRepository.submission(submissionUuid); if(!s) throw new InterviewError("Crew Interview submission not found",404); const tree:any=await interviewRepository.structure(s.formVersionUuid), data:any=await interviewRepository.data(submissionUuid); const section=tree.sections.find((q:any)=>q.sectionUuid===sectionUuid); if(!section) throw new InterviewError("Section not found",404); const user=await assertOwner(req, section);
@@ -230,7 +251,7 @@ export const interviewService = {
     const needed = [...(section.signatureOfficerRequired ? ["officer"] : []), ...(section.signatureSeafarerRequired ? ["seafarer"] : [])];
     const present = new Set(data.signatures.filter((signature:any) => data.states.find((state:any) => state.sectionStateUuid === signature.sectionStateUuid)?.sectionUuid === sectionUuid).map((signature:any) => signature.signatureType));
     const absent = needed.find(type => !present.has(type)); if (absent) throw new InterviewError(`A ${absent} signature is required`);
-    await getDb().transaction(async (tx:any)=>{const locked=await writable(tx,submissionUuid,sectionUuid); const transactionAnswers=await tx.select().from(frmAnswers).where(and(eq(frmAnswers.submissionUuid,submissionUuid),eq(frmAnswers.isDeleted,false))); const transactionMissing=tree.questions.filter((q:any)=>q.sectionUuid===sectionUuid&&q.isMandatory&&!isMandatoryInterviewAnswerPresent(q.responseType,transactionAnswers.find((a:any)=>a.questionUuid===q.questionUuid)?.answerValue??null)); if(transactionMissing.length) throw new InterviewError(`Mandatory questions unanswered: ${transactionMissing.map((q:any)=>q.questionText).join(", ")}`); if(section.commentBoxRequired&&!valueIsPresent(comment??null)) throw new InterviewError("A section comment is required"); const transactionSignatures=await tx.select().from(frmSectionSignatures).where(and(eq(frmSectionSignatures.sectionStateUuid,locked.state.sectionStateUuid),eq(frmSectionSignatures.isDeleted,false))); const transactionTypes=new Set(transactionSignatures.map((item:any)=>item.signatureType)); const missingSignature=needed.find(type=>!transactionTypes.has(type)); if(missingSignature) throw new InterviewError(`A ${missingSignature} signature is required`); await tx.update(frmSectionStates).set({status:"submitted",sectionComment:comment??null,submittedByUuid:user.userUuid??String(user.id),submittedByName:user.fullname??user.displayName??`${user.firstname??""} ${user.lastname??""}`.trim(),submittedAt:new Date()}).where(eq(frmSectionStates.sectionStateUuid,locked.state.sectionStateUuid)); const states=await tx.select().from(frmSectionStates).where(and(eq(frmSectionStates.submissionUuid,submissionUuid),eq(frmSectionStates.isDeleted,false))); if(states.every((x:any)=>x.status==="submitted")) await tx.update(crewInterviewSubmissions).set({status:"completed",completedAt:new Date()}).where(eq(crewInterviewSubmissions.interviewSubmissionUuid,submissionUuid));});
+    await getDb().transaction(async (tx:any)=>{const locked=await writable(tx,submissionUuid,sectionUuid); const transactionAnswers=await tx.select().from(frmAnswers).where(and(eq(frmAnswers.submissionUuid,submissionUuid),eq(frmAnswers.isDeleted,false))); const transactionMissing=tree.questions.filter((q:any)=>q.sectionUuid===sectionUuid&&q.isMandatory&&!isMandatoryInterviewAnswerPresent(q.responseType,transactionAnswers.find((a:any)=>a.questionUuid===q.questionUuid)?.answerValue??null)); if(transactionMissing.length) throw new InterviewError(`Mandatory questions unanswered: ${transactionMissing.map((q:any)=>q.questionText).join(", ")}`); if(section.commentBoxRequired&&!valueIsPresent(comment??null)) throw new InterviewError("A section comment is required"); const transactionSignatures=await tx.select().from(frmSectionSignatures).where(and(eq(frmSectionSignatures.sectionStateUuid,locked.state.sectionStateUuid),eq(frmSectionSignatures.isDeleted,false))); const transactionTypes=new Set(transactionSignatures.map((item:any)=>item.signatureType)); const missingSignature=needed.find(type=>!transactionTypes.has(type)); if(missingSignature) throw new InterviewError(`A ${missingSignature} signature is required`); await tx.update(frmSectionStates).set({status:"submitted",sectionComment:comment??null,submittedByUuid:user.userUuid??String(user.id),submittedByName:user.fullname??user.displayName??`${user.firstname??""} ${user.lastname??""}`.trim(),submittedAt:new Date()}).where(eq(frmSectionStates.sectionStateUuid,locked.state.sectionStateUuid)); const states=await tx.select().from(frmSectionStates).where(and(eq(frmSectionStates.submissionUuid,submissionUuid),eq(frmSectionStates.isDeleted,false))); if(locked.s.officeReviewedAt&&states.every((x:any)=>x.status==="submitted")) await tx.update(crewInterviewSubmissions).set({status:"completed",completedAt:new Date()}).where(eq(crewInterviewSubmissions.interviewSubmissionUuid,submissionUuid));});
   },
   async uploadSignature(submissionUuid: string, sectionUuid: string, input: { type: "officer"|"seafarer"; data: string; signerName?: string; signerRank?: string }, req: Request) {
     await authorizeInterviewRead(req);

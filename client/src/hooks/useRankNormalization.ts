@@ -95,7 +95,7 @@ export function useRankNormalization() {
     };
   }, [companyRanks]);
 
-  const normalizeRank = (rankOrRole: string): string => {
+  const normalizeRank = useCallback((rankOrRole: string): string => {
     if (!rankOrRole || typeof rankOrRole !== 'string') return rankOrRole || '';
 
     // First check if exact match exists in roleToParentMap (for role variants)
@@ -125,7 +125,7 @@ export function useRankNormalization() {
     // DO NOT apply RANK_ALIASES here - we want to keep Rank Labels (e.g., "3rd Officer")
     // as-is for filtering. RANK_ALIASES is only for internal sort order lookups.
     return baseRank;
-  };
+  }, [roleToParentMap]);
 
   const getParentRankByRankId = (rankId: string): string | undefined => {
     return rankIdToParentMap.get(rankId);

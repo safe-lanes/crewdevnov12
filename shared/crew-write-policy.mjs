@@ -31,6 +31,7 @@ export function crewReadOnlyRequest(method, path) {
   if (["GET", "HEAD", "OPTIONS"].includes(method)) return true;
   return method === "POST" && (
     path === "/dashboard/ranks-as-of" || path === "/transfer/validate" ||
+    path === "/crew-export-details" ||
     path === "/import/validate" || /^\/crew-name-match\/(inspect|report)$/.test(path) ||
     /^\/attachment-converter\/(analyze|convert)$/.test(path));
 }

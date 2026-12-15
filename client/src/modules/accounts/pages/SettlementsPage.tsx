@@ -259,6 +259,8 @@ export default function SettlementsPage() {
         headerName: "Status",
         field: "status",
         width: 110,
+        filterValueGetter: (p) =>
+          p.data?.status ? (STATUS_LABEL[p.data.status] ?? p.data.status) : null,
         cellClass: "accounts-status-badge-cell",
         cellRenderer: (p: any) => (
           <Badge variant="outline" className={STATUS_CLASS[p.value] ?? ""}>
@@ -495,7 +497,7 @@ export default function SettlementsPage() {
       <div className="p-4 space-y-4" data-testid="settlements-page">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-lg font-semibold">Final Settlements</h1>
+            <h1 className="text-2xl font-bold text-black">Final Settlements</h1>
             <p className="text-sm text-muted-foreground">
               Final wage settlements for signed-off crew engagements.
             </p>

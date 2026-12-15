@@ -1,8 +1,10 @@
 import { authorizeStandardSignature } from "../shared/standardSignatureAccess";
 import {briefingVisible} from "../crew-pool/briefingReadScope";
+import { draftSaveMetadata, draftSaveReceipt } from "../shared/draftSave";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { v4 as uuid } from "uuid";
 import { getDb } from "../db";
+import { liveCrewBriefingColumns } from "../shared/ranks/liveCrewRankColumns";
 import { masterNationalities, masterUsers, masterVessels, masterVesselTypes } from "../../../shared/schema";
 import { resolveRequestRole } from "../auth/roleResolutionService";
 import { fileStorageService, MAX_ATTACHMENT_BYTES } from "../shared/fileStorageService";
@@ -54,6 +56,9 @@ export async function resolveBriefingCreationTarget(input: {
 
   const formVersionId = formForRank?.formVersionId;
   const formVersionUuid = formForRank?.formVersionUuid;
+  if (formForRank.structureError) {
+    throw new BriefingError(formForRank.structureError, 409);
+  }
   if (
     formForRank.noReleasedVersion ||
     !Number.isInteger(formVersionId) ||
@@ -111,6 +116,21 @@ async function lockWritableSubmission(tx: any, submissionUuid: string) {
   )).limit(1))[0];
   if (!submission) throw new BriefingError("Briefing submission not found", 404);
   if (submission.status === "completed") throw new BriefingError("Completed Briefing submissions are read-only", 409);
+  return submission;
+}
+
+async function lockPartCSubmission(tx: any, submissionUuid: string) {
+  await tx.execute(sql`
+    SELECT 1 FROM crew_briefing_submissions
+    WHERE briefing_submission_uuid = ${submissionUuid} AND COALESCE(is_deleted, false) = false
+    FOR UPDATE
+  `);
+  const submission = (await tx.select().from(crewBriefingSubmissions).where(and(
+    eq(crewBriefingSubmissions.briefingSubmissionUuid, submissionUuid),
+    eq(crewBriefingSubmissions.isDeleted, false),
+  )).limit(1))[0];
+  if (!submission) throw new BriefingError("Briefing submission not found", 404);
+  if (submission.officeReviewedAt) throw new BriefingError("Office review has already been completed and is read-only", 409);
   return submission;
 }
 
@@ -191,7 +211,7 @@ export const briefingService = {
     const id = uuid(), db = getDb();
     const target = await db.transaction(async (tx: any) => {
       await tx.execute(sql`SELECT 1 FROM crew_briefings WHERE briefing_uuid = ${input.briefingUuid} FOR UPDATE`);
-      const g1 = (await tx.select().from(crewBriefings).where(and(
+      const g1 = (await tx.select(liveCrewBriefingColumns).from(crewBriefings).where(and(
         eq(crewBriefings.briefingUuid, input.briefingUuid),
         eq(crewBriefings.isDeleted, false),
       )).limit(1))[0];
@@ -376,6 +396,9 @@ export const briefingService = {
         status: state.status, section_comment: state.sectionComment,
         submitted_by_uuid: state.submittedByUuid, submitted_by_name: state.submittedByName,
         submitted_at: state.submittedAt,
+        last_draft_saved_at: state.lastDraftSavedAt,
+        last_draft_saved_by_uuid: state.lastDraftSavedByUuid,
+        last_draft_saved_by_name: state.lastDraftSavedByName,
       })),
       answers: data.answers.map((answer: any) => ({
         answer_uuid: answer.answerUuid, question_uuid: answer.questionUuid,
@@ -439,12 +462,18 @@ export const briefingService = {
     const reviewedAt = new Date();
     const db = getDb();
     await db.transaction(async (tx: any) => {
-      await lockWritableSubmission(tx, submissionUuid);
+      const submission = await lockPartCSubmission(tx, submissionUuid);
+      const states = await tx.select({ status: frmSectionStates.status }).from(frmSectionStates).where(and(
+        eq(frmSectionStates.submissionUuid, submissionUuid),
+        eq(frmSectionStates.isDeleted, false),
+      ));
+      const allSectionsDone = states.every((item: { status: string }) => item.status === "submitted" || item.status === "not_applicable");
       await tx.update(crewBriefingSubmissions).set({
         officeReviewComments: input.officeReviewComments,
         officeReviewedByUuid: user.userUuid ?? String(user.id),
         officeReviewedByName: reviewerName,
         officeReviewedAt: reviewedAt,
+        ...(allSectionsDone ? { status: "completed", completedAt: submission.completedAt ?? reviewedAt } : {}),
         updatedByUuid: String(req.user!.id),
         updatedAt: reviewedAt,
       }).where(eq(crewBriefingSubmissions.briefingSubmissionUuid, submissionUuid));
@@ -483,6 +512,7 @@ export const briefingService = {
       | Record<string, { value: string | string[] | boolean | null; comment?: string | null }>,
     sectionComment: string | null | undefined,
     req: Request,
+    explicitDraftSave = false,
   ) {
     const answerItems = Array.isArray(rawAnswers)
       ? rawAnswers
@@ -491,7 +521,7 @@ export const briefingService = {
     const tree = await briefingRepository.structure(submission.formVersionUuid);
     const section = tree.sections.find((candidate: any) => candidate.sectionUuid === sectionUuid);
     if (!section) throw new BriefingError("Section not found", 404);
-    await this.assertOwner(req, section);
+    const actor = await this.assertOwner(req, section);
 
     const validatedAnswers = answerItems.map((item) => {
       const question = tree.questions.find((candidate: any) => candidate.questionUuid === item.questionUuid);
@@ -527,8 +557,9 @@ export const briefingService = {
     });
 
     const db = getDb();
-    await db.transaction(async (tx: any) => {
-      await lockWritableSection(tx, submissionUuid, sectionUuid);
+    return db.transaction(async (tx: any) => {
+      const locked = await lockWritableSection(tx, submissionUuid, sectionUuid);
+      if (explicitDraftSave && locked.submission.status !== "in_progress") throw new BriefingError("This submission is read-only", 409);
       for (const answer of validatedAnswers) {
         const row = {
           answerValue: answer.answerValue,
@@ -558,6 +589,11 @@ export const briefingService = {
           eq(frmSectionStates.sectionUuid, sectionUuid),
           eq(frmSectionStates.isDeleted, false),
         ));
+      }
+      if (explicitDraftSave) {
+        const metadata = draftSaveMetadata(actor);
+        await tx.update(frmSectionStates).set(metadata).where(eq(frmSectionStates.sectionStateUuid, locked.state.sectionStateUuid));
+        return draftSaveReceipt(metadata);
       }
     });
   },
@@ -664,7 +700,7 @@ export const briefingService = {
       if (missingType) throw new BriefingError(`A ${missingType} signature is required`);
       await tx.update(frmSectionStates).set({ status:"submitted", sectionComment:comment ?? null, submittedByUuid: user.userUuid ?? String(user.id), submittedByName:user.fullname ?? user.displayName ?? `${user.firstname ?? ""} ${user.lastname ?? ""}`.trim(), submittedAt:new Date(), updatedByUuid: String(req.user!.id), updatedAt: new Date() }).where(eq(frmSectionStates.sectionStateUuid, locked.state.sectionStateUuid));
       const states = await tx.select({ status: frmSectionStates.status }).from(frmSectionStates).where(and(eq(frmSectionStates.submissionUuid, submissionUuid), eq(frmSectionStates.isDeleted, false)));
-      if (states.every((item: { status: string }) => item.status === "submitted" || item.status === "not_applicable")) {
+      if (locked.submission.officeReviewedAt && states.every((item: { status: string }) => item.status === "submitted" || item.status === "not_applicable")) {
         await tx.update(crewBriefingSubmissions).set({ status:"completed", completedAt:new Date(), updatedByUuid: String(req.user!.id), updatedAt: new Date() }).where(eq(crewBriefingSubmissions.briefingSubmissionUuid, submissionUuid));
       }
     });

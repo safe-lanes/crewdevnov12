@@ -3,6 +3,7 @@ import { getDb } from "../../db";
 import { masterVessels } from "../../../../shared/schema";
 import { crewMembersV2, crewAssignments } from "../../../../shared/v2/crew-pool/schema";
 import { eq, isNull, or, and, sql, desc } from "drizzle-orm";
+import { liveRankText } from "../../shared/ranks/liveCrewRankColumns";
 
 export const masterDataController = {
   async getVessels(req: Request, res: Response) {
@@ -40,7 +41,8 @@ export const masterDataController = {
           firstName: crewMembersV2.firstName,
           middleName: crewMembersV2.middleName,
           familyName: crewMembersV2.familyName,
-          presentRank: crewMembersV2.presentRank,
+          // Name shown now (Rank ID conversion, Stage 5).
+          presentRank: liveRankText.crewPresentRank,
           vesselUuid: crewAssignments.vesselUuid,
           assignmentType: crewAssignments.assignmentType,
           signOnDate: crewAssignments.signOnDate,

@@ -454,6 +454,9 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
       const res = await apiRequest('PATCH', `/api/v2/promotions/reviews/${reviewIdentifier}`, {
         checklistProgressData,
         ...(expectedChecklistVersion ? { expectedChecklistVersion } : {}),
+        // Destination identity guard: the server refuses checklist evidence saved
+        // against a review whose destination changed since this form opened.
+        expectedPromotionToRank: promotionData.promotionToRank,
         auditUserUuid: getCrewUserId(),
       });
       const updatedReview = await res.json().catch(() => null);
@@ -498,6 +501,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
         queryClient.invalidateQueries({
           queryKey: [`/api/v2/promotions/verifier-context/${promotionReviewUuid}`],
         });
+        queryClient.invalidateQueries({ queryKey: [`/api/v2/promotions/reviews/by-uuid/${promotionReviewUuid}`] });
       }
       setHasUnsavedChanges(false);
       
@@ -509,7 +513,7 @@ export const PromotionChecklistForm: React.FC<PromotionChecklistFormProps> = ({
       console.error('Failed to save checklist progress:', error);
       toast({
         title: 'Save failed',
-        description: extractPromotionErrorMessage(error, 'Failed to save checklist progress. Please try again.'),
+        description: extractPromotionErrorMessage(error, 'Could not confirm the checklist save. Reopen the review before retrying.'),
         variant: 'destructive',
       });
     } finally {

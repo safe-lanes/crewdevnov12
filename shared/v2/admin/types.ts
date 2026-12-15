@@ -36,6 +36,7 @@ export const insertAdmFormVersionV2Schema = createInsertSchema(admFormVersionsV2
 
 export const insertAdmRankGroupV2Schema = createInsertSchema(admRankGroupsV2).omit({
   id: true,
+  rankCodes: true,
   createdAt: true,
   updatedAt: true,
 });
@@ -48,9 +49,11 @@ export const insertAdmAvailableRankV2Schema = createInsertSchema(admAvailableRan
 
 export const insertAdmPromotionHierarchyV2Schema = createInsertSchema(admPromotionHierarchiesV2).omit({
   id: true,
+  rankPathCodes: true,
   createdAt: true,
   updatedAt: true,
 }).extend({
+  rankPriorities: z.record(z.enum(["primary", "secondary"])).nullable().optional(),
   rankPath: z.union([
     z.string(),
     z.array(z.string())

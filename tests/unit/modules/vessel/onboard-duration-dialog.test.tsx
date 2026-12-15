@@ -2,9 +2,14 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render as renderWithProviders, screen, waitFor } from "@testing-library/react";
 import { OnBoardStatusEditDialog_v2 } from "../../../../client/src/modules/vessel/components/OnBoardStatusEditDialog_v2";
-import { PermissionsProvider } from "../../../../client/src/contexts/PermissionsContext";
+vi.mock("@/hooks/use-app-dialog", () => ({
+    useAppDialog: () => ({ ask: vi.fn().mockResolvedValue(true), dialog: null }),
+}));
+vi.mock("@/contexts/PermissionsContext", () => ({
+    usePermissions: () => ({ permissions: [], roleName: "Admin", userType: "Office", canCompanyFormAction: () => false }),
+}));
 
-const render = (ui: React.ReactNode) => renderWithProviders(ui, { wrapper: PermissionsProvider });
+const render = renderWithProviders;
 
 const mocks = vi.hoisted(() => ({
     update: { mutateAsync: vi.fn() },

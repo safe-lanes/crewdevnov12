@@ -3,7 +3,10 @@ import { createPortal } from "react-dom";
 import { AlertCircle, ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Copy, Plus, Save, Settings2, Trash2, X } from "lucide-react";
 import { Form } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
+import { supportsInitialStandardDraft } from "@shared/v2/forms-engine/initialStandardDraft";
+import { readInitialStandardVersions, useInitialStandardDraft, type InitialStandardVersion } from "@/hooks/useInitialStandardDraft";
 import { companyFormErrorMessage } from "@/lib/companyFormErrors";
+import { VersionOpeningProblem } from "./StandardVersionOpening";
 import type { CompanyFormValidationContext } from "@/lib/companyFormValidation";
 import { CompanyFormProblems } from "@/components/company-forms/CompanyFormProblems";
 import { getCrewUserId } from "@/lib/crewUser";
@@ -91,6 +94,7 @@ interface GenericFormEditorProps {
   configurableParts?: ConfigurableFormPart[];
   readOnly?: boolean;
   initialPreview?: boolean;
+  initialVersionId?: number | null;
   onClose: () => void;
   onSave: (data: unknown) => void;
 }
@@ -243,7 +247,7 @@ function slugOptionValue(label: string): string {
   return value || "option";
 }
 
-function createOption(label = "New option", existing: OptionModel[] = []): OptionModel {
+function createOption(label = "", existing: OptionModel[] = []): OptionModel {
   const base = slugOptionValue(label);
   const used = new Set(existing.map((option) => option.option_value));
   let value = base;
@@ -543,6 +547,22 @@ function responseLabel(responseType: string): string {
   return RESPONSE_TYPES.find(([value]) => value === responseType)?.[1] || responseType;
 }
 
+function bulkSectionKey(section: SectionModel): string {
+  return section.section_uuid || section.clientKey;
+}
+
+function defaultBulkResponseType(section: SectionModel): string {
+  if (section.questions.length === 0) return "single_select";
+  const firstType = section.questions[0].response_type;
+  if (
+    RESPONSE_TYPES.some(([value]) => value === firstType)
+    && section.questions.every((question) => question.response_type === firstType)
+  ) {
+    return firstType;
+  }
+  return "single_select";
+}
+
 function departmentOption(department: DepartmentRow): { value: string; label: string } | null {
   if (typeof department === "string") {
     const value = department.trim();
@@ -606,6 +626,7 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
   rankGroupConfig,
   readOnly = false,
   initialPreview = false,
+  initialVersionId,
   onClose,
   onSave,
 }) => {
@@ -664,6 +685,8 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
   const [scaleValues, setScaleValues] = useState({ start: "", end: "", firstLabel: "", lastLabel: "" });
   const [scaleError, setScaleError] = useState("");
   const [bulkResponseTypes, setBulkResponseTypes] = useState<Record<string, string>>({});
+  const getBulkResponseType = (section: SectionModel): string =>
+    bulkResponseTypes[bulkSectionKey(section)] || defaultBulkResponseType(section);
   const [showLeaveDialog, setShowLeaveDialog] = useState(false);
   const [releaseConfirmOpen, setReleaseConfirmOpen] = useState(false);
   const [pendingVersionUuid, setPendingVersionUuid] = useState<string | null>(null);
@@ -730,15 +753,24 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
     [providedRankGroupId, rankGroups, rankGroupName],
   );
 
-  const { data: versions = [], isLoading: isLoadingVersions, refetch: refetchVersions } = useQuery<VersionRow[]>({
+  const isInitialStandard = supportsInitialStandardDraft(form.category);
+  const { data: versions = [], isLoading: isLoadingVersions, isSuccess: versionsLoaded, isFetching: versionsFetching,
+    error: versionsError, refetch: refetchVersions } = useQuery<VersionRow[]>({
     queryKey: [`/api/v2/admin/forms/${realFormId}/versions`, rankGroupId],
     queryFn: async () => {
       const query = rankGroupId ? `?rankGroupId=${rankGroupId}` : "";
       const response = await apiRequest("GET", `/api/v2/admin/forms/${realFormId}/versions${query}`);
-      return response.json();
+      const value = await response.json();
+      return isInitialStandard && rankGroupId !== null
+        ? readInitialStandardVersions(value, realFormId, rankGroupId) : value;
     },
     enabled: !!realFormId && (form.category === "dynamic" || rankGroupId !== null),
   });
+  const refreshVersions = useCallback(async () => {
+    const result = await refetchVersions();
+    if (initialVersionId !== undefined && result.isSuccess) setAuthoritativeVersion(null);
+    return result;
+  }, [refetchVersions, initialVersionId]);
 
   const {
     data: subjectStages = [],
@@ -799,9 +831,25 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
     [availableVersions],
   );
   const selectedVersion = useMemo(
-    () => availableVersions.find((version) => version.fvUuid === selectedVersionUuid) ?? sortedVersions[0],
-    [availableVersions, selectedVersionUuid, sortedVersions],
+    () => initialVersionId !== undefined
+      ? availableVersions.find(version => selectedVersionUuid
+        ? version.fvUuid === selectedVersionUuid : version.id === initialVersionId)
+      : availableVersions.find((version) => version.fvUuid === selectedVersionUuid) ?? sortedVersions[0],
+    [availableVersions, selectedVersionUuid, sortedVersions, initialVersionId],
   );
+  const acceptInitialDraft = useCallback((version: InitialStandardVersion) => {
+    setAuthoritativeVersion(version);
+    setSelectedVersionUuid(version.fvUuid);
+    setIsEditing(version.status === "draft");
+    void refreshVersions();
+  }, [refreshVersions]);
+  const initialDraft = useInitialStandardDraft({
+    enabled: isInitialStandard && !!versionsLoaded && !versionsFetching && !versionsError && versions.length === 0
+      && initialVersionId == null && !selectedVersion && !readOnly && !(form as Form & { archivedAt?: unknown }).archivedAt
+      && viewMode === "configure",
+    formId: realFormId, rankGroupId, onReady: acceptInitialDraft,
+  });
+  const waitingForInitialDraft = isInitialStandard && !selectedVersion;
   const currentStageKey = stageSelection && selectedVersion
     && stageSelection.versionUuid === selectedVersion.fvUuid
     ? stageSelection.stageKey
@@ -908,7 +956,7 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
   ])), [trees]);
   const serializedState = JSON.stringify({ trees, optionSets });
   const isDirty = baselineRef.current !== null && baselineRef.current !== serializedState;
-  const canEdit = !readOnly && isEditing && (!selectedVersion || selectedVersion.status === "draft");
+  const canEdit = !readOnly && isEditing && (!selectedVersion || selectedVersion.status === "draft") && !waitingForInitialDraft;
   const canModify = canEdit && !isSaving && !isSavingAndContinuing && !isLoadingParts && !isLoadingTree && !partsError && allParts.length > 0;
   const canManageParts = form.category === "dynamic" && !!selectedVersion &&
     selectedVersion.status === "draft" && canEdit && !isSaving && !isSavingAndContinuing && !isReleasing &&
@@ -924,13 +972,20 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
 
   useEffect(() => {
     if (selectedVersionUuid) return;
+    if (initialVersionId !== undefined) {
+      if (selectedVersion) {
+        setSelectedVersionUuid(selectedVersion.fvUuid);
+        setIsEditing(selectedVersion.status === "draft");
+      }
+      return;
+    }
     if (sortedVersions[0]) {
       setSelectedVersionUuid(sortedVersions[0].fvUuid);
       setIsEditing(sortedVersions[0].status === "draft");
-    } else if (!isLoadingVersions && (form.category === "dynamic" || rankGroupId !== null)) {
+    } else if (!isInitialStandard && !isLoadingVersions && (form.category === "dynamic" || rankGroupId !== null)) {
       setIsEditing(true);
     }
-  }, [rankGroupId, selectedVersionUuid, sortedVersions, isLoadingVersions]);
+  }, [rankGroupId, selectedVersionUuid, sortedVersions, isLoadingVersions, initialVersionId, selectedVersion]);
 
   useEffect(() => {
     if (saveTransitionRef.current) return;
@@ -1111,7 +1166,7 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
   const addOption = (partUuid: string, sectionIndex: number, questionIndex: number) => {
     updateQuestion(partUuid, sectionIndex, questionIndex, (question) => {
       const currentSet = optionSetFor(partUuid, question.option_set_uuid || trees[partUuid]?.[sectionIndex]?.default_option_set_uuid);
-      const nextOption = createOption("New option", question.options);
+      const nextOption = createOption("", question.options);
       if (currentSet && isNamedOptionSet(currentSet) && currentSet.option_set_uuid) {
         updateOptionSet(partUuid, currentSet.option_set_uuid, (set) => ({ ...set, options: [...set.options, nextOption] }));
         return { ...question, options: [...question.options, nextOption] };
@@ -1338,10 +1393,10 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
     updatePartOptionSets(partUuid, (sets) => [...sets, {
       clientKey: clientKey("option-set"),
       option_set_uuid: newUuid(),
-      option_set_name: "New option set",
+      option_set_name: "",
       low_end_label: null,
       high_end_label: null,
-      options: [createOption("Option 1")],
+      options: [createOption("")],
     }]);
   };
 
@@ -1587,6 +1642,31 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
       setAuthoritativeVersion(draft);
       setSelectedVersionUuid(draft.fvUuid);
       setIsEditing(true);
+      setBulkResponseTypes((current) => {
+        const next = { ...current };
+        const remappedOldKeys = new Set<string>();
+        const writtenNewKeys = new Set<string>();
+        for (const part of draftConfigurableParts) {
+          const sourcePartUuid = sourcePartByCode.get(part.partCode)!.formPartUuid;
+          const beforeSections = treesAtSave[sourcePartUuid] || [];
+          const afterSections = savedTrees[part.formPartUuid] || [];
+          beforeSections.forEach((beforeSection, index) => {
+            const afterSection = afterSections[index];
+            if (!afterSection) return;
+            const oldKey = bulkSectionKey(beforeSection);
+            const newKey = bulkSectionKey(afterSection);
+            if (oldKey !== newKey && current[oldKey]) {
+              next[newKey] = current[oldKey];
+              writtenNewKeys.add(newKey);
+              remappedOldKeys.add(oldKey);
+            }
+          });
+        }
+        remappedOldKeys.forEach((oldKey) => {
+          if (!writtenNewKeys.has(oldKey)) delete next[oldKey];
+        });
+        return next;
+      });
       setTrees(savedTrees);
       setOptionSets(savedOptionSets);
       baselineRef.current = JSON.stringify({ trees: savedTrees, optionSets: savedOptionSets });
@@ -1598,7 +1678,7 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
         durationMs: Math.round(performance.now() - startedAt),
       });
       toast({ title: "Draft saved", description: "The complete form structure has been saved." });
-      await refetchVersions();
+      await refreshVersions();
       return draft;
     } catch (error: any) {
       const message = editorErrorMessage(error, "editorSave", isCompanyForm, validationContext());
@@ -1650,7 +1730,7 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
       setAuthoritativeVersion(released);
       setSelectedVersionUuid(released.fvUuid);
       setIsEditing(false);
-      await refetchVersions();
+      await refreshVersions();
       toast({
         title: "Version released",
         description: "The version has been released successfully.",
@@ -1678,7 +1758,7 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
       });
       const updated = await response.json() as VersionRow;
       setAuthoritativeVersion((current) => current?.fvUuid === updated.fvUuid ? updated : current);
-      await refetchVersions();
+      await refreshVersions();
       toast({ title: "Stage saved", description: "The draft's subject stage has been saved." });
     } catch (error: any) {
       setStageSelection((current) => current?.versionUuid === version.fvUuid
@@ -1907,7 +1987,7 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
       setAuthoritativeVersion(draft);
       setSelectedVersionUuid(draft.fvUuid);
       setIsEditing(true);
-      await refetchVersions();
+      await refreshVersions();
       toast({ title: "Draft ready", description: "You can now edit this form version." });
     } catch (error: any) {
       toast({ title: "Unable to create draft", description: editorErrorMessage(error, "manageVersion", isCompanyForm), variant: "destructive" });
@@ -2215,6 +2295,12 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
   );
   const tableClasses = getTableClasses();
 
+  if (initialVersionId !== undefined && (versionsError || (versionsLoaded && !versionsFetching
+    && !selectedVersion && (initialVersionId !== null || versions.length > 0)))) {
+    return <VersionOpeningProblem
+      message="The selected form version is unavailable. Retry or close and refresh the forms list."
+      onRetry={() => void refetchVersions()} onClose={onClose} />;
+  }
   return (
     <>
       {typeof document !== "undefined" && createPortal(
@@ -2306,13 +2392,13 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
                        Save any applicability changes first, then wait for policy and stage saves to finish before release.
                      </span>
                    )}
-                   {viewMode === "configure" && !readOnly && !canEdit && (
+                   {viewMode === "configure" && !readOnly && !canEdit && !waitingForInitialDraft && (
                     <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="released-read-only-message">
                       <AlertCircle className="h-4 w-4" />
                       Released versions are read-only. Create a new draft to make changes.
                     </div>
                   )}
-                   {viewMode === "configure" && !readOnly && !canEdit && (
+                   {viewMode === "configure" && !readOnly && !canEdit && !waitingForInitialDraft && (
                     <Button onClick={startEditing} data-testid="button-edit-as-new-draft">
                       <Plus className="h-4 w-4 mr-2" /> Edit as new draft
                     </Button>
@@ -2327,6 +2413,21 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
                    <div className="mt-3 h-0.5 w-full" style={{ backgroundColor: sailDesignSystem.colors.headerText }} />
                  </div>
 
+              {waitingForInitialDraft && (
+                <div className="mx-6 mt-4 rounded-md border px-4 py-3 text-sm" role="status" data-testid="initial-standard-draft-status">
+                  {versionsError ? "Form versions could not be loaded. Refresh before editing."
+                    : initialDraft.error || (initialDraft.busy ? "Preparing the initial draft…"
+                      : readOnly ? "No saved version is available to preview."
+                      : rankGroupId === null ? "Add or select a rank group before configuring this form."
+                      : "Loading form versions…")}
+                  {(!!versionsError || !!initialDraft.error) && !readOnly && viewMode === "configure" && (
+                    <Button variant="outline" className="ml-3" onClick={() => {
+                      void refetchVersions();
+                      initialDraft.retry();
+                    }} data-testid="retry-initial-standard-draft">Refresh and retry</Button>
+                  )}
+                </div>
+              )}
               {saveError && (isCompanyForm ? <CompanyFormProblems message={saveError} testId="text-form-save-error" /> : (
                 <div className="mx-6 mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 flex items-start gap-2" data-testid="text-form-save-error">
                   <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
@@ -2363,6 +2464,7 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
                                        disabled={!canModify}
                                        onChange={(event) => updateOptionSet(selectedPart.formPartUuid, set.option_set_uuid || "", (current) => ({ ...current, option_set_name: event.target.value }))}
                                        className="h-8 max-w-sm font-medium"
+                                       placeholder="Option set name"
                                        aria-label="Option set name"
                                      />
                                      <Badge variant="outline" className="text-[10px]">{usage.length} point{usage.length === 1 ? "" : "s"} use this set</Badge>
@@ -2400,7 +2502,7 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
                                      ))}
                                    </div>
                                    {canModify && <div className="mt-3 flex flex-wrap gap-2">
-                                     <Button variant="outline" size="sm" onClick={() => updateOptionSet(selectedPart.formPartUuid, set.option_set_uuid || "", (current) => ({ ...current, options: [...current.options, createOption("New option", current.options)] }))}><Plus className="mr-1 h-3.5 w-3.5" /> Add option</Button>
+                                     <Button variant="outline" size="sm" onClick={() => updateOptionSet(selectedPart.formPartUuid, set.option_set_uuid || "", (current) => ({ ...current, options: [...current.options, createOption("", current.options)] }))}><Plus className="mr-1 h-3.5 w-3.5" /> Add option</Button>
                                      <Button variant="outline" size="sm" onClick={() => { setScaleDialog({ partUuid: selectedPart.formPartUuid, setUuid: set.option_set_uuid || "" }); setScaleError(""); }} data-testid={`button-generate-numeric-scale-${set.option_set_uuid}`}>Generate numeric scale</Button>
                                    </div>}
                                  </div>
@@ -2524,12 +2626,15 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
                                   </Select>
                                 </div>
                                 <div className="flex items-center gap-2 rounded-md border bg-white px-2 py-1">
-                                  <Select value={bulkResponseTypes[section.clientKey] || "single_select"} onValueChange={(value) => setBulkResponseTypes((current) => ({ ...current, [section.clientKey]: value }))}>
+                                  <Select
+                                    value={getBulkResponseType(section)}
+                                    onValueChange={(value) => setBulkResponseTypes((current) => ({ ...current, [bulkSectionKey(section)]: value }))}
+                                  >
                                     <SelectTrigger className="h-7 w-[155px] text-xs" data-testid={`select-bulk-response-type-${sectionIndex + 1}`}><SelectValue /></SelectTrigger>
                                      <SelectContent>{RESPONSE_TYPES.filter(([value]) => isCompanyForm || (value !== "content" && value !== "system_field")).map(([value, label]) => <SelectItem value={value} key={value}>{label}</SelectItem>)}</SelectContent>
                                   </Select>
                                   <Button variant="ghost" size="sm" onClick={() => {
-                                    const type = bulkResponseTypes[section.clientKey] || "single_select";
+                                    const type = getBulkResponseType(section);
                                     requestDelete(
                                       "Change response type for all points?",
                                       `${section.questions.length} point${section.questions.length === 1 ? "" : "s"} will change to ${responseLabel(type)}.`,
@@ -2628,7 +2733,7 @@ export const GenericFormEditor: React.FC<GenericFormEditorProps> = ({
                                          {canModify && <Button variant="outline" size="sm" onClick={() => addOption(selectedPart.formPartUuid, sectionIndex, questionIndex)} data-testid={`button-add-option-${sectionIndex + 1}-${questionIndex + 1}`}><Plus className="h-3.5 w-3.5 mr-1" /> Add option</Button>}
                                        </div>
                                        {question.options.map((option, optionIndex) => (
-                                         <div className="flex items-center gap-2" key={option.clientKey}>
+                                         <div className="flex items-center gap-2" key={optionIndex}>
                                            <span className="w-5 text-center text-xs text-gray-400">{optionIndex + 1}</span>
                                            <Input
                                              value={option.option_label}

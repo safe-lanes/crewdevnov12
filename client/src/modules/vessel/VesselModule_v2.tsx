@@ -74,6 +74,9 @@ import { ReliefStatusEditDialog_v2 } from './components/ReliefStatusEditDialog_v
 import { GroupSignOnDialog_v2 } from './components/GroupSignOnDialog_v2';
 import { VesselTrainingMatrix } from './components/VesselTrainingMatrix';
 import { OnboardMedical } from './components/OnboardMedical';
+import { relieverJoiningDate } from './relieverJoiningDate';
+import { crewListColumns, matchesCrewListFilters, type CrewListFilters } from './crewListFilters';
+import { CrewListColumnsMenu, CrewListFilterHeader } from './components/CrewListTableControls';
 
 const hasValidGmdss = (licenses: LicenseRecord[]): boolean => {
     if (!licenses || licenses.length === 0) return false;
@@ -529,6 +532,7 @@ const mapV2PlanningToLegacy = (planning: VesselPlanningV2): any => {
         createdAt: planning.createdAt,
         updatedAt: planning.updatedAt,
         docExpiringCount: planning.docExpiringCount || '',
+        manningAgent: planning.manningAgent || '',
         medicalExpiring: planning.medicalExpiring || '',
         docExpiryDetails: planning.docExpiryDetails || [],
         handoverAttachmentCount: planningAny.handoverAttachmentCount || 0,
@@ -729,6 +733,11 @@ export function VesselModule_v2(): JSX.Element {
     const [selectedVessel, setSelectedVessel] = useState<any>(null);
     const [activeTab, setActiveTab] = useState("crew-list");
     const [showArchived, setShowArchived] = useState(false);
+    const [hiddenCrewColumns, setHiddenCrewColumns] = useState<string[]>(['manningAgent']);
+    const [crewHeaderFilters, setCrewHeaderFilters] = useState<CrewListFilters>({});
+    useEffect(() => {
+        setCrewHeaderFilters({});
+    }, [selectedVessel?.vesselId, showArchived]);
     const [complianceDialogOpen, setComplianceDialogOpen] = useState(false);
     const [showAppraisalForm, setShowAppraisalForm] = useState(false);
     const [selectedCrewForAppraisal, setSelectedCrewForAppraisal] = useState<any>(null);
@@ -1028,7 +1037,7 @@ export function VesselModule_v2(): JSX.Element {
                 relieverContractPeriodMonths: crew.relieverContractPeriodMonths,
                 relieverContractEndRangeStartMonths: crew.relieverContractEndRangeStartMonths,
                 relieverContractEndRangeEndMonths: crew.relieverContractEndRangeEndMonths,
-                relieverSignOnDate: crew.relieverSignOnDate || crew.signOnDate,
+                relieverSignOnDate: relieverJoiningDate(crew),
                 plannedConfirmedDate: crew.plannedConfirmedDate,
                 travelStartDate: crew.travelStartDate,
                 relieverSignOnPort: crew.relieverSignOnPortUuid || crew.relieverSignOnPort || crew.signOnPortUuid || crew.signOnPort,
@@ -1488,6 +1497,48 @@ export function VesselModule_v2(): JSX.Element {
             if (planning.crewStatus === 'secondary') entry.secondary = true;
         });
 
+        // Archived columns follow the permission-gated archived view (crew list archived).
+        const columns = crewListColumns(
+            effectiveShowArchived,
+            effectiveShowArchived ? showAppraisalColumnArchived : showAppraisalColumn,
+            showHandoverColumn,
+        );
+        const columnVisible = (id: string) => !hiddenCrewColumns.includes(id);
+        const visibleColumnCount = columns.filter(column => columnVisible(column.id)).length;
+        const getCrewValue = (planning: any, column: string): string => {
+            switch (column) {
+                case 'rank': {
+                    const base = planning.rank?.split('_')[0] || planning.rank || '';
+                    const entry = rankCrewMap.get(planning.rank);
+                    return base + (!effectiveShowArchived && entry?.primary && entry?.secondary
+                        ? (planning.crewStatus === 'secondary' ? ' (S)' : ' (P)') : '');
+                }
+                case 'name': return planning.crewName || '';
+                case 'nationality': return planning.nationality || '';
+                case 'manningAgent': return planning.manningAgent || '';
+                case 'signedOn': return formatDateOnly(planning.signOnDate);
+                case 'signedOff': return formatDateOnly(planning.signOffDate || planning.archivedDate);
+                case 'travelEnd': return formatDateOnly(planning.travelEndDate);
+                case 'relief': return formatDateOnly(planning.reliefDue);
+                case 'plannedOff': return formatDateOnly((planning.reliefStatus === 'Planned' || planning.reliefStatus === 'Confirmed') ? planning.signOffDate : null);
+                case 'documents': return planning.docExpiringCount || '0/0';
+                case 'medical': return planning.medicalExpiring === '-' ? '' : planning.medicalExpiring || '';
+                default: return '';
+            }
+        };
+        const displayedCrew = vesselCrew.filter((planning: any) =>
+            matchesCrewListFilters(crewHeaderFilters, column => getCrewValue(planning, column)));
+        const toggleCrewColumn = (id: string) => {
+            setHiddenCrewColumns(previous => previous.includes(id)
+                ? previous.filter(column => column !== id) : [...previous, id]);
+            // A hidden filter must not silently exclude crew.
+            setCrewHeaderFilters(previous => {
+                const next = { ...previous };
+                delete next[id];
+                return next;
+            });
+        };
+
         return (
             <div className="flex flex-col h-full">
                 {/* Header with vessel dropdown, tabs, and back button */}
@@ -1595,7 +1646,15 @@ export function VesselModule_v2(): JSX.Element {
                                     ) : <div />}
                                     
                                     {/* Download buttons */}
-                                    <div className="flex gap-2">
+                                    <div className="flex flex-wrap gap-2">
+                                        {Object.keys(crewHeaderFilters).length > 0 && (
+                                            <Button variant="outline" size="sm" className="h-8"
+                                                onClick={() => setCrewHeaderFilters({})}
+                                                data-testid="crew-list-clear-filters">
+                                                Clear filters ({Object.keys(crewHeaderFilters).length})
+                                            </Button>
+                                        )}
+                                        <CrewListColumnsMenu columns={columns} hidden={hiddenCrewColumns} onToggle={toggleCrewColumn} />
                                         <Button
                                             variant="outline"
                                             size="sm"
@@ -1625,69 +1684,55 @@ export function VesselModule_v2(): JSX.Element {
                                         <Table>
                                             <TableHeader>
                                                 <TableRow className="bg-[#52baf3] hover:bg-[#52baf3]">
-                                                    <TableHead className="text-white text-xs font-normal w-16 sticky top-0 z-30 bg-[#52baf3]">S. No.</TableHead>
-                                                    <TableHead className="text-white text-xs font-normal w-24 sticky top-0 z-30 bg-[#52baf3]">Rank</TableHead>
-                                                    <TableHead className="text-white text-xs font-normal sticky top-0 z-30 bg-[#52baf3]">Surname, Given Name</TableHead>
-                                                    <TableHead className="text-white text-xs font-normal w-24 sticky top-0 z-30 bg-[#52baf3]">Nationality</TableHead>
-                                                    <TableHead className="text-white text-xs font-normal w-32 sticky top-0 z-30 bg-[#52baf3]">Signed On</TableHead>
-                                                    {effectiveShowArchived ? (
-                                                        <>
-                                                            <TableHead className="text-white text-xs font-normal w-32 sticky top-0 z-30 bg-[#52baf3]">Actual Sign Off Date</TableHead>
-                                                            <TableHead className="text-white text-xs font-normal w-36 sticky top-0 z-30 bg-[#52baf3]">Travel End Date</TableHead>
-                                                            {showAppraisalColumnArchived && <TableHead className="text-white text-xs font-normal w-24 sticky top-0 z-30 bg-[#52baf3]">Appraisal</TableHead>}
-                                                            {showHandoverColumn && <TableHead className="text-white text-xs font-normal w-24 sticky top-0 z-30 bg-[#52baf3]">Handover</TableHead>}
-                                                            <TableHead className="text-white text-xs font-normal w-20 sticky top-0 z-30 bg-[#52baf3]" data-testid="crew-list-forms-header">Forms</TableHead>
-                                                        </>
-                                                    ) : (
-                                                        <>
-                                                            <TableHead className="text-white text-xs font-normal w-24 sticky top-0 z-30 bg-[#52baf3]">Relief Date</TableHead>
-                                                            <TableHead className="text-white text-xs font-normal w-32 sticky top-0 z-30 bg-[#52baf3]">Planned S/Off</TableHead>
-                                                            <TableHead className="text-white text-xs font-normal w-40 sticky top-0 z-30 bg-[#52baf3]">Doc. Expiring (2m)/Expired</TableHead>
-                                                            <TableHead className="text-white text-xs font-normal w-32 sticky top-0 z-30 bg-[#52baf3]">Medical Expiring</TableHead>
-                                                            {showAppraisalColumn && <TableHead className="text-white text-xs font-normal w-24 sticky top-0 z-30 bg-[#52baf3]">Appraisal</TableHead>}
-                                                            {showHandoverColumn && <TableHead className="text-white text-xs font-normal w-24 sticky top-0 z-30 bg-[#52baf3]">Handover</TableHead>}
-                                                            <TableHead className="text-white text-xs font-normal w-20 sticky top-0 z-30 bg-[#52baf3]" data-testid="crew-list-forms-header">Forms</TableHead>
-                                                            <TableHead className="text-white text-xs font-normal w-16 sticky top-0 z-30 bg-[#52baf3]"></TableHead>
-                                                        </>
-                                                    )}
+                                                    {columns.filter(column => columnVisible(column.id)).map(column => (
+                                                        <CrewListFilterHeader key={column.id} column={column}
+                                                            values={column.type === 'values' ? vesselCrew.map((row: any) => getCrewValue(row, column.id)) : []}
+                                                            filter={crewHeaderFilters[column.id]}
+                                                            onChange={filter => setCrewHeaderFilters(previous => {
+                                                                const next = { ...previous };
+                                                                if (filter) next[column.id] = filter;
+                                                                else delete next[column.id];
+                                                                return next;
+                                                            })} />
+                                                    ))}
                                                 </TableRow>
                                             </TableHeader>
                                             <TableBody>
                                                 {ranksLoading ? (
                                                     <TableRow>
-                                                        <TableCell colSpan={14} className="text-center text-xs text-gray-500 py-8">
+                                                        <TableCell colSpan={visibleColumnCount} className="text-center text-xs text-gray-500 py-8">
                                                             Loading vessel positions...
                                                         </TableCell>
                                                     </TableRow>
                                                 ) : vesselRanks.length === 0 ? (
                                                     <TableRow>
-                                                        <TableCell colSpan={14} className="text-center text-xs text-gray-500 py-8">
+                                                        <TableCell colSpan={visibleColumnCount} className="text-center text-xs text-gray-500 py-8">
                                                             {NO_RANKS_CONFIGURED_MESSAGE}
                                                         </TableCell>
                                                     </TableRow>
                                                 ) : planningLoading ? (
                                                     <TableRow>
-                                                        <TableCell colSpan={14} className="text-center text-xs text-gray-500 py-8">
+                                                        <TableCell colSpan={visibleColumnCount} className="text-center text-xs text-gray-500 py-8">
                                                             Loading crew members...
                                                         </TableCell>
                                                     </TableRow>
-                                                ) : vesselCrew.length === 0 ? (
+                                                ) : displayedCrew.length === 0 ? (
                                                     <TableRow>
-                                                        <TableCell colSpan={effectiveShowArchived ? 9 : 14} className="text-center text-xs text-gray-500 py-8">
-                                                            {effectiveShowArchived 
+                                                        <TableCell colSpan={visibleColumnCount} className="text-center text-xs text-gray-500 py-8">
+                                                            {vesselCrew.length > 0 ? "No crew members match the selected filters." : effectiveShowArchived
                                                                 ? "No archived crew members for this vessel."
                                                                 : "No crew members assigned to this vessel."
                                                             }
                                                         </TableCell>
                                                     </TableRow>
-                                                ) : vesselCrew.map((planning: any, index: number) => {
+                                                ) : displayedCrew.map((planning: any, index: number) => {
                                                     const rankBase = planning.rank?.split('_')[0] || planning.rank;
                                                     const rankEntry = rankCrewMap.get(planning.rank);
                                                     const hasBothCrewTypes = !!(rankEntry?.primary && rankEntry?.secondary);
                                                     const statusBadge = (!effectiveShowArchived && hasBothCrewTypes) ? (planning.crewStatus === 'secondary' ? ' (S)' : ' (P)') : '';
                                                     const displayRank = rankBase + statusBadge;
                                                     const formsCell = (
-                                                        <TableCell className="text-xs" data-testid={`cell-forms-${planning.crewAssignUuid || index}`}>
+                                                        <TableCell hidden={!columnVisible('forms')} className="text-xs" data-testid={`cell-forms-${planning.crewAssignUuid || index}`}>
                                                           {!planning.crewAssignUuid ? <span title="No recorded assignment is linked">Not linked</span>
                                                             : companyFormCounts.error ? <span role="alert" title={companyFormErrorMessage(companyFormCounts.error, "loadHistory")}>Unavailable</span>
                                                             : companyFormCounts.data?.[planning.crewAssignUuid] === undefined ? <span>Loading…</span>
@@ -1700,31 +1745,36 @@ export function VesselModule_v2(): JSX.Element {
                                                     
                                                     return (
                                                         <TableRow key={planning.id || planning.planUuid || index} className="hover:bg-gray-50 border-b border-gray-100">
-                                                            <TableCell className="text-xs text-gray-700" data-testid={`cell-sno-${index + 1}`}>
+                                                            <TableCell hidden={!columnVisible('number')} className="text-xs text-gray-700" data-testid={`cell-sno-${index + 1}`}>
                                                                 {index + 1}.
                                                             </TableCell>
-                                                            <TableCell className="text-xs text-gray-700" data-testid={`cell-rank-${index + 1}`}>
+                                                            <TableCell hidden={!columnVisible('rank')} className="text-xs text-gray-700" data-testid={`cell-rank-${index + 1}`}>
                                                                 {displayRank}
                                                             </TableCell>
-                                                            <TableCell className="text-xs text-gray-700" data-testid={`cell-name-${index + 1}`}>
+                                                            <TableCell hidden={!columnVisible('name')} className="text-xs text-gray-700" data-testid={`cell-name-${index + 1}`}>
                                                                 {planning.crewName || ''}
                                                             </TableCell>
-                                                            <TableCell className="text-xs text-gray-700" data-testid={`cell-nationality-${index + 1}`}>
+                                                            <TableCell hidden={!columnVisible('nationality')} className="text-xs text-gray-700" data-testid={`cell-nationality-${index + 1}`}>
                                                                 {planning.nationality || ''}
                                                             </TableCell>
-                                                            <TableCell className="text-xs text-gray-700" data-testid={`cell-joined-${index + 1}`}>
+                                                            {columnVisible('manningAgent') && (
+                                                                <TableCell className="text-xs text-gray-700" data-testid={`cell-manning-agent-${index + 1}`}>
+                                                                    {planning.manningAgent || '-'}
+                                                                </TableCell>
+                                                            )}
+                                                            <TableCell hidden={!columnVisible('signedOn')} className="text-xs text-gray-700" data-testid={`cell-joined-${index + 1}`}>
                                                                 {formatDateOnly(planning.signOnDate)}
                                                             </TableCell>
                                                             {effectiveShowArchived ? (
                                                                 <>
-                                                                    <TableCell className="text-xs text-gray-700" data-testid={`cell-signoff-date-${index + 1}`}>
+                                                                    <TableCell hidden={!columnVisible('signedOff')} className="text-xs text-gray-700" data-testid={`cell-signoff-date-${index + 1}`}>
                                                                         {formatDateOnly(planning.signOffDate || planning.archivedDate)}
                                                                     </TableCell>
-                                                                    <TableCell className="text-xs text-gray-700" data-testid={`cell-travel-end-date-${index + 1}`}>
+                                                                    <TableCell hidden={!columnVisible('travelEnd')} className="text-xs text-gray-700" data-testid={`cell-travel-end-date-${index + 1}`}>
                                                                         <TravelEndDateArchivedCell planning={planning} canEdit={canEditTravelEndDate} />
                                                                     </TableCell>
                                                                     {showAppraisalColumnArchived && (
-                                                                        <TableCell className="text-xs text-gray-700" data-testid={`cell-appraisal-${index + 1}`}>
+                                                                    <TableCell hidden={!columnVisible('appraisal')} className="text-xs text-gray-700" data-testid={`cell-appraisal-${index + 1}`}>
                                                                             {(() => {
                                                                                 const crewAppraisals = allAppraisals
                                                                                     .filter((a: any) => 
@@ -1832,7 +1882,7 @@ export function VesselModule_v2(): JSX.Element {
                                                                         </TableCell>
                                                                     )}
                                                                     {showHandoverColumn && (
-                                                                        <TableCell className="text-xs text-gray-700" data-testid={`cell-handover-${index + 1}`}>
+                                                                    <TableCell hidden={!columnVisible('handover')} className="text-xs text-gray-700" data-testid={`cell-handover-${index + 1}`}>
                                                                             {(() => {
                                                                                 const attachmentCount = getHandoverAttachmentCount(planning.handoverAttachments) || (planning.handoverAttachmentCount || 0);
                                                                                 const hasAttachments = attachmentCount > 0;
@@ -1872,9 +1922,9 @@ export function VesselModule_v2(): JSX.Element {
                                                                 </>
                                                             ) : (
                                                                 <>
-                                                                    <TableCell className="text-xs text-gray-700">{formatDateOnly(planning.reliefDue)}</TableCell>
-                                                                    <TableCell className="text-xs text-gray-700">{formatDateOnly((planning.reliefStatus === 'Planned' || planning.reliefStatus === 'Confirmed') ? planning.signOffDate : null)}</TableCell>
-                                                                    <TableCell className="text-xs text-gray-700" data-testid={`cell-doc-expiry-${planning.crewUuid}`}>
+                                                                    <TableCell hidden={!columnVisible('relief')} className="text-xs text-gray-700">{formatDateOnly(planning.reliefDue)}</TableCell>
+                                                                    <TableCell hidden={!columnVisible('plannedOff')} className="text-xs text-gray-700">{formatDateOnly((planning.reliefStatus === 'Planned' || planning.reliefStatus === 'Confirmed') ? planning.signOffDate : null)}</TableCell>
+                                                                    <TableCell hidden={!columnVisible('documents')} className="text-xs text-gray-700" data-testid={`cell-doc-expiry-${planning.crewUuid}`}>
                                                                         {(() => {
                                                                             const docCount = planning.docExpiringCount || '0/0';
                                                                             const parts = docCount.split('/');
@@ -1946,7 +1996,7 @@ export function VesselModule_v2(): JSX.Element {
                                                                             );
                                                                         })()}
                                                                     </TableCell>
-                                                                    <TableCell className="text-xs text-gray-700">
+                                                                    <TableCell hidden={!columnVisible('medical')} className="text-xs text-gray-700">
                                                                         {(() => {
                                                                             const medExpiry = planning.medicalExpiring || '-';
                                                                             if (medExpiry === 'Restricted') {
@@ -1988,7 +2038,7 @@ export function VesselModule_v2(): JSX.Element {
                                                                         })()}
                                                                     </TableCell>
                                                                     {showAppraisalColumn && (
-                                                                        <TableCell className="text-xs" data-testid={`cell-appraisal-${index + 1}`}>
+                                                                    <TableCell hidden={!columnVisible('appraisal')} className="text-xs" data-testid={`cell-appraisal-${index + 1}`}>
                                                                             {(() => {
                                                                                 const crewAppraisals = allAppraisals
                                                                                     .filter((a: any) => 
@@ -2096,7 +2146,7 @@ export function VesselModule_v2(): JSX.Element {
                                                                         </TableCell>
                                                                     )}
                                                                     {showHandoverColumn && (
-                                                                        <TableCell className="text-xs" data-testid={`cell-handover-${index + 1}`}>
+                                                                    <TableCell hidden={!columnVisible('handover')} className="text-xs" data-testid={`cell-handover-${index + 1}`}>
                                                                             {(() => {
                                                                                 const attachmentCount = getHandoverAttachmentCount(planning.handoverAttachments) || (planning.handoverAttachmentCount || 0);
                                                                                 const hasAttachments = attachmentCount > 0;
@@ -2129,7 +2179,7 @@ export function VesselModule_v2(): JSX.Element {
                                                                         </TableCell>
                                                                     )}
                                                                     {formsCell}
-                                                                    <TableCell className="text-xs text-gray-700" data-testid={`cell-view-${index + 1}`}>
+                                                                    <TableCell hidden={!columnVisible('view')} className="text-xs text-gray-700" data-testid={`cell-view-${index + 1}`}>
                                                                         {!isShipUser && (
                                                                             <Button 
                                                                                 variant="ghost" 

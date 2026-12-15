@@ -13,6 +13,8 @@ export interface VesselPlanningV2 {
   crewAssignUuid?: string | null;
   crewName?: string;
   crewMemberName?: string | null;
+  /** Current crew personal-details agent, including for archived assignments. */
+  manningAgent?: string | null;
   crewFirstName?: string | null;
   crewMiddleName?: string | null;
   crewFamilyName?: string | null;
@@ -255,7 +257,7 @@ export const vesselApiV2 = {
     contractEndRangeEndMonths?: number | null;
     plannedConfirmedDate?: string | null;
     travelStartDate?: string | null;
-  }): Promise<VesselPlanningV2> {
+  }): Promise<VesselPlanningV2 & { signOnWarnings?: string[] }> {
     const response = await apiRequest('POST', `${V2_BASE}/planning/${planUuid}/sign-on`, data);
     if (!response.ok) {
       const error = await response.json().catch(() => ({ message: response.statusText }));

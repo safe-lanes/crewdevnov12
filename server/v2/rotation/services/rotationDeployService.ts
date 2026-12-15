@@ -6,6 +6,7 @@ import { crewMembersV2, crewAssignments } from "../../../../shared/v2/crew-pool/
 import { rotationEntriesRepository, rotationArchiveRepository } from "../repositories";
 import { vesselPlanningRepository } from "../../vessel/repositories";
 import { v4 as uuidv4 } from "uuid";
+import { rankNameIs } from "../../shared/ranks/liveVesselRankColumns";
 import { resolveAssignmentVesselUuid } from "../../crew-pool/services/assignmentVesselValidation";
 import { captureDeployRank } from "../../company-forms/subjects/crewAssignmentRuleContext";
 import { checkLifecycle, finishLifecycle } from "../../company-forms/stageResolutionService";
@@ -73,7 +74,7 @@ export const rotationDeployService = {
           .where(
             and(
               eq(vesselPlanningV2.vesselUuid, vesselUuid),
-              eq(vesselPlanningV2.rank, entry.rank),
+              rankNameIs(vesselPlanningV2.rank, vesselPlanningV2.rankCode, entry.rank, entry.rankCode),
               eq(vesselPlanningV2.crewStatus, "primary"),
               eq(vesselPlanningV2.isDeleted, false),
               eq(vesselPlanningV2.isArchived, false),
@@ -95,7 +96,7 @@ export const rotationDeployService = {
           .where(
             and(
               eq(vesselPlanningV2.vesselUuid, vesselUuid),
-              eq(vesselPlanningV2.rank, entry.rank),
+              rankNameIs(vesselPlanningV2.rank, vesselPlanningV2.rankCode, entry.rank, entry.rankCode),
               eq(vesselPlanningV2.crewStatus, "secondary"),
               eq(vesselPlanningV2.isDeleted, false),
               eq(vesselPlanningV2.isArchived, false),

@@ -31,6 +31,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { companyFormErrorMessage } from "@/lib/companyFormErrors";
 import { getSystemFieldsForSubject, isCompanyFormSubjectType } from "@shared/v2/forms-engine/systemFields";
 import { companyFormNumbers } from "./displayNumbering";
+import { SectionDraftActions } from "./SectionDraftActions";
 
 export type ConfiguredFormMode = "preview" | "live";
 
@@ -149,7 +150,9 @@ export interface ConfiguredFormLiveProps {
   sectionComments?: Record<string, string>;
   onSectionCommentChange?: (sectionId: string, comment: string) => void;
   sectionOwnership?: Record<string, { ownerLabel: string; canEdit: boolean }>;
-  sectionStates?: Record<string, { status: "not_started" | "submitted" | "not_applicable"; sectionComment?: string | null; submittedByName?: string | null; submittedAt?: string | null; signatures?: Partial<Record<ConfiguredSignatureType, ConfiguredSignature>>; /** Legacy single signature state. */ signatureAttUuid?: string | null; signatureName?: string | null; signedAt?: string | null; signatureUrl?: string | null }>;
+  sectionStates?: Record<string, { status: "not_started" | "submitted" | "not_applicable"; lastDraftSavedAt?: string | null; lastDraftSavedByName?: string | null; sectionComment?: string | null; submittedByName?: string | null; submittedAt?: string | null; signatures?: Partial<Record<ConfiguredSignatureType, ConfiguredSignature>>; /** Legacy single signature state. */ signatureAttUuid?: string | null; signatureName?: string | null; signedAt?: string | null; signatureUrl?: string | null }>;
+  /** Opt-in saved-event display and identity boundary for affected live hosts. */
+  draftSaveScope?: string;
   submissionStatus?: "in_progress" | "completed" | "voided";
   signatureDefaults?: Partial<Record<ConfiguredSignatureType, { name?: string | null; rank?: string | null }>>;
   signatureMethodOptions?: Partial<Record<ConfiguredSignatureType, ConfiguredSignatureMethodOption[]>>;
@@ -271,29 +274,38 @@ type QuestionCommentState = {
   finishEditing: () => void;
 };
 
-function useQuestionComment(initial = ""): QuestionCommentState {
+function useQuestionComment(initial = "", readOnly = false): QuestionCommentState {
   const [text, setText] = useState(initial);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const hasComment = text.trim().length > 0;
   const hydrated = useRef(initial);
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
   useEffect(() => {
-    if (!isEditing && initial !== hydrated.current) {
+    if (readOnly) {
+      setIsEditing(false);
+      hydrated.current = initial;
+      setText(initial);
+    } else if (!isEditing && initial !== hydrated.current) {
       hydrated.current = initial;
       setText(initial);
     }
-  }, [initial, isEditing]);
+  }, [initial, isEditing, readOnly]);
 
   return {
-    text,
+    // Locked views use supplied data, never an unacknowledged local edit.
+    text: readOnly ? initial : text,
     isExpanded,
     isEditing,
-    setText,
+    setText: (value) => { if (!readOnlyRef.current) setText(value); },
     open: () => {
+      if (readOnlyRef.current) return;
       setIsExpanded(true);
       setIsEditing(!hasComment);
     },
     edit: () => {
+      if (readOnlyRef.current) return;
       setIsExpanded(true);
       setIsEditing(true);
     },
@@ -516,21 +528,33 @@ function QuestionCommentRow({
   colSpan,
   comment,
   onChange,
+  readOnly = false,
+  showSaved = false,
 }: {
   questionId: string;
   colSpan: number;
   comment: QuestionCommentState;
   onChange?: (value: string) => void;
+  readOnly?: boolean;
+  showSaved?: boolean;
 }) {
-  if (!comment.isExpanded) return null;
+  const hasComment = comment.text.trim().length > 0;
+  if (readOnly ? !hasComment : !comment.isExpanded && !(showSaved && hasComment)) return null;
 
   return (
     <tr className={getTableClasses().row} data-testid={`preview-comment-row-${questionId}`}>
-      <td colSpan={colSpan} className={getTableClasses().cell}>
-        {comment.isEditing ? (
+      <td colSpan={colSpan} className={`${getTableClasses().cell} max-w-0`}>
+        {readOnly ? (
+          <p
+            className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] p-2 text-[13px] italic text-blue-600"
+            data-testid={`preview-comment-display-${questionId}`}
+          >
+            {comment.text}
+          </p>
+        ) : comment.isEditing ? (
           <Textarea
             value={comment.text}
-            onChange={(event) => { comment.setText(event.target.value); onChange?.(event.target.value); }}
+            onChange={(event) => { if (!readOnly) { comment.setText(event.target.value); onChange?.(event.target.value); } }}
             onBlur={comment.finishEditing}
             placeholder="Comment: Add your observations here..."
             className="text-blue-600 italic border-blue-200"
@@ -541,7 +565,7 @@ function QuestionCommentRow({
         ) : (
           <button
             type="button"
-            className="w-full rounded p-2 text-left text-[13px] italic text-blue-600 hover:bg-gray-50"
+            className="w-full whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded p-2 text-left text-[13px] italic text-blue-600 hover:bg-gray-50"
             onClick={comment.edit}
             data-testid={`preview-comment-display-${questionId}`}
           >
@@ -630,14 +654,14 @@ function ConfiguredPoint({
   subjectType?: string | null;
   readOnly?: boolean;
 }) {
-  const comment = useQuestionComment(live?.answerComments?.[questionId] || "");
+  const readOnly = !!live?.isLocked || !!sectionReadOnly;
+  const comment = useQuestionComment(live?.answerComments?.[questionId] || "", readOnly);
   const answer = answers[questionId];
   const hasText = question.question_text.trim().length > 0;
   const labels = question.response_type === "yes_no_na" ? ["Yes", "No", "NA"] : ["Yes", "No"];
   const options = question.options || [];
   const selectedOptions = Array.isArray(answer) ? answer : [];
   const tableClasses = getTableClasses();
-  const readOnly = !!live?.isLocked || !!sectionReadOnly;
 
   if (question.response_type === "content") {
     return <tr className={tableClasses.row} data-testid={`preview-point-${questionId}`}>
@@ -789,7 +813,7 @@ function ConfiguredPoint({
         <td className={tableClasses.cell} data-testid={`preview-point-label-${questionId}`}>
           <SAILFormField label={displayCode || "Point code not configured"}>
             <span
-              className="ml-2 text-[#4f5863] text-[13px] font-normal"
+              className="ml-2 text-[#4f5863] text-[13px] font-normal whitespace-pre-wrap [overflow-wrap:anywhere]"
               data-testid={!hasText ? `missing-point-text-${questionId}` : undefined}
             >
               {hasText ? question.question_text : MISSING_POINT_TEXT}
@@ -808,7 +832,7 @@ function ConfiguredPoint({
           )}
         </td>
       </tr>
-      {question.comment_enabled && <QuestionCommentRow questionId={questionId} colSpan={3} comment={comment} onChange={(value) => live?.onAnswerCommentChange?.(questionId, value)} />}
+      {question.comment_enabled && <QuestionCommentRow questionId={questionId} colSpan={3} comment={comment} readOnly={readOnly} showSaved={!!live} onChange={(value) => { if (!readOnly) live?.onAnswerCommentChange?.(questionId, value); }} />}
     </>
   );
 }
@@ -832,7 +856,8 @@ function ConfiguredMatrixPoint({
   live?: ConfiguredFormLiveProps;
   readOnly?: boolean;
 }) {
-  const comment = useQuestionComment(live?.answerComments?.[questionId] || "");
+  const commentReadOnly = !!live?.isLocked || !!readOnly;
+  const comment = useQuestionComment(live?.answerComments?.[questionId] || "", commentReadOnly);
   const answer = answers[questionId];
   const selectedOptions = Array.isArray(answer) ? answer : [];
   const tableClasses = getTableClasses();
@@ -842,7 +867,7 @@ function ConfiguredMatrixPoint({
       <tr className={tableClasses.row} data-testid={`preview-matrix-point-${questionId}`}>
         <td className={`${tableClasses.cell} min-w-[220px]`}>
           <span className="mr-2 text-gray-600 text-xs font-normal">{displayCode || "Point code not configured"}</span>
-          <span className="text-[#4f5863] text-[13px] font-normal">{question.question_text.trim() || MISSING_POINT_TEXT}</span>
+          <span className="text-[#4f5863] text-[13px] font-normal whitespace-pre-wrap [overflow-wrap:anywhere]">{question.question_text.trim() || MISSING_POINT_TEXT}</span>
           {question.is_mandatory && <span className="ml-1 font-bold" style={{ color: sailDesignSystem.colors.accent }} aria-label="Mandatory">*</span>}
         </td>
         {options.map((option, index) => {
@@ -878,7 +903,7 @@ function ConfiguredMatrixPoint({
         </td>
       </tr>
       {question.comment_enabled && (
-        <QuestionCommentRow questionId={questionId} colSpan={options.length + 2} comment={comment} onChange={(value) => live?.onAnswerCommentChange?.(questionId, value)} />
+        <QuestionCommentRow questionId={questionId} colSpan={options.length + 2} comment={comment} readOnly={commentReadOnly} showSaved={!!live} onChange={(value) => { if (!commentReadOnly) live?.onAnswerCommentChange?.(questionId, value); }} />
       )}
     </>
   );
@@ -906,14 +931,14 @@ function ConfiguredMatrixSection({
 
   return (
     <div className="w-full overflow-x-auto" data-testid={`preview-matrix-section-${sectionId}`}>
-      <table className="min-w-max w-full border-collapse">
+      <table className="w-full border-collapse">
         <thead>
           <tr>
             <th className={`${tableClasses.header} ${tableClasses.headerCell} min-w-[220px] text-left`}>Point</th>
             {options.map((option, index) => {
               const descriptor = endpointDescriptor(index, options, section.questions[0]?.low_end_label, section.questions[0]?.high_end_label);
               return (
-              <th className={`${tableClasses.header} ${tableClasses.headerCell} min-w-[84px] text-center`} key={option.clientKey || option.option_uuid || `${sectionId}-header-${index}`}>
+              <th className={`${tableClasses.header} ${tableClasses.headerCell} min-w-[84px] text-center whitespace-nowrap`} key={option.clientKey || option.option_uuid || `${sectionId}-header-${index}`}>
                 {optionLabel(option)}
                 {descriptor && (
                   <span className="mt-0.5 block text-[10px] font-normal leading-tight opacity-90" data-testid={`matrix-end-label-${sectionId}-${index === 0 ? "low" : "high"}`}>
@@ -1073,7 +1098,10 @@ function ConfiguredSection({
       {vesselSignatureRequired && (mode === "preview"
         ? <div className="rounded-md border border-dashed px-4 py-4" data-testid={`preview-signature-vessel_management-${sectionId}`}><p className="font-semibold">Vessel Management</p><p className="text-xs">Signature placeholder — live signing is not available in Preview.</p></div>
         : <SignatureBlock sectionId={sectionId} type="vessel_management" readOnly={readOnly && !(companyForm && section.can_sign?.vessel_management === true && !state?.signatures?.vessel_management)} live={live} companyForm canSign={section.can_sign?.vessel_management === true} state={state?.signatures?.vessel_management} />)}
-        {mode === "live" && <div className="flex flex-wrap items-center gap-2 border-t pt-3"><Badge variant="outline">{state?.status === "submitted" ? "Submitted" : state?.status === "not_applicable" ? "Not applicable" : companyForm && !requiresSubmission ? "Informational" : "In progress"}</Badge>{live?.sectionOwnership?.[sectionId] && <span className="text-xs">Owner: {live.sectionOwnership[sectionId].ownerLabel}</span>}{state?.submittedByName && <span className="text-xs">Submitted by {state.submittedByName}</span>}{!readOnly && requiresSubmission && <><Button type="button" variant="outline" size="sm" disabled={!!live?.sectionSubmitting?.[sectionId]} onClick={() => { void Promise.resolve(live?.onSaveDraft?.(sectionId)).catch(() => undefined); }}>Save draft</Button>{(!companyForm || (section.can_submit === true && !!live?.onSubmitSection)) && <Button type="button" size="sm" disabled={!!live?.sectionSubmitting?.[sectionId]} onClick={submitSection}>{live?.sectionSubmitting?.[sectionId] ? "Submitting…" : "Submit"}</Button>}</>}{live?.sectionActionErrors?.[sectionId] && <p className="basis-full text-sm text-destructive" role="alert">{live.sectionActionErrors[sectionId]}</p>}</div>}
+        {mode === "live" && <SectionDraftActions key={live?.draftSaveScope || sectionId}
+          sectionId={sectionId} live={live} readOnly={readOnly} requiresSubmission={requiresSubmission}
+          companyForm={companyForm} canSubmit={!companyForm || (section.can_submit === true && !!live?.onSubmitSection)}
+          submitSection={submitSection} />}
     </div>
   ) : undefined;
 
@@ -1107,7 +1135,7 @@ function ConfiguredSection({
             This section is not applicable to {vesselTypeLabel}.
           </InlineMissing>
         ) : section.questions.length === 0 ? (
-          <InlineMissing testId={`preview-no-points-${sectionId}`}>No points configured.</InlineMissing>
+          null
         ) : section.effectiveLayout === "matrix" && section.questions.every((question) => question.response_type !== "content" && question.response_type !== "system_field") ? (
           <ConfiguredMatrixSection section={section} sectionId={sectionId} answers={answers} setAnswer={setAnswer} live={live} readOnly={readOnly} pointNumbers={pointNumbers} />
         ) : (

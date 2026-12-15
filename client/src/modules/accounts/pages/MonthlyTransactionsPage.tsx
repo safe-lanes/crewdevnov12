@@ -573,7 +573,7 @@ export default function MonthlyTransactionsPage() {
     <div className="p-4 space-y-4" data-testid="monthly-transactions-page">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-[#0f172a]">
+          <h1 className="text-2xl font-bold text-black">
             Monthly Transactions
           </h1>
           <p className="text-sm text-muted-foreground">

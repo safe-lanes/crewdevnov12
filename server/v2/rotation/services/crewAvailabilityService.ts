@@ -4,6 +4,8 @@ import { getDb } from "../../db";
 import { crewMembersV2, crewAssignments, crewSeaService, crewPersonalDetails, crewLicenses } from "../../../../shared/v2/crew-pool/schema";
 import { masterVesselTypes, masterNationalities } from "../../../../shared/schema";
 import { crewSeaServiceService } from "../../crew-pool/services/crewSeaServiceService";
+import { liveCrewMemberColumns, liveRankText } from "../../shared/ranks/liveCrewRankColumns";
+import { isOowSeaService, loadOowRankCodes } from "../../shared/ranks/oowRanks";
 
 interface CrewExperience {
   company: number;
@@ -13,17 +15,11 @@ interface CrewExperience {
   endorsements: string;
 }
 
-const OOW_RANKS = new Set([
-  "chief officer", "c/o", "first mate", "1st mate", "first officer", "1st officer",
-  "2nd officer", "second officer", "2/o",
-  "3rd officer", "third officer", "3/o",
-  "2nd engineer", "second engineer", "2/e",
-  "3rd engineer", "third engineer", "3/e",
-  "4th engineer", "fourth engineer", "4/e",
-  "junior officer", "jr. officer", "jr officer",
-]);
-
-function calculateExperienceFromSeaService(seaServiceRecords: any[], presentRank: string): CrewExperience {
+function calculateExperienceFromSeaService(
+  seaServiceRecords: any[],
+  presentRank: string,
+  oowRankCodes: ReadonlySet<string> = new Set(),
+): CrewExperience {
   let rankMonths = 0;
   let tankerMonths = 0;
   let oowMonths = 0;
@@ -77,8 +73,9 @@ function calculateExperienceFromSeaService(seaServiceRecords: any[], presentRank
       }
     }
 
-    const rank = (record.rank || "").toLowerCase().trim();
-    if (OOW_RANKS.has(rank)) {
+    // Officer-of-the-watch time: saved name in the shared list (as before) or the Rank
+    // Master code of a listed rank (Rank ID conversion, Stage 4).
+    if (isOowSeaService(record.savedRank, record.rankId, oowRankCodes)) {
       oowMonths += months;
     }
   }
@@ -111,7 +108,9 @@ export const crewAvailabilityService = {
 
     const rawResults = await db
       .selectDistinctOn([crewMembersV2.crewUuid], {
-        crew: crewMembersV2,
+        // Rank ID conversion, Stage 4: ranks as shown now; the saved name is kept for matching.
+        crew: liveCrewMemberColumns,
+        savedPresentRank: crewMembersV2.presentRank,
         currentVesselUuid: crewAssignments.vesselUuid,
         currentSignOnDate: crewAssignments.signOnDate,
         reliefDue: crewAssignments.reliefDue,
@@ -142,6 +141,7 @@ export const crewAvailabilityService = {
           eq(crewMembersV2.isActive, true),
           or(
             eq(crewMembersV2.presentRank, rank),
+            sql`${liveRankText.crewPresentRank} = ${rank}`,
             promoteeUuids.length > 0
               ? inArray(crewMembersV2.crewUuid, promoteeUuids)
               : sql`false`
@@ -154,7 +154,8 @@ export const crewAvailabilityService = {
     const baseUuids = rawResults
       .filter(
         (row: any) =>
-          row.crew.presentRank === rank && !promoteeRankByUuid.has(row.crew.crewUuid)
+          (row.savedPresentRank === rank || row.crew.presentRank === rank) &&
+          !promoteeRankByUuid.has(row.crew.crewUuid)
       )
       .map((row: any) => row.crew.crewUuid);
     const pendingAwayMap =
@@ -173,7 +174,9 @@ export const crewAvailabilityService = {
     const seaServiceByCrewPromise = crewUuids.length > 0 
       ? db.select({
           crewUuid: crewSeaService.crewUuid,
-          rank: crewSeaService.rank,
+          rank: liveRankText.crewSeaServiceRank,
+          savedRank: crewSeaService.rank,
+          rankId: crewSeaService.rankId,
           periodMonths: crewSeaService.periodMonths,
           fromDate: crewSeaService.fromDate,
           toDate: crewSeaService.toDate,
@@ -269,12 +272,13 @@ export const crewAvailabilityService = {
         )
       : Promise.resolve([] as Array<{ natUuid: string | null; nationality: string | null }>);
 
-    const [seaServiceRecords, personalDetailsRecords, licensesRecords, vesselTypeMasters, nationalityMasters] = await Promise.all([
+    const [seaServiceRecords, personalDetailsRecords, licensesRecords, vesselTypeMasters, nationalityMasters, oowRankCodes] = await Promise.all([
       seaServiceByCrewPromise,
       personalDetailsByCrewPromise,
       licensesByCrewPromise,
       vesselTypeMastersPromise,
       nationalityMastersPromise,
+      loadOowRankCodes(db),
     ]);
 
     // Index ref -> resolved name. Map both UUID and name keys so the same
@@ -323,7 +327,7 @@ export const crewAvailabilityService = {
       const personalDetails = personalDetailsByCrewMap.get(crewUuid);
       const endorsements = endorsementsByCrewMap.get(crewUuid) || [];
       
-      const experience = calculateExperienceFromSeaService(seaService, row.crew.presentRank);
+      const experience = calculateExperienceFromSeaService(seaService, row.crew.presentRank, oowRankCodes);
       experience.endorsements = endorsements.slice(0, 3).join(', ');
       
       return {
@@ -367,7 +371,7 @@ export const crewAvailabilityService = {
     const db = getDb();
     
     let conditions = [
-      eq(crewMembersV2.presentRank, rank),
+      or(eq(crewMembersV2.presentRank, rank), sql`${liveRankText.crewPresentRank} = ${rank}`),
       eq(crewMembersV2.isDeleted, false),
       isNull(crewMembersV2.archivedAt),
       or(
@@ -383,7 +387,9 @@ export const crewAvailabilityService = {
 
     const results = await db
       .selectDistinctOn([crewMembersV2.crewUuid], {
-        crew: crewMembersV2,
+        // Rank ID conversion, Stage 4: ranks as shown now; the saved name is kept for matching.
+        crew: liveCrewMemberColumns,
+        savedPresentRank: crewMembersV2.presentRank,
         currentVesselUuid: crewAssignments.vesselUuid,
         currentSignOnDate: crewAssignments.signOnDate,
         reliefDue: crewAssignments.reliefDue,

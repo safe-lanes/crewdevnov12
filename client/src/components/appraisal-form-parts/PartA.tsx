@@ -20,6 +20,7 @@ import { PartAProps } from "./types";
 import { RequiredMark } from "./RequiredMark";
 import { useCompanyRanks } from "@/hooks/useCompanyRanks";
 import { withLegacyAppraisalType } from "@/hooks/v2/useMasterDataV2";
+import { PRIMARY_APPRAISER_OPTIONS, usePrimaryAppraiserLabel } from "./primaryAppraiserOptions";
 
 const PartAComponent: React.FC<PartAProps> = ({
   form,
@@ -33,6 +34,7 @@ const PartAComponent: React.FC<PartAProps> = ({
   isPostStage3,
 }) => {
   const { isLoading: ranksLoading, error: ranksError, rankOptions } = useCompanyRanks();
+  const primaryAppraiserLabel = usePrimaryAppraiserLabel();
   const currentRank = form.watch("seafarersRank");
   // Task #548: "Appraisal Period From" cannot be earlier than the Sign On Date.
   // Bind the Sign On value (yyyy-mm-dd) to the date input's `min` so the native
@@ -249,20 +251,16 @@ const PartAComponent: React.FC<PartAProps> = ({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel className="text-xs text-gray-500 tracking-wide">Primary Appraiser</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value} disabled={lockSection}>
+                    <Select onValueChange={field.onChange} value={field.value ?? ""} disabled={lockSection}>
                       <FormControl>
                         <SelectTrigger className="bg-[#ffffff]" data-testid="select-primary-appraiser">
                           <SelectValue placeholder="Select appraiser" />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="master">Master</SelectItem>
-                        <SelectItem value="chief-officer">Chief Officer</SelectItem>
-                        <SelectItem value="chief-engineer">Chief Engineer</SelectItem>
-                        <SelectItem value="2nd-engineer">2nd Engineer</SelectItem>
-                        <SelectItem value="marine-superintendent">Marine Superintendent</SelectItem>
-                        <SelectItem value="technical-superintendent">Technical Superintendent</SelectItem>
-                        <SelectItem value="crew-manager">Crew Manager</SelectItem>
+                        {PRIMARY_APPRAISER_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>{primaryAppraiserLabel(option.value)}</SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                     <FormMessage />
@@ -279,7 +277,7 @@ const PartAComponent: React.FC<PartAProps> = ({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel className="text-xs text-gray-500 tracking-wide">Personality Index (PI) Category</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value} disabled={lockSection}>
+                      <Select onValueChange={field.onChange} value={field.value ?? ""} disabled={lockSection}>
                         <FormControl>
                           <SelectTrigger className="bg-[#ffffff]" data-testid="select-pi-category">
                             <SelectValue placeholder="Select category" />

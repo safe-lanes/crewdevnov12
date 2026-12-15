@@ -27,7 +27,7 @@ export default function AllotmentsCashPage() {
   return (
     <div className="p-4 space-y-4" data-testid="allotments-cash-page">
       <div>
-        <h1 className="text-xl font-semibold text-[#0f172a]">
+        <h1 className="text-2xl font-bold text-black">
           Allotments &amp; Cash
         </h1>
         <p className="text-sm text-muted-foreground">

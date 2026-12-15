@@ -12,10 +12,11 @@ import { useVesselLookup } from '@/hooks/useVesselLookup';
 import { useRankNormalization } from '@/hooks/useRankNormalization';
 import { useRankScope } from '@/hooks/useRankScope';
 import { getBaseRank } from '@shared/crew-mapping';
-import { findNextPromotionRank, findPreviousPromotionRank, shouldShowInPromotionsTable } from './promotionUtils';
+import { findNextPromotionRank, shouldShowInPromotionsTable } from './promotionUtils';
 import { calculateChecklistProgressFromJson } from './checklistProgressUtils';
 import { PromotionHierarchy } from '@shared/schema';
 import { PromotionReviewForm } from './PromotionReviewForm';
+import { legacyPromotionSource, promotionRankKey } from '@shared/promotion-destinations';
 
 const REFERENCE_DATA_STALE_TIME = 10 * 60 * 1000;
 const REVIEW_DATA_STALE_TIME = 2 * 60 * 1000;
@@ -256,6 +257,17 @@ export const PromotionsTable: React.FC<PromotionsTableProps> = ({
     queryKey: ['/api/v2/promotions/hierarchies'],
     staleTime: REFERENCE_DATA_STALE_TIME,
   });
+
+  // Promotions-owned read of the configured destination mappings (no Admin endpoint dependency).
+  const { data: destinationMappings = [] } = useQuery<Array<{ sourceRank: string; primaryRank: string; secondaryRank: string | null }>>({
+    queryKey: ['/api/v2/promotions/destination-mappings'],
+    staleTime: REFERENCE_DATA_STALE_TIME,
+  });
+  const branchTargets = useMemo(() => new Set(
+    destinationMappings.flatMap((mapping) => [mapping.primaryRank, mapping.secondaryRank]
+      .filter((rank): rank is string => !!rank)
+      .map(promotionRankKey)),
+  ), [destinationMappings]);
 
   const {
     data: rankGroupConfig,
@@ -528,17 +540,46 @@ export const PromotionsTable: React.FC<PromotionsTableProps> = ({
       // (history); draft / in-progress / submitted / approved rows are hidden.
       const isTerminated = (crew.status || '').startsWith('Terminated');
 
-      const { nextRank } = findNextPromotionRank(normalizedRank, hierarchies);
+      const { nextRank: legacyNextRank } = findNextPromotionRank(normalizedRank, hierarchies);
+      const mapping = destinationMappings.find(m => promotionRankKey(m.sourceRank) === promotionRankKey(currentRank));
+      const nextRank = mapping?.primaryRank || legacyNextRank;
+      const sourceReviews = allReviews.filter((review: any) =>
+        review.crewMemberId === crewId && normalizePromotionStatus(review.status) !== 'Completed'
+        && (review.sourceRank
+          ? promotionRankKey(review.sourceRank) === promotionRankKey(currentRank)
+          : [nextRank, mapping?.secondaryRank].some(rank => rank && promotionRankKey(rank) === promotionRankKey(review.promotionToRank))));
 
       // 1. Active promotion row: the crew's current rank → next rank. Only
       //    emitted when a promotion path exists (skips top-of-ladder ranks).
       let activeReviewUuid: string | null = null;
-      if (shouldShowInPromotionsTable(normalizedRank, hierarchies)) {
-        const activeReview = reviewLookup.get(`${crewId}__${nextRank}`);
+      if (mapping || sourceReviews.length || shouldShowInPromotionsTable(normalizedRank, hierarchies)) {
+        const activeReview = sourceReviews.find((r: any) => r.promotionToRank === nextRank)
+          || sourceReviews[0] || reviewLookup.get(`${crewId}__${nextRank}`);
         activeReviewUuid = activeReview?.reviewUuid ?? null;
         if (!isTerminated || normalizePromotionStatus(activeReview?.status) === 'Completed') {
-          rows.push(buildRow(crew, currentRank, nextRank, activeReview));
+          rows.push(buildRow(crew, currentRank, activeReview?.promotionToRank || nextRank, activeReview));
         }
+      }
+
+      // A configured alternative destination may not be the legacy hierarchy's
+      // single next rank. Keep its review independently visible using the
+      // recorded source snapshot; never infer a source for older ambiguous rows.
+      const recordedSourceReviews = allReviews.filter((review: any) =>
+        !isTerminated && review?.crewMemberId === crewId
+        && review?.sourceRank
+        && normalizeRank(review.sourceRank) === normalizedRank
+        && normalizePromotionStatus(review.status) !== 'Completed'
+        && review?.reviewUuid !== activeReviewUuid
+        && review?.promotionToRank
+      );
+      for (const review of recordedSourceReviews) {
+        if (rows.some((row) => row.reviewUuid && row.reviewUuid === review.reviewUuid)) continue;
+        rows.push(buildRow(
+          crew,
+          review.sourceRank,
+          review.promotionToRank,
+          (review.reviewUuid && reviewsByUuid.get(review.reviewUuid)) || parseReviewExtras(review),
+        ));
       }
 
       // 2. Historical rows: completed/executed promotions that are no longer
@@ -554,13 +595,15 @@ export const PromotionsTable: React.FC<PromotionsTableProps> = ({
         const toRank = hist.promotionToRank;
         const parsedReview = (hist.reviewUuid && reviewsByUuid.get(hist.reviewUuid))
           || parseReviewExtras(hist);
-        const fromRank = findPreviousPromotionRank(normalizeRank(toRank), hierarchies) ?? '-';
+        const fromRank = hist.sourceRank
+          || legacyPromotionSource(toRank, hierarchies, branchTargets)
+          || '-';
         rows.push(buildRow(crew, fromRank, toRank, parsedReview, { historical: true }));
       }
 
       return rows;
     });
-  }, [crewMembers, hierarchies, normalizeRank, ageRequirementsByRank, checklistConfigByRank, reviewLookup, reviewsByUuid, promotionReviews, computeCriteriaStatus, computeParentCriteriaStatus, getVessel]);
+  }, [crewMembers, hierarchies, destinationMappings, branchTargets, normalizeRank, ageRequirementsByRank, checklistConfigByRank, reviewLookup, reviewsByUuid, promotionReviews, computeCriteriaStatus, computeParentCriteriaStatus, getVessel]);
 
   const filteredData = useMemo(() => {
     return promotionData.filter(item => {

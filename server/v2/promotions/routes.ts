@@ -5,6 +5,7 @@ import { redactAttachmentJson } from "../shared/attachmentJsonAccess";
 import { PromotionReviewsController } from "./controllers";
 import { getDb } from "../db";
 import { resolvePromotionsActorPermissions, type PromotionsActorPermissions } from "./accessControl";
+import { promotionDestinationsController } from "../admin/controllers/promotionDestinationsController";
 
 const router = Router();
 router.use(promotionAttachmentAccess);
@@ -61,5 +62,10 @@ router.post("/reviews", requirePromotionsCreateOrEdit, (req, res) => controller.
 router.patch("/reviews/:reviewUuid", requirePromotionsView, (req, res) => controller.updateReview(req, res));
 router.delete("/reviews/:reviewUuid", requirePromotionsDelete, (req, res) => controller.deleteReview(req, res));
 router.get("/attachments/:attUuid/raw", requirePromotionsView, (req, res) => controller.serveRawAttachment(req, res));
+// Promotion destination choices for one crew member (Promotions-owned; Promotions View required).
+router.get("/destinations/crew/:crewMemberId", requirePromotionsView, (req, res) => controller.getDestinationOptions(req, res));
+// Promotions-owned read of the configured destination mappings (same data as the Admin list),
+// so the Promotions table does not depend on Admin endpoints.
+router.get("/destination-mappings", requirePromotionsView, promotionDestinationsController.list);
 
 export default router;

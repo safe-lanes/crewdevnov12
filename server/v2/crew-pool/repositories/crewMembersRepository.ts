@@ -1,4 +1,5 @@
 import { eq, and, desc, like, or, isNull, sql } from "drizzle-orm";
+import { liveCrewMemberColumns } from "../../shared/ranks/liveCrewRankColumns";
 import { getDb } from "../../db";
 import { crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
 import type {
@@ -33,7 +34,7 @@ export class CrewMembersRepository {
       lower(${crewMembersV2.employeeId}) LIKE ${`%${filters.search.toLowerCase()}%`})`);
 
     let query = db
-      .select(personalColumns(crewMembersV2))
+      .select({ ...personalColumns(crewMembersV2), presentRank: liveCrewMemberColumns.presentRank, rankAppliedFor: liveCrewMemberColumns.rankAppliedFor })
       .from(crewMembersV2)
       .where(and(...conditions))
       .orderBy(desc(crewMembersV2.createdAt));
@@ -46,7 +47,7 @@ export class CrewMembersRepository {
   async findById(id: number): Promise<CrewMemberV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select(personalColumns(crewMembersV2))
+      .select({ ...personalColumns(crewMembersV2), presentRank: liveCrewMemberColumns.presentRank, rankAppliedFor: liveCrewMemberColumns.rankAppliedFor })
       .from(crewMembersV2)
       .where(
         and(eq(crewMembersV2.id, id), eq(crewMembersV2.isDeleted, false))
@@ -57,7 +58,7 @@ export class CrewMembersRepository {
   async findByUuid(crewUuid: string): Promise<CrewMemberV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select(personalColumns(crewMembersV2))
+      .select({ ...personalColumns(crewMembersV2), presentRank: liveCrewMemberColumns.presentRank, rankAppliedFor: liveCrewMemberColumns.rankAppliedFor })
       .from(crewMembersV2)
       .where(
         and(
@@ -71,7 +72,7 @@ export class CrewMembersRepository {
   async findByEmpNo(empNo: string): Promise<CrewMemberV2 | undefined> {
     const db = getDb();
     const results = await db
-      .select(personalColumns(crewMembersV2))
+      .select({ ...personalColumns(crewMembersV2), presentRank: liveCrewMemberColumns.presentRank, rankAppliedFor: liveCrewMemberColumns.rankAppliedFor })
       .from(crewMembersV2)
       .where(
         and(eq(crewMembersV2.empNo, empNo), eq(crewMembersV2.isDeleted, false))

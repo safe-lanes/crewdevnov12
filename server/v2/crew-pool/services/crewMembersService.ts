@@ -2,8 +2,16 @@ import { eq, and, asc, desc, or, ilike, sql, isNull, isNotNull, inArray, aliased
 import { v4 as uuidv4 } from "uuid";
 import { employmentAfterReactivationOn } from "./employmentStatusSql";
 import { generateNextCrewEmpNo } from "./crewNumbering";
+import { resolveVisaCountryNames } from "./visaCountryNames";
 import { getDb } from "../../db";
 import { medicalReadColumns, medicalFitnessVisible, medicalClinicalVisible, medicalDoctorVisitsVisible, doctorVisitsReadCondition, anyMedicalReadCondition, medicalAttachmentProjection, medicalReadState } from "../medicalReadScope";
+import {
+  liveCrewBriefingColumns,
+  liveCrewDebriefingColumns,
+  liveCrewMemberColumns,
+  liveCrewSeaServiceColumns,
+  liveRankText,
+} from "../../shared/ranks/liveCrewRankColumns";
 import { CrewMembersRepository, crewTerminationsRepository } from "../repositories";
 import {
   crewMembersV2,
@@ -166,8 +174,8 @@ export const crewMembersService = {
         dob: personalColumns(crewMembersV2).dob,
         nationalityUuid: crewMembersV2.nationalityUuid,
         nationalityName: masterNationalities.nationality,
-        presentRank: crewMembersV2.presentRank,
-        rankAppliedFor: crewMembersV2.rankAppliedFor,
+        presentRank: liveRankText.crewPresentRank,
+        rankAppliedFor: liveRankText.crewRankAppliedFor,
         status: crewMembersV2.status,
         isActive: crewMembersV2.isActive,
         uploadedPhoto: crewMembersV2.uploadedPhoto,
@@ -519,7 +527,12 @@ export const crewMembersService = {
     ];
 
     if (filters?.rank) {
-      conditions.push(eq(crewMembersV2.presentRank, filters.rank));
+      // Exact match on the name as shown (current Rank Master label, position suffix kept)
+      // or, as before, on the saved name.
+      conditions.push(or(
+        sql`${liveRankText.crewPresentRank} = ${filters.rank}`,
+        eq(crewMembersV2.presentRank, filters.rank),
+      ));
     }
 
     if (filters?.nationality) {
@@ -609,7 +622,7 @@ export const crewMembersService = {
 
     const results = await db
       .select({
-        crew: personalColumns(crewMembersV2),
+        crew: { ...personalColumns(crewMembersV2), presentRank: liveCrewMemberColumns.presentRank, rankAppliedFor: liveCrewMemberColumns.rankAppliedFor },
         currentVessel: latestAssignment.vesselUuid,
         signOnDate: latestAssignment.signOnDate,
         reliefDue: latestAssignment.reliefDue,
@@ -742,6 +755,59 @@ export const crewMembersService = {
     };
   },
 
+  /** Read-only: details the Crew Database list does not carry, for the Export pop-up. */
+  async getExportDetails(crewUuids: string[]) {
+    if (crewUuids.length === 0) return [];
+    const db = getDb();
+    const [personalRows, addressRows, vesselTypeRows] = await Promise.all([
+      db.select({
+          crewUuid: crewPersonalDetails.crewUuid,
+          city: crewPersonalDetails.placeOfBirthCity,
+          country: masterCountries.countryName,
+        })
+        .from(crewPersonalDetails)
+        .leftJoin(masterCountries, eq(crewPersonalDetails.placeOfBirthCountryUuid, masterCountries.countryUuid))
+        .where(and(inArray(crewPersonalDetails.crewUuid, crewUuids), eq(crewPersonalDetails.isDeleted, false)))
+        .orderBy(asc(crewPersonalDetails.id)),
+      db.select({ crewUuid: crewAddresses.crewUuid, mobile: crewAddresses.mobile, email: crewAddresses.email })
+        .from(crewAddresses)
+        .where(and(inArray(crewAddresses.crewUuid, crewUuids), eq(crewAddresses.isDeleted, false)))
+        .orderBy(asc(crewAddresses.id)),
+      db.select({ crewUuid: crewVesselTypesApplied.crewUuid, vesselType: masterVesselTypes.vesselType, savedValue: crewVesselTypesApplied.vesselTypeUuid })
+        .from(crewVesselTypesApplied)
+        .leftJoin(masterVesselTypes, eq(crewVesselTypesApplied.vesselTypeUuid, masterVesselTypes.vtUuid))
+        .where(and(inArray(crewVesselTypesApplied.crewUuid, crewUuids), eq(crewVesselTypesApplied.isDeleted, false)))
+        .orderBy(asc(crewVesselTypesApplied.sortOrder), asc(crewVesselTypesApplied.id)),
+    ]);
+    const personal = new Map<string, { city: string | null; country: string | null }>();
+    personalRows.forEach((r: { crewUuid: string; city: string | null; country: string | null }) => { if (!personal.has(r.crewUuid)) personal.set(r.crewUuid, r); });
+    const address = new Map<string, { mobile: string | null; email: string | null }>();
+    addressRows.forEach((r: { crewUuid: string; mobile: string | null; email: string | null }) => { if (!address.has(r.crewUuid)) address.set(r.crewUuid, r); });
+    const vesselTypes = new Map<string, string[]>();
+    vesselTypeRows.forEach((r: { crewUuid: string; vesselType: string | null; savedValue: string | null }) => {
+      // Same display rule as the crew form: master name, else the saved value.
+      const name = r.vesselType || r.savedValue;
+      if (!name) return;
+      vesselTypes.set(r.crewUuid, [...(vesselTypes.get(r.crewUuid) || []), name]);
+    });
+    // Place of birth and contact details are Personal (Part B) particulars: the export
+    // follows the same rule as the crew form and reports when Part B view is denied.
+    const personalAllowed = personalVisible();
+    return crewUuids.map(crewUuid => {
+      const p = personal.get(crewUuid);
+      const a = address.get(crewUuid);
+      return {
+        crewUuid,
+        placeOfBirth: personalAllowed
+          ? [p?.city, p?.country].map(v => (v ?? "").trim()).filter(Boolean).join(", ")
+          : "Restricted",
+        mobile: personalAllowed ? a?.mobile || "" : "Restricted",
+        email: personalAllowed ? a?.email || "" : "Restricted",
+        vesselTypes: vesselTypes.get(crewUuid) || [],
+      };
+    });
+  },
+
   /**
    * Calculate crew status based on active flag and vessel assignment
    * Rules:
@@ -858,7 +924,7 @@ export const crewMembersService = {
         ) FROM crew_reactivations r
           WHERE r.is_deleted = false AND r.crew_uuid = ${crewMembersV2.crewUuid}
           ORDER BY r.id DESC LIMIT 1)` } : {}),
-        crew: personalColumns(crewMembersV2),
+        crew: { ...personalColumns(crewMembersV2), presentRank: liveCrewMemberColumns.presentRank, rankAppliedFor: liveCrewMemberColumns.rankAppliedFor },
         nationality: masterNationalities.nationality,
         crewPool: crewPersonalDetails.crewPool,
         manningAgent: crewPersonalDetails.manningAgent,
@@ -1109,7 +1175,7 @@ export const crewMembersService = {
     // Get crew with JOINs to resolve master data names
     const [crewResult] = await db
       .select({
-        crew: personalColumns(crewMembersV2),
+        crew: { ...personalColumns(crewMembersV2), presentRank: liveCrewMemberColumns.presentRank, rankAppliedFor: liveCrewMemberColumns.rankAppliedFor },
         nationality: masterNationalities.nationality,
         vesselType: masterVesselTypes.vesselType,
       })
@@ -1192,7 +1258,7 @@ export const crewMembersService = {
     const seaServiceMasterVesselsByName = aliasedTable(masterVessels, "sea_mv_by_name");
     const seaServiceResults = await db
       .select({
-        seaService: crewSeaService,
+        seaService: liveCrewSeaServiceColumns,
         resolvedVesselName: masterVessels.vessel,
         resolvedVesselTypeName: masterVesselTypes.vesselType,
         masterVesselMatchUuid: sql<string | null>`COALESCE(${masterVessels.vesselUuid}, ${seaServiceMasterVesselsByName.vesselUuid})`,
@@ -1497,7 +1563,8 @@ export const crewMembersService = {
     }));
 
     // Map attachments to visas
-    const visasWithAttachments = visas.map((visa: any) => ({
+    const namedVisas = await resolveVisaCountryNames(visas, db);
+    const visasWithAttachments = namedVisas.map((visa: any) => ({
       ...visa,
       attachments: visaAttachments.filter((att: any) => att.visaUuid === visa.visaUuid)
     }));
@@ -1542,7 +1609,7 @@ export const crewMembersService = {
     const [briefingsWithVessel, debriefingsWithVessel] = await Promise.all([
       db
         .select({
-          briefing: crewBriefings,
+          briefing: liveCrewBriefingColumns,
           resolvedVesselName: masterVessels.vessel,
         })
         .from(crewBriefings)
@@ -1557,7 +1624,7 @@ export const crewMembersService = {
         .orderBy(asc(crewBriefings.sortOrder), asc(crewBriefings.createdAt)),
       db
         .select({
-          debriefing: crewDebriefings,
+          debriefing: liveCrewDebriefingColumns,
           resolvedVesselName: masterVessels.vessel,
         })
         .from(crewDebriefings)

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { getDb } from "../../db";
+import { liveRankText } from "../../shared/ranks/liveCrewRankColumns";
 import {
   recruitmentCandidatesV2,
   candPersonalDetails,
@@ -12,7 +13,10 @@ import { masterNationalities } from "../../../../shared/schema";
 import type { ReportHandler } from "../types";
 import type { ReportHandlerContext } from "../types";
 import type { ReportColumn, ReportResultRow } from "../../../../shared/v2/reports/types";
-import { dateFilter, fullNameExpr } from "./_shared";
+import { dateFilter, fullNameExpr, rankFilterExpr } from "./_shared";
+
+// Rank shown now (Rank ID conversion, Stage 8).
+const candRankLive = liveRankText.candidateRankAppliedFor;
 
 const candNameExpr = fullNameExpr(
   recruitmentCandidatesV2.firstName,
@@ -59,7 +63,7 @@ function makeStatusReport(
   const sortMap: Record<string, PgColumn | SQL> = {
     fileNo: recruitmentCandidatesV2.fileNo,
     name: recruitmentCandidatesV2.firstName,
-    rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
+    rankAppliedFor: candRankLive,
     nationalityName: masterNationalities.nationality,
     status: recruitmentCandidatesV2.status,
     lastUpdated: recruitmentCandidatesV2.updatedAt,
@@ -80,7 +84,7 @@ function makeStatusReport(
           lowered,
         ),
       ];
-      if (filters.rank) conds.push(sql`${ctx.recruitmentReads?.partA===true} AND ${recruitmentCandidatesV2.rankAppliedFor}=${filters.rank}`);
+      if (filters.rank) conds.push(sql`${ctx.recruitmentReads?.partA===true} AND ${rankFilterExpr(recruitmentCandidatesV2.rankAppliedFor, candRankLive, filters.rank)}`);
       if (filters.dateFrom) conds.push(sql`${recruitmentCandidatesV2.updatedAt} >= ${filters.dateFrom}::date`);
       if (filters.dateTo) conds.push(sql`${recruitmentCandidatesV2.updatedAt} <= (${filters.dateTo}::date + INTERVAL '1 day')`);
       const where = and(...conds);
@@ -99,7 +103,7 @@ function makeStatusReport(
         .select(reportColumns(ctx,{
           fileNo: recruitmentCandidatesV2.fileNo,
           name: candNameExpr,
-          rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
+          rankAppliedFor: candRankLive,
           nationalityName: masterNationalities.nationality,
           status: recruitmentCandidatesV2.status,
           lastUpdated: updatedDate,
@@ -159,7 +163,7 @@ export const recRecruitedReport: ReportHandler<{ rank?: string; dateFrom?: strin
       ),
       c3StatusFilter(ctx.recruitmentC3Statuses),
     ];
-    if (filters.rank) conds.push(sql`${ctx.recruitmentReads?.partA===true} AND ${recruitmentCandidatesV2.rankAppliedFor}=${filters.rank}`);
+    if (filters.rank) conds.push(sql`${ctx.recruitmentReads?.partA===true} AND ${rankFilterExpr(recruitmentCandidatesV2.rankAppliedFor, candRankLive, filters.rank)}`);
     if (filters.dateFrom) conds.push(sql`${recruitedDateExpr}::date >= ${filters.dateFrom}::date`);
     if (filters.dateTo) conds.push(sql`${recruitedDateExpr}::date <= ${filters.dateTo}::date`);
     const where = and(...conds);
@@ -172,7 +176,7 @@ export const recRecruitedReport: ReportHandler<{ rank?: string; dateFrom?: strin
     const sortMap: Record<string, PgColumn | SQL> = {
       fileNo: recruitmentCandidatesV2.fileNo,
       name: recruitmentCandidatesV2.firstName,
-      rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
+      rankAppliedFor: candRankLive,
       nationalityName: masterNationalities.nationality,
       status: recruitmentCandidatesV2.status,
       lastUpdated: recruitedDateExpr,
@@ -183,7 +187,7 @@ export const recRecruitedReport: ReportHandler<{ rank?: string; dateFrom?: strin
       .select(reportColumns(ctx,{
         fileNo: recruitmentCandidatesV2.fileNo,
         name: candNameExpr,
-        rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
+        rankAppliedFor: candRankLive,
         nationalityName: masterNationalities.nationality,
         status: recruitmentCandidatesV2.status,
         lastUpdated: recruitedDateExpr,
@@ -243,7 +247,7 @@ export const recWaitlistReport: ReportHandler<{ rank?: string; dateFrom?: string
       ),
       c3StatusFilter(ctx.recruitmentC3Statuses),
     ];
-    if (filters.rank) conds.push(sql`${ctx.recruitmentReads?.partA===true} AND ${recruitmentCandidatesV2.rankAppliedFor}=${filters.rank}`);
+    if (filters.rank) conds.push(sql`${ctx.recruitmentReads?.partA===true} AND ${rankFilterExpr(recruitmentCandidatesV2.rankAppliedFor, candRankLive, filters.rank)}`);
     if (filters.dateFrom) conds.push(sql`${waitlistedDateExpr}::date >= ${filters.dateFrom}::date`);
     if (filters.dateTo) conds.push(sql`${waitlistedDateExpr}::date <= ${filters.dateTo}::date`);
     const where = and(...conds);
@@ -256,7 +260,7 @@ export const recWaitlistReport: ReportHandler<{ rank?: string; dateFrom?: string
     const sortMap: Record<string, PgColumn | SQL> = {
       fileNo: recruitmentCandidatesV2.fileNo,
       name: recruitmentCandidatesV2.firstName,
-      rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
+      rankAppliedFor: candRankLive,
       nationalityName: masterNationalities.nationality,
       status: recruitmentCandidatesV2.status,
       lastUpdated: waitlistedDateExpr,
@@ -267,7 +271,7 @@ export const recWaitlistReport: ReportHandler<{ rank?: string; dateFrom?: string
       .select(reportColumns(ctx,{
         fileNo: recruitmentCandidatesV2.fileNo,
         name: candNameExpr,
-        rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
+        rankAppliedFor: candRankLive,
         nationalityName: masterNationalities.nationality,
         status: recruitmentCandidatesV2.status,
         lastUpdated: waitlistedDateExpr,
@@ -327,7 +331,7 @@ export const recRejectedReport: ReportHandler<{ rank?: string; dateFrom?: string
       ),
       c3StatusFilter(ctx.recruitmentC3Statuses),
     ];
-    if (filters.rank) conds.push(sql`${ctx.recruitmentReads?.partA===true} AND ${recruitmentCandidatesV2.rankAppliedFor}=${filters.rank}`);
+    if (filters.rank) conds.push(sql`${ctx.recruitmentReads?.partA===true} AND ${rankFilterExpr(recruitmentCandidatesV2.rankAppliedFor, candRankLive, filters.rank)}`);
     if (filters.dateFrom) conds.push(sql`${rejectedDateExpr}::date >= ${filters.dateFrom}::date`);
     if (filters.dateTo) conds.push(sql`${rejectedDateExpr}::date <= ${filters.dateTo}::date`);
     const where = and(...conds);
@@ -340,7 +344,7 @@ export const recRejectedReport: ReportHandler<{ rank?: string; dateFrom?: string
     const sortMap: Record<string, PgColumn | SQL> = {
       fileNo: recruitmentCandidatesV2.fileNo,
       name: recruitmentCandidatesV2.firstName,
-      rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
+      rankAppliedFor: candRankLive,
       nationalityName: masterNationalities.nationality,
       status: recruitmentCandidatesV2.status,
       lastUpdated: rejectedDateExpr,
@@ -351,7 +355,7 @@ export const recRejectedReport: ReportHandler<{ rank?: string; dateFrom?: string
       .select(reportColumns(ctx,{
         fileNo: recruitmentCandidatesV2.fileNo,
         name: candNameExpr,
-        rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
+        rankAppliedFor: candRankLive,
         nationalityName: masterNationalities.nationality,
         status: recruitmentCandidatesV2.status,
         lastUpdated: rejectedDateExpr,
@@ -480,7 +484,7 @@ function makePendingReport(
   const sortMap: Record<string, PgColumn | SQL> = {
     fileNo: recruitmentCandidatesV2.fileNo,
     name: recruitmentCandidatesV2.firstName,
-    rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
+    rankAppliedFor: candRankLive,
     createdAt: recruitmentCandidatesV2.createdAt,
   };
   return {
@@ -503,7 +507,7 @@ function makePendingReport(
       if(reportId==="rec-medical-pending") conds.push(ctx.recruitmentB5Statuses?.length
         ? sql`${recruitmentCandidatesV2.status}=ANY(${sql.param(ctx.recruitmentB5Statuses)}::text[])`
         : sql`false`);
-      if (filters.rank) conds.push(sql`${ctx.recruitmentReads?.partA===true} AND ${recruitmentCandidatesV2.rankAppliedFor}=${filters.rank}`);
+      if (filters.rank) conds.push(sql`${ctx.recruitmentReads?.partA===true} AND ${rankFilterExpr(recruitmentCandidatesV2.rankAppliedFor, candRankLive, filters.rank)}`);
       const where = and(...conds);
 
       const totalRes = await db
@@ -521,7 +525,7 @@ function makePendingReport(
         .select(reportColumns(ctx,{
           fileNo: recruitmentCandidatesV2.fileNo,
           name: candNameExpr,
-          rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
+          rankAppliedFor: candRankLive,
           createdAt: createdDate,
           daysOpen: daysOpenExpr,
         }))

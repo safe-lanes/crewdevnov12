@@ -3,6 +3,7 @@ import { getCurrentTenantDb } from "../utils/tenantConnectionManager";
 import { tenantConnectionManager } from "../utils/tenantConnectionManager";
 import { scopedAccountDb } from "./accounts/accountDbScope";
 import { crewWriteDb } from "./crew-pool/middleware/writeDbScope";
+import { scopedPromotionDb } from "./promotions/promotionDbScope";
 
 export function getBaseDb() {
   const tenantDb = getCurrentTenantDb();
@@ -23,5 +24,5 @@ export function getBaseDb() {
 }
 
 export function getDb() {
-  return crewWriteDb(scopedAccountDb(getBaseDb()));
+  return scopedPromotionDb(crewWriteDb(scopedAccountDb(getBaseDb())));
 }

@@ -4,6 +4,7 @@ import { ModuleNavigator } from '../ModuleNavigator'
 import { useViewport, getLayoutConfig } from '@/hooks/useViewport';
 import { getDecryptedLocalStorageItem, getDecryptedSessionStorageItem, deepParseJson } from '@/lib/encryptionService';
 import { usePermissions } from '@/contexts/PermissionsContext';
+import { useMyFilesAccess } from '@/hooks/useMyFilesAccess';
 import NotificationBell from '../NotificationBell';
 import { DEV_BYPASS, getActiveDevPersona } from '@/lib/devPersona';
 import type { DevPersonaUser } from '@/lib/devPersona';
@@ -50,7 +51,9 @@ const NAV_ICON_BY_MENU_NAME: Record<string, typeof LayoutGrid> = {
     "Admin": Settings,
 };
 
-const navItems = TOP_NAV_MODULES.map((mod) => ({
+// My Files is not in navItems: it is always the LAST entry and is shown only when the My Files server says this
+// role may view it for Crewing (see filteredNavItems).
+const navItems = TOP_NAV_MODULES.filter((mod) => mod.menuName !== "My Files").map((mod) => ({
     ...mod,
     icon: NAV_ICON_BY_MENU_NAME[mod.menuName] ?? LayoutGrid,
     activeBg: "#5DADE2",
@@ -58,6 +61,17 @@ const navItems = TOP_NAV_MODULES.map((mod) => ({
     inactiveBg: "#f1f1f1",
     inactiveText: "#4f5863",
 }));
+
+const myFilesNavItem = {
+    label: "My Files",
+    href: "/my-files",
+    menuName: "My Files",
+    icon: FolderOpen,
+    activeBg: "#5DADE2",
+    activeText: "white",
+    inactiveBg: "#f1f1f1",
+    inactiveText: "#4f5863",
+};
 // Test Cases menu hidden — page is reachable only via direct /test-cases URL.
 // Preserved for later restore.
 
@@ -79,11 +93,14 @@ export default function HeaderComponent({
     const viewport = useViewport();
     const layoutConfig = getLayoutConfig(viewport);
     const { canView, canCompanyFormAction, permissions } = usePermissions();
+    const canViewMyFiles = useMyFilesAccess("Crewing");
 
     const filteredNavItems = useMemo(() => {
-        if (permissions.length === 0) return navItems;
-        return navItems.filter(item => canView(item.menuName) || (item.menuName === "Reports" && canCompanyFormAction("view")));
-    }, [permissions, canView, canCompanyFormAction]);
+        const own = permissions.length === 0
+            ? navItems
+            : navItems.filter(item => canView(item.menuName) || (item.menuName === "Reports" && canCompanyFormAction("view")));
+        return canViewMyFiles ? [...own, myFilesNavItem] : own;
+    }, [permissions, canView, canCompanyFormAction, canViewMyFiles]);
 
     const extractStringValue = (val: any): string => {
         if (!val) return '';

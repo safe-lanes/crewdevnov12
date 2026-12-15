@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from "uuid";
 import { eq } from "drizzle-orm";
 import { getScreeningDb as getDb } from "../screeningDb";
 import { onScreeningCommit } from "../screeningDb";
+import { liveRankText } from "../../shared/ranks/liveCrewRankColumns";
 import { masterUsers } from "../../../../shared/schema";
 import { screeningActorId } from "../screeningActorIds";
 import {
@@ -589,6 +590,11 @@ export class ScreeningB6Service {
     logEmailEvent('INFO', `createInterviewItem called. b6Uuid: ${b6Uuid}`, { data, userUuid });
     const auditUser = extractAuditUser(userUuid, data);
     const resolvedData = { ...data };
+    if ('comments' in resolvedData) {
+      resolvedData.comments = typeof resolvedData.comments === 'string'
+        ? (resolvedData.comments.trim() || null)
+        : (resolvedData.comments ?? null);
+    }
     if (data.interviewerUuid && typeof data.interviewerUuid === 'string') {
       const resolvedUuid = await resolveUserUuid(data.interviewerUuid);
       logEmailEvent('INFO', `Resolved interviewerUuid from: ${data.interviewerUuid} to: ${resolvedUuid}`);
@@ -631,6 +637,11 @@ export class ScreeningB6Service {
     logEmailEvent('INFO', `updateInterviewItem called. intUuid: ${intUuid}`, { data, userUuid });
     const auditUser = extractAuditUser(userUuid, data);
     const resolvedData = { ...data };
+    if ('comments' in resolvedData) {
+      resolvedData.comments = typeof resolvedData.comments === 'string'
+        ? (resolvedData.comments.trim() || null)
+        : (resolvedData.comments ?? null);
+    }
     if (data.interviewerUuid && typeof data.interviewerUuid === 'string') {
       const resolvedUuid = await resolveUserUuid(data.interviewerUuid);
       logEmailEvent('INFO', `Resolved interviewerUuid from: ${data.interviewerUuid} to: ${resolvedUuid}`);
@@ -916,7 +927,7 @@ async function triggerInterviewAssignmentNotification(
     const candidateResult = await db.select({
       firstName: recruitmentCandidatesV2.firstName,
       familyName: recruitmentCandidatesV2.familyName,
-      rankAppliedFor: recruitmentCandidatesV2.rankAppliedFor,
+      rankAppliedFor: liveRankText.candidateRankAppliedFor,
       fileNo: recruitmentCandidatesV2.fileNo
     })
     .from(recruitmentCandidatesV2)

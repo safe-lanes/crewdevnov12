@@ -1,8 +1,11 @@
 import { authorizeStandardSignature } from "../shared/standardSignatureAccess";
+import { draftSaveMetadata, draftSaveReceipt } from "../shared/draftSave";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { v4 as uuid } from "uuid";
 import { getDb } from "../db";
+import { liveCrewDebriefingColumns } from "../shared/ranks/liveCrewRankColumns";
 import { getBaseRank } from "../../../shared/crew-mapping";
+import { rankListEntries, resolveRankEntries, sameRank, liveRankGroupColumns } from "../shared/ranks/liveRankColumns";
 import { masterNationalities, masterUsers, masterVessels, masterVesselTypes } from "../../../shared/schema";
 import { resolveRequestRole } from "../auth/roleResolutionService";
 import { fileStorageService, MAX_ATTACHMENT_BYTES } from "../shared/fileStorageService";
@@ -53,20 +56,21 @@ export async function resolveDebriefingCreationTarget(input: {
   // Do not consult the legacy adm_forms_v2.rank_group metadata or present rank.
   const candidates = await executor.select({
     form: admFormsV2,
-    group: admRankGroupsV2,
+    group: liveRankGroupColumns,
   }).from(admRankGroupsV2).innerJoin(admFormsV2, eq(admFormsV2.id, admRankGroupsV2.formId))
     // Mirrors Forms: newest forms first, then the stable ascending group ID.
     .orderBy(desc(admFormsV2.createdAt), asc(admRankGroupsV2.id))
     .where(and(eq(admRankGroupsV2.isDeleted, false), isNull(admRankGroupsV2.archivedAt), eq(admFormsV2.isDeleted, false),
       sql`lower(btrim(${admFormsV2.category})) = 'debriefing'`));
   // Preserve Forms' literal-then-base-rank precedence while deriving all
-  // membership solely from adm_rank_groups_v2.ranks.
-  const labels = [rank, getBaseRank(rank)].filter((item, index, all) =>
-    !!item && all.indexOf(item) === index).map((item) => item.toLowerCase());
+  // membership solely from adm_rank_groups_v2 (Rank Master codes; names only
+  // for names without a code — Rank ID conversion).
+  const labels = await resolveRankEntries([rank, getBaseRank(rank)].filter((item, index, all) =>
+    !!item && all.indexOf(item) === index), executor);
   // Do not let a base-rank match in an earlier row eclipse a literal match.
   const matching = labels.map((label) => candidates.filter((candidate: any) =>
-    parseDebriefingRankGroupRanks(candidate.group.ranks)
-      .some((member) => member.toLowerCase() === label))).find((items) => items.length > 0) ?? [];
+    rankListEntries(parseDebriefingRankGroupRanks(candidate.group.ranks), candidate.group.rankCodes)
+      .some((member) => sameRank(member, label, true)))).find((items) => items.length > 0) ?? [];
   if (!matching.length) {
     throw new DebriefingError(
       `No Debriefing Rank Group assigned from Admin Module for rank ${rank}. Please configure rank groups in Admin > Forms Configuration.`,
@@ -135,6 +139,21 @@ async function lockWritableSubmission(tx: any, submissionUuid: string) {
   )).limit(1))[0];
   if (!submission) throw new DebriefingError("Debriefing submission not found", 404);
   if (submission.status === "completed") throw new DebriefingError("Completed Debriefing submissions are read-only", 409);
+  return submission;
+}
+
+async function lockPartCSubmission(tx: any, submissionUuid: string) {
+  await tx.execute(sql`
+    SELECT 1 FROM crew_debriefing_submissions
+    WHERE debriefing_submission_uuid = ${submissionUuid} AND COALESCE(is_deleted, false) = false
+    FOR UPDATE
+  `);
+  const submission = (await tx.select().from(crewDebriefingSubmissions).where(and(
+    eq(crewDebriefingSubmissions.debriefingSubmissionUuid, submissionUuid),
+    eq(crewDebriefingSubmissions.isDeleted, false),
+  )).limit(1))[0];
+  if (!submission) throw new DebriefingError("Debriefing submission not found", 404);
+  if (submission.officeReviewedAt) throw new DebriefingError("Office review has already been completed and is read-only", 409);
   return submission;
 }
 
@@ -217,7 +236,7 @@ export const debriefingService = {
     const id = uuid(), db = getDb();
     const target = await db.transaction(async (tx: any) => {
       await tx.execute(sql`SELECT 1 FROM crew_debriefings WHERE debriefing_uuid = ${input.debriefingUuid} FOR UPDATE`);
-      const g1 = (await tx.select().from(crewDebriefings).where(and(
+      const g1 = (await tx.select(liveCrewDebriefingColumns).from(crewDebriefings).where(and(
         eq(crewDebriefings.debriefingUuid, input.debriefingUuid),
         eq(crewDebriefings.isDeleted, false),
       )).limit(1))[0];
@@ -406,6 +425,9 @@ export const debriefingService = {
         status: state.status, section_comment: state.sectionComment,
         submitted_by_uuid: state.submittedByUuid, submitted_by_name: state.submittedByName,
         submitted_at: state.submittedAt,
+        last_draft_saved_at: state.lastDraftSavedAt,
+        last_draft_saved_by_uuid: state.lastDraftSavedByUuid,
+        last_draft_saved_by_name: state.lastDraftSavedByName,
       })),
       answers: data.answers.map((answer: any) => ({
         answer_uuid: answer.answerUuid, question_uuid: answer.questionUuid,
@@ -468,12 +490,18 @@ export const debriefingService = {
     const reviewedAt = new Date();
     const db = getDb();
     await db.transaction(async (tx: any) => {
-      await lockWritableSubmission(tx, submissionUuid);
+      const submission = await lockPartCSubmission(tx, submissionUuid);
+      const states = await tx.select({ status: frmSectionStates.status }).from(frmSectionStates).where(and(
+        eq(frmSectionStates.submissionUuid, submissionUuid),
+        eq(frmSectionStates.isDeleted, false),
+      ));
+      const allSectionsDone = states.every((item: { status: string }) => item.status === "submitted" || item.status === "not_applicable");
       await tx.update(crewDebriefingSubmissions).set({
         officeReviewComments: input.officeReviewComments,
         officeReviewedByUuid: user.userUuid ?? String(user.id),
         officeReviewedByName: reviewerName,
         officeReviewedAt: reviewedAt,
+        ...(allSectionsDone ? { status: "completed", completedAt: submission.completedAt ?? reviewedAt } : {}),
         updatedByUuid: String(req.user!.id),
         updatedAt: reviewedAt,
       }).where(eq(crewDebriefingSubmissions.debriefingSubmissionUuid, submissionUuid));
@@ -512,6 +540,7 @@ export const debriefingService = {
       | Record<string, { value: string | string[] | boolean | null; comment?: string | null }>,
     sectionComment: string | null | undefined,
     req: Request,
+    explicitDraftSave = false,
   ) {
     await authorizeDebriefingRead(req);
     const answerItems = Array.isArray(rawAnswers)
@@ -521,7 +550,7 @@ export const debriefingService = {
     const tree = await debriefingRepository.structure(submission.formVersionUuid);
     const section = tree.sections.find((candidate: any) => candidate.sectionUuid === sectionUuid);
     if (!section) throw new DebriefingError("Section not found", 404);
-    await this.assertOwner(req, section);
+    const actor = await this.assertOwner(req, section);
 
     const validatedAnswers = answerItems.map((item) => {
       const question = tree.questions.find((candidate: any) => candidate.questionUuid === item.questionUuid);
@@ -557,8 +586,9 @@ export const debriefingService = {
     });
 
     const db = getDb();
-    await db.transaction(async (tx: any) => {
-      await lockWritableSection(tx, submissionUuid, sectionUuid);
+    return db.transaction(async (tx: any) => {
+      const locked = await lockWritableSection(tx, submissionUuid, sectionUuid);
+      if (explicitDraftSave && locked.submission.status !== "in_progress") throw new DebriefingError("This submission is read-only", 409);
       for (const answer of validatedAnswers) {
         const row = {
           answerValue: answer.answerValue,
@@ -588,6 +618,11 @@ export const debriefingService = {
           eq(frmSectionStates.sectionUuid, sectionUuid),
           eq(frmSectionStates.isDeleted, false),
         ));
+      }
+      if (explicitDraftSave) {
+        const metadata = draftSaveMetadata(actor);
+        await tx.update(frmSectionStates).set(metadata).where(eq(frmSectionStates.sectionStateUuid, locked.state.sectionStateUuid));
+        return draftSaveReceipt(metadata);
       }
     });
   },
@@ -695,7 +730,7 @@ export const debriefingService = {
       if (missingType) throw new DebriefingError(`A ${missingType} signature is required`);
       await tx.update(frmSectionStates).set({ status:"submitted", sectionComment:comment ?? null, submittedByUuid: user.userUuid ?? String(user.id), submittedByName:user.fullname ?? user.displayName ?? `${user.firstname ?? ""} ${user.lastname ?? ""}`.trim(), submittedAt:new Date(), updatedByUuid: String(req.user!.id), updatedAt: new Date() }).where(eq(frmSectionStates.sectionStateUuid, locked.state.sectionStateUuid));
       const states = await tx.select({ status: frmSectionStates.status }).from(frmSectionStates).where(and(eq(frmSectionStates.submissionUuid, submissionUuid), eq(frmSectionStates.isDeleted, false)));
-      if (states.every((item: { status: string }) => item.status === "submitted" || item.status === "not_applicable")) {
+      if (locked.submission.officeReviewedAt && states.every((item: { status: string }) => item.status === "submitted" || item.status === "not_applicable")) {
         await tx.update(crewDebriefingSubmissions).set({ status:"completed", completedAt:new Date(), updatedByUuid: String(req.user!.id), updatedAt: new Date() }).where(eq(crewDebriefingSubmissions.debriefingSubmissionUuid, submissionUuid));
       }
     });

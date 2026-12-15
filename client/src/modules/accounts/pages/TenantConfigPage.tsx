@@ -215,7 +215,7 @@ export default function TenantConfigPage() {
   return (
     <div className="p-4" data-testid="page-tenant-config">
       <div className="mb-4">
-        <h1 className="text-lg font-semibold text-[#16569e]">
+        <h1 className="text-2xl font-bold text-black">
           Tenant Configuration
         </h1>
         <p className="text-sm text-muted-foreground">

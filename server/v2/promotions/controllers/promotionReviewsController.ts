@@ -22,6 +22,7 @@ import {
   redactPromotionReviewForActor,
 } from "../sectionEnforcement";
 import { resolveVerifierContext } from "../verifierContextService";
+import { DestinationError } from "../services/promotionDestinationsService";
 
 const service = new PromotionReviewsService();
 
@@ -47,6 +48,19 @@ async function assertShipCrewOnboard(
 }
 
 export class PromotionReviewsController {
+  async getDestinationOptions(req: Request, res: Response) {
+    try {
+      const options = await service.getDestinationOptions(req.params.crewMemberId,
+        typeof req.query.reviewUuid === "string" ? req.query.reviewUuid : undefined);
+      res.json(options);
+    } catch (error) {
+      if (error instanceof PromotionGuardError || error instanceof DestinationError) {
+        return res.status(400).json({ error: error.message });
+      }
+      console.error("[Promotions V2] Destination options failed:", error);
+      res.status(500).json({ error: "Unable to load promotion destinations." });
+    }
+  }
   async getCriteriaMaster(_req: Request, res: Response) {
     try {
       const criteria = await service.getCriteriaMaster();
@@ -312,6 +326,9 @@ export class PromotionReviewsController {
       const {
         auditUserUuid: _ignored,
         expectedChecklistVersion,
+        // Destination identity guard (crew_main): not a writable field, so it must
+        // bypass the section merge and reach the service unchanged.
+        expectedPromotionToRank,
         ...cleanPayload
       } = parsed.data as Record<string, unknown>;
 
@@ -341,6 +358,7 @@ export class PromotionReviewsController {
         }
         const updated = await service.updateReview(reviewUuid, {
           ...safePayload,
+          ...(typeof expectedPromotionToRank === "string" ? { expectedPromotionToRank } : {}),
           auditUserUuid: actor.actorUuid,
         });
         if (!updated) return null;

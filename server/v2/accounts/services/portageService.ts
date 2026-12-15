@@ -2,6 +2,7 @@ import { PortageRepository, EngagementsRepository } from "../repositories";
 import { sortByRankOrder } from "./engagementsService";
 import { tenantConfigService } from "./tenantConfigService";
 import { wageEngineService } from "../engine";
+import { withLedgerRankCodes } from "../../shared/ranks/liveTrainingAccountsRankColumns";
 import type { CrewTotals } from "../engine";
 import type {
   AccPortageBillV2,
@@ -23,6 +24,8 @@ export interface PortageWorkspace {
   approvals: AccPortageApprovalV2[];
   crewTotals: CrewTotals[];
   latestRun: AccCalculationRunV2 | null;
+  /** crew_uuid -> full name (display only; crew with no name are omitted). */
+  crewNames: Record<string, string>;
   /** True when engagement/override inputs changed after the last run. */
   staleInputs: boolean;
 }
@@ -43,6 +46,7 @@ export const portageService = {
         approvals: [],
         crewTotals: [],
         latestRun: null,
+        crewNames: {},
         staleInputs: false,
       };
     }
@@ -58,8 +62,18 @@ export const portageService = {
       !!latestRun?.createdAt &&
       !!latestChange &&
       latestChange.getTime() > new Date(latestRun.createdAt as any).getTime();
+    // Task 805: also name the crew referenced by saved run warnings (display only).
+    const warningCrewUuids = (
+      Array.isArray(latestRun?.warnings) ? (latestRun!.warnings as unknown[]) : []
+    )
+      .map((w) =>
+        w && typeof w === "object" ? (w as { crewUuid?: unknown }).crewUuid : null,
+      )
+      .filter((u): u is string => typeof u === "string" && u.length > 0);
     const crewNames = await engagementsRepo.findCrewInfo(
-      Array.from(new Set(crewTotals.map((t) => t.crewUuid))),
+      Array.from(
+        new Set([...crewTotals.map((t) => t.crewUuid), ...warningCrewUuids]),
+      ),
     );
     const sortedTotals = sortByRankOrder(
       crewTotals,
@@ -70,8 +84,15 @@ export const portageService = {
     return {
       portage,
       approvals,
-      crewTotals: sortedTotals,
+      // Display only: older ledger rows that hold a rank name are shown by its code
+      // (row order above is unchanged).
+      crewTotals: await withLedgerRankCodes(sortedTotals),
       latestRun: latestRun ?? null,
+      crewNames: Object.fromEntries(
+        Array.from(crewNames)
+          .filter(([, info]) => !!info.name)
+          .map(([uuid, info]) => [uuid, info.name]),
+      ),
       staleInputs,
     };
   },

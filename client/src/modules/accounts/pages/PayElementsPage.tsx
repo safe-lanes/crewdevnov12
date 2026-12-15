@@ -450,6 +450,7 @@ export default function PayElementsPage() {
         headerName: "Status",
         field: "status",
         width: 110,
+        filterValueGetter: (p) => labelOf(PAY_ELEMENT_STATUSES, p.data?.status),
         cellClass: "accounts-status-badge-cell",
         cellRenderer: (p: any) => (
           <Badge
@@ -525,7 +526,7 @@ export default function PayElementsPage() {
       {dialog}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-lg font-semibold text-[#16569e]">
+          <h1 className="text-2xl font-bold text-black">
             Pay Elements Library
           </h1>
           <p className="text-sm text-muted-foreground">

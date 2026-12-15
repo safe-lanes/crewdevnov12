@@ -2,6 +2,7 @@ import { z } from "zod";
 import { and, asc, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { getDb } from "../../db";
+import { liveRankText } from "../../shared/ranks/liveCrewRankColumns";
 import { crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
 import {
   masterNationalities,
@@ -12,6 +13,10 @@ import type {
   ReportColumn,
   ReportResultRow,
 } from "../../../../shared/v2/reports/types";
+import { rankFilterExpr } from "./_shared";
+
+// Rank shown now (Rank ID conversion, Stage 8).
+const crewRankLive = liveRankText.crewPresentRank;
 
 const filterSchema = z
   .object({
@@ -46,7 +51,7 @@ const vesselNameExpr = sql<string | null>`(
 const SORT_COLUMNS: Record<string, PgColumn | SQL> = {
   empNo: crewMembersV2.empNo,
   name: crewMembersV2.firstName,
-  presentRank: crewMembersV2.presentRank,
+  presentRank: crewRankLive,
   nationalityName: masterNationalities.nationality,
   vesselName: vesselNameExpr,
 };
@@ -65,7 +70,7 @@ export const activeCrewReport: ReportHandler<Filters> = {
       eq(crewMembersV2.isActive, true),
     ];
     if (filters.rank) {
-      conditions.push(eq(crewMembersV2.presentRank, filters.rank));
+      conditions.push(rankFilterExpr(crewMembersV2.presentRank, crewRankLive, filters.rank));
     }
     if (filters.nationality) {
       conditions.push(eq(masterNationalities.nationality, filters.nationality));
@@ -94,7 +99,7 @@ export const activeCrewReport: ReportHandler<Filters> = {
         firstName: crewMembersV2.firstName,
         middleName: crewMembersV2.middleName,
         familyName: crewMembersV2.familyName,
-        presentRank: crewMembersV2.presentRank,
+        presentRank: crewRankLive,
         nationalityName: masterNationalities.nationality,
         vesselName: vesselNameExpr,
         isActive: crewMembersV2.isActive,

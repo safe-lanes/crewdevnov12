@@ -1,5 +1,7 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../db";
+import { liveCrewBriefingColumns } from "../shared/ranks/liveCrewRankColumns";
+import { liveSectionSignatureColumns } from "../shared/ranks/liveAppraisalPromotionRankColumns";
 import { admFormsV2, admFormVersionsV2 } from "../../../shared/v2/admin/schema";
 import { crewBriefings } from "../../../shared/v2/crew-pool/schema";
 import {
@@ -9,7 +11,7 @@ import {
 
 export const briefingRepository = {
   async g1(uuid: string) {
-    return (await getDb().select().from(crewBriefings).where(and(
+    return (await getDb().select(liveCrewBriefingColumns).from(crewBriefings).where(and(
       eq(crewBriefings.briefingUuid, uuid),
       eq(crewBriefings.isDeleted, false),
     )).limit(1))[0];
@@ -97,7 +99,7 @@ export const briefingRepository = {
     const states = await db.select().from(frmSectionStates).where(and(eq(frmSectionStates.submissionUuid, submissionUuid), eq(frmSectionStates.isDeleted, false)));
     const answers = await db.select().from(frmAnswers).where(and(eq(frmAnswers.submissionUuid, submissionUuid), eq(frmAnswers.isDeleted, false)));
     const stateUuids = states.map((x: any) => x.sectionStateUuid);
-    const signatureRows = stateUuids.length ? await db.select().from(frmSectionSignatures).where(and(
+    const signatureRows = stateUuids.length ? await db.select(liveSectionSignatureColumns).from(frmSectionSignatures).where(and(
       inArray(frmSectionSignatures.sectionStateUuid, stateUuids),
       eq(frmSectionSignatures.isDeleted, false),
     )) : [];
