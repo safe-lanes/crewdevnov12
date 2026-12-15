@@ -10,6 +10,12 @@ export interface JwtPayload {
   id: number;
   domain: string;
   userType: string;
+  /** Parent SAIL role name; matched to adm_rolemaster_ac.assigned_role by my-menus. */
+  role?: string | null;
+  /** Parent SAIL role primary key (not this app's ruid). */
+  roleId?: number | string | null;
+  /** Parent SAIL user's full name. */
+  name?: string | null;
   /**
    * Optional vessel assignments for vessel-role ("Ship") users.
    * When present, vessel-scoped endpoints (accounts vessel-portage / CTM /

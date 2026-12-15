@@ -202,6 +202,7 @@ router.put("/access-control/roles/:ruid", requireTrustedAccessControlAdmin(), ac
 router.delete("/access-control/roles/:ruid", requireTrustedAccessControlAdmin(), accessControlController.deleteRole);
 
 router.get("/access-control/my-permissions", accessControlController.getMyPermissions);
+router.get("/access-control/my-menus", accessControlController.getMyMenus);
 router.get("/training-compliance/my-permission", trainingComplianceSettingsController.mine);
 router.get("/training-compliance/settings", requireTrustedAccessControlAdmin(), trainingComplianceSettingsController.get);
 router.put("/training-compliance/settings", requireTrustedAccessControlAdmin(), trainingComplianceSettingsController.save);
