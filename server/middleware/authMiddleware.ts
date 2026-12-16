@@ -11,6 +11,14 @@ export interface JwtPayload {
   domain: string;
   userType: string;
   /**
+   * Role name and id as the parent SAIL app signed them into the token (for example
+   * "Sail Admin", 4). Crewing's permissions come from master_users and Access Control;
+   * the only use of this claim is the blank-ship rule in server/v2/sync/blankShipAdmin.ts.
+   */
+  role?: string;
+  roleId?: number;
+  name?: string;
+  /**
    * Optional vessel assignments for vessel-role ("Ship") users.
    * When present, vessel-scoped endpoints (accounts vessel-portage / CTM /
    * monthly transactions) enforce that Ship users only mutate data for these

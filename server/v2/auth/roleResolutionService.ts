@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../db";
 import { masterUsers } from "../../../shared/schema";
 import { admRoleMasterAc } from "../../../shared/v2/admin/schema";
+import { resolveBlankShipAdmin } from "../sync/blankShipAdmin";
 
 export type RoleResolutionFailureReason =
   | "no_authenticated_user"
@@ -73,6 +74,21 @@ export async function resolveRequestRole(req: Request, executor?: any): Promise<
     const user = users[0];
 
     if (!user) {
+      // A blank ship has no users yet: let an admin role from the signed token in, as the
+      // seeded Vessel Admin role, until the first provisioning file is imported.
+      const blank = await resolveBlankShipAdmin(req.user.role, db);
+      if (blank) {
+        return rememberResolution(req, {
+          ok: true,
+          role: {
+            roleId: blank.roleId,
+            roleName: blank.roleName,
+            masterUserId: req.user.id,
+            masterUserType: req.user.userType,
+            roleType: blank.roleType,
+          },
+        });
+      }
       return rememberResolution(req, { ok: false, reason: "user_not_found" });
     }
 

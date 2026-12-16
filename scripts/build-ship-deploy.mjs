@@ -53,7 +53,9 @@ const devDependencies = new Set(Object.keys(pkg.devDependencies || {}));
 // 2. Build the client and the server bundle. NODE_ENV=production makes the client use the /crewing/ base path the server serves.
 if (!flag("skip-build")) {
   console.log("[1/5] Building the application (npm run build)...");
-  run("npm", ["run", "build"], { NODE_ENV: "production", VITE_PARENT_LOGIN_URL: loginUrl });
+  // VITE_AUTH_BYPASS is forced off: a developer .env often has it on, Vite would bake it into the page, and the page would
+  // then send no SAIL token at all (the real login would never be used). A process variable beats .env in Vite.
+  run("npm", ["run", "build"], { NODE_ENV: "production", VITE_PARENT_LOGIN_URL: loginUrl, VITE_AUTH_BYPASS: "false" });
 } else {
   console.log("[1/5] Skipping the build (--skip-build): using the existing dist/.");
 }

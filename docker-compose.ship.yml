@@ -1,0 +1,52 @@
+# Local ship environment: its own Postgres (UTC) + the app running as a ship.
+# The office is NOT in here: it stays your normal dev server on the host (:5000).
+#
+#   docker compose -f docker-compose.ship.yml up -d --build
+name: crew-ship
+
+services:
+  db-ship:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: crew_ship
+      TZ: UTC
+      PGTZ: UTC
+    # Server-wide UTC, so every session (including the app's) is UTC.
+    command: ["postgres", "-c", "timezone=UTC", "-c", "log_timezone=UTC"]
+    ports:
+      - "5433:5432"          # host access for psql / pgAdmin only
+    volumes:
+      - ship-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d crew_ship"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  ship-app:
+    build:
+      context: .
+      dockerfile: Dockerfile.ship
+    depends_on:
+      db-ship:
+        condition: service_healthy
+    environment:
+      TZ: UTC
+      NODE_ENV: development
+      PORT: "5000"
+      DATABASE_URL: postgres://postgres:postgres@db-ship:5432/crew_ship
+      SYNC_INSTANCE_ID: SHIP-GASMIA          # must start with SHIP-
+      AUTH_BYPASS: "true"                    # dev-only, same as your local .env
+      VITE_AUTH_BYPASS: "true"
+      SESSION_SECRET: ship-local-secret
+      SYNC_FIRST_RUN_DELAY_MS: "0"
+    # A stop waits up to SYNC_SHUTDOWN_WAIT_MS (10 s) for a running sync: the container must be given longer than that.
+    stop_grace_period: 30s
+    ports:
+      - "5100:5000"          # ship UI -> http://localhost:5100
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # how the ship reaches the office on the host
+
+volumes:
+  ship-pgdata:

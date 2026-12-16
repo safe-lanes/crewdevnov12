@@ -4,7 +4,7 @@
 //   node setup.mjs --check              only check that this folder is ready to start (no changes)
 //   node setup.mjs --port               print the PORT from .env
 //   node setup.mjs --answers=file.json  no questions: read the answers from a file (scripted installs, tests)
-//                                       keys: pgHost pgPort pgUser pgPassword database shipId adminId jwtSecret port
+//                                       keys: pgHost pgPort pgUser pgPassword database shipId jwtSecret port
 //                                             force (overwrite .env) skipInstall
 //
 // Plain Node, no packages: it runs before `npm install`.
@@ -45,7 +45,6 @@ function checkFolder() {
     if (!env.DATABASE_URL) problems.push(".env: DATABASE_URL is empty.");
     if (!env.JWT_SECRET) problems.push(".env: JWT_SECRET is empty (it must be the same secret the SAIL parent app signs logins with).");
     if (env.AUTH_BYPASS === "true") problems.push(".env: AUTH_BYPASS=true must not be used on a vessel (production ignores it, so nobody could log in as intended). Remove it.");
-    if (env.SHIP_BOOTSTRAP_ADMIN_ID && !/^[1-9]\d*$/.test(env.SHIP_BOOTSTRAP_ADMIN_ID)) problems.push(".env: SHIP_BOOTSTRAP_ADMIN_ID must be a whole number (the SAIL user id of the first admin).");
     if (env.PORT && !/^\d{2,5}$/.test(env.PORT)) problems.push(".env: PORT must be a number.");
   }
   if (!existsSync(path.join(dir, "dist", "index.js"))) problems.push("dist\\index.js is missing: the kit is incomplete. Copy the whole ship-deploy folder again.");
@@ -88,13 +87,15 @@ function makeAsker() {
   const output = new Writable({ write(chunk, enc, cb) { if (!muted.on) process.stdout.write(chunk, enc); cb(); } });
   const rl = readline.createInterface({ input: process.stdin, output, terminal: Boolean(process.stdin.isTTY) });
   const ask = (question, { def = "", secret = false } = {}) => new Promise((resolve) => {
-    process.stdout.write(`${question}${def ? ` [${def}]` : ""}: `);
-    muted.on = secret;
-    rl.question("", (answer) => {
+    // The question must go through rl.question: on a real console readline redraws the line when it prompts,
+    // which wiped a question written separately with process.stdout.write (the screen showed a blank prompt).
+    muted.on = false;
+    rl.question(`${question}${def ? ` [${def}]` : ""}: `, (answer) => {
       muted.on = false;
       if (secret) process.stdout.write("\n");
       resolve(answer.trim() || def);
     });
+    muted.on = secret; // after the question is on screen: only what is typed is hidden
   });
   return { ask, close: () => rl.close() };
 }
@@ -133,14 +134,12 @@ async function setup() {
   };
   const database = await get("database", "Database name for this vessel", { def: "crew_ship" });
   const shipId = (await get("shipId", "Ship id from the Office Provisioning page (for example SHIP-GASMIA)")).toUpperCase();
-  const adminId = await get("adminId", "SAIL user id of the first admin (the person who will load the starter file; a real Office user)");
   const jwtSecret = await get("jwtSecret", "JWT secret: the SAME one the SAIL parent app signs logins with (typing is hidden)", { secret: true });
   const port = await get("port", "Port for this app", { def: "5000" });
   asker?.close();
 
   if (!/^[a-z_][a-z0-9_]{0,62}$/.test(database)) fail("Database name: use lowercase letters, digits and _ only (for example crew_ship).");
   checkShipId(shipId);
-  if (!/^[1-9]\d*$/.test(adminId)) fail("The first admin id must be a whole number (the user's id in the SAIL app).");
   if (jwtSecret.length < 8) fail("The JWT secret is empty or too short: ask the SAIL team for the shared secret.");
   if (!/^\d{2,5}$/.test(port) || Number(port) > 65535) fail("Port must be a number such as 5000.");
   if (!/^\d{2,5}$/.test(conn.port)) fail("PostgreSQL port must be a number such as 5432.");
@@ -162,7 +161,6 @@ async function setup() {
     "# This vessel is a ship: no SYNC_SHORE_URL here (the office address comes from the provisioning file), and never AUTH_BYPASS.",
     envLine("DATABASE_URL", url),
     envLine("SYNC_INSTANCE_ID", shipId),
-    envLine("SHIP_BOOTSTRAP_ADMIN_ID", adminId),
     envLine("JWT_SECRET", jwtSecret),
     envLine("PORT", port),
     envLine("NODE_ENV", "production"),
@@ -172,7 +170,7 @@ async function setup() {
   writeFileSync(envFile, lines.join("\r\n"));
   // Read it back the way the app will (node --env-file) and make sure every value survived.
   const back = parseEnv(readFileSync(envFile, "utf8"));
-  const expect = { DATABASE_URL: url, SYNC_INSTANCE_ID: shipId, SHIP_BOOTSTRAP_ADMIN_ID: adminId, JWT_SECRET: jwtSecret, PORT: port, NODE_ENV: "production", TZ: "UTC" };
+  const expect = { DATABASE_URL: url, SYNC_INSTANCE_ID: shipId, JWT_SECRET: jwtSecret, PORT: port, NODE_ENV: "production", TZ: "UTC" };
   for (const [k, v] of Object.entries(expect)) if (back[k] !== v) fail(`.env was not read back correctly for ${k}. Remove odd characters from that answer and run setup again.`);
   console.log(".env written.");
 
