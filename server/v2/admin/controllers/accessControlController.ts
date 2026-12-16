@@ -7,6 +7,7 @@ import { resolveRequestRole } from "../../auth/roleResolutionService";
 import { accessControlAuthority, accessControlDisplayState, saveActionDecisions } from "../services/accessControlManagement";
 import { writeCatalogue, writeMenuGrants, writeCombinedRoleGrants } from "../services/accessControlWrites";
 import { readAccessAuditPage } from "../services/accessAuditRead";
+import { getCrewingMenuAccessForRole, resolveRoleFromTokenClaim } from "../services/menuAccessService";
 
 export function accessControlHandler(fn: (req: Request) => Promise<unknown>) {
   return async (req: Request, res: Response) => {
@@ -35,6 +36,16 @@ export const accessControlController = {
     } catch (error) {
       console.error("[AccessControl] permissions lookup failed", error);
       res.status(500).json({ error: "Failed to fetch permissions" });
+    }
+  },
+  async getMyMenus(req: Request, res: Response) {
+    try {
+      const resolution = await resolveRoleFromTokenClaim(req);
+      if (!resolution.ok) return res.status(403).json({ error: "forbidden", reason: resolution.reason });
+      res.json(await getCrewingMenuAccessForRole(resolution.ruid));
+    } catch (error) {
+      console.error("[AccessControl] my-menus failed", error);
+      res.status(500).json({ error: "Failed to fetch Crewing menu access" });
     }
   },
   getPermissions: accessControlHandler(req => accessControlService.getPermissionsByRoleUuid(req.params.ruid)),

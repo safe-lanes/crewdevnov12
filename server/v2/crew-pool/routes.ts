@@ -1,7 +1,7 @@
 import { Router, raw } from "express";
 import { crewAttachmentAccess } from "../shared/attachmentAccess";
 import { redactAttachmentJson } from "../shared/attachmentJsonAccess";
-import { crewAggregateAttachmentAccess } from "../shared/attachmentAggregateAccess";
+import { crewAggregateAttachmentAccess, crewExportAccess } from "../shared/attachmentAggregateAccess";
 import {
   crewMembersController,
   crewAssignmentsController,
@@ -39,6 +39,7 @@ router.post('/crew/:crewUuid/reactivate', crewReactivationController.reactivate)
 router.get("/crew", crewMembersController.getAll);
 router.get("/crew/enriched", crewMembersController.getAllEnriched);
 router.get("/crew/details", crewMembersController.getAllWithDetails);
+router.post("/crew-export-details", crewExportAccess, crewMembersController.getExportDetails);
 router.post("/crew", crewMembersController.create);
 router.post("/crew/with-data", crewMembersController.createWithRelatedData);
 router.get("/crew/by-emp-no/:empNo", crewMembersController.getByEmpNo);

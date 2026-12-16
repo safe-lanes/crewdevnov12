@@ -8,7 +8,12 @@ import type { ColDef, GridApi, GridReadyEvent } from "ag-grid-community";
 import { queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { usePermissions } from "@/contexts/PermissionsContext";
-import { useNationalitiesV2 } from "@/hooks/v2/useMasterDataV2";
+import {
+  useNationalitiesV2,
+  useVesselTypesV2,
+  useAdditionalGroupsV2,
+} from "@/hooks/v2/useMasterDataV2";
+import { useVesselLookup } from "@/hooks/useVesselLookup";
 import AgGridTable from "@/components/AgGrid/AgGridTable";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -98,8 +103,32 @@ export default function WageScaleEditor({
   const { data: ranks = [] } = useQuery<any[]>({ queryKey: RANKS_KEY });
   const { data: elements = [] } = useQuery<any[]>({ queryKey: ELEMENTS_KEY });
   const { data: nationalities = [] } = useNationalitiesV2();
+  const { data: vesselTypes = [] } = useVesselTypesV2();
+  const { data: vesselGroups = [] } = useAdditionalGroupsV2();
+  const { getVesselName } = useVesselLookup();
 
   const scale = detail?.scale;
+  const scopeLabel = useMemo(() => {
+    if (!scale) return "";
+    if (!scale.vesselTypeUuid && !scale.vesselUuid && !scale.vesselGroupUuid)
+      return "Fleet-wide";
+    const parts: string[] = [];
+    if (scale.vesselTypeUuid) {
+      const vt = vesselTypes.find(
+        (v: any) => (v.vtUuid ?? v.uuid) === scale.vesselTypeUuid,
+      );
+      parts.push(`Legacy type: ${vt?.vesselType ?? vt?.name ?? scale.vesselTypeUuid}`);
+    }
+    if (scale.vesselUuid)
+      parts.push(`Vessel: ${getVesselName(scale.vesselUuid) ?? scale.vesselUuid}`);
+    if (scale.vesselGroupUuid) {
+      const vg = vesselGroups.find(
+        (v: any) => (v.agUuid ?? v.uuid) === scale.vesselGroupUuid,
+      );
+      parts.push(`Group: ${vg?.name ?? scale.vesselGroupUuid}`);
+    }
+    return parts.join(" · ");
+  }, [scale, vesselTypes, vesselGroups, getVesselName]);
   const supersedes = detail?.supersedes ?? null;
   const isDraft = scale?.status === "draft";
   const editable = mayEdit && isDraft;
@@ -725,8 +754,9 @@ export default function WageScaleEditor({
               </h1>
               <StatusBadge status={scale.status} />
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground" data-testid="text-scale-subtitle">
               {scale.currency}
+              {` · ${scopeLabel}`}
               {scale.effectiveFrom
                 ? ` · effective ${formatDate(scale.effectiveFrom)}`
                 : ""}

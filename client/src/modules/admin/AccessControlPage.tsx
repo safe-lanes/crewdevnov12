@@ -112,7 +112,6 @@ const VIEW_ONLY_SECTION_MENUS = new Set([
   "ap training needs", "ap summary", "ap office review",
   // Phase 1 RBAC additions (view-only until Phase 2 wires Create/Edit/Delete)
   "dashboard",
-  "terminated",
   "training & ret.", "training", "retention", "kpis"
 ]);
 const VIEW_ONLY_DISABLED_KEYS = new Set<keyof Permission>(["cancreate", "canedit", "candelete"]);

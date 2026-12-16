@@ -72,7 +72,7 @@ export class WageScalesRepository {
   }
 
   async findActiveByScope(
-    vesselTypeUuid: string | null,
+    vesselUuid: string | null,
     vesselGroupUuid: string | null,
   ): Promise<AccWageScaleV2[]> {
     const db = getDb();
@@ -83,9 +83,10 @@ export class WageScalesRepository {
         and(
           eq(accWageScalesV2.isDeleted, false),
           eq(accWageScalesV2.status, "active"),
-          vesselTypeUuid
-            ? eq(accWageScalesV2.vesselTypeUuid, vesselTypeUuid)
-            : isNull(accWageScalesV2.vesselTypeUuid),
+          isNull(accWageScalesV2.vesselTypeUuid),
+          vesselUuid
+            ? eq(accWageScalesV2.vesselUuid, vesselUuid)
+            : isNull(accWageScalesV2.vesselUuid),
           vesselGroupUuid
             ? eq(accWageScalesV2.vesselGroupUuid, vesselGroupUuid)
             : isNull(accWageScalesV2.vesselGroupUuid),
@@ -396,7 +397,8 @@ export class WageScalesRepository {
           scaleUuid: newUuid,
           scaleName: `${original.scaleName} (revision)`,
           description: original.description,
-          vesselTypeUuid: original.vesselTypeUuid,
+          vesselTypeUuid: null,
+          vesselUuid: original.vesselUuid,
           vesselGroupUuid: original.vesselGroupUuid,
           currency: original.currency,
           effectiveFrom: revisionEffectiveFrom,

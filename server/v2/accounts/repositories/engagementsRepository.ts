@@ -11,7 +11,11 @@ import {
 } from "../../../../shared/v2/accounts/schema";
 import { crewAssignments, crewMembersV2 } from "../../../../shared/v2/crew-pool/schema";
 import { admCompanyRanksV2, admAvailableRanksV2 } from "../../../../shared/v2/admin/schema";
-import { masterVessels, masterVesselTypes } from "../../../../shared/schema";
+import {
+  masterVessels,
+  masterVesselTypes,
+  masterAdditionalGroups,
+} from "../../../../shared/schema";
 import type {
   AccEngagementV2,
   InsertAccEngagementV2,
@@ -282,6 +286,29 @@ export class EngagementsRepository {
       .from(masterVessels)
       .where(eq(masterVessels.vesselUuid, vesselUuid));
     return rows[0]?.vesselType ?? null;
+  }
+
+  /**
+   * The vessel's name plus every SAIL Additional Group row, for wage-scale
+   * scope matching (group membership is parsed in the service).
+   */
+  async findVesselScopeContext(vesselUuid: string): Promise<{
+    vesselName: string | null;
+    groups: Array<{ agUuid: string | null; name: string | null; vessels: string | null }>;
+  }> {
+    const db = getDb();
+    const vesselRows = await db
+      .select({ vessel: masterVessels.vessel })
+      .from(masterVessels)
+      .where(eq(masterVessels.vesselUuid, vesselUuid));
+    const groups = await db
+      .select({
+        agUuid: masterAdditionalGroups.agUuid,
+        name: masterAdditionalGroups.name,
+        vessels: masterAdditionalGroups.vessels,
+      })
+      .from(masterAdditionalGroups);
+    return { vesselName: vesselRows[0]?.vessel ?? null, groups };
   }
 
   /** Live vessel-type master rows (vt_uuid + display name) for canonical resolution. */

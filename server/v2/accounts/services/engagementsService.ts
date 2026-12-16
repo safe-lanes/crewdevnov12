@@ -186,7 +186,7 @@ function overlapConflictError(conflict: AccEngagementV2): Error {
 
 export function resolveScaleForStart(
   scales: AccWageScaleV2[],
-  vesselTypeUuid: string | null,
+  ctx: VesselScopeContext,
   startDate: string,
 ): AccWageScaleV2 | undefined {
   const effective = scales.filter(
@@ -197,76 +197,112 @@ export function resolveScaleForStart(
   const byNewest = (a: AccWageScaleV2, b: AccWageScaleV2) =>
     (b.effectiveFrom ?? "").localeCompare(a.effectiveFrom ?? "") ||
     a.scaleUuid.localeCompare(b.scaleUuid);
-  if (vesselTypeUuid) {
-    const typed = effective
-      .filter((s) => s.vesselTypeUuid === vesselTypeUuid)
-      .sort(byNewest);
-    if (typed.length > 0) return typed[0];
-  }
-  const fleetWide = effective
-    .filter((s) => s.vesselTypeUuid == null && s.vesselGroupUuid == null)
-    .sort(byNewest);
-  return fleetWide[0];
+  return pickByScopePriority(effective, ctx, byNewest);
 }
 
 /**
- * Vessel-type canonicalization: master_vessels stores the type as a NAME
- * string (synced from the parent system) while wage scales store the
- * canonical master_vessel_types.vt_uuid. Translate the vessel's stored
- * value to the canonical vt_uuid before scale matching.
+ * Wage-scale scope of one vessel: the vessel itself plus every SAIL
+ * Additional Group (master_additional_groups) that lists it. Matching
+ * priority is Vessel → Vessel Group → Fleet-wide; legacy Vessel Type
+ * scales (vesselTypeUuid set) are never matched.
  */
-export interface VesselTypeContext {
-  /** Human-readable type name for messages (as stored on the vessel). */
-  typeName: string | null;
-  /** Canonical master_vessel_types.vt_uuid, or null when no/unmatched type. */
-  vesselTypeUuid: string | null;
-  /** True when the vessel HAS a type value but it matches no master row. */
-  unmatched: boolean;
+export interface VesselScopeContext {
+  vesselUuid: string;
+  /** Human-readable vessel name for messages. */
+  vesselName: string | null;
+  /** ag_uuid of every Additional Group containing this vessel. */
+  groupUuids: string[];
 }
 
-export function resolveVesselTypeContext(
-  storedType: string | null,
-  masterTypes: Array<{ vtUuid: string | null; vesselType: string | null }>,
-): VesselTypeContext {
-  if (storedType == null || storedType.trim() === "") {
-    return { typeName: null, vesselTypeUuid: null, unmatched: false };
+/**
+ * master_additional_groups.vessels holds comma-separated vessel names
+ * (possibly duplicated); defensively also accepts a JSON array of names,
+ * UUIDs or objects. Returns trimmed, lower-cased entries.
+ */
+export function parseAdditionalGroupVessels(vessels: string | null): string[] {
+  if (vessels == null) return [];
+  const text = vessels.trim();
+  if (text === "") return [];
+  let raw: unknown[] | null = null;
+  if (text.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed)) raw = parsed;
+    } catch {
+      raw = null;
+    }
   }
-  const trimmed = storedType.trim();
-  const lower = trimmed.toLowerCase();
-  // Value already the canonical vt_uuid (defensive: accept either form).
-  const byUuid = masterTypes.find(
-    (t) => t.vtUuid != null && t.vtUuid.toLowerCase() === lower,
+  const entries: string[] = [];
+  if (raw) {
+    for (const item of raw) {
+      if (typeof item === "string") entries.push(item);
+      else if (item && typeof item === "object") {
+        for (const value of Object.values(item as Record<string, unknown>)) {
+          if (typeof value === "string") entries.push(value);
+        }
+      }
+    }
+  } else {
+    entries.push(...text.split(","));
+  }
+  return entries.map((e) => e.trim().toLowerCase()).filter((e) => e !== "");
+}
+
+export function buildVesselScopeContext(
+  vesselUuid: string,
+  vesselName: string | null,
+  groups: Array<{ agUuid: string | null; vessels: string | null }>,
+): VesselScopeContext {
+  const keys = new Set(
+    [vesselUuid, vesselName]
+      .filter((v): v is string => !!v && v.trim() !== "")
+      .map((v) => v.trim().toLowerCase()),
   );
-  if (byUuid?.vtUuid) {
-    return {
-      typeName: byUuid.vesselType ?? trimmed,
-      vesselTypeUuid: byUuid.vtUuid,
-      unmatched: false,
-    };
-  }
-  // Case-insensitive name match against the vessel-type master.
-  const byName = masterTypes.find(
-    (t) =>
-      t.vtUuid != null &&
-      (t.vesselType ?? "").trim().toLowerCase() === lower,
-  );
-  if (byName?.vtUuid) {
-    return { typeName: trimmed, vesselTypeUuid: byName.vtUuid, unmatched: false };
-  }
-  return { typeName: trimmed, vesselTypeUuid: null, unmatched: true };
+  const groupUuids = groups
+    .filter(
+      (g) =>
+        g.agUuid != null &&
+        parseAdditionalGroupVessels(g.vessels).some((v) => keys.has(v)),
+    )
+    .map((g) => g.agUuid as string);
+  return { vesselUuid, vesselName, groupUuids: Array.from(new Set(groupUuids)) };
+}
+
+function pickByScopePriority(
+  candidates: AccWageScaleV2[],
+  ctx: VesselScopeContext,
+  order: (a: AccWageScaleV2, b: AccWageScaleV2) => number,
+): AccWageScaleV2 | undefined {
+  const current = candidates.filter((s) => s.vesselTypeUuid == null);
+  const byVessel = current
+    .filter((s) => s.vesselUuid != null && s.vesselUuid === ctx.vesselUuid)
+    .sort(order);
+  if (byVessel.length > 0) return byVessel[0];
+  const byGroup = current
+    .filter(
+      (s) =>
+        s.vesselUuid == null &&
+        s.vesselGroupUuid != null &&
+        ctx.groupUuids.includes(s.vesselGroupUuid),
+    )
+    .sort(order);
+  if (byGroup.length > 0) return byGroup[0];
+  return current
+    .filter((s) => s.vesselUuid == null && s.vesselGroupUuid == null)
+    .sort(order)[0];
 }
 
 /**
  * Earliest active scale whose effectivity STARTS AFTER the given date
- * (typed scales preferred, else fleet-wide). Used when a crew member's
- * sign-on predates every scale: the engine splits on scale-version
+ * (same Vessel → Vessel Group → Fleet-wide priority). Used when a crew
+ * member's sign-on predates every scale: the engine splits on scale-version
  * boundaries and only pays scale wages inside the scale's effectivity, so
  * attaching the earliest applicable scale is safe — pre-scale service
  * simply produces no scale wages for those (historical) months.
  */
 function resolveEarliestFutureScale(
   scales: AccWageScaleV2[],
-  vesselTypeUuid: string | null,
+  ctx: VesselScopeContext,
   startDate: string,
 ): AccWageScaleV2 | undefined {
   const future = scales.filter(
@@ -275,69 +311,39 @@ function resolveEarliestFutureScale(
   const byEarliest = (a: AccWageScaleV2, b: AccWageScaleV2) =>
     (a.effectiveFrom ?? "").localeCompare(b.effectiveFrom ?? "") ||
     a.scaleUuid.localeCompare(b.scaleUuid);
-  if (vesselTypeUuid) {
-    const typed = future
-      .filter((s) => s.vesselTypeUuid === vesselTypeUuid)
-      .sort(byEarliest);
-    if (typed.length > 0) return typed[0];
-  }
-  const fleetWide = future
-    .filter((s) => s.vesselTypeUuid == null && s.vesselGroupUuid == null)
-    .sort(byEarliest);
-  return fleetWide[0];
+  return pickByScopePriority(future, ctx, byEarliest);
 }
 
 /**
- * Full scale-resolution outcome for one engagement start date, encoding the
- * unmatched-type fallback rules:
- *  - matched type → typed scale, else fleet-wide, else generic error
- *  - unmatched type name → fleet-wide with a warning, else explanatory error
+ * Full scale-resolution outcome for one engagement start date:
+ *  - Vessel scale, else Vessel Group scale, else fleet-wide scale
  *  - sign-on predates every scale → earliest applicable active scale with a
  *    note (pre-scale service is fine: the engine computes per period and
  *    splits on scale-version boundaries)
+ *  - otherwise an explanatory error
  * Never throws.
  */
 export function resolveScaleOutcome(
   scales: AccWageScaleV2[],
-  ctx: VesselTypeContext,
+  ctx: VesselScopeContext,
   startDate: string,
 ): {
   scale?: AccWageScaleV2;
-  usedFleetWideForUnmatchedType: boolean;
   /** Set when the sign-on predates the attached scale's effective-from. */
   preScaleSignOnNote?: string;
   errorReason?: string;
 } {
-  const scale = resolveScaleForStart(scales, ctx.vesselTypeUuid, startDate);
-  if (scale) {
-    return {
-      scale,
-      usedFleetWideForUnmatchedType:
-        ctx.unmatched && scale.vesselTypeUuid == null,
-    };
-  }
-  const future = resolveEarliestFutureScale(
-    scales,
-    ctx.unmatched ? null : ctx.vesselTypeUuid,
-    startDate,
-  );
+  const scale = resolveScaleForStart(scales, ctx, startDate);
+  if (scale) return { scale };
+  const future = resolveEarliestFutureScale(scales, ctx, startDate);
   if (future) {
     return {
       scale: future,
-      usedFleetWideForUnmatchedType:
-        ctx.unmatched && future.vesselTypeUuid == null,
       preScaleSignOnNote: `sign-on ${startDate} predates every wage scale — attached the earliest active scale '${future.scaleName ?? future.scaleUuid}' (effective ${future.effectiveFrom}); wages compute from the scale's effectivity onward`,
     };
   }
-  if (ctx.unmatched) {
-    return {
-      usedFleetWideForUnmatchedType: false,
-      errorReason: `vessel type "${ctx.typeName}" not found in vessel-type master and no active fleet-wide wage scale at ${startDate}`,
-    };
-  }
   return {
-    usedFleetWideForUnmatchedType: false,
-    errorReason: `no active wage scale for vessel type '${ctx.typeName ?? "-"}' or fleet-wide at ${startDate}`,
+    errorReason: `no active wage scale for vessel '${ctx.vesselName ?? ctx.vesselUuid}', its vessel groups, or fleet-wide at ${startDate}`,
   };
 }
 
@@ -497,7 +503,7 @@ async function createMissingEngagements(ctx: {
   crewInfo: Map<string, { name?: string | null; savedPresentRank?: string | null }>;
   crewLabel: (crewUuid: string) => string;
   resolveRankCode: (raw: string) => string | null;
-  typeCtx: VesselTypeContext;
+  scopeCtx: VesselScopeContext;
   scales: AccWageScaleV2[];
   result: SyncResult;
   auditUserUuid?: string;
@@ -511,12 +517,11 @@ async function createMissingEngagements(ctx: {
     crewInfo,
     crewLabel,
     resolveRankCode,
-    typeCtx,
+    scopeCtx,
     scales,
     result,
     auditUserUuid,
   } = ctx;
-  let warnedUnmatchedType = false;
   for (const assignment of assignments) {
     const startDate = parseTextDate(assignment.signOnDate);
     const endDate = parseTextDate(assignment.signOffDate);
@@ -591,7 +596,7 @@ async function createMissingEngagements(ctx: {
       });
       continue;
     }
-    const outcome = resolveScaleOutcome(scales, typeCtx, startDate);
+    const outcome = resolveScaleOutcome(scales, scopeCtx, startDate);
     if (!outcome.scale) {
       result.errors.push({
         assignUuid: assignment.assignUuid,
@@ -600,12 +605,6 @@ async function createMissingEngagements(ctx: {
         reason: outcome.errorReason!,
       });
       continue;
-    }
-    if (outcome.usedFleetWideForUnmatchedType && !warnedUnmatchedType) {
-      result.warnings.push(
-        `vessel type "${typeCtx.typeName}" not found in vessel-type master — using fleet-wide scale`,
-      );
-      warnedUnmatchedType = true;
     }
     if (outcome.preScaleSignOnNote) {
       result.warnings.push(
@@ -902,10 +901,13 @@ export const engagementsService = {
     const crewInfo = await engagementsRepository.findCrewInfo(crewUuids);
     const crewEngagements =
       await engagementsRepository.findByCrewUuids(crewUuids);
-    const vesselTypeName =
-      await engagementsRepository.findVesselType(vesselUuid);
-    const masterTypes = await engagementsRepository.findVesselTypeMaster();
-    const typeCtx = resolveVesselTypeContext(vesselTypeName, masterTypes);
+    const scopeSource =
+      await engagementsRepository.findVesselScopeContext(vesselUuid);
+    const scopeCtx = buildVesselScopeContext(
+      vesselUuid,
+      scopeSource.vesselName,
+      scopeSource.groups,
+    );
     const scales = await engagementsRepository.findActiveScales();
     const resolveRankCode = buildRankResolver(
       await engagementsRepository.findCompanyRanks(),
@@ -1081,7 +1083,7 @@ export const engagementsService = {
       crewInfo,
       crewLabel,
       resolveRankCode,
-      typeCtx,
+      scopeCtx,
       scales,
       result,
       auditUserUuid,
@@ -1145,10 +1147,13 @@ export const engagementsService = {
     const crewInfo = await engagementsRepository.findCrewInfo(crewUuids);
     const crewEngagements =
       await engagementsRepository.findByCrewUuids(crewUuids);
-    const vesselTypeName =
-      await engagementsRepository.findVesselType(vesselUuid);
-    const masterTypes = await engagementsRepository.findVesselTypeMaster();
-    const typeCtx = resolveVesselTypeContext(vesselTypeName, masterTypes);
+    const scopeSource =
+      await engagementsRepository.findVesselScopeContext(vesselUuid);
+    const scopeCtx = buildVesselScopeContext(
+      vesselUuid,
+      scopeSource.vesselName,
+      scopeSource.groups,
+    );
     const scales = await engagementsRepository.findActiveScales();
     const resolveRankCode = buildRankResolver(
       await engagementsRepository.findCompanyRanks(),
@@ -1168,7 +1173,7 @@ export const engagementsService = {
       crewInfo,
       crewLabel,
       resolveRankCode,
-      typeCtx,
+      scopeCtx,
       scales,
       result,
       auditUserUuid,

@@ -655,6 +655,11 @@ export class ScreeningB6Service {
     logEmailEvent('INFO', `createInterviewItem called. b6Uuid: ${b6Uuid}`, { data, userUuid });
     const auditUser = extractAuditUser(userUuid, data);
     const resolvedData = { ...data };
+    if ('comments' in resolvedData) {
+      resolvedData.comments = typeof resolvedData.comments === 'string'
+        ? (resolvedData.comments.trim() || null)
+        : (resolvedData.comments ?? null);
+    }
     if (data.interviewerUuid && typeof data.interviewerUuid === 'string') {
       const resolvedUuid = await resolveUserUuid(data.interviewerUuid);
       logEmailEvent('INFO', `Resolved interviewerUuid from: ${data.interviewerUuid} to: ${resolvedUuid}`);
@@ -697,6 +702,11 @@ export class ScreeningB6Service {
     logEmailEvent('INFO', `updateInterviewItem called. intUuid: ${intUuid}`, { data, userUuid });
     const auditUser = extractAuditUser(userUuid, data);
     const resolvedData = { ...data };
+    if ('comments' in resolvedData) {
+      resolvedData.comments = typeof resolvedData.comments === 'string'
+        ? (resolvedData.comments.trim() || null)
+        : (resolvedData.comments ?? null);
+    }
     if (data.interviewerUuid && typeof data.interviewerUuid === 'string') {
       const resolvedUuid = await resolveUserUuid(data.interviewerUuid);
       logEmailEvent('INFO', `Resolved interviewerUuid from: ${data.interviewerUuid} to: ${resolvedUuid}`);
