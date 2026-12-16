@@ -21,6 +21,8 @@ import assistantV2Routes from "./v2/assistant/routes";
 import { briefingsV2Routes } from "./v2/briefings";
 import { interviewsV2Routes } from "./v2/interviews";
 import { debriefingsV2Routes } from "./v2/debriefings";
+import { crewMobileV2Routes } from "./v2/crew-mobile";
+import { crewAppReviewV2Routes } from "./v2/crew-app-review";
 import companyFormSubmissionsRoutes from "./v2/company-forms/routes";
 import { crewingAlertEngine } from "./v2/alerts/crewingAlertEngine";
 import { setupSwagger } from "./swagger";
@@ -131,6 +133,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/v2/company-form-submissions", companyFormSubmissionsRoutes);
   app.use("/api/v2/interviews", interviewsV2Routes);
   app.use("/api/v2/debriefings", debriefingsV2Routes);
+
+  // Crew mobile app: the logged-in crew member's own record, and changes sent for office approval
+  app.use("/api/v2/crew-mobile", crewMobileV2Routes);
+  // Office review of those changes (Crew Pool > Portal Submissions)
+  app.use("/api/v2/crew-app-review", crewAppReviewV2Routes);
 
   // Shared SAIL chat widget: identity token for the central assistant (knowledge answers, stage 1)
   app.use("/api/v2/assistant", assistantV2Routes);

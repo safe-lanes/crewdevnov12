@@ -8,6 +8,7 @@ import { ColDef, GridReadyEvent, GridApi, ICellRendererParams } from 'ag-grid-co
 import { useViewport, getViewportConfig } from '@/hooks/useViewport';
 import { format, parseISO, isValid } from 'date-fns';
 import CrewPoolSideBar from './CrewPoolSideBar';
+import CrewPortalSubmissionsPage from './CrewPortalSubmissionsPage';
 import MainLayout from '../../components/main/MainLayout';
 import SectionTitleComponents from '@/components/Section/SectionTitleComponents';
 import AgGridTable from '@/components/AgGrid/AgGridTable';
@@ -32,6 +33,13 @@ import { useRankNormalization } from '@/hooks/useRankNormalization';
 import { useNationalitiesV2, useVesselsV2, useCrewPoolsV2, useManningAgentsWithActiveCrewV2 } from '@/hooks/v2/useMasterDataV2';
 import { useToast } from '@/hooks/use-toast';
 import { useCrewListV2, useDeleteCrewV2, useTerminatedCrewListV2, useReactivatedCrewListV2 } from './hooks/useCrewPoolV2';
+
+/** Sidebar page -> Access Control menu. */
+const PAGE_MENUS: Record<string, string> = {
+    "crew-database": "Crew Database",
+    "terminated": "Terminated",
+    "portal-submissions": "Crew Portal Submissions",
+};
 
 const ReactivationReasonCell = ({ value }: { value?: string | null }) => (
     <TooltipProvider>
@@ -134,10 +142,9 @@ export const CrewPoolModule_v2 = (): JSX.Element => {
     const { canView, canCreate, canEdit, canDelete, permissions, roleName, manningAgent: userManningAgent, isLoading: permissionsLoading } = usePermissions();
     const isManningAgentUser = roleName === 'Manning Agent' && !!userManningAgent;
     const allowedPages = useMemo(() => {
-        const all = ["crew-database", "terminated"];
+        const all = Object.keys(PAGE_MENUS);
         if (permissions.length === 0) return all;
-        const pageToMenu: Record<string, string> = { "crew-database": "Crew Database", "terminated": "Terminated" };
-        return all.filter(p => canView(pageToMenu[p] || p));
+        return all.filter(p => canView(PAGE_MENUS[p]));
     }, [permissions, canView]);
 
     const [filters, setFilters] = useState({
@@ -676,6 +683,16 @@ export const CrewPoolModule_v2 = (): JSX.Element => {
         if (crewParam) setPendingCrewUuid(crewParam);
     }, [searchString]);
 
+    // Office alert for a crew app submission: /crew-pool?page=portal-submissions&pending=<uuid>
+    const [highlightPendingUuid, setHighlightPendingUuid] = useState<string | null>(null);
+    useEffect(() => {
+        const params = new URLSearchParams(searchString);
+        if (params.get("page") !== "portal-submissions") return;
+        setSelectedCrewPoolPage("portal-submissions");
+        setHighlightPendingUuid(params.get("pending"));
+        window.history.replaceState({}, "", window.location.pathname);
+    }, [searchString]);
+
     useEffect(() => {
         if (!pendingCrewUuid) return;
         if (isCrewLoading) return;
@@ -721,6 +738,8 @@ export const CrewPoolModule_v2 = (): JSX.Element => {
                 return "Crew Database";
             case "terminated":
                 return "Crew - Terminated & NFR";
+            case "portal-submissions":
+                return "Crew Portal Submissions";
             default:
                 return "Crew Database";
         }
@@ -1563,8 +1582,7 @@ export const CrewPoolModule_v2 = (): JSX.Element => {
 
     const renderContent = () => {
         if (permissions.length > 0 && !allowedPages.includes(selectedCrewPoolPage)) {
-            const pageToMenu: Record<string, string> = { "crew-database": "Crew Database", "terminated": "Terminated" };
-            return <NoAccessPage menuName={pageToMenu[selectedCrewPoolPage] || "Crew Pool"} />;
+            return <NoAccessPage menuName={PAGE_MENUS[selectedCrewPoolPage] || "Crew Pool"} />;
         }
         if (selectedCrewPoolPage === "crew-database") {
             return renderFiltersAndTable();
@@ -1572,6 +1590,10 @@ export const CrewPoolModule_v2 = (): JSX.Element => {
 
         if (selectedCrewPoolPage === "terminated") {
             return <div className="flex flex-col flex-1" data-testid="page-terminated">{renderTerminatedFiltersAndTable()}</div>;
+        }
+
+        if (selectedCrewPoolPage === "portal-submissions") {
+            return <CrewPortalSubmissionsPage showFilters={showFilters} highlightPendingUuid={highlightPendingUuid} />;
         }
 
         return (
