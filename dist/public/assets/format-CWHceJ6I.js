@@ -1,0 +1,1 @@
+function s(t){if(!t)return"";const e=typeof t=="string"?new Date(t):t;if(isNaN(e.getTime()))return"";const n=e.getDate().toString().padStart(2,"0"),o=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][e.getMonth()],a=e.getFullYear();return`${n}-${o}-${a}`}export{s as f};
