@@ -3,6 +3,11 @@ module.exports = {
     {
       name: "sail-crewing-api",
       script: "dist/server/index.js",
+      // Run from this folder so .env, migrations and logs are found wherever `pm2 start` is typed.
+      cwd: __dirname,
+      // The server does not load .env itself (the dotenv import is off), so Node must.
+      // Needs Node 20.6 or newer. Values in "env" below win over .env.
+      node_args: "--env-file=.env",
       instances: 1,
       exec_mode: "fork",
       autorestart: true,
